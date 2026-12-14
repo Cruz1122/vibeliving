@@ -37,8 +37,11 @@ const SERVICE_CREWS: StringName = &"crews"
 const SERVICE_SCROLLTOK: StringName = &"scrolltok"
 
 const NO_ID: StringName = &""
-## `advance_day` keeps the injected RNG as it is when it gets no run seed.
+## No run seed set: `advance_day` keeps the injected RNG as it is.
 const NO_SEED: int = -1
+## Run seed of a save that predates it (v1.0.0), so such a save rolls the same
+## events on every load.
+const LEGACY_RUN_SEED: int = 0
 ## Same stride as `ScopeChanges`, so both modules derive one stream per day.
 const RNG_SEED_STRIDE: int = 1000003
 const FIRST_DAY: int = 1
@@ -57,6 +60,8 @@ const KEY_START_HOUR: String = "start_hour"
 
 const SAVE_KEY_LAST_DAY: String = "last_day"
 const SAVE_KEY_ACTIVE: String = "active"
+## Optional: v1.0.0 sections do not have it.
+const SAVE_KEY_RUN_SEED: String = "run_seed"
 const SAVE_EVENT_FIELDS: Dictionary[String, int] = {
 	"id": TYPE_STRING_NAME,
 	KEY_REMAINING_HOURS: TYPE_INT,
@@ -76,6 +81,8 @@ var _rng: RandomNumberGenerator = null
 var _is_configured: bool = false
 ## Last day processed, so a replayed day change never rolls twice.
 var _last_day: int = 0
+## Seed of this run, [constant NO_SEED] until the session sets one. Saved.
+var _run_seed: int = NO_SEED
 ## Active event id -> {data, remaining_hours, remaining_days, target, detail,
 ## start_day, start_hour}. Dictionary order is start order.
 var _active: Dictionary[StringName, Dictionary] = {}
@@ -111,11 +118,10 @@ func _init(
 ## the new day. Days before the configured first day never roll. A repeated or
 ## earlier day changes nothing.
 ##
-## [param run_seed], when not [constant NO_SEED], reseeds the RNG from the run
-## seed and the day before the roll, as `ScopeChanges.roll_day` does, so the same
-## run and day always give the same event. The seed is not saved: the day and
-## the seed rebuild it. Tests that inject a seeded RNG leave it at [constant NO_SEED].
-func advance_day(day: int, run_seed: int = NO_SEED) -> void:
+## With a run seed ([method set_run_seed]) the RNG is reseeded from the run seed
+## and the day before the roll, so the same run and day always give the same
+## event while two runs differ. Without one, the injected RNG is used as is.
+func advance_day(day: int) -> void:
 	if day < FIRST_DAY:
 		_warn("day must be %d or more, got %d" % [FIRST_DAY, day])
 		return
@@ -126,8 +132,8 @@ func advance_day(day: int, run_seed: int = NO_SEED) -> void:
 	_age_day_events()
 	if not _is_configured or day < _config.first_day:
 		return
-	if run_seed != NO_SEED:
-		_rng.seed = run_seed * RNG_SEED_STRIDE + day
+	if _run_seed != NO_SEED:
+		_rng.seed = _run_seed * RNG_SEED_STRIDE + day
 	_roll_day()
 
 
@@ -142,6 +148,16 @@ func advance_hour(hour: int) -> void:
 
 
 # --- Public state ---
+
+
+## Sets the seed that makes the daily roll vary per run and stay the same per run
+## and day. A new game passes a random value; a load restores the saved one.
+func set_run_seed(run_seed: int) -> void:
+	_run_seed = run_seed if run_seed >= 0 else NO_SEED
+
+
+func get_run_seed() -> int:
+	return _run_seed
 
 
 ## True when the injected config and collaborators passed validation.
@@ -338,7 +354,7 @@ func to_save() -> Dictionary:
 			KEY_START_DAY: record[KEY_START_DAY],
 			KEY_START_HOUR: record[KEY_START_HOUR],
 		})
-	return {SAVE_KEY_LAST_DAY: _last_day, SAVE_KEY_ACTIVE: active}
+	return {SAVE_KEY_LAST_DAY: _last_day, SAVE_KEY_ACTIVE: active, SAVE_KEY_RUN_SEED: _run_seed}
 
 
 ## Replaces the schedule with [param data] from `to_save()`. Emits neither
@@ -348,8 +364,16 @@ func to_save() -> Dictionary:
 func from_save(data: Dictionary) -> bool:
 	if not _is_configured:
 		return _warn("save rejected, the module has an invalid config")
+	# "run_seed" came after v1.0.0: strip it before the strict field check and
+	# fall back to the fixed legacy seed when it is missing.
+	var run_seed: Variant = data.get(SAVE_KEY_RUN_SEED, LEGACY_RUN_SEED)
+	if data.has(SAVE_KEY_RUN_SEED):
+		data = data.duplicate()
+		data.erase(SAVE_KEY_RUN_SEED)
 	var last_day: Variant = data.get(SAVE_KEY_LAST_DAY)
 	var saved: Variant = data.get(SAVE_KEY_ACTIVE)
+	if typeof(run_seed) != TYPE_INT or run_seed < NO_SEED:
+		return _warn("save rejected, invalid run seed")
 	if data.size() != 2 or typeof(last_day) != TYPE_INT or last_day < 0 or not (saved is Array):
 		return _warn("save rejected, wrong fields")
 	var active: Dictionary[StringName, Dictionary] = {}
@@ -373,6 +397,7 @@ func from_save(data: Dictionary) -> bool:
 		}
 	_last_day = last_day
 	_active = active
+	_run_seed = run_seed
 	return true
 
 

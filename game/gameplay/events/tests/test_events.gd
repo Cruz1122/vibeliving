@@ -175,28 +175,26 @@ func _test_hour_events_end_at_the_day_change() -> void:
 
 
 func _test_the_roll_follows_the_run_seed_and_day() -> void:
-	var first: Array[StringName] = _events_after_day_four(7, 111)
-	var second: Array[StringName] = _events_after_day_four(7, 222)
-	_check(first == second, "the same run seed and day give the same event whatever the RNG state was")
-	var outcomes: Dictionary = {}
-	for run_seed in range(1, 40):
-		outcomes[str(_events_after_day_four(run_seed, 1))] = true
-	_check(outcomes.size() > 1, "the run seed changes the draw")
+	var first: Array[StringName] = _events_over_days(7, 111)
+	var second: Array[StringName] = _events_over_days(7, 222)
+	_check(first == second, "the same run seed and day give the same events whatever the RNG state was")
+	var other: Array[StringName] = _events_over_days(8, 111)
+	_check(first != other, "two run seeds on the same days give different sequences")
+	_check(not first.is_empty(), "setup: the sequence holds at least one event")
 
 
 ## Starts a fresh Startup world whose injected RNG sits at [param rng_state],
-## then changes to day 4 under [param run_seed]. Returns the events that started.
-func _events_after_day_four(run_seed: int, rng_state: int) -> Array[StringName]:
+## sets [param run_seed] and changes day 2 to 40. Returns the events that started.
+func _events_over_days(run_seed: int, rng_state: int) -> Array[StringName]:
 	_reset_signals()
 	var world: Dictionary = _new_world(STARTUP, 1000)
 	var events: UnexpectedEvents = _new_events(world, rng_state)
+	events.set_run_seed(run_seed)
 	var started: Array[StringName] = []
-	for day in range(2, 5):
+	for day in range(2, 41):
 		_started.clear()
-		events.advance_day(day, run_seed)
+		events.advance_day(day)
 		started.append_array(_started)
-		for id in events.get_active_events():
-			started.append(StringName("active_%s" % id))
 		events.advance_hour(9)
 		events.advance_hour(10)
 	return started

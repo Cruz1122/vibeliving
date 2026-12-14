@@ -360,6 +360,8 @@ func _ready() -> void:
 	_vibecoding.session_finished.connect(_on_work_finished)
 
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
+	# A load replaces this with the saved seed; a new game keeps the random one.
+	events.set_run_seed(randi() & 0x7FFFFFFF)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
 	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
@@ -4439,7 +4441,7 @@ func _on_day_changed(day: int) -> void:
 	_publish_daily_offers(day)
 	_run_office_operations()
 	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
-	events.advance_day(day, day)
+	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
 
