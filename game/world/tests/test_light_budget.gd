@@ -22,6 +22,13 @@ func _run() -> void:
 		await process_frame
 	await physics_frame
 
+	var bank := map.get_node(^"StreetLamps") as Node3D
+	var spots := bank.find_children("*", "SpotLight3D", false, false)
+	bank.call(&"apply_hour", 22.0)
+	bank.call(&"_refresh_spot_budget")
+	_check(_visible_lights(spots).size() == STREET_LIGHT_BUDGET,
+		"the street light budget keeps a stable default set when no camera or player exists")
+
 	var camera := Camera3D.new()
 	camera.name = "LightBudgetCamera"
 	root.add_child(camera)
@@ -29,13 +36,11 @@ func _run() -> void:
 	var cycle := map.get_node_or_null(^"VisualProfile/DayNightCycle") as DayNightCycle
 	if cycle != null:
 		cycle.set_time_of_day(22.0)
-	var bank := map.get_node(^"StreetLamps") as Node3D
 	map.call(&"set_cull_viewer", camera)
 	bank.call(&"apply_hour", 22.0)
 	camera.global_position = Vector3(-6.15, 2.0, -21.0)
 	await _wait_for_light_update()
 
-	var spots := bank.find_children("*", "SpotLight3D", false, false)
 	var visible_spots := _visible_lights(spots)
 	_check(visible_spots.size() <= STREET_LIGHT_BUDGET,
 		"at most %d street spot lights are visible (got %d)" % [STREET_LIGHT_BUDGET, visible_spots.size()])
@@ -49,6 +54,27 @@ func _run() -> void:
 		"rendering/limits/opengl/max_renderable_lights", 64))
 	_check(_visible_light_count(map) <= light_budget,
 		"visible world lights stay within max_renderable_lights (%d)" % light_budget)
+
+	# A replacement less than 2 m closer must not displace an active light.
+	for index in spots.size():
+		var position_x := float(index)
+		if index == STREET_LIGHT_BUDGET:
+			position_x = 5.8
+		elif index > STREET_LIGHT_BUDGET:
+			position_x = 1000.0 + index
+		(spots[index] as SpotLight3D).global_position = Vector3(position_x, 4.0, 0.0)
+	camera.global_position = Vector3.ZERO
+	bank.call(&"_refresh_spot_budget")
+	_check((spots[0] as SpotLight3D).visible and not (spots[STREET_LIGHT_BUDGET] as SpotLight3D).visible,
+		"the nearest six spots are selected after repositioning the test lamps")
+	camera.global_position = Vector3(3.7, 4.0, 0.0)
+	bank.call(&"_refresh_spot_budget")
+	_check((spots[0] as SpotLight3D).visible and not (spots[STREET_LIGHT_BUDGET] as SpotLight3D).visible,
+		"a challenger 1.6 m closer does not replace an active spot")
+	camera.global_position = Vector3(4.2, 4.0, 0.0)
+	bank.call(&"_refresh_spot_budget")
+	_check(not (spots[0] as SpotLight3D).visible and (spots[STREET_LIGHT_BUDGET] as SpotLight3D).visible,
+		"a challenger more than 2 m closer replaces the farthest active spot")
 
 	camera.global_position = FAR_POINT
 	map.call(&"refresh_interior_culling")
