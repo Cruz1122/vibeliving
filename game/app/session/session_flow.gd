@@ -271,6 +271,8 @@ var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
 ## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
 var _policy_alert_tick := -1
+## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
+var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -382,7 +384,9 @@ func _ready() -> void:
 
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
 	# A load replaces this with the saved seed; a new game keeps the random one.
-	events.set_run_seed(randi() & 0x7FFFFFFF)
+	var run_seed: int = randi() & 0x7FFFFFFF
+	events.set_run_seed(run_seed)
+	company.set_run_seed(run_seed)
 	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
@@ -3914,6 +3918,7 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
+	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
 	_phone.chat_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
@@ -4037,7 +4042,7 @@ func _update_office_schedule() -> void:
 	for marker: Node3D in _office_markers.values():
 		var employee: Dictionary = marker.get_meta(&"staff_state")
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
-		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
+		var on_shift: bool = minute >= CompanyState.WORK_START_MINUTE and minute < int(employee.departure_minute)
 		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
 		var desk_unit := String(employee.station_id).trim_prefix("desk_unit_").to_int()
 		var computer_unit := int(_office_layout.desks.get(desk_unit, {}).get("computer", 0))
@@ -4537,6 +4542,10 @@ func _on_hour_changed(hour: int) -> void:
 				_flash_prompt("Empieza el turno de %s. Termina este intento para ceder el computador." % worker.display_name)
 			else:
 				_open_computer(_active_computer_unit, true)
+	if not _physical_doors.is_empty():
+		if hour == CompanyState.PAY_BOX_WARNING_HOUR:
+			_payroll_warning_pending_day = session.clock.get_day()
+		_flush_payroll_warnings()
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
@@ -4573,6 +4582,13 @@ func _sync_deadline_hours(hour: int) -> void:
 		if contracts.get_status(id) not in [ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY]:
 			continue
 		_phone.set_contract_hours_left(id, float(contracts.get_hours_until_deadline(id, day, hour)))
+
+
+func _on_employee_resigned(employee_id: StringName) -> void:
+	var info: Dictionary = company.get_last_resignation(employee_id)
+	if info.is_empty():
+		return
+	_show_staff_messages(_office_crews.publish_resignation_notice(info))
 
 
 func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
@@ -4616,7 +4632,7 @@ func _active_crews_staff() -> Array[Dictionary]:
 	var staff: Array[Dictionary] = []
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	for employee: Dictionary in company.get_employees():
-		if employee.can_work and minute >= 8 * 60 and minute < employee.departure_minute:
+		if employee.can_work and minute >= CompanyState.WORK_START_MINUTE and minute < employee.departure_minute:
 			staff.append(employee)
 	return staff
 
@@ -5013,7 +5029,7 @@ func _deadline(id: StringName) -> String:
 func _staff_uses_computer(employee: Dictionary) -> bool:
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	return employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work \
-		and minute >= 8 * 60 and minute < int(employee.departure_minute) \
+		and minute >= CompanyState.WORK_START_MINUTE and minute < int(employee.departure_minute) \
 		and not _daily_staff.has(employee.id) and contracts.needs_development(employee.project_id)
 
 
@@ -5177,8 +5193,20 @@ func _shift_bar(bar_id: StringName, points: float) -> void:
 	app.get_player_vitals().adjust_bar_value(bar_id, points / 100.0)
 
 
+func _flush_payroll_warnings() -> void:
+	if _physical_doors.is_empty() or _payroll_warning_pending_day != session.clock.get_day():
+		return
+	if not _crews_available():
+		return
+	_payroll_warning_pending_day = 0
+	_show_staff_messages(_office_crews.publish_payroll_warnings(
+		session.clock.get_day(), company.get_unpaid_pay_boxes()))
+
+
 func _on_event_ended(event_id: StringName) -> void:
 	hud.show_event_ended(event_id)
+	if event_id == UnexpectedEvents.EVENT_CONNECTIVITY:
+		_flush_payroll_warnings()
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
 		_vibecoding.finish()
