@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_test_three_stations_hire_three()
 	_test_employee_works_inside_the_workday()
 	_test_physical_office_workday_starts_at_nine()
+	_test_departure_times_follow_oq34_thresholds()
 	_test_finished_project_leaves_the_employee_idle()
 	_test_precise_work_advancement_is_idempotent()
 	_test_level_scale_and_no_high_dependency_penalty()
@@ -358,6 +359,37 @@ func _test_physical_office_workday_starts_at_nine() -> void:
 	company.advance_work_to(10 * 60)
 	_check(_employee(company, emp)["status"] == CompanyState.STATUS_WORKING, "physical 10:00 is working")
 	_check(_contracts.get_work_done(project) > 0.0, "physical 09:00-10:00 adds work")
+
+
+## Departure thresholds match OQ-34 exactly (T-519, A06-023):
+## <20 -> 17:00, >=20 -> 17:30, >=40 -> 18:00, >=60 -> 18:30, >=80 -> 19:00.
+func _test_departure_times_follow_oq34_thresholds() -> void:
+	_check(CompanyState.EARLIEST_DEPARTURE_MINUTE == 17 * 60, "earliest departure is 17:00")
+	_check(CompanyState.DEPARTURE_STEP_MINUTES == 30, "departure step is 30 min")
+	_check(CompanyState.DEPARTURE_STEPS == 4, "4 departure steps reach 19:00")
+	_check(CompanyState.DEPARTURE_DISCIPLINE_STEP == 20, "each step spans 20 discipline points")
+	var cases: Array[Dictionary] = [
+		{"discipline": 0.00, "expected": 17 * 60},
+		{"discipline": 0.19, "expected": 17 * 60},
+		{"discipline": 0.20, "expected": 17 * 60 + 30},
+		{"discipline": 0.39, "expected": 17 * 60 + 30},
+		{"discipline": 0.40, "expected": 18 * 60},
+		{"discipline": 0.59, "expected": 18 * 60},
+		{"discipline": 0.60, "expected": 18 * 60 + 30},
+		{"discipline": 0.79, "expected": 18 * 60 + 30},
+		{"discipline": 0.80, "expected": 19 * 60},
+		{"discipline": 1.00, "expected": 19 * 60},
+	]
+	var company: CompanyState = _staffed_company()
+	for case_data: Dictionary in cases:
+		var saved: Dictionary = company.to_save()
+		saved["employees"][&"employee_1"]["discipline"] = case_data["discipline"]
+		_check(company.from_save(saved), "setup: load discipline %.2f" % case_data["discipline"])
+		var departure: int = int(_employee(company)["departure_minute"])
+		_check(departure == int(case_data["expected"]),
+			"discipline %.2f leaves at %d min (expected %d)" % [
+				case_data["discipline"], departure, int(case_data["expected"]),
+			])
 
 
 ## A project with no work left no longer needs development, so its developer

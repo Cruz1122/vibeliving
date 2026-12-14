@@ -133,8 +133,9 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    tool, because they do not vibecode.
 5. **Work.** A developer works from 09:00 (`CompanyState.WORK_START_MINUTE`,
    shared by both office modes; BAL-D6, OQ-34) to a departure between 17:00 and
-   19:00 set by discipline, in 30-minute steps. Between 08:00 and 09:00
-   employees are off shift and add no work. One shared rate function
+   19:00 set by discipline in 20-point thresholds (`< 20`: 17:00, `20–39`:
+   17:30, `40–59`: 18:00, `60–79`: 18:30, `>= 80`: 19:00). Between 08:00 and
+   09:00 employees are off shift and add no work. One shared rate function
    computes both hourly work and project ETA as
    `rate × tool factor × equipment factor × (productivity / level reference) × experience factor × wellbeing factor × state factor`,
    only with an active project and a station that has a tool (EMP-009, EMP-010,

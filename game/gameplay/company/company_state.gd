@@ -71,6 +71,7 @@ const WORK_START_MINUTE: int = 9 * 60
 const EARLIEST_DEPARTURE_MINUTE: int = 17 * 60
 const DEPARTURE_STEP_MINUTES: int = 30
 const DEPARTURE_STEPS: int = 4
+const DEPARTURE_DISCIPLINE_STEP: int = 20
 const MINUTES_PER_HOUR: int = 60
 const DAILY_BOOST_MINUTES := 120.0
 const DAILY_BOOST_FACTOR := 1.25
@@ -1193,8 +1194,15 @@ func _is_observed(employee: EmployeeState) -> bool:
 	return _player_room != NONE and _stations.get(employee.station_id, {}).get("room", NONE) == _player_room
 
 
+## OQ-34 discipline thresholds: 17:00 below 20, 17:30 from 20, 18:00 from 40,
+## 18:30 from 60, and 19:00 from 80.
 func _departure_minute(employee: EmployeeState) -> int:
-	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * roundi(employee.discipline * DEPARTURE_STEPS)
+	var steps: int = clampi(
+		floori(employee.discipline * ATTRIBUTE_SCALE / float(DEPARTURE_DISCIPLINE_STEP)),
+		0,
+		DEPARTURE_STEPS,
+	)
+	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * steps
 
 
 func _productivity_factor(employee: EmployeeState) -> float:
