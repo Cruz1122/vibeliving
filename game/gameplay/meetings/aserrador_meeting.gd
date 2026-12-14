@@ -119,6 +119,7 @@ func get_lines() -> Array[Dictionary]:
 			"text": phrase.text,
 			"word": phrase.keyword,
 			"blurt": phrase.blurt,
+			"failure_response": phrase.failure_response,
 		})
 	return lines
 

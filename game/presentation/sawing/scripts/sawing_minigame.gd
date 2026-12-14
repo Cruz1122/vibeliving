@@ -48,10 +48,6 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
-## What the player says on a miss when the line brings no blurt: a word unrelated to
-## software that any Spanish speaker understands (no regional words, team feedback of
-## 1/12). Placeholder, not content. # PROVISIONAL (R5: blurts)
-const BLURTS: PackedStringArray = ["¿Pingüino?", "¡Paraguas!", "¿Trombón?", "¡Bufanda!", "¿Helicóptero?", "¡Jirafa!", "¿Cactus?", "¡Tostadora!"]
 ## Where letters may appear, as fractions of the screen. The bottom limit is set
 ## above the bubbles (see _letter_bottom). The top-left corner is kept free for the
 ## four-bar HUD. # PROVISIONAL (R5: letter layout)
@@ -184,6 +180,7 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 			"letters": _word_letters(word),
 			"display": _display_letters(word),
 			"blurt": String(line.get("blurt", "")).strip_edges(),
+			"failure_response": String(line.get("failure_response", "")).strip_edges(),
 			"seconds": maxf(float(line.get("seconds", 0.0)), 0.0),
 		})
 	if valid.is_empty():
@@ -255,8 +252,10 @@ func show_reaction(meeting_id: StringName, line_index: int, reaction_id: StringN
 		return
 	var caption: String = text.strip_edges()
 	if caption.is_empty():
+		if bool(_reaction.get("from_line", false)) and not String(_reaction.get("text", "")).is_empty():
+			return
 		caption = REACTION_CAPTIONS.get(reaction_id, "(Reacciona)")
-	_reaction = {"speaker": _lines[_index]["speaker"], "text": caption}
+	_reaction = {"speaker": _lines[_index]["speaker"], "text": caption, "from_line": false}
 	_refresh_ui()
 
 
@@ -377,6 +376,12 @@ func get_time_left() -> float:
 ## answer is no longer shown on screen (minimal screen, 2/12); the 3D characters react.
 func get_reaction_text() -> String:
 	return _answer
+
+
+## Interlocutor's reaction subtitle for the current feedback pause (team-written
+## failure_response on a miss, or the text sent via show_reaction). Empty if none.
+func get_interlocutor_reaction_text() -> String:
+	return String(_reaction.get("text", "")) if _phase == Phase.FEEDBACK else ""
 
 
 ## Who says the player's answer ("Tú"). Data only, like get_reaction_text().
@@ -502,6 +507,8 @@ func _resolve(hit: bool) -> void:
 	var line: Dictionary = _lines[_index]
 	_answer = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
 	_reaction = {}
+	if not hit and not String(line.get("failure_response", "")).is_empty():
+		_reaction = {"speaker": line["speaker"], "text": String(line["failure_response"]), "from_line": true}
 	_set_phase(Phase.FEEDBACK)
 	var id: StringName = _meeting_id
 	var index: int = _index
@@ -511,9 +518,11 @@ func _resolve(hit: bool) -> void:
 
 
 func _blurt(line: Dictionary) -> String:
-	if not String(line["blurt"]).is_empty():
-		return line["blurt"]
-	return BLURTS[(_stable_hash(String(_meeting_id)) + _index) % BLURTS.size()]
+	var blurt: String = String(line.get("blurt", "")).strip_edges()
+	if not blurt.is_empty():
+		return blurt
+	push_warning("SawingMinigame: line %d missing authored blurt (ASE-007)." % _index)
+	return "…"
 
 
 func _cancel(reason: StringName) -> void:
@@ -709,6 +718,9 @@ func _refresh_subtitle() -> void:
 	if _reaction_showing():
 		speaker = _reaction["speaker"]
 		bbcode = _bb(_reaction["text"])
+	elif _phase == Phase.FEEDBACK and not _last_hit and _phase_time < reaction_delay_seconds and not _answer.is_empty():
+		speaker = PLAYER_NAME
+		bbcode = _bb(_answer)
 	else:
 		var said: String = ""
 		var ending: String = "…"

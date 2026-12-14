@@ -141,7 +141,7 @@ func _test_normal_meeting_applies_three_hits() -> void:
 	_check(meeting.get_seconds_per_phrase() == 8.0, "a normal meeting gives 8 seconds per phrase")
 	var lines: Array[Dictionary] = meeting.get_lines()
 	_check(lines.size() == 3, "the view receives one line per phrase")
-	_check(lines[0].has("speaker") and lines[0].has("text") and lines[0].has("word") and lines[0].has("blurt"), "every line carries the view fields")
+	_check(lines[0].has("speaker") and lines[0].has("text") and lines[0].has("word") and lines[0].has("blurt") and lines[0].has("failure_response"), "every line carries the view fields including failure_response")
 	_check(String(lines[0]["word"]) == "clave", "the line carries the bank keyword")
 
 	_check(meeting.resolve_phrase(0, true), "phrase 0 resolves a hit")

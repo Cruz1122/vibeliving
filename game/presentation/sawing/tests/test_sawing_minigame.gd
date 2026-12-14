@@ -13,7 +13,7 @@ const MIN_SCALE := 720.0 / 1080.0
 ## Smallest readable text on that screen, in physical pixels. # PROVISIONAL (R5)
 const MIN_TEXT_PX := 18.0
 const LINES: Array[Dictionary] = [
-	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube"},
+	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube", "blurt": "¡Carpeta local!"},
 	{"speaker": "Accionista", "text": "Y luego hacemos un...", "word": "Deploy", "blurt": "¿Trampolín?"},
 	{"speaker": "", "text": "", "word": "API"},
 ]
@@ -56,6 +56,7 @@ func _initialize() -> void:
 	await _test_first_time_prompt_timer_and_idle_counter()
 	await _test_per_phrase_length_tier_seconds()
 	await _test_escape_blocked_by_default_per_ase_002()
+	await _test_miss_shows_blurt_and_failure_response()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -566,7 +567,7 @@ func _test_playground() -> void:
 	game.advance(game.get_word_seconds())
 	game.advance(game.reaction_delay_seconds)
 	var stub: Node = playground.get_node("ReactionStub")
-	_check(stub.get_last_played() == &"awkward_silence" and game.get_subtitle_text() == "(Silencio incómodo)", "playground: each answer asks the #173 stub for a reaction and shows its subtitle")
+	_check(stub.get_last_played() == &"awkward_silence" and not game.get_subtitle_text().is_empty() and game.get_subtitle_text() == game.get_interlocutor_reaction_text(), "playground: each answer asks the #173 stub for a reaction and shows the phrase failure response subtitle")
 	playground.get_node("%Cancel").pressed.emit()
 	_check(not game.is_running() and (playground.get_node("%ResultLog") as Label).text.contains("meeting_cancelled"), "playground cancels and logs the signal")
 	_check((playground.get_node("Controls") as CanvasItem).visible, "the form comes back after the meeting")
@@ -623,13 +624,13 @@ func _test_no_regional_words() -> void:
 				sources[sub + file] = FileAccess.get_file_as_string(dir + sub + file)
 	var game_script: GDScript = load(dir + "scripts/sawing_minigame.gd")
 	var pg_script: GDScript = load(dir + "scripts/sawing_playground.gd")
-	var texts := PackedStringArray(game_script.BLURTS)
+	var texts := PackedStringArray()
 	for caption: String in game_script.REACTION_CAPTIONS.values():
 		texts.append(caption)
 	texts.append_array((load(STUB_PATH) as GDScript).QUESTIONS)
 	for bank in [pg_script.PROJECT_LINES, pg_script.DAILY_LINES, pg_script.RECOVERY_LINES, LINES]:
 		for line: Dictionary in bank:
-			texts.append("%s %s %s %s" % [line.get("speaker", ""), line.get("text", ""), line.get("word", ""), line.get("blurt", "")])
+			texts.append("%s %s %s %s %s" % [line.get("speaker", ""), line.get("text", ""), line.get("word", ""), line.get("blurt", ""), line.get("failure_response", "")])
 	sources["(runtime texts)"] = " | ".join(texts)
 	var found := PackedStringArray()
 	for name: String in sources:
@@ -637,14 +638,18 @@ func _test_no_regional_words() -> void:
 			if _has_word(String(sources[name]).to_lower(), word):
 				found.append("%s: %s" % [name, word])
 	_check(sources.size() > 5 and found.is_empty(), "no regional words in the placeholder texts (%s)" % ", ".join(found))
-	_check(game_script.BLURTS.size() >= 6, "there are still enough placeholder blurts (%d)" % game_script.BLURTS.size())
+	_check(not String(sources["scripts/sawing_minigame.gd"]).contains("const BLURTS"), "random fallback BLURTS list removed (ASE-007 / T-530)")
 	var blurt_is_word := false
+	var all_have_blurt_and_response := true
 	for bank in [pg_script.PROJECT_LINES, pg_script.DAILY_LINES, pg_script.RECOVERY_LINES]:
 		for line: Dictionary in bank:
-			for blurt in game_script.BLURTS:
-				blurt_is_word = blurt_is_word or game_script.normalize(blurt) == game_script.normalize(line["word"])
-	_check(not blurt_is_word, "a blurt is never one of the software words")
-	_check(String(sources["scripts/sawing_minigame.gd"]).contains("PROVISIONAL (R5: blurts)") and String(sources["scripts/sawing_playground.gd"]).contains("PROVISIONAL (R5: meeting lines)"), "the texts are still marked as placeholders for R5")
+			var b: String = String(line.get("blurt", "")).strip_edges()
+			var fr: String = String(line.get("failure_response", "")).strip_edges()
+			all_have_blurt_and_response = all_have_blurt_and_response and not b.is_empty() and not fr.is_empty()
+			blurt_is_word = blurt_is_word or game_script.normalize(b) == game_script.normalize(line["word"])
+	_check(all_have_blurt_and_response, "every playground line carries its own blurt and failure_response")
+	_check(not blurt_is_word, "a blurt is never the missing software word")
+	_check(String(sources["scripts/sawing_playground.gd"]).contains("PROVISIONAL (R5: meeting lines)"), "playground texts are still marked as placeholders for R5")
 
 
 ## [param word] appears in [param text] as a whole word (not inside another word).
@@ -879,8 +884,8 @@ func _test_deterministic_letter_spot_and_blurt_hash() -> void:
 	_check(spots.size() == 1 and spots[0].is_equal_approx(expected_spot),
 		"_letter_spot for pinned meeting/line/letter equals %s (got %s)" % [expected_spot, spots[0] if not spots.is_empty() else Vector2.ZERO])
 	_type(game, "x")
-	_check(game.get_reaction_text() == "¿Helicóptero?",
-		"fallback blurt for pinned meeting/line is deterministic (got %s)" % game.get_reaction_text())
+	_check(game.get_reaction_text() == "…",
+		"line without authored blurt uses neutral ellipsis, never a random word (got %s)" % game.get_reaction_text())
 	game.free()
 
 
@@ -986,6 +991,38 @@ func _test_escape_blocked_by_default_per_ase_002() -> void:
 	await _frames(1)
 	_check(not game.is_running() and _cancelled == [[&"ase002", &"player"]],
 		"ASE-002 opt-in: set_player_can_leave(true) lets Escape cancel with reason player")
+	game.free()
+
+
+## T-530 / A15-009 / A15-015 / ASE-007 / ASE-010: every miss shows the phrase's own
+## contextual blurt and its team-written failure response, never a random word from BLURTS.
+func _test_miss_shows_blurt_and_failure_response() -> void:
+	var script: GDScript = load("res://game/presentation/sawing/scripts/sawing_minigame.gd")
+	_check(not script.source_code.contains("const BLURTS"), "random fallback BLURTS list is deleted from sawing_minigame.gd")
+	var game: Control = _spawn(false)
+	await _frames(1)
+	var authored: Array[Dictionary] = [
+		{
+			"speaker": "Cliente",
+			"text": "El software estará listo dentro de cinco",
+			"word": "días",
+			"blurt": "mañana",
+			"failure_response": "¿Mañana? Perfecto, entonces agendamos la entrega a primera hora.",
+		},
+	]
+	game.start_meeting(&"t530", &"project_meeting", authored, 1, 8.0)
+	game.advance(game.intro_seconds + game.speak_seconds)
+	_type(game, "x")
+	_check(game.get_phase_name() == "feedback", "wrong letter enters feedback")
+	_check(game.get_reaction_text() == "mañana", "miss records phrase's own blurt")
+	_check(_speaker(game) == "Tú" and _sentence(game) == "mañana",
+		"miss shows player's blurt subtitle before reaction delay (got %s: %s)" % [_speaker(game), _sentence(game)])
+	game.show_reaction(&"t530", 0, &"awkward_silence")
+	game.advance(game.reaction_delay_seconds)
+	_check(_speaker(game) == "Cliente" and _sentence(game) == "¿Mañana? Perfecto, entonces agendamos la entrega a primera hora.",
+		"miss shows phrase's own team-written failure_response (got %s: %s)" % [_speaker(game), _sentence(game)])
+	_check(game.has_method(&"get_interlocutor_reaction_text") and game.call(&"get_interlocutor_reaction_text") == "¿Mañana? Perfecto, entonces agendamos la entrega a primera hora.",
+		"interlocutor reaction text is readable for audio/logging (A17-002)")
 	game.free()
 
 
