@@ -91,6 +91,7 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 
 - No list, no description, no buttons. `configure()` shows one short notice in the style of the interaction prompt, "Entra a {display_name} y acércate a un producto para comprarlo", for 2.5 s and then emits `close_requested`, so the player goes back to the world.
 - It takes no input (mouse ignored, no focus). The other methods only keep the data they receive.
+- `configure()` before the node is ready is safe: the notice is stored and shown on `_ready` (T-142).
 - **Pending, physical purchase:** R1 replaces `_open_shop` with one interactable per product that uses the label of `shop.tscn` ("Mantén E para comprar"); R3 furnishes the inside of D2 and Ntronix with the models of `game/world/furnishings/stores` and `game/world/products`.
 
 ### Asset fields
