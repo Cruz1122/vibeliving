@@ -13,10 +13,13 @@ const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 
 ## Mesh-name prefixes whose surfaces are windows.
 @export var window_prefixes: PackedStringArray = ["Vidrios de fachada", "Vidrios laterales", "Entrada principal · Vidrio"]
-## Lower-case fragments of material names that are signs or logos.
-@export var sign_keywords: PackedStringArray = ["logotipo", "letrero", "rótulo"]
+## Exact material names of the shop signs and logos in the imported buildings (D2 and Ntronix).
+## Exact names on purpose: the frame material "Marcos y logotipo · Blanco" also paints the rails
+## and sills, and must stay dark.
+@export var sign_materials: PackedStringArray = [
+	"Logo D2 · Amarillo", "Logo D2 · Blanco", "Logo D2 · Azul vivo", "Logo D2 · Canto azul", "Logotipo blanco",
+]
 @export var window_color := Color(1.0, 0.82, 0.52)
-@export var sign_color := Color(1.0, 0.95, 0.80)
 @export_range(0.0, 4.0, 0.05) var window_energy: float = 0.9
 @export_range(0.0, 4.0, 0.05) var sign_energy: float = 1.6
 
@@ -38,12 +41,13 @@ func bind(facade: Node3D) -> void:
 			var source := mesh.get_active_material(surface) as StandardMaterial3D
 			if source == null:
 				continue
-			var is_sign := _contains_any(source.resource_name.to_lower(), sign_keywords)
+			var is_sign := sign_materials.has(source.resource_name)
 			if not is_window and not is_sign:
 				continue
 			if not copies.has(source):
 				var copy := source.duplicate() as StandardMaterial3D
-				copy.emission = sign_color if is_sign else window_color
+				# A sign glows in its own colour; a window glows warm like a lit room.
+				copy.emission = source.albedo_color if is_sign else window_color
 				copies[source] = copy
 				_materials.append(copy)
 				_energies.append(sign_energy if is_sign else window_energy)
@@ -91,12 +95,5 @@ func _find_cycle() -> DayNightCycle:
 static func _starts_with_any(text: String, prefixes: PackedStringArray) -> bool:
 	for prefix in prefixes:
 		if text.begins_with(prefix):
-			return true
-	return false
-
-
-static func _contains_any(text: String, fragments: PackedStringArray) -> bool:
-	for fragment in fragments:
-		if text.contains(fragment):
 			return true
 	return false

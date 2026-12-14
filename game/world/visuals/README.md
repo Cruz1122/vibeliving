@@ -89,7 +89,7 @@ a second clock.
 
 `NightEmissive` (ART-012) lights shop signs and facade windows after dusk. `bind(facade)`
 replaces the window panes (`Vidrios de fachada`, `Vidrios laterales`, the entrance glass)
-and the sign materials (`logotipo`, `letrero`, `rótulo`) under a facade with one shared
+and the sign materials (exact names: `Logo D2 · *`, `Logotipo blanco`; the frame material `Marcos y logotipo · Blanco` stays dark) under a facade with one shared
 duplicate, and `emission` follows `StreetLampBank.night_weight(hour)`, so windows and
 street lamps switch together. It writes the materials only when the weight changes, never
 per frame. `model_playtest_map.gd` attaches one to D2, Ntronix, the house and both offices.

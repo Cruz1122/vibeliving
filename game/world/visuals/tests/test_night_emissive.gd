@@ -19,11 +19,13 @@ func _run() -> void:
 	var facade := Node3D.new()
 	root.add_child(facade)
 	var glass_source := _material("Vidrio ahumado azul")
-	var sign_source := _material("Marcos y logotipo · Blanco")
+	var sign_source := _material("Logo D2 · Amarillo")
+	var frame_source := _material("Marcos y logotipo · Blanco")
 	var wall_source := _material("Mortero claro")
 	var glass := _mesh(facade, "Vidrios de fachada", glass_source)
 	var side_glass := _mesh(facade, "Vidrios laterales", glass_source)
-	var logo := _mesh(facade, "Entrada principal · Perfil", sign_source)
+	var logo := _mesh(facade, "Logo D2 · 2", sign_source)
+	var frame := _mesh(facade, "Alféizares", frame_source)
 	var wall := _mesh(facade, "Muros", wall_source)
 
 	var component := NightEmissive.new()
@@ -34,6 +36,7 @@ func _run() -> void:
 	_assert(_emission(glass) and _emission(side_glass), "facade windows emit at 22:00")
 	_assert(_emission(logo), "the sign material emits at 22:00")
 	_assert(not _emission(wall), "a wall material never emits")
+	_assert(not _emission(frame), "the frame material that mentions the logo never emits")
 	_assert(not glass_source.emission_enabled and not sign_source.emission_enabled, "the imported materials are never mutated")
 	_assert(glass.get_active_material(0) == side_glass.get_active_material(0), "windows of one facade share one material")
 	_assert(is_equal_approx(component.get_weight(), StreetLampBank.night_weight(22.0)), "the weight is the street lamps' night weight")
@@ -56,6 +59,8 @@ func _run() -> void:
 	component.apply_hour(12.0)
 	_assert(component.get_write_count() == after_change + 1, "going dark writes once")
 
+	_check_real_buildings()
+
 	if _failures.is_empty():
 		print("PASS test_night_emissive")
 		quit(0)
@@ -63,6 +68,42 @@ func _run() -> void:
 	for failure in _failures:
 		printerr("FAIL: %s" % failure)
 	quit(1)
+
+
+## The imported D2 and Ntronix models, with the material names they really ship: the logo
+## lights up at night, the frame and wall materials stay dark.
+func _check_real_buildings() -> void:
+	var cases := {
+		"d2": {"lit": ["Logo D2 · Amarillo", "Logo D2 · Blanco", "Logo D2 · Azul vivo", "Vidrio ahumado azul"],
+			"dark": ["Marcos y logotipo · Blanco", "D2 · Azul intenso", "Herrería interior"]},
+		"ntronix": {"lit": ["Logotipo blanco", "Vidrio de escaparate"], "dark": ["Ntronix · Gris perla", "Herrería interior"]},
+	}
+	for model: String in cases:
+		var building := (load("res://game/world/environment/playtest_assets/%s.glb" % model) as PackedScene).instantiate() as Node3D
+		root.add_child(building)
+		var glow := NightEmissive.new()
+		building.add_child(glow)
+		glow.bind(building)
+		for hour: float in [22.0, 12.0]:
+			glow.apply_hour(hour)
+			var night := hour == 22.0
+			for material_name: String in cases[model]["lit"]:
+				var found := _surface_material(building, material_name)
+				_assert(found != null, "%s ships the material '%s'" % [model, material_name])
+				_assert(found != null and found.emission_enabled == night, "%s '%s' %s at %d:00" % [model, material_name, "glows" if night else "is dark", int(hour)])
+			for material_name: String in cases[model]["dark"]:
+				var found := _surface_material(building, material_name)
+				_assert(found != null and not found.emission_enabled, "%s '%s' never glows (%d:00)" % [model, material_name, int(hour)])
+		building.queue_free()
+
+
+func _surface_material(building: Node3D, material_name: String) -> StandardMaterial3D:
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface) as StandardMaterial3D
+			if material != null and material.resource_name == material_name:
+				return material
+	return null
 
 
 func _material(material_name: String) -> StandardMaterial3D:
