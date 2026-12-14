@@ -35,9 +35,9 @@ func get_products(shop: StringName, stage: StringName) -> Array[Dictionary]:
 		if product.shop_id == shop:
 			entries.append({
 				"id": product.id, "display_name": product.display_name,
-				"price": product.price, "description": product.description,
+				"price": _price_at(product, stage), "description": product.description,
 				"locked": _is_locked(product, stage),
-				"affordable": _economy.get_balance() >= product.price,
+				"affordable": _economy.get_balance() >= _price_at(product, stage),
 				"owned": is_single_owned(product.id),
 			})
 	return entries
@@ -63,7 +63,7 @@ func get_all_products(stage: StringName = &"enterprise") -> Array[Dictionary]:
 			"display_name": product.display_name,
 			"shop_id": product.shop_id,
 			"category": product.category,
-			"price": product.price,
+			"price": _price_at(product, stage),
 			"min_stage": product.min_stage,
 			"resellable": product.resellable,
 			"locked": _is_locked(product, stage),
@@ -81,7 +81,7 @@ func purchase(shop: StringName, id: StringName, stage: StringName) -> StringName
 		return &"stage_locked"
 	if is_single_owned(id):
 		return &"already_owned"
-	if not _economy.try_purchase(product.price, StringName("inventory_buy:%d" % _next_item)):
+	if not _economy.try_purchase(_price_at(product, stage), StringName("inventory_buy:%d" % _next_item)):
 		return &"insufficient_balance"
 	_add_unit(id)
 	return &""
@@ -427,6 +427,12 @@ func _remaining(item: int) -> int:
 
 func _is_locked(product: ShopItemData, stage: StringName) -> bool:
 	return STAGES.find(product.min_stage) > STAGES.find(stage)
+
+
+## Price the player pays at [param stage]: the stage's own price when the item
+## lists one, otherwise its single price.
+func _price_at(product: ShopItemData, stage: StringName) -> int:
+	return product.stage_prices.get(stage, product.price)
 
 
 func _resale_price(product: ShopItemData) -> int:

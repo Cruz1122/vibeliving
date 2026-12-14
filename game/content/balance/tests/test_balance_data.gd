@@ -234,8 +234,8 @@ func _test_shop_items(shop_items: Array[ShopItemData], computers: Array[Computer
 	_check(decoration_count >= 3, "at least 3 decoration items exist within 30..200")
 
 	var expected_prices: Dictionary = {
-		&"papas": 15,
-		&"speedmin": 40,
+		&"papas": 35,
+		&"speedmin": 70,
 		&"escritorio": 120,
 		&"silla": 40,
 		&"mesa_reuniones": 300,

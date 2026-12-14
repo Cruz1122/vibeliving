@@ -16,6 +16,10 @@ const VALID_STAGES: Array[StringName] = [&"freelancer", &"startup", &"enterprise
 @export var category: StringName = &""
 ## Purchase price in lucas (ECO-022, OQ-05).
 @export_range(1, 100000, 1, "or_greater") var price: int = 1
+## Optional price per stage (BAL-D4, A28-010). A stage missing from this map
+## charges [member price], which is also the Freelancer price of an item that
+## lists the three stages.
+@export var stage_prices: Dictionary[StringName, int] = {}
 ## Minimum progression stage required to unlock this item (WLD-018, OQ-43).
 @export var min_stage: StringName = &"freelancer"
 ## Whether the player can resell this item back to Ntronix (consumables are non-resellable per OQ-06).

@@ -4326,6 +4326,8 @@ func _configure_stage() -> void:
 	_team.refresh()
 	_sync_all_policies()
 	_sync_offer_policy_matches()
+	# Promotion pays the fee (and relabels) before the stage changes; shelf prices are per stage.
+	_label_shop_displays()
 
 
 func to_save() -> Dictionary:

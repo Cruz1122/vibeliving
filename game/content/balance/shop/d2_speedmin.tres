@@ -8,7 +8,12 @@ id = &"speedmin"
 display_name = "Speedmin"
 shop_id = &"d2"
 category = &"consumable"
-price = 40
+price = 70
+stage_prices = Dictionary[StringName, int]({
+&"freelancer": 70,
+&"startup": 240,
+&"enterprise": 750
+})
 min_stage = &"freelancer"
 resellable = false
 resell_ratio = 0.0

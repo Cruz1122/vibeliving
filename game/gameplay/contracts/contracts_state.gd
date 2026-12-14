@@ -41,7 +41,9 @@ const STATUS_DELIVERED: StringName = &"delivered"
 const STATUS_CANCELLED: StringName = &"cancelled"
 const STATUS_LOST: StringName = &"lost"
 const INTRO_CONTRACT_ID: StringName = &"intro_dashboard_chispazo"
-const INTRO_MIN_PAYOUT: int = 120
+## Floor of the intro payout: the starting debt (-80) plus the Freelancer
+## Speedmin price (70), so the first project always funds the tutorial can.
+const INTRO_MIN_PAYOUT: int = 150
 ## Statuses a contract can only reach after it was accepted. A cancelled
 ## contract may or may not have been accepted.
 const ACCEPTED_STATUSES: Array[StringName] = [
