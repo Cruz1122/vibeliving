@@ -2674,7 +2674,7 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 	# cache the old floor for good. The physics server only sees a new body on its next
 	# step, so the graphs are dropped once more then.
 	invalidate_office_navigation()
-	if is_inside_tree():
+	if is_inside_tree() and not get_tree().physics_frame.is_connected(invalidate_office_navigation):
 		get_tree().physics_frame.connect(invalidate_office_navigation, CONNECT_ONE_SHOT)
 	return model
 
