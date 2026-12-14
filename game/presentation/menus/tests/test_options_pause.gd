@@ -166,7 +166,7 @@ func _test_graphics() -> void:
 	options.open_page(&"graphics")
 	await process_frame
 	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
-	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with 2× MSAA")
+	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with MSAA 1 (2×)")
 	options.get_node("%PresetEpic").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
 	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
