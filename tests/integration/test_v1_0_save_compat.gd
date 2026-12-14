@@ -60,6 +60,9 @@ func _check_run(flow: Node) -> void:
 		var employee: Dictionary = employees[0]
 		_check(employee.id == &"employee_1" and employee.station_id == &"desk_unit_6", "the employee keeps the desk")
 		_check(employee.project_id == PROJECT and employee.salary == 300, "the employee keeps the project and salary")
+		var box: Dictionary = flow.company.to_save().get("pay_boxes", {}).get(employee.id, {})
+		_check(box.get("acknowledged", null) == false and int(box.get("missed", -1)) >= 0,
+			"a v1.0.0 pay box loads with the acknowledgment defaulted")
 
 
 func _check(condition: bool, message: String) -> void:
