@@ -452,6 +452,7 @@ func _ready() -> void:
 	_phone.contract_reject_requested.connect(_reject_contract)
 	_phone.contract_cancel_requested.connect(_cancel_contract)
 	_phone.delivery_requested.connect(_deliver_contract)
+	_phone.set_contract_locked(ContractsState.INTRO_CONTRACT_ID, true)
 	_phone.scrolltok_start_requested.connect(_set_scrolltok.bind(true))
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
 	_phone.mute_requested.connect(_audio.set_notifications_muted)
@@ -4643,12 +4644,16 @@ func _say_self(line: String) -> void:
 	_audio.speak("Protagonista", line)
 
 
+## The tutorial contract cannot be dropped: missions and the shop unlock wait on it.
 func _reject_contract(id: StringName) -> void:
+	if id == ContractsState.INTRO_CONTRACT_ID:
+		return
 	contracts.cancel(id)
 
 
 func _cancel_contract(id: StringName) -> void:
-	contracts.cancel(id)
+	if id != ContractsState.INTRO_CONTRACT_ID:
+		contracts.cancel(id)
 	_phone.set_contract_state(id, contracts.get_status(id))
 
 

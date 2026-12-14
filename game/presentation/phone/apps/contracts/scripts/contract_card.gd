@@ -76,6 +76,7 @@ var _confirm: Button
 
 ## Shows [param entry]: {id, client, summary, payment, deadline, work_required,
 ## expected_quality, difficulty, pending} and, for projects, {work_done, state, near}.
+## An optional `locked: true` (the tutorial contract) hides Rechazar and Cancelar.
 ## [param kind] is [constant OFFER] or [constant CONTRACT] and cannot change later.
 func show_entry(kind: StringName, entry: Dictionary) -> void:
 	if _client == null:
@@ -149,6 +150,8 @@ static func thousands(value: int) -> String:
 func _allows(action: StringName) -> bool:
 	if _entry.is_empty() or _pending() != &"":
 		return false
+	if _entry.get("locked", false) and (action == &"reject" or action == &"cancel"):
+		return false
 	if _kind == OFFER:
 		return action == &"accept" or action == &"reject"
 	if action == &"deliver" and get_state() == &"late" and not _work_complete():
@@ -177,11 +180,13 @@ func _refresh_actions() -> void:
 		_reject.disabled = not _allows(&"reject")
 		_accept.text = "Enviando…" if pending != &"" else "Aceptar"
 		_reject.text = "Espera" if pending != &"" else "Rechazar"
+		_reject.visible = not _entry.get("locked", false)
 		return
 	_deliver.disabled = not _allows(&"deliver")
 	_cancel.disabled = not _allows(&"cancel")
 	_deliver.text = "Enviando…" if pending == &"deliver" else ("Espera" if pending != &"" else "Entregar")
 	_cancel.text = "Enviando…" if pending == &"cancel" else ("Espera" if pending != &"" else "Cancelar")
+	_cancel.visible = not _entry.get("locked", false)
 	_confirm_box.visible = _confirming
 	_actions_row.visible = not _confirming and STATE_ACTIONS.has(get_state())
 
