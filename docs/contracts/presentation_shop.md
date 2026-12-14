@@ -80,7 +80,7 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 
 | Export | Default | Meaning |
 |---|---|---|
-| `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or the `interact` action (right click). |
+| `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or the `interact` action (E by default). |
 | `list_max_height`, `list_min_height` | `360`, `140` px | `# PROVISIONAL (R5)`. |
 
 ### Catalog (`shop_catalog.tscn`) — retired
@@ -122,7 +122,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 **Esc.** The label never touches Esc, also while holding: the game pauses as usual (CTL-010). While the sell panel is visible, it consumes the press in `_input` and marks it as handled, so no `_unhandled_input`, `_shortcut_input` or `_unhandled_key_input` pause handler receives it. A pause handler must not poll `Input.is_action_just_pressed(&"pause")`, which no screen can block.
 
-**Right click.** The press reaches the label only through R1: R1 routes `FpsController.interaction_triggered` to `start_purchase_hold()`, so one press has one effect (CTL-011). The label then only polls whether `interact_action` is still held.
+**Interact key.** The press reaches the label only through R1: R1 routes `FpsController.interaction_triggered` to `start_purchase_hold()`, so one press has one effect (CTL-011). The label then only polls whether `interact_action` is still held.
 
 ## Invariants
 
