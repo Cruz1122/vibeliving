@@ -13,7 +13,7 @@ extends Resource
 @export var stage: StringName = &"freelancer"
 ## True only for the mandatory introduction contract that clears the initial debt.
 @export var is_intro: bool = false
-## Short humorous contract title displayed in Chateo and contract lists.
+## Short humorous contract title displayed in Mensajes and contract lists.
 @export var title: String = ""
 ## Full humorous brief describing the requested dashboard and client quirks.
 @export_multiline var description: String = ""

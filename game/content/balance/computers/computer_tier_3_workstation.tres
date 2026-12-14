@@ -6,7 +6,7 @@
 script = ExtResource("1_schema")
 id = &"computer_workstation"
 tier = 3
-display_name = "Workstation"
+display_name = "Estación de trabajo"
 price = 3000
 equipment_factor = 1.5
 min_stage = &"startup"

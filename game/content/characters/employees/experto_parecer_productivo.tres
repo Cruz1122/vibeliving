@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_employee")
 archetype_id = &"experto_parecer_productivo"
-display_name = "Experto en Parecer Productivo"
+display_name = "Experto en parecer productivo"
 level = &"intermediate"
 speech_style = "Elocuente en excusas corporativas; suelta frases inspiradoras en Crews, siempre dice estar destrabando bloqueos y deja abierta una gráfica llamativa en pantalla."
 behavior_note = "Alta dependencia de ScrollTok y baja disciplina sin supervisión: apenas el jefe sale de la habitación se encorva a ver el celular bajo el escritorio, pero al volver finge teclear con fervor."

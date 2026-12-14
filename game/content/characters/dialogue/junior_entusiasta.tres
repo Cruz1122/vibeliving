@@ -53,7 +53,7 @@ npc_reply = "Todavía no. Pero si lo repito suficiente en Crews, capaz."
 [resource]
 script = ExtResource("1_bank")
 character_id = &"junior_entusiasta"
-display_name = "Junior Entusiasta"
+display_name = "Junior entusiasta"
 npc_lines = PackedStringArray("¡Esto está increíble! Lo publiqué en Crews. ¿Ya somos unicornio?", "Cada tablero es una oportunidad. Este también, aunque se parezca al de ayer.", "Aprendí una forma nueva de pedirle el trabajo a la máquina. ¿La estrenamos?", "Le puse un cohete al mensaje de Crews. Creo que ahora sí somos startup.", "Si esto sale bien, lo celebro en Crews. Si sale mal, también. Hay que mantener la marca.", "A veces me canso de celebrar. Pero no se lo digo a nadie.")
 player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

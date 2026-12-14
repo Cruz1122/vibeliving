@@ -12,5 +12,5 @@ price = 300
 min_stage = &"freelancer"
 resellable = true
 resell_ratio = 0.5
-description = "Equipo portátil de entrada de Ntronix compatible con estaciones básicas."
+description = "Portátil básico de Ntronix para la estación de entrada de la oficina."
 is_provisional = true
