@@ -90,7 +90,7 @@ func _run() -> void:
 	manager.report(&"event:interact", 1.0)
 	await create_timer(1.4).timeout
 	_check(manager.get_current_mission().id == &"m02_phone_unemployment", "M01 advances to M02 after its hold")
-	_check(tracker.get_title_text() == "El teléfono del desempleo", "M02 appears in the tracker")
+	_check(tracker.get_title_text() == "El celular del desempleo", "M02 appears in the tracker")
 	_check(tracker.get_model_preview().visible, "M02 shows its phone model")
 	var preview: MissionModelPreview = tracker.get_model_preview()
 	_check(preview.get_viewport_node() != null and preview.get_viewport_node().transparent_bg,
