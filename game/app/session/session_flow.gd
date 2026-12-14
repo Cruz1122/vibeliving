@@ -400,6 +400,8 @@ func _ready() -> void:
 	for id: StringName in providers:
 		session.save_service.register_provider(id, providers[id])
 	session.save_service.finished_source = func() -> bool: return _ending_complete
+	session.save_service.save_failed.connect(_on_save_failed)
+	_client_visits.visit_missed.connect(_on_visit_missed)
 	progression.ending_triggered.connect(_play_ending)
 	add_child(session)
 	session.clock.set_process(false)
@@ -422,7 +424,7 @@ func _ready() -> void:
 	_title.new_game_requested.connect(_prepare_new)
 	_title.continue_requested.connect(_prepare_continue)
 	_title.exit_transition_finished.connect(_begin_play)
-	_title.quit_requested.connect(get_tree().quit)
+	_title.quit_requested.connect(_quit_game)
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
 
@@ -430,7 +432,7 @@ func _ready() -> void:
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
 	_pause.load_game_requested.connect(_load_game_from_pause)
-	_pause.quit_requested.connect(get_tree().quit)
+	_pause.quit_requested.connect(_quit_game)
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
@@ -667,12 +669,14 @@ func _process(delta: float) -> void:
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
 	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
 	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] \
-			and not talking and not is_instance_valid(_daily_table):
+			and not talking:
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		session.flush_autosave()
 	# Losing window focus pauses the exploration, exactly like pressing pause.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _view == View.WORLD:
 		_pause_game()
@@ -1116,9 +1120,10 @@ func _finish_story(_id: StringName) -> void:
 func _begin_sawing_meeting(
 	meeting_id: StringName,
 	contract_id: StringName,
-	context: StringName
+	context: StringName,
+	also_contract_ids: Array[StringName] = []
 ) -> bool:
-	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day()):
+	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day(), also_contract_ids):
 		push_warning("SessionFlow: could not start meeting '%s' for '%s'" % [meeting_id, contract_id])
 		return false
 	var lines := aserrador_meeting.get_lines()
@@ -1174,7 +1179,7 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	elif result == AserradorRules.RESULT_FAILED:
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	if mode == AserradorRules.CONTEXT_DAILY and is_instance_valid(_daily_table):
-		_finish_office_daily()
+		_finish_office_daily(result)
 	else:
 		_tell_meeting_result(mode, result)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
@@ -1695,8 +1700,15 @@ func _maybe_show_mission_briefing() -> void:
 ## Pause → Título (concept B, 7/12): back to the title without saving; the day is
 ## lost, as the pause warns (the game only saves when sleeping).
 func _back_to_title() -> void:
+	# A sleep in this same frame has only queued its autosave; the reload frees it.
+	session.flush_autosave()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _quit_game() -> void:
+	session.flush_autosave()
+	get_tree().quit()
 
 
 func _pause_game() -> void:
@@ -2350,6 +2362,10 @@ func _advance_client_visit() -> void:
 				and not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) and not _sequence_active():
 			_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
 			return
+		# A visitor sent off at closing time stays off: the appointment or request is still
+		# pending, and spawning again would only bring a client that never leaves.
+		if clock.get_hour_float() >= float(ClientVisits.LEAVE_HOUR):
+			return
 		var upcoming := appointments.due(day, Appointments.HOUR)
 		if not upcoming.is_empty() and (clock.get_hour_float() >= float(Appointments.HOUR) - 0.5 \
 				or clock.get_hour() < GameClock.WAKE_HOUR):
@@ -2364,6 +2380,37 @@ func _advance_client_visit() -> void:
 		_listen_for_client()
 	elif change == "leave" and not _client_meeting_open:
 		_send_client_away()
+
+
+## The sleep fade covers the HUD, so a notice raised by a day change waits for it.
+## clock.sleep() emits the day change before _begin_sleep marks the fade as running,
+## so wait one frame before looking at the flag.
+func _announce_after_fade(text: String) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	while _fade_running and is_inside_tree():
+		await get_tree().process_frame
+	if is_inside_tree():
+		_flash_prompt(text)
+
+
+func _on_save_failed(_error: Error) -> void:
+	_announce_after_fade("No se pudo guardar la partida. Revisa el espacio del disco.")
+
+
+func _on_visit_missed(project: StringName, client_name: String) -> void:
+	_phone.add_chat_message(
+		StringName("visit_missed:%s:%d" % [project, session.clock.get_day()]),
+		client_name,
+		"Fui a la reunión y no pude hablar contigo. Se cancela el encargo."
+	)
+	_announce_after_fade("%s se cansó de esperar. Se perdió el encargo." % client_name)
+
+
+func _client_name_of(project: StringName) -> String:
+	var profile := _content.get_client(contracts.get_client_id(project))
+	return "El cliente" if profile == null else profile.display_name
 
 
 func _spawn_negotiation_visitor(project: StringName, scope_request: StringName = &"") -> void:
@@ -4376,9 +4423,10 @@ func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
-	_client_visits.on_day(day)
+	_client_visits.on_day(day, _world)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
+		_client_visits.report_missed(lost_id, _client_name_of(lost_id))
 		contracts.mark_lost(lost_id)
 		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_before(day)
@@ -4940,10 +4988,7 @@ func _team_meeting_pending() -> bool:
 	if progression.get_stage() == CompanyProgression.STAGE_FREELANCER \
 			or hour < DailyMeetings.OPEN_HOUR or hour >= DailyMeetings.DUE_HOUR:
 		return false
-	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_meetings():
-		if meeting.get_day() == clock.get_day() and meeting.get_state() == DailyMeetings.STATE_ATTENDED:
-			return false
-	return true
+	return not daily_meetings.is_team_meeting_done(clock.get_day())
 
 
 ## The office banner only shows when a team meeting is pending, the company has
@@ -5041,7 +5086,9 @@ func _update_daily_gathering(delta: float) -> void:
 	var meeting := _daily_pending
 	_daily_pending = null
 	_meeting_contract = meeting.get_project_id()
-	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY):
+	# One table meeting covers every pending project (BUG-D5).
+	var also := daily_meetings.get_team_project_ids(session.clock.get_day())
+	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY, also):
 		_end_meeting()
 
 
@@ -5054,9 +5101,14 @@ func _daily_attendees() -> Array[StringName]:
 	return seated
 
 
-func _finish_office_daily() -> void:
+## The team always counts as having met; the productivity boost is the reward for
+## winning the meeting (BAL-D8 A), so a failed one gives none and says so.
+func _finish_office_daily(result: StringName) -> void:
 	var attendees := _daily_attendees()
 	daily_meetings.attend_team(session.clock.get_day())
+	if result == AserradorRules.RESULT_FAILED:
+		_flash_prompt("Reunión fallida · %d asistentes: sin bonus de productividad" % attendees.size())
+		return
 	company.boost_daily_attendees(attendees)
 	_flash_prompt("Reunión lista · %d asistentes: +25 %% de productividad durante 2 horas" % attendees.size())
 
@@ -5128,12 +5180,10 @@ func _daily_meeting_is_open(meeting: DailyMeetings.DailyMeeting) -> bool:
 	return not (meeting.get_day() == session.clock.get_day() and hour >= GameClock.WAKE_HOUR and hour < 9)
 
 
+## Crews Atender starts the Aserrador meeting even in a physical office, without
+## the table and its +25 % boost (OQ-25, X-D8). The meeting counts as attended
+## only once it has started, so a failed start leaves the card pending.
 func _on_meeting_attend_requested(meeting_id: StringName) -> void:
-	if not _physical_doors.is_empty():
-		if _view == View.PHONE:
-			_close_overlay()
-		_flash_prompt("Mira la mesa de reuniones y pulsa %s de 09:00 a 13:00." % action_glyph(&"interact"))
-		return
 	if _refuse_closed_meeting(meeting_id):
 		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
@@ -5141,15 +5191,22 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Termina lo que estás haciendo primero.")
 		return
 	var meeting := daily_meetings.get_meeting(meeting_id)
-	if meeting == null or not daily_meetings.attend(meeting_id):
+	if meeting == null or not meeting.is_pending():
 		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("Esa reunión ya no está disponible.")
 		return
 	if _view == View.PHONE:
 		_close_overlay()
-	if not _begin_sawing_meeting(meeting_id, meeting.get_project_id(), AserradorRules.CONTEXT_DAILY):
+	# A table gathering in progress is abandoned: the card starts the meeting.
+	_release_daily_staff()
+	# The result message is filed under this project; _end_meeting clears it (also on a failed start).
+	_meeting_contract = meeting.get_project_id()
+	if not _begin_sawing_meeting(meeting_id, _meeting_contract, AserradorRules.CONTEXT_DAILY):
 		_end_meeting()
+		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
+		return
+	daily_meetings.attend(meeting_id)
 
 
 func _on_meeting_skip_requested(meeting_id: StringName) -> void:

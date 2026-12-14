@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_test_recovery_perfect_partial_and_failure()
 	_test_scope_change_leaves_the_conditions_to_163()
 	_test_daily_failure_never_loses_the_contract()
+	_test_team_daily_applies_the_phrases_to_every_listed_project()
 	_test_cancel_applies_nothing()
 	_test_real_bank_feeds_normal_and_recovery_lines()
 	_test_accept_before_day_three_requests_no_meeting()
@@ -273,6 +274,30 @@ func _test_daily_failure_never_loses_the_contract() -> void:
 	_check(contracts.get_status(CONTRACT) == ContractsState.STATUS_ACTIVE, "a failed daily keeps the contract active")
 	_check(contracts.get_quality(CONTRACT) == 68.0, "the daily misses apply their quality deltas")
 	_check(contracts.get_work_required(CONTRACT) == 125.0, "the daily miss applies its work delta")
+
+
+func _test_team_daily_applies_the_phrases_to_every_listed_project() -> void:
+	var contracts: ContractsState = _new_contracts()
+	_add_contract(contracts)
+	_add_contract(contracts, OTHER, OTHER_CLIENT)
+	var bank: AserradorPhraseBankData = _bank([
+		_phrase(&"daily_quality", RulesScript.CONTEXT_DAILY, &"quality", 5.0, -5.0),
+		_phrase(&"daily_work", RulesScript.CONTEXT_DAILY, &"work_units", -25.0, 25.0),
+		_phrase(&"daily_quality_2", RulesScript.CONTEXT_DAILY, &"quality", 7.0, -7.0),
+	])
+	var meeting: AserradorMeeting = _new_meeting(contracts, bank)
+	var also: Array[StringName] = [OTHER, CONTRACT, &"unknown_project"]
+	_check(meeting.start(MEETING, CONTRACT, RulesScript.CONTEXT_DAILY, 0, also), "a team daily starts with several projects")
+	_check(meeting.close() == RulesScript.RESULT_FAILED, "an unanswered team daily fails")
+	_check(contracts.get_quality(CONTRACT) == 68.0, "the first project takes the phrase deltas once")
+	_check(contracts.get_quality(OTHER) == 68.0, "the second project takes the same phrase deltas")
+	_check(contracts.get_work_required(OTHER) == 125.0, "the second project takes the work delta")
+
+	var single: AserradorMeeting = _new_meeting(contracts, bank)
+	single.start(MEETING, CONTRACT, RulesScript.CONTEXT_DAILY)
+	single.close()
+	_check(contracts.get_quality(CONTRACT) == 56.0 and contracts.get_quality(OTHER) == 68.0,
+		"a meeting started without extra projects touches only its own contract")
 
 
 func _test_cancel_applies_nothing() -> void:

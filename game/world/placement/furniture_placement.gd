@@ -4,6 +4,8 @@ signal confirmed(item: int, pose: Transform3D, wall_mounted: bool)
 
 const REACH := 8.0
 const CLEARANCE := 0.025
+## Overlaps read per clearance check; characters among them are skipped.
+const MAX_CLEARANCE_HITS := 32
 const GREEN := Color(0.21, 0.93, 0.48, 0.57)
 const RED := Color(1.0, 0.24, 0.26, 0.57)
 const WALL_DECOR: Array[StringName] = [
@@ -152,11 +154,15 @@ func _set_preview_color(color: Color) -> void:
 	_material.emission = color
 
 
+## Probes sit around the model's AABB centre: a model whose origin is not its centre
+## would otherwise sample floor beside its real footprint.
 func _has_support(direction: Vector3, bounds: AABB) -> bool:
 	var plane := Vector2(bounds.size.x, bounds.size.y if _wall_mode else bounds.size.z) * 0.45
+	var centre := bounds.get_center()
 	for x in [-plane.x, plane.x]:
 		for edge in [-plane.y, plane.y]:
-			var local := Vector3(x, bounds.get_center().y + edge, 0) if _wall_mode else Vector3(x, 0, edge)
+			var local := Vector3(centre.x + x, centre.y + edge, 0) if _wall_mode \
+				else Vector3(centre.x + x, 0, centre.z + edge)
 			var corner := preview.to_global(local)
 			var hit := _ray(corner, corner + direction * 0.09)
 			if hit.is_empty() or Vector3(hit.normal).dot(-direction) < 0.95:
@@ -166,14 +172,17 @@ func _has_support(direction: Vector3, bounds: AABB) -> bool:
 	return true
 
 
+## Characters never block a spot: the player's own capsule reaches a preview aimed near
+## their feet, and visitors walk away. CharacterBody3D is the player, clients and pedestrians.
 func _is_clear(bounds: AABB) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _box
 	query.transform = Transform3D(preview.global_basis, preview.to_global(bounds.get_center()))
 	query.collision_mask = 1
 	var space := get_world_3d().direct_space_state
-	if not space.intersect_shape(query, 1).is_empty():
-		return false
+	for hit: Dictionary in space.intersect_shape(query, MAX_CLEARANCE_HITS):
+		if not hit.collider is CharacterBody3D:
+			return false
 	query.collision_mask = preload("res://game/world/environment/model_playtest_door.gd").PLACEMENT_LAYER
 	query.collide_with_bodies = false
 	query.collide_with_areas = true

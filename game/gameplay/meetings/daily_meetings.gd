@@ -189,31 +189,55 @@ func attend(meeting_id: StringName) -> bool:
 
 
 ## One in-person meeting covers the office's pending agenda. If all projects
-## finished before the team sat down, the staff can still hold their daily.
+## finished before the team sat down, the staff can still hold their daily; that
+## meeting is a detached object. Nothing is recorded until [method attend_team],
+## so a gathering that never starts leaves the board as it was.
 func team_meeting(day: int, hour: int) -> DailyMeeting:
 	if _stage == STAGE_FREELANCER or hour < int(_config["open_hour"]) or hour >= int(_config["due_hour"]):
 		return null
 	advance_hour(day, hour)
+	if is_team_meeting_done(day):
+		return null
+	var agenda := _team_agenda(day)
+	if not agenda.is_empty():
+		return agenda[0]
+	return DailyMeeting.new(_team_meeting_id(day), EMPTY_ID, EMPTY_ID, day)
+
+
+## Projects whose daily is still pending on [param day] and that a team meeting
+## would cover, in project order. The one table meeting applies to all of them.
+func get_team_project_ids(day: int) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for meeting: DailyMeeting in _team_agenda(day):
+		ids.append(meeting.get_project_id())
+	return ids
+
+
+## True when the team daily of [param day] has nothing left to do: a meeting was
+## attended and no project is waiting. Attending one project from Crews leaves
+## the table daily open for the others.
+func is_team_meeting_done(day: int) -> bool:
+	var attended := false
 	for meeting: DailyMeeting in get_meetings():
 		if meeting.get_day() == day and meeting.get_state() == STATE_ATTENDED:
-			return null
-	for meeting: DailyMeeting in get_pending_meetings():
-		var status := _contracts.get_status(meeting.get_project_id())
-		if meeting.get_day() == day and status in [
-			ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY, ContractsState.STATUS_LATE,
-		]:
-			return meeting
-	var id := StringName("daily_team_%d" % day)
-	if not _meetings.has(id):
-		_meetings[id] = DailyMeeting.new(id, EMPTY_ID, EMPTY_ID, day)
-		_order.append(id)
-	return _meetings[id]
+			attended = true
+	return attended and _team_agenda(day).is_empty()
 
 
+## Marks the team daily attended: every pending meeting of [param day], or, when
+## no project was waiting, one synthetic meeting that records that the staff met.
 func attend_team(day: int) -> void:
+	var attended := false
 	for meeting: DailyMeeting in get_pending_meetings():
 		if meeting.get_day() == day:
-			attend(meeting.get_id())
+			attended = attend(meeting.get_id()) or attended
+	var id := _team_meeting_id(day)
+	if attended or _meetings.has(id):
+		return
+	var synthetic := DailyMeeting.new(id, EMPTY_ID, EMPTY_ID, day)
+	_meetings[id] = synthetic
+	_order.append(id)
+	_set_state(synthetic, STATE_ATTENDED)
 
 
 ## Skips a pending meeting: the project loses [code]skip_quality_delta[/code] and
@@ -416,6 +440,21 @@ func _publish_day(day: int) -> void:
 		)
 		_meetings[meeting_id] = meeting
 		_order.append(meeting_id)
+
+
+func _team_agenda(day: int) -> Array[DailyMeeting]:
+	var agenda: Array[DailyMeeting] = []
+	for meeting: DailyMeeting in get_pending_meetings():
+		var status := _contracts.get_status(meeting.get_project_id())
+		if meeting.get_day() == day and status in [
+			ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY, ContractsState.STATUS_LATE,
+		]:
+			agenda.append(meeting)
+	return agenda
+
+
+func _team_meeting_id(day: int) -> StringName:
+	return StringName("daily_team_%d" % day)
 
 
 func _require_pending(meeting_id: StringName) -> DailyMeeting:
