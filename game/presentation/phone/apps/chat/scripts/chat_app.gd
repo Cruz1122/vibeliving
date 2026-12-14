@@ -22,8 +22,8 @@ extends Control
 ## on the one that does (Chateo until R5 decides in #144). The team view (#138) is
 ## hosted the same way, through [method set_team] (Crews, OQ-14), and so are the daily
 ## meetings (#203), through [method set_meetings].
-## #189: change requests arrive as cards in the client's Crews conversation
-## ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
+## #189: change requests arrive as cards in the client's conversation of the app the
+## phone routes them to (Mensajes, UX-D1 B) ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
 ## line ([method set_reputation]); a client's answer after a delivery names the lateness
 ## and the quality under its text (the message's `delivery_note`).
 

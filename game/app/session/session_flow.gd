@@ -269,6 +269,9 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## Employees whose pay box was already synced this session: only a notice that appears
+## after that is announced, so a load rebuilds old notices quietly.
+var _pay_synced: Dictionary = {}
 ## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
 var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
@@ -4104,7 +4107,7 @@ func _mount_physical_offices() -> void:
 	company.employee_startled.connect(_on_employee_startled)
 	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
-	_phone.chat_reply_chosen.connect(_on_pay_reply)
+	_phone.crews_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
 		door.access_requested.connect(_open_office.bind(stage))
@@ -4461,17 +4464,24 @@ func _resolve_computer_station(unit: int) -> bool:
 func _sync_pay_message(employee: Dictionary) -> void:
 	var missed: int = company.get_pay_box(employee.id).missed
 	var current: StringName = _pay_messages.get(employee.id, &"")
+	var announce: bool = _pay_synced.has(employee.id) and _crews_available()
+	_pay_synced[employee.id] = true
 	if missed == 0:
 		if current != &"":
 			_phone.set_reply_options(current, PackedStringArray())
 			_pay_messages.erase(employee.id)
 		return
 	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
-	if id == current:
+	# The notice shares Crews' bounded staff history: once newer messages push it out,
+	# post it again (quietly) so the pay box can still be acknowledged from the phone.
+	if id == current and _phone.has_crews_message(id):
 		return
+	announce = announce and id != current
 	_pay_messages[employee.id] = id
-	_phone.add_chat_message(id, employee.display_name,
-		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
+	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
+		"body": "Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?",
+		"notify": missed > 0}, announce)
 	if missed > 0:
 		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
 
@@ -4600,7 +4610,7 @@ func _open_office_assignment(unit: int) -> void:
 			_flash_prompt("Puesto de %s" % employee.display_name)
 			return
 	if employees.is_empty():
-		_flash_prompt("Contrata primero en Mensajes → Equipo")
+		_flash_prompt("Contrata primero en %s → Equipo" % _phone.APP_NAMES[_phone.team_app])
 		return
 	_office_assignment.clear()
 	_office_assignment.set_meta(&"station", station)
@@ -4984,7 +4994,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif mode == AserradorRules.CONTEXT_RECOVERY:
 		if not aserrador_meeting.was_recovery_settled():
-			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 			flash = "%s: la recuperación no se pudo registrar." % client
 		elif result == AserradorRules.RESULT_PERFECT:
 			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
@@ -4996,11 +5006,11 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			body = "No se pudo salvar: el contrato se pierde y perdiste 15 de confianza."
 			flash = "%s: se perdió el contrato." % client
 	elif result == AserradorRules.RESULT_FAILED:
-		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
+		body = "Eso no salió. El encargo sigue como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 		flash = "La reunión no salió."
 	else:
-		body = "Listo. La reunión quedó. Revisa el encargo en Mensajes."
-		flash = "Reunión lista. Revisa Mensajes."
+		body = "Listo. La reunión quedó. Revisa el encargo en %s." % _phone.APP_NAMES[_phone.contracts_app]
+		flash = "Reunión lista. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 	_phone.add_chat_message(
 		StringName("meeting_result:%s:%d" % [_meeting_contract, session.clock.get_day()]),
 		client, body
