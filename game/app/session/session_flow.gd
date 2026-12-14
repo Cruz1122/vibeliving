@@ -5162,7 +5162,9 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 		_close_overlay()
 	# A table gathering in progress is abandoned: the card starts the meeting.
 	_release_daily_staff()
-	if not _begin_sawing_meeting(meeting_id, meeting.get_project_id(), AserradorRules.CONTEXT_DAILY):
+	# The result message is filed under this project; _end_meeting clears it (also on a failed start).
+	_meeting_contract = meeting.get_project_id()
+	if not _begin_sawing_meeting(meeting_id, _meeting_contract, AserradorRules.CONTEXT_DAILY):
 		_end_meeting()
 		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
