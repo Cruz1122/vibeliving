@@ -30,6 +30,8 @@ func _initialize() -> void:
 	_test_obligation_allows_negative_balance()
 	_test_obligation_applies_once()
 	_test_ids_are_shared_across_movements()
+	_test_applied_ids_stay_bounded_over_a_long_run()
+	_test_replays_of_today_and_yesterday_are_rejected()
 	_test_debt_never_accrues_interest()
 	_test_instances_are_independent()
 	_test_initial_balance_can_be_injected()
@@ -167,6 +169,38 @@ func _test_ids_are_shared_across_movements() -> void:
 	_check(not economy.charge_obligation(10, ID_INTRO_CONTRACT), "the same id cannot pay an obligation")
 	_check(economy.get_balance() == 150, "the three movements stay applied once each")
 	_check(_events == [150], "only the accepted movement emitted an event")
+
+
+## A07-008: a long run keeps only two days of movement ids, not every id ever.
+func _test_applied_ids_stay_bounded_over_a_long_run() -> void:
+	var economy: EconomyState = _new_state(0)
+	for day: int in range(1, 1001):
+		economy.begin_day(day)
+		economy.credit(100, StringName("contract_delivery:%d" % day))
+		economy.charge_obligation(40, StringName("company_payroll_%d" % day))
+		economy.try_purchase(10, StringName("inventory_buy:%d" % day))
+	var saved: Dictionary = economy.to_save()
+	var kept: int = saved["applied_ids"].size() + saved.get("previous_ids", []).size()
+	_check(kept == 6, "after 1000 days only today's and yesterday's ids are kept (got %d)" % kept)
+	_check(economy.get_balance() == 1000 * 50, "every day applied its movements once")
+
+
+func _test_replays_of_today_and_yesterday_are_rejected() -> void:
+	var economy: EconomyState = _new_state(1000)
+	economy.begin_day(5)
+	_check(economy.charge_obligation(40, &"company_payroll_5"), "day 5 payroll is charged")
+	economy.begin_day(6)
+	_check(not economy.charge_obligation(40, &"company_payroll_5"), "yesterday's payroll is not charged again")
+	_check(economy.charge_obligation(40, &"company_payroll_6"), "day 6 payroll is charged")
+	_check(not economy.charge_obligation(40, &"company_payroll_6"), "today's payroll is not charged again")
+	economy.begin_day(6)
+	economy.begin_day(5)
+	_check(not economy.charge_obligation(40, &"company_payroll_5"), "a replayed or past day change forgets nothing")
+	economy.begin_day(7)
+	_check(not economy.charge_obligation(40, &"company_payroll_6"), "day 6 is still yesterday on day 7")
+	_check(not economy.to_save()["applied_ids"].has(&"company_payroll_5"), "day 5 ids are pruned on day 7")
+	_check(not economy.to_save()["previous_ids"].has(&"company_payroll_5"), "day 5 ids are not kept as yesterday")
+	_check(economy.get_balance() == 1000 - 80, "only the two first payrolls were charged")
 
 
 func _test_debt_never_accrues_interest() -> void:

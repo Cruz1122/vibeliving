@@ -19,7 +19,7 @@ Menú dentro del mundo: carcasa vertical, barra de estado, pantalla de inicio co
 | `scripts/phone_team_stub.gd` | Solo playground y pruebas: equipo y herramientas simulados (#118, #119). |
 | `scripts/phone_notification_banner.gd` | Interno: aviso emergente que baja desde arriba al llegar un mensaje u oferta. |
 | `apps/scrolltok/scrolltok_app.tscn` | Interna: feed de ScrollTok (#16), clips dibujados de relleno. |
-| `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz, sin audio. |
+| `apps/stopify/stopify_app.tscn` | Interna: reproductor Stopify (#16), solo interfaz (el audio lo reproduce R1). |
 | `apps/flashlight/flashlight_app.tscn` | Interna: app **Linterna**; enciende y apaga la luz del celular. Sustituye el atajo `L`. |
 | `apps/placeholder_app.tscn` | Interna: app de respaldo para un id sin escena (las seis apps ya tienen la suya). |
 
@@ -40,7 +40,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/phone/phone_playground.ts
 
 ## LinkedOut (#15)
 
-`apps/linkedout/linkedout_app.tscn`: formulario (nombre y titular) → `linkedout_profile_submitted()`; el botón queda «Creando…» hasta `set_linkedout_profile_sent(true)`, y entonces se ve el perfil con «0 conexiones · 0 visitas» y la bandeja con un único mensaje: el spam genérico de «Melissa, del equipo de LinkedOut», con el nombre del jugador. Ningún cliente escribe nunca por LinkedOut («Mensajes de clientes: 0. Siempre 0.»). El nombre y el titular solo se muestran: no viajan en la señal ni tienen efecto en el juego.
+`apps/linkedout/linkedout_app.tscn`: formulario (nombre y titular) → `linkedout_profile_submitted(display_name, headline)`; el botón queda «Creando…» hasta `set_linkedout_profile_sent(true)`, y entonces se ve el perfil con «0 conexiones · 0 visitas» y la bandeja con un único mensaje: el spam genérico de «Melissa, del equipo de LinkedOut», con el nombre del jugador. Ningún cliente escribe nunca por LinkedOut («Mensajes de clientes: 0. Siempre 0.»). El nombre y el titular solo se muestran y no tienen efecto en el juego: viajan en la señal para que R1 los guarde y, al continuar, los devuelva con `set_linkedout_profile_text(display_name, headline)`.
 
 ## Apps como escenas hijas intercambiables
 
@@ -120,7 +120,7 @@ Decisión del equipo del 23/11 (cambio de contrato propuesto en #106):
 - **Clips de ScrollTok (#188):** seis escenas 3D low poly animadas, hechas con primitivas en `apps/scrolltok/scripts/scrolltok_clip_view.gd` (bicho que se triplica en un portátil, div que nunca se centra, gato revisor con gafas, burbujas de prompts con «líneas: 0», cohete «IA», teclado a las 3:00). Se renderizan a 1/4 de resolución con filtro *nearest*: pixeladas a propósito (`pixel_size` `# PROVISIONAL (R5)`). El orden se baraja por rondas y nunca repite el clip recién visto. Sin contenido de internet ni marcas reales.
 - **ScrollTok:** parado muestra un clip atenuado y el botón amarillo «Empezar a scrollear» → `scrolltok_start_requested` (queda «Cargando…» hasta `set_scrolltok_active(true)`). En marcha: barra de progreso del clip, avance solo cada `clip_seconds` (5 s `# PROVISIONAL (R5)`), rueda / flecha abajo / deslizar hacia arriba pasan al siguiente, columna lateral como la del feed real (avatar, me gusta, comentarios, guardar y compartir con su cantidad, disco de música). Con clips de video, si el dominio no la deja correr (corte de ScrollTok) muestra «ScrollTok no carga ahora. Prueba de nuevo.» y un botón «Reintentar», no una pantalla negra. Al reconstruirse la lista de Crews o Mensajes el foco de teclado o mando se queda en la misma fila. No hay botón «Parar»: salir de la app (Atrás / Inicio / Cerrar) emite `scrolltok_stop_requested` (una sola vez por sesión). Los clips son relleno satírico original en 3D low poly (ver «Clips de ScrollTok») `# PROVISIONAL (R5: contenido de ScrollTok)`. Sin efectos: la dopamina es de R2.
 - **Stopify:** lista de las canciones recibidas (el stub manda cinco «Relleno n»), fila actual en verde con «Sonando/Pausa» y barra inferior con ecualizador solo visual y botón reproducir/pausar. Toda pulsación solo pide (`stopify_play_requested(i)`, `stopify_pause_requested()`) y espera `set_stopify_state`. Un índice fuera de la lista se muestra como «ninguna» con aviso.
-- **Sin audio:** el celular no reproduce nada. Cuando R5 apruebe la licencia (#25), R1 reproduce la canción al recibir `stopify_play_requested` y la detiene con `stopify_pause_requested`.
+- **Audio:** la app no reproduce nada por sí misma; R1 (`AudioDirector`) reproduce la canción al recibir `stopify_play_requested` y la detiene con `stopify_pause_requested`. Las canciones son composiciones propias (`audio_catalog.gd`), no la música IA sin aprobar (#150).
 
 ## Navegación
 

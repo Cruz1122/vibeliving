@@ -1,6 +1,6 @@
 extends Control
 ## Title screen (GCD mockup, with life): a living 3D background, the curved
-## animated "VibeLiving" logo with floating tool tiles, the green "Haz click para
+## animated "VibeLiving" logo with floating tool tiles, the green "Haz clic para
 ## comenzar" button with a pulse and a shine, and the slogan.
 ## Once R1 passes the state of the save (set_save_status), the start button gives way
 ## to the entries "Cargar partida", "Nueva partida", "Opciones" and "Salir" (UIX-002). The menu never reads files.

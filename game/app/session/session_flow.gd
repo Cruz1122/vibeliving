@@ -130,6 +130,9 @@ var preview_all_shop_items := false
 var skip_intro_after_creation := false
 ## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
 static var debug_tools_gate := Callable()
+## Pause > Cargar partida (A01-004): the save the next flow continues from after
+## the scene reloads. One-shot: that flow clears it in _ready().
+static var _continue_after_reload := ""
 var waste_station_model: PackedScene = WASTE_MODEL:
 	set(value):
 		waste_station_model = value
@@ -371,6 +374,10 @@ func _ready() -> void:
 	policies = EnterprisePolicies.new(company, contracts)
 	policies.policy_changed.connect(_on_policy_changed)
 
+	var continue_after_reload := _continue_after_reload
+	_continue_after_reload = ""
+	if not continue_after_reload.is_empty():
+		save_path = continue_after_reload
 	session.save_service.save_path = save_path
 	var providers := {
 		&"economy": economy,
@@ -541,6 +548,8 @@ func _ready() -> void:
 	_fade.hide()
 	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
+	if not continue_after_reload.is_empty():
+		_continue_from_reload.call_deferred()
 
 
 func get_debug_console() -> DebugConsole:
@@ -807,13 +816,20 @@ func _prepare_new() -> void:
 	_start_loading(10.0)
 
 
-func _prepare_continue() -> void:
+func _prepare_continue() -> bool:
 	if session.save_service.load_game() != OK:
 		_title.set_save_status(&"CORRUPT")
 		_title.reset_title()
-		return
+		return false
 	_new_game = false
 	_start_loading(25.0)  # the save is already read
+	return true
+
+
+## The title's Continue path, without waiting for the title's exit transition.
+func _continue_from_reload() -> void:
+	if _prepare_continue():
+		_begin_play()
 
 
 ## Covers the title's exit and the synchronous world build below. The build runs
@@ -837,6 +853,7 @@ func _begin_play() -> void:
 		# Saves are only written after the introduction (on sleep), so a loaded run
 		# has seen S01 even when its section predates the scene record.
 		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
+		_phone.set_linkedout_profile_text(_milestones.profile_name, _milestones.profile_headline)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
@@ -1235,6 +1252,13 @@ func _finish_ending() -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 
+## Keeps the saved D2 shelves (A20-014) equal to the world's at every change,
+## so the autosave never needs to ask the world.
+func _record_d2_stock() -> void:
+	if _world.has_method(&"get_d2_stock_state"):
+		_milestones.d2_stock = _world.get_d2_stock_state()
+
+
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	if _world.has_signal(&"door_motion"):
@@ -1243,7 +1267,11 @@ func _mount_world() -> void:
 	if _world.has_method(&"office_entrance"):
 		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):
+		# The saved shelves first, so a restock day that has come refills them.
+		if _world.has_method(&"set_d2_stock_state"):
+			_world.set_d2_stock_state(_milestones.d2_stock)
 		_world.restock_d2(session.clock.get_day())
+		_record_d2_stock()
 	_purchase_notice = _mount(PROMPT) as Label
 	_purchase_notice.offset_top += 38
 	_purchase_notice.offset_bottom += 38
@@ -1678,49 +1706,22 @@ func _pause_game() -> void:
 	get_tree().paused = true
 
 
+## Reloads the scene and continues from the save through the title's Continue
+## path, so furniture, stations, the player, ScrollTok and the clock are rebuilt
+## exactly as a Continue builds them. If the load then fails, the player lands
+## on the title with the save marked as damaged, as after a failed Continue.
 func _load_game_from_pause() -> void:
 	if _view != View.PAUSE:
 		return
-	if session.save_service.load_game() != OK:
+	if not session.save_service.can_continue():
 		_pause.set_can_load_game(false)
 		return
-	_new_game = false
-	_refresh_after_pause_load()
-	_resume()
-
-
-func _refresh_after_pause_load() -> void:
-	_release_daily_staff()
-	_set_meeting_ray_clearance(false)
-	_client_visits.clear()
-	appointments.retry_interrupted(session.clock.get_day())
-	# Save providers restore without emitting every presentation signal; refresh the
-	# live consumers that are already mounted before resuming the restored run.
-	_configure_stage()
-	_sync_doors()
-	_phone.set_day(session.clock.get_day())
-	for id: StringName in contracts.get_contract_ids():
-		_refresh_contract(id, contracts.get_status(id))
-	_sync_daily_meetings()
-	_sync_scope_changes()
-	_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
-	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
-	for event_id: StringName in events.get_active_events():
-		hud.show_event_started(event_id, events.get_event_detail(event_id))
-	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
-	hud.set_balance(economy.get_balance())
-	_last_clock_minute = -1
-	_refresh_clock()
-	_sync_waste_console()
-	_sync_phone_appearance()
-	_refresh_quick_inventory()
-	_refresh_office_layout()
-	_team.refresh()
-	_briefing_read = null
-	_mission_manager.restore_or_bootstrap()
-	_restore_tutorial_speedmin_budget()
-	_label_shop_displays()
-	_wellbeing.refresh_psychosis()
+	_continue_after_reload = save_path
+	get_tree().paused = false
+	if get_tree().reload_current_scene() != OK:
+		_continue_after_reload = ""
+		get_tree().paused = true
+		_pause.set_can_load_game(false)
 
 
 func _resume() -> void:
@@ -1763,8 +1764,11 @@ func _on_phone_flashlight_requested(on: bool) -> void:
 	_audio.play_cue(&"ui_click")
 
 
-func _submit_profile() -> void:
+## The defaults keep zero-argument emitters (older tests and tools) working.
+func _submit_profile(display_name := "", headline := "") -> void:
 	_milestones.profile_submitted = true
+	_milestones.profile_name = display_name
+	_milestones.profile_headline = headline
 	_phone.set_linkedout_profile_sent(true)
 	_complete_profile_scene()
 
@@ -3203,6 +3207,7 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"":
 			if target.has_meta(&"d2_stock_unit"):
 				_world.take_d2_unit(target)
+				_record_d2_stock()
 			_purchase_notice.text = "Compraste %s" % product_name
 			_purchase_notice.remove_theme_color_override(&"font_color")
 			_label_shop_displays()
@@ -4363,6 +4368,8 @@ func _advance_office_work(whole_minutes := false) -> void:
 
 
 func _on_day_changed(day: int) -> void:
+	# First, so the day's charges below are recorded under the new day.
+	economy.begin_day(day)
 	_phone.set_day(day)
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
@@ -4375,6 +4382,7 @@ func _on_day_changed(day: int) -> void:
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
 		_world.restock_d2(day)
+		_record_d2_stock()
 	contracts.advance_day(day)
 	contracts.get_clients().recover_day()
 	company.advance_day(day)

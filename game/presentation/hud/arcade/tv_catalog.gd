@@ -32,11 +32,22 @@ const NAME_SIZE := 22
 const OPEN_RECT := Rect2(64, 534, 210, 54)
 const CREDITS_RECT := Rect2(290, 534, 180, 54)
 const DESC_W := 640.0
+const POINTER_MOVE_THRESHOLD := 12.0
 const ART_SIZE := Vector2i(480, 270)
 const CHROME_FONT: FontFile = preload("res://game/presentation/menus/assets/fonts/fredoka_variable.ttf")
 
 ## Snaps the focus and cross-fade animations.
-var reduce_motion: bool = false
+var reduce_motion: bool = false:
+	set(value):
+		if reduce_motion == value:
+			return
+		reduce_motion = value
+		if reduce_motion:
+			_snap_focus()
+			_fade = 1.0
+			_previous = _shown
+		if is_inside_tree():
+			queue_redraw()
 var index: int = 0
 var _icon_parts_drawn: Array[int] = [0, 0, 0, 0, 0]
 var _focus: Array[float] = [1.0, 0.0, 0.0, 0.0, 0.0]
@@ -45,7 +56,14 @@ var _previous: int = 0
 var _fade: float = 1.0
 var _hover: int = -1   # 0 Jugar, 1 Créditos
 var _button: int = 0   # keyboard focus in the button row
+var _pointer_pos: Vector2 = Vector2.INF
+var _pointer_anchor: Vector2 = Vector2.INF
+var _keyboard_owned: bool = false
+var _sources: Array[SubViewport] = []
+var _painters: Array[Control] = []
 var _art: Array[SubViewport] = []
+enum _ArtState { PENDING, SOURCE, BLUR, READY }
+var _art_state: _ArtState = _ArtState.PENDING
 
 
 func _ready() -> void:
@@ -53,23 +71,27 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 	mouse_filter = MOUSE_FILTER_STOP
 	mouse_exited.connect(_clear_hover)
+	visibility_changed.connect(_on_visibility_changed)
 	for card in TITLES.size():
 		var port := SubViewport.new()
 		port.name = "KeyArt%d" % card
 		port.size = ART_SIZE
 		port.disable_3d = true
-		port.render_target_update_mode = SubViewport.UPDATE_ONCE
+		port.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var painter := KeyArt.new()
 		painter.game = card
 		painter.size = Vector2(ART_SIZE)
 		port.add_child(painter)
 		add_child(port)
+		_sources.append(port)
+		_painters.append(painter)
 		# Second pass: a soft gaussian blur of the painted art at twice the size.
+		# Rendered once after KeyArt draws, then disabled until the art changes.
 		var soft := SubViewport.new()
 		soft.name = "KeyArtSoft%d" % card
 		soft.size = ART_SIZE * 2
 		soft.disable_3d = true
-		soft.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		var blur := TextureRect.new()
 		blur.texture = port.get_texture()
 		blur.size = Vector2(ART_SIZE * 2)
@@ -84,6 +106,7 @@ func _ready() -> void:
 	_shown = index
 	_previous = index
 	_snap_focus()
+	_sync_art_viewports()
 
 
 static var _shared_blur: Shader
@@ -112,23 +135,76 @@ void fragment() {
 
 
 func _clear_hover() -> void:
+	_pointer_pos = Vector2.INF
+	if not _keyboard_owned:
+		_pointer_anchor = Vector2.INF
 	if _hover != -1:
 		_hover = -1
 		queue_redraw()
 
 
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_pointer_anchor = _pointer_pos
+		if _hover != -1:
+			_hover = -1
+	_sync_art_viewports()
+
+
+## Re-renders the key art and blurred backdrop SubViewports on the next visible frames.
+func refresh_key_art() -> void:
+	_art_state = _ArtState.PENDING
+	_sync_art_viewports()
+
+
+func _sync_art_viewports() -> void:
+	if not is_visible_in_tree():
+		for port in _sources:
+			port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		for soft in _art:
+			soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if _art_state != _ArtState.READY:
+			_art_state = _ArtState.PENDING
+
+
+func _advance_art_capture() -> void:
+	match _art_state:
+		_ArtState.PENDING:
+			for i in _sources.size():
+				_sources[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+				if i < _painters.size():
+					_painters[i].queue_redraw()
+			for soft in _art:
+				soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_art_state = _ArtState.SOURCE
+		_ArtState.SOURCE:
+			for port in _sources:
+				port.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			for soft in _art:
+				soft.render_target_update_mode = SubViewport.UPDATE_ONCE
+			_art_state = _ArtState.BLUR
+		_ArtState.BLUR:
+			for soft in _art:
+				soft.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			_art_state = _ArtState.READY
+			queue_redraw()
+
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	_advance_art_capture()
+	var changed := false
 	if index != _shown:
 		_previous = _shown
 		_shown = index
-		_fade = 0.0
-		_button = 0
+		_fade = 1.0 if reduce_motion else 0.0
+		changed = true
 	var moving := false
 	if reduce_motion:
-		_snap_focus()
-		_fade = 1.0
+		if _snap_focus() or _fade < 1.0:
+			_fade = 1.0
+			changed = true
 	else:
 		var k := 1.0 - exp(-delta * 14.0)
 		for card in _focus.size():
@@ -136,18 +212,24 @@ func _process(delta: float) -> void:
 			if absf(_focus[card] - target) > 0.002:
 				_focus[card] = lerpf(_focus[card], target, k)
 				moving = true
-			else:
+			elif _focus[card] != target:
 				_focus[card] = target
+				moving = true
 		if _fade < 1.0:
 			_fade = minf(_fade + delta * 3.5, 1.0)
 			moving = true
-	if moving or reduce_motion:
+	if moving or changed:
 		queue_redraw()
 
 
-func _snap_focus() -> void:
+func _snap_focus() -> bool:
+	var changed := false
 	for card in _focus.size():
-		_focus[card] = 1.0 if card == index else 0.0
+		var target := 1.0 if card == index else 0.0
+		if _focus[card] != target:
+			_focus[card] = target
+			changed = true
+	return changed
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -157,18 +239,31 @@ func _gui_input(event: InputEvent) -> void:
 	if point == Vector2.INF:
 		return
 	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
 		var hovering := 0 if OPEN_RECT.has_point(point) else (1 if CREDITS_RECT.has_point(point) else -1)
 		if hovering != _hover:
 			_hover = hovering
 			queue_redraw()
+		var deliberate := _is_deliberate_pointer_move(point, motion)
+		_pointer_pos = point
+		if not deliberate:
+			if _pointer_anchor == Vector2.INF:
+				_pointer_anchor = point
+			return
 		for card in TITLES.size():
-			if card_rect(card).has_point(point):
+			if _card_hit_rect(card).has_point(point):
+				_keyboard_owned = false
 				if index != card:
 					index = card
+					_button = 0
+					_pointer_anchor = point
 					queue_redraw()
 				return
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_keyboard_owned = false
+		_pointer_pos = point
+		_pointer_anchor = point
 		if OPEN_RECT.has_point(point):
 			selected.emit(index)
 			accept_event()
@@ -178,24 +273,44 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		for card in TITLES.size():
-			if card_rect(card).has_point(point):
+			if _card_hit_rect(card).has_point(point):
 				index = card
+				_button = 0
 				selected.emit(index)
 				accept_event()
 				return
+
+
+func _is_deliberate_pointer_move(point: Vector2, motion: InputEventMouseMotion) -> bool:
+	if _pointer_anchor != Vector2.INF:
+		return point.distance_to(_pointer_anchor) >= POINTER_MOVE_THRESHOLD
+	if _keyboard_owned:
+		if _pointer_pos != Vector2.INF and point.distance_to(_pointer_pos) >= POINTER_MOVE_THRESHOLD:
+			return true
+		var zoom := maxf(get_zoom(), 0.001)
+		return motion.relative.length() / zoom >= POINTER_MOVE_THRESHOLD
+	return true
 
 
 func navigate(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"ui_left"):
 		index = posmod(index - 1, TITLES.size())
 		_button = 0
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_right"):
 		index = posmod(index + 1, TITLES.size())
 		_button = 0
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_down"):
 		_button = 1
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_up"):
 		_button = 0
+		_keyboard_owned = true
+		_pointer_anchor = _pointer_pos
 	elif event.is_action_pressed(&"ui_accept"):
 		if _button == 1:
 			credits_requested.emit(index)
@@ -212,14 +327,21 @@ func get_focused_button() -> int:
 	return _button
 
 
-## Tile rect in design space. It follows the focus animation, and hit tests and
-## drawing read the same value.
+## Tile rect in design space. It follows the focus animation, and drawing reads it.
 func card_rect(card: int) -> Rect2:
 	var x := ROW_X
 	for i in card:
 		x += _tile_size(i) + TILE_GAP + _focus[i] * NAME_W
 	var side := _tile_size(card)
 	return Rect2(x, ROW_CENTER_Y - side * 0.5, side, side)
+
+
+## Hit region of a tile including its focused name span, so the original pointer
+## target remains inside the same tile across the focus layout animation.
+func _card_hit_rect(card: int) -> Rect2:
+	var rect := card_rect(card)
+	rect.size.x += _focus[card] * NAME_W
+	return rect
 
 
 func _tile_size(card: int) -> float:

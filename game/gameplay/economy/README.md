@@ -6,7 +6,8 @@ Authoritative money state for one save game. Implements issue
 One `EconomyState` instance represents exactly one save. There is no autoload and
 no second wallet: contracts, shops, tool subscriptions and payroll all write
 through the same balance. The module owns the arithmetic and the duplicate
-protection; it does not know about days, shops or contract prices.
+protection; it does not know about shops or contract prices. It only learns the
+day number, through `begin_day()`, to forget old movement ids.
 
 ## Public API
 
@@ -16,6 +17,7 @@ protection; it does not know about days, shops or contract prices.
 | `credit(amount: int, id: StringName) -> bool` | `true` when the credit applied | Requires `amount > 0` and a non-empty id. |
 | `try_purchase(price: int, id: StringName) -> bool` | `true` when the balance covered the price | Rejects the purchase, without recording the id, when `balance < price`. |
 | `charge_obligation(amount: int, id: StringName) -> bool` | `true` when the charge applied | Always charges, even when the balance ends negative. |
+| `begin_day(day: int) -> void` | | `SessionFlow` calls it first on every clock day change. Today's ids become yesterday's and older ids are dropped. A replayed or past day does nothing. |
 
 `STARTING_BALANCE` is exported as the new-game debt (`-80`). The constructor
 accepts another starting balance; callers use the default for a new game.
@@ -26,8 +28,8 @@ accepts another starting balance; callers use the default for a new game.
 
 | Method | Notes |
 |---|---|
-| `to_save() -> Dictionary` | `{"balance": int, "applied_ids": Array[StringName]}`, ids in the order they were applied. No side effects. |
-| `from_save(data: Dictionary) -> bool` | Replaces the balance and the applied ids. Rejects, changing nothing, a section with other keys, a non-int balance, or ids that are not distinct non-empty `StringName`s. Emits nothing. |
+| `to_save() -> Dictionary` | `{"balance": int, "applied_ids": Array[StringName], "previous_ids": Array[StringName], "day": int}`: today's ids in the order they were applied, yesterday's ids, and the day of the last `begin_day()` (`-1` before the first). No side effects. |
+| `from_save(data: Dictionary) -> bool` | Replaces the balance, the ids and the day. `previous_ids` and `day` are optional: a VibeLiving 1.0 section holds only `balance` and `applied_ids`, and its ids count as applied today. Rejects, changing nothing, a section with other keys, a non-int balance, a day below `-1`, ids that are not distinct non-empty `StringName`s, or an id in both lists. Emits nothing. |
 
 Saving the applied ids is what keeps a load from paying or charging twice
 (SAV-010): after a load, a replayed id is still rejected.
@@ -41,8 +43,13 @@ Saving the applied ids is what keeps a load from paying or charging twice
 ## Rules
 
 1. Every movement carries a caller-owned `id`.
-2. Replaying an applied `id` is rejected: one id moves money at most once, in one
-   direction. The id namespace is shared by credits, purchases and obligations.
+2. Replaying an `id` applied today or yesterday is rejected: within that window
+   one id moves money at most once, in one direction. The id namespace is shared
+   by credits, purchases and obligations. Older ids are forgotten, so the saved
+   set stays bounded over a long run (A07-008). An id that must stay unique for
+   the whole run carries a serial number or a day (`inventory_buy:<n>`,
+   `company_payroll_<day>`), or the module that owns it guards it with its own
+   state (a delivered contract, a reached stage, a removed pay box).
 3. Only successful movements record their id. A purchase rejected for lack of
    funds keeps its id free, so the same purchase can succeed later.
 4. `try_purchase` never allows the balance to go below zero; `credit` and
