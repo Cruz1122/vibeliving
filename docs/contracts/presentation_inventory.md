@@ -2,6 +2,14 @@
 
 New furniture placements must fit entirely inside the Freelancer home, Startup office, or Enterprise office. The world placement preview rejects street surfaces, stores, balconies, and roofs; previously saved placements are not moved automatically.
 
+The preview's clearance check ignores characters (the player and any NPC `CharacterBody3D`); walls, solid props and other furniture still block it, and the support probes sample the floor under the model's real footprint (its AABB centre), not its node origin.
+
+A chair preview (`silla`, `silla_gaming`) within 1.5 m of a table (`mesa_reuniones`, `escritorio`) on the same floor turns to face that table's closest edge; the player's quarter turns apply on top. Far from any table it keeps the player's view yaw.
+
+A red preview names its reason through `FurniturePlacement.reason` (`&"floor"`, `&"wall"`, `&"outside"`, `&"collision"`; checked in that order, a wrong surface first). The session shows it as "Suelo: …", "Pared: …", "Fuera de la habitación: …" or "Colisión: …". A confirmation on a red preview emits `rejected(reason)` and plays the `ui_error` cue.
+
+Placed furniture that holding interact stores (0.8 s) says "Mantén E · Guardar" in its prompt. The beds and the work computers (`computer_*`) are never stored by holding (UX-D8). Releasing F on an office desk before the assign hold performs `use_item`, the action it shares F with.
+
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, `game/app/session/session_flow.gd`). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**

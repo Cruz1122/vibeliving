@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_test_round_trip_restores_every_active_event()
 	_test_restored_events_keep_aging_and_never_reroll()
 	_test_malformed_sections_are_rejected()
+	_test_run_seed_round_trips_and_v1_0_sections_fall_back()
 	_test_round_trip_through_save_service()
 
 	for clock: GameClock in _clocks:
@@ -96,6 +97,8 @@ func _test_malformed_sections_are_rejected() -> void:
 		"hour out of range": _with_event(valid, OUTAGE, "start_hour", 24),
 		"absence without target": _with_event(valid, ABSENCE, "target", &""),
 		"repeated event": _with(valid, "active", [outage, outage.duplicate()]),
+		"float run seed": _with(valid, "run_seed", 1.5),
+		"run seed below the sentinel": _with(valid, "run_seed", -2),
 	}
 	for label: String in cases:
 		var events: UnexpectedEvents = _watched_events(world)
@@ -132,6 +135,28 @@ func _test_round_trip_through_save_service() -> void:
 
 ## Day 4 rolled, then the outage and the absence are active and one hour has
 ## passed. The roll may already have started one of them.
+func _test_run_seed_round_trips_and_v1_0_sections_fall_back() -> void:
+	var world: Dictionary = _new_world()
+	var original: UnexpectedEvents = _played_events(world)
+	original.set_run_seed(4242)
+	var saved: Dictionary = bytes_to_var(var_to_bytes(original.to_save()))
+	_check(saved.get("run_seed") == 4242, "the section saves the run seed")
+	var restored: UnexpectedEvents = _watched_events(world)
+	_check(restored.from_save(saved), "a section with a run seed loads")
+	_check(restored.get_run_seed() == 4242, "the run seed comes back")
+
+	# v1.0.0 wrote only last_day and active.
+	var legacy: Dictionary = saved.duplicate(true)
+	legacy.erase("run_seed")
+	var loaded: UnexpectedEvents = _watched_events(world)
+	loaded.set_run_seed(999)
+	_check(loaded.from_save(legacy), "a v1.0.0 section without a run seed loads")
+	_check(loaded.get_run_seed() == UnexpectedEvents.LEGACY_RUN_SEED, "a missing run seed falls back to the fixed legacy seed")
+	var again: UnexpectedEvents = _watched_events(world)
+	again.from_save(legacy)
+	_check(again.get_run_seed() == loaded.get_run_seed(), "the fallback is the same on every load")
+
+
 func _played_events(world: Dictionary) -> UnexpectedEvents:
 	var events: UnexpectedEvents = _new_events(world)
 	events.advance_day(4)

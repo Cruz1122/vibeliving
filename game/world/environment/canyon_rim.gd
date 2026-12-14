@@ -63,6 +63,9 @@ const KILL_PLANE_Y := -15.0
 const KILL_PLANE_SIZE := Vector3(600.0, 1.0, 600.0)
 const TREE_SEED := 20261207
 const TREE_RING_STEP := 2
+## Hill tree sites below this height or south of this z are not drawn (lawn and street side).
+const HILL_TREE_MIN_Y := 1.0
+const HILL_TREE_MAX_Z := -36.0
 const CANYON_GRASS_DENSITY := 0.9
 const CANYON_GRASS_MAX_SLOPE := 42.0
 const GrassFieldScript: GDScript = preload("res://game/world/visuals/grass_field.gd")
@@ -84,6 +87,9 @@ var _ring_triangles: TriangleMesh
 var _landscape_mesh: ArrayMesh
 var _forest_mesh: ArrayMesh
 var _hill_tree_sites := PackedVector3Array()
+## Drawn hill trees as Vector4(x, y, z, scale) plus their variant, for trunk colliders.
+var _hill_trees: Array[Vector4] = []
+var _hill_tree_variants := PackedInt32Array()
 var _tree_variant_counts := PackedInt32Array([0, 0, 0, 0])
 
 
@@ -103,6 +109,7 @@ func _build() -> void:
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
 	_build_forest_visual()
+	_build_hill_tree_collision()
 	_build_meadow_grass()
 
 	var collision_shape := _ring_mesh.create_trimesh_shape() as ConcavePolygonShape3D
@@ -133,16 +140,29 @@ func _build_kill_plane() -> void:
 	add_child(area)
 
 
+## Only the player is recovered: a fallen client or pedestrian is left alone.
 func _on_kill_plane_body_entered(body: Node3D) -> void:
-	if not body is CharacterBody3D:
+	if not body is CharacterBody3D or not body.is_in_group(WorldInteractable.PLAYER_GROUP):
 		return
-	var spawn := get_tree().root.find_child("Spawn", true, false) as Node3D
+	var spawn := _world_spawn()
 	if spawn == null:
-		push_error("CanyonRim requires a Spawn marker to recover the player")
+		push_error("CanyonRim requires a Spawn marker in the world that mounts it to recover the player")
 		return
 	body.global_transform = spawn.global_transform
 	(body as CharacterBody3D).velocity = Vector3.ZERO
 	body.reset_physics_interpolation()
+
+
+## The Spawn of the nearest world above the rim. Offices carry their own Spawn markers in
+## the same group, so a global name search could pick the wrong one.
+func _world_spawn() -> Node3D:
+	var node := get_parent()
+	while node != null:
+		var spawn := node.get_node_or_null(^"Spawn") as Node3D
+		if spawn != null and spawn.is_in_group(&"world_spawn"):
+			return spawn
+		node = node.get_parent()
+	return null
 
 
 func get_ring_mesh() -> ArrayMesh:
@@ -229,6 +249,32 @@ func _build_forest_visual() -> void:
 	add_child(forest)
 
 
+## One trunk cylinder per drawn hill tree, sized like the meadow forest's colliders.
+## Ridge-summit trees stand on the unreachable rim and stay without colliders.
+func _build_hill_tree_collision() -> void:
+	if _hill_trees.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "HillTreeCollision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	for index in _hill_trees.size():
+		var tree := _hill_trees[index]
+		var variant := _hill_tree_variants[index]
+		var shape := CylinderShape3D.new()
+		shape.radius = float(MeadowForest.COLLIDER_RADIUS[variant]) * tree.w
+		shape.height = float(MeadowForest.COLLIDER_HEIGHT[variant])
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		collision.position = Vector3(tree.x, tree.y + shape.height * 0.5, tree.z)
+		body.add_child(collision)
+	add_child(body)
+
+
+static func is_drawn_hill_site(site: Vector3) -> bool:
+	return site.y >= HILL_TREE_MIN_Y and site.z <= HILL_TREE_MAX_Z
+
+
 func _build_meadow_grass() -> void:
 	var grass: Variant = GrassFieldScript.new()
 	grass.name = "CanyonGrass"
@@ -275,19 +321,24 @@ func _generate_forest_mesh() -> ArrayMesh:
 		)
 		_tree_variant_counts[variant] += 1
 
+	_hill_trees.clear()
+	_hill_tree_variants.clear()
 	for site in _hill_tree_sites:
-		if site.y < 1.0 or site.z > -36.0:
+		if not is_drawn_hill_site(site):
 			continue
 		var variant := tree_index % 4
 		tree_index += 1
+		var scale := rng.randf_range(1.30, 1.65)
 		_append_tree(
 			surface,
 			variant,
 			Vector3(site.x, site.y + 0.03, site.z),
-			rng.randf_range(1.30, 1.65),
+			scale,
 			rng.randf_range(0.0, TAU)
 		)
 		_tree_variant_counts[variant] += 1
+		_hill_trees.append(Vector4(site.x, site.y + 0.03, site.z, scale))
+		_hill_tree_variants.append(variant)
 
 	var mesh := surface.commit() as ArrayMesh
 	mesh.resource_name = "canyon_forest"

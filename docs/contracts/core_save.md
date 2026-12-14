@@ -152,6 +152,8 @@ None. `SaveService` knows no module, no clock and no menu. It refers to no Scene
    ```
 
    The connection is deferred, so the save runs at the end of the frame, after every listener has processed the day change (SAV-001), in whatever order the listeners were connected. A listener must therefore process its day change synchronously inside its `day_changed` handler. A session that is freed in the same frame as the `sleep()` does not save that day.
+
+   `GameSession.flush_autosave()` writes that queued save at once and returns `OK` when none is pending. Every exit that frees the session (back to title, quit, window close) calls it first, so a sleep followed by an immediate exit keeps the new day. The deferred connection then finds nothing pending and does not save twice.
 6. **Ending.** After the module that owns the ending reports the run as finished, `game/app/` calls `save_now()` once more. From then on the status is `FINISHED`.
 7. **Release.** Free the session. The service holds no file handle between calls.
 
@@ -211,7 +213,7 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 
 `SessionFlow` registers the economy, vitals, contracts, client relations,
 protagonist attributes, progression, company, inventory, run milestones,
-unexpected events (`events`), El Aserrador unlock rules (`aserrador`), daily
+unexpected events (`events`) and what their effects took (`event_effects`), El Aserrador unlock rules (`aserrador`), daily
 meetings (`meetings`), scope change requests (`scope_changes`), consumable
 inventory/effects (`consumables`), and Enterprise policies (`policies`).
 `GameSession` registers the clock (`clock`). A playable save holds at least one
@@ -276,5 +278,7 @@ any trigger is evaluated; a recorded scene never plays again.
 | 2026-12-06 | The `milestones` section gains the optional `completed_scenes` key (#154). Sections without it still load; `SAVE_VERSION` stays 1. | Pending | Pending R2, R4, R5 |
 | 2026-12-13 | BUG-D2: a save may lack or add sections within version 1; only a save with no common section is `INCOMPATIBLE`. A primary rejected by a provider no longer rotates over the backup. At most three `.corrupt` archives. `completed_help` is optional and accepts `String` ids. | T-105 | Coordinator (1.1 hardening) |
 | 2026-12-13 | The `milestones` section gains the optional `profile_name`, `profile_headline` and `d2_stock` keys (T-145). Sections without them still load; `SAVE_VERSION` stays 1. | T-145 | Coordinator (1.1 hardening) |
+| 2026-12-14 | The `events` section gains the optional `run_seed` key (T-136), the seed of the daily event roll. A v1.0.0 section without it loads with a fixed legacy seed; `SAVE_VERSION` stays 1. | T-136 | Coordinator (1.1 hardening) |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
 | 2026-12-07 | Integrated the remaining R2 gameplay providers (`events`, `aserrador`, `meetings`, `scope_changes`, `consumables`, `policies`) into `SessionFlow`. | Pending | Pending R2, R4, R5 |
+| 2026-12-14 | New optional section `event_effects` (T-125): `{"applied": {project_id: float}}`, the quality each active requirements change really took, so it is given back exactly. A save without it loads and falls back to the configured delta; `SAVE_VERSION` stays 1. | T-125 | Coordinator (1.1 hardening) |

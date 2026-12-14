@@ -136,7 +136,7 @@ expires at the next reading, as before the save.
 | `AserradorRules.get_seconds_per_phrase(context)` | `float` | 5 for recovery, 8 otherwise. |
 | `AserradorRules.get_min_hits(context)` | `int` | 3 for recovery, 2 otherwise. |
 | `AserradorRules.get_result(context, hits)` | `StringName` | `perfect` / `partial` / `failed`. |
-| `AserradorMeeting.start(id, contract, context, seed)` | `bool` | Only accepted contracts (active, ready or late). |
+| `AserradorMeeting.start(id, contract, context, seed, also_contract_ids)` | `bool` | Only accepted contracts (active, ready or late). `also_contract_ids` (optional) are further accepted contracts that take the same phrase consequences: the team daily covers every pending project. |
 | `AserradorMeeting.get_lines()` | `Array[Dictionary]` | The `presentation_sawing` line format. |
 | `AserradorMeeting.resolve_phrase(index, hit)` | `bool` | Once per line. |
 | `AserradorMeeting.close()` | `StringName` | Applies once; repeated calls return the result. |
@@ -144,7 +144,11 @@ expires at the next reading, as before the save.
 | `DailyMeetings.set_stage(stage)` | `bool` | `freelancer`, `startup` or `enterprise`. |
 | `DailyMeetings.advance_hour(day, hour)` | `void` | Publishes at 09:00 and expires at 13:00, once each. |
 | `DailyMeetings.get_pending_meetings()` | `Array[DailyMeeting]` | Typed records with id, project, client, day and state. |
-| `DailyMeetings.attend(meeting_id)` | `bool` | Pending only; marks `attended`. |
+| `DailyMeetings.attend(meeting_id)` | `bool` | Pending only; marks `attended`. The session calls it after the Aserrador session started, never before. |
+| `DailyMeetings.team_meeting(day, hour)` | `DailyMeeting` or null | The table daily. Creates nothing: with no pending project it returns a detached meeting. Null outside 09:00-13:00 or when `is_team_meeting_done`. |
+| `DailyMeetings.get_team_project_ids(day)` | `Array[StringName]` | Projects the one table meeting covers (BUG-D5). |
+| `DailyMeetings.is_team_meeting_done(day)` | `bool` | Something was attended and no project waits. A Crews card attended alone leaves the table daily open. |
+| `DailyMeetings.attend_team(day)` | `void` | Attends every pending meeting of the day, or records one attended `daily_team_N` meeting when none was pending. |
 | `DailyMeetings.skip(meeting_id)` | `bool` | Pending only; quality -3 and esteem -1. |
 | `DailyMeetings.expire_pending()` | `int` | Expires pending meetings with the same cost. |
 | `DailyMeetings.delegate(meeting_id, employee_id, seed)` | `DelegateOutcome` | Enterprise only; social skill decides each phrase. |

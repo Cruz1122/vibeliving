@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_startup_cap()
 	_test_no_show_and_future()
 	_test_interrupted_meeting()
+	_test_a_loaded_interrupted_meeting_does_not_block_the_rest()
 	_test_negotiation_save_and_win_deadline()
 	_test_recovery_context_round_trips()
 	_test_recovery_rebooks_over_a_finished_appointment()
@@ -60,6 +61,25 @@ func _test_interrupted_meeting() -> void:
 	board.retry_interrupted(3)
 	_check(board.due(3, 9) == [&"stuck"], "an interrupted visit can be attended after loading")
 	_check(board.get_day(&"future") == 4, "retry leaves other appointments on their original day")
+
+
+func _test_a_loaded_interrupted_meeting_does_not_block_the_rest() -> void:
+	var board: Appointments = AppointmentsScript.new()
+	board.schedule(&"stuck", 1, &"startup")
+	board.schedule(&"later", 1, &"startup")
+	board.begin(&"stuck")
+	var saved := board.to_save()
+	_check(saved["appointments"][0]["state"] == AppointmentsScript.STATE_IN_PROGRESS, "the save holds an interrupted meeting")
+
+	var loaded: Appointments = AppointmentsScript.new()
+	_check(loaded.from_save(saved), "the save loads")
+	_check(loaded.get_state(&"stuck") == AppointmentsScript.STATE_SCHEDULED, "loading retries the interrupted meeting")
+	_check(loaded.begin(&"stuck") and loaded.get_state(&"stuck") == AppointmentsScript.STATE_IN_PROGRESS, "the interrupted meeting can start again")
+	loaded.finish(&"stuck")
+	_check(loaded.begin(&"later"), "once it is done the later appointment of the day begins")
+	loaded.from_save(saved)
+	loaded.retry_interrupted(4)
+	_check(loaded.get_day(&"stuck") == 4, "the session still moves it to the loaded day")
 
 
 func _test_negotiation_save_and_win_deadline() -> void:
