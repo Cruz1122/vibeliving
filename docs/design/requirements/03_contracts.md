@@ -109,7 +109,7 @@ This file lists the requirements for offers, projects, quality, esteem, contract
 - Source: §2.2, Tabla 9, §2.3, §2.5, §4.3, §5.1
 - Description: Quality measures the result of the work on a proposed scale of 0 to 100. Quality is not the percentage of progress. Decisions and errors change quality. Quality does not raise speed. The interface shows quality and progress as two separate values.
 - Acceptance: A project can show 100 % progress with quality below 50, and both values appear side by side.
-- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 85, five points above the expected quality of 80, and each miss lowers it by 0.5.
+- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 100 (amended in 1.1: every contract starts perfect and only loses quality) and each miss lowers it by 0.5. The per-contract expected quality (70 to 90 by difficulty) is the difficulty knob.
 
 ### CON-015 Change requests
 

@@ -267,14 +267,14 @@ func _test_signals() -> void:
 		&"volume_change_requested", &"mouse_sensitivity_change_requested", &"fov_change_requested",
 		&"subtitles_change_requested", &"ui_scale_change_requested", &"reduce_motion_change_requested",
 		&"invert_y_change_requested", &"fullscreen_change_requested", &"vsync_change_requested",
-		&"exit_transition_finished",
+		&"exit_transition_finished", &"bar_values_change_requested",
 	]:
 		_check(title.has_signal(signal_name), "API: title still exposes %s" % signal_name)
 	for signal_name: StringName in [
 		&"resume_requested", &"quit_requested", &"volume_change_requested",
 		&"mouse_sensitivity_change_requested", &"fov_change_requested", &"subtitles_change_requested",
 		&"ui_scale_change_requested", &"reduce_motion_change_requested", &"invert_y_change_requested",
-		&"fullscreen_change_requested", &"vsync_change_requested",
+		&"fullscreen_change_requested", &"vsync_change_requested", &"bar_values_change_requested",
 	]:
 		_check(pause.has_signal(signal_name), "API: pause still exposes %s" % signal_name)
 	_check(title.has_method(&"set_save_status") and pause.has_method(&"set_reduce_motion"), "API: the public setters are still there")

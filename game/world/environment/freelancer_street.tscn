@@ -553,7 +553,7 @@ size = Vector3(1.4, 2.3, 0.1)
 material = ExtResource("10_glass")
 metadata/interactable_id = &"shop_d2"
 metadata/interaction_kind = &"shop"
-metadata/prompt_text = "Comprar en D2"
+metadata/prompt_text = "Vender en D2"
 
 [node name="Ntronix" type="Node3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 5, 0, 7)
@@ -607,7 +607,7 @@ size = Vector3(1.4, 2.3, 0.1)
 material = ExtResource("10_glass")
 metadata/interactable_id = &"shop_ntronix"
 metadata/interaction_kind = &"shop"
-metadata/prompt_text = "Comprar en Ntronix"
+metadata/prompt_text = "Vender en Ntronix"
 
 [node name="NeighborhoodShop" type="Node3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 17, 0, 7)

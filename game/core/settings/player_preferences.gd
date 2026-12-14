@@ -12,12 +12,21 @@ const SECTION := "options"
 const DEFAULTS := {
 	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8,
 	&"sensitivity": 1.0, &"fov": 75.0, &"ui_scale": 1.0,
-	&"subtitles": true, &"reduce_motion": false,
+	&"subtitles": true, &"reduce_motion": false, &"bar_values": false,
 	&"invert_y": false, &"fullscreen": false, &"vsync": true,
 	&"quality_preset": &"medium", &"msaa": 1, &"shadow_distance": 60.0,
 	&"shadow_quality": 1, &"render_scale": 0.92, &"shadows_enabled": true,
 	&"quality_auto": false, &"quality_adapter": "",
+	&"fps_cap": 0, &"window_size": Vector2i(1920, 1080),
 }
+const FPS_CAP_OPTIONS: Array[int] = [30, 60, 120, 0]
+const WINDOW_SIZE_OPTIONS: Array[Vector2i] = [
+	Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080),
+]
+const GRAPHICS_OPTION_KEYS: Array[StringName] = [
+	&"msaa", &"shadow_distance", &"shadow_quality", &"render_scale", &"shadows_enabled",
+	&"fps_cap", &"window_size",
+]
 
 ## Quality presets, from cheapest to heaviest. `msaa` is the Viewport.MSAA level
 ## (0 off, 1 2x, 2 4x, 3 8x), `shadow_quality` indexes SHADOW_MODE_BY_QUALITY and
@@ -41,6 +50,7 @@ const SHADOW_BLUR_BY_QUALITY: Array[float] = [0.0, 0.8, 1.5]
 
 var _path: String
 var _config := ConfigFile.new()
+var _dirty: bool = false
 
 
 func _init(path: String = DEFAULT_PATH) -> void:
@@ -58,7 +68,15 @@ func read(key: StringName) -> Variant:
 	# preset still compares equal to &"high" and friends.
 	if typeof(fallback) == TYPE_STRING_NAME and typeof(value) == TYPE_STRING:
 		return StringName(value)
-	return value if typeof(value) == typeof(fallback) else fallback
+	if typeof(value) != typeof(fallback):
+		return fallback
+	if key == &"fps_cap" and not FPS_CAP_OPTIONS.has(int(value)):
+		return fallback
+	if key == &"window_size" and not WINDOW_SIZE_OPTIONS.has(value):
+		return fallback
+	if key == &"render_scale":
+		return clampf(float(value), 0.5, 1.0)
+	return value
 
 
 ## Whether [param key] exists in the loaded settings file, independent of its fallback.
@@ -67,13 +85,38 @@ func has_key(key: StringName) -> bool:
 
 
 func write(key: StringName, value: Variant) -> void:
+	set_value(key, value)
+	flush()
+
+
+## Updates the in-memory setting. Call [method flush] after the interaction commits.
+func set_value(key: StringName, value: Variant) -> void:
 	_config.set_value(SECTION, key, value)
+	_dirty = true
 	if key == &"quality_preset":
 		_config.set_value(SECTION, &"quality_auto", false)
 		_config.set_value(SECTION, &"quality_adapter", "")
 	elif key == &"shadow_quality" and int(value) > 0:
 		_config.set_value(SECTION, &"shadows_enabled", true)
-	_save()
+
+
+## Updates a graphics option and clears the preset label without writing to disk.
+func set_graphics_value(key: StringName, value: Variant) -> bool:
+	if not GRAPHICS_OPTION_KEYS.has(key):
+		return false
+	set_value(key, value)
+	set_value(&"quality_preset", CUSTOM_PRESET)
+	return true
+
+
+## Writes all pending settings once. Returns false when nothing is dirty or saving fails.
+func flush() -> bool:
+	if not _dirty:
+		return false
+	if _save() != OK:
+		return false
+	_dirty = false
+	return true
 
 
 ## Values of [param preset], or an empty Dictionary for an unknown/custom preset.
@@ -141,7 +184,7 @@ func write_preset(preset: StringName) -> bool:
 static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D], msaa: int, shadow_distance: float, shadow_quality: int, render_scale: float, shadows_enabled: bool = true) -> void:
 	if viewport != null:
 		viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
-		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 2.0)
+		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
 	var quality := clampi(shadow_quality, 0, SHADOW_MODE_BY_QUALITY.size() - 1)
 	for light: DirectionalLight3D in lights:
 		if not is_instance_valid(light):
@@ -150,6 +193,39 @@ static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D]
 		light.directional_shadow_max_distance = clampf(shadow_distance, 10.0, 200.0)
 		light.directional_shadow_mode = SHADOW_MODE_BY_QUALITY[quality]
 		light.shadow_blur = SHADOW_BLUR_BY_QUALITY[quality]
+
+
+## Applies one graphics preference to the supplied runtime objects only.
+static func apply_graphics_setting(viewport: Viewport, lights: Array[DirectionalLight3D], key: StringName, value: Variant) -> bool:
+	match key:
+		&"fps_cap":
+			var fps_cap := int(value)
+			Engine.max_fps = fps_cap if FPS_CAP_OPTIONS.has(fps_cap) else 0
+		&"msaa":
+			if viewport != null:
+				viewport.msaa_3d = clampi(int(value), Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
+		&"render_scale":
+			if viewport != null:
+				viewport.scaling_3d_scale = clampf(float(value), 0.5, 1.0)
+		&"shadow_distance":
+			for light: DirectionalLight3D in lights:
+				if is_instance_valid(light):
+					light.directional_shadow_max_distance = clampf(float(value), 10.0, 200.0)
+		&"shadow_quality":
+			var quality := clampi(int(value), 0, SHADOW_MODE_BY_QUALITY.size() - 1)
+			for light: DirectionalLight3D in lights:
+				if is_instance_valid(light):
+					if quality > 0:
+						light.shadow_enabled = true
+					light.directional_shadow_mode = SHADOW_MODE_BY_QUALITY[quality]
+					light.shadow_blur = SHADOW_BLUR_BY_QUALITY[quality]
+		&"shadows_enabled":
+			for light: DirectionalLight3D in lights:
+				if is_instance_valid(light):
+					light.shadow_enabled = bool(value)
+		_:
+			return false
+	return true
 
 
 func _is_amd_apu_name(name: String) -> bool:
@@ -167,10 +243,12 @@ func _is_amd_apu_name(name: String) -> bool:
 func _write_values(values: Dictionary) -> void:
 	for key: StringName in values:
 		_config.set_value(SECTION, key, values[key])
-	_save()
+	_dirty = true
+	flush()
 
 
-func _save() -> void:
+func _save() -> Error:
 	var error := _config.save(_path)
 	if error != OK:
 		push_warning("Could not save preferences at %s: %s" % [_path, error_string(error)])
+	return error

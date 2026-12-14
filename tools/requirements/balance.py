@@ -33,6 +33,11 @@ EQUIPMENT = [  # name, factor, price, stage
     ("Torre de alto rendimiento", 2.00, 9_000, "Enterprise"),
 ]
 SALARY = {"junior": 150, "intermediate": 300, "senior": 550}
+# GDD-D1 / A28-017: physical-office payroll uses prepaid per-employee pay boxes
+# (`try_purchase`, never creating debt; Enterprise operations admin auto-funds).
+# The 5-day checks below assume every seated employee's pay box is funded daily.
+PAYROLL_MODEL = "pay_box"
+PAYROLL_CREATES_DEBT = False
 PRODUCTIVITY = {"junior": 4, "intermediate": 6, "senior": 9}  # work units per game hour
 EMPLOYEE_START, EMPLOYEE_END_MEAN = 9, 18
 STATE_FACTOR = {"observed": 1.1, "working": 1.0, "distracted": 0.1}
@@ -138,6 +143,7 @@ def five_day_cycle(stage: str, team: list[str], tool: int, equip: float, distrac
 
 def main() -> int:
     assert (START_BALANCE, STARTUP_FEE, ENTERPRISE_FEE) == (-80, 5_000, 100_000)
+    assert PAYROLL_MODEL == "pay_box" and not PAYROLL_CREATES_DEBT, "GDD-D1: pay-box payroll never creates debt"
     assert TOOL_PRICE == {1: 80, 2: 150, 3: 300, 4: 1_000} and RENEWAL_DAYS == 5
     assert 15 * TOOL_PRICE[4] == 15_000, "GDD example: 15 stations at level IV"
     assert (ZONE, CROSSING_SECONDS, DAY_REAL_SECONDS) == (0.20, 2, 600)
@@ -313,6 +319,7 @@ def main() -> int:
         "- Late deliveries, low quality, cancellations, and esteem.",
         "- Wellbeing. Stress, tiredness, and the elucubración buff change the accuracy that the model takes as fixed.",
         "- Optional purchases such as the shower, the WasteStation, phones, and vapers.",
+        "- Unpaid pay-box downtime and resignations (GDD-D1): physical offices settle salaries from prepaid per-employee pay boxes without creating debt, so the 5-day checks assume every seated pay box is funded daily (manually in Startup or by an operations administrator in Enterprise).",
     ]
     text = "\n".join(lines) + "\n"
     if len(sys.argv) > 1:

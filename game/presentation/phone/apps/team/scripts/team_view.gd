@@ -43,6 +43,7 @@ var _sections: Dictionary[StringName, VBoxContainer] = {}
 var _titles: Dictionary[StringName, Label] = {}
 var _empties: Dictionary[StringName, Label] = {}
 var _policies_lock: Control
+var _policy_log: VBoxContainer
 
 
 func _ready() -> void:
@@ -89,12 +90,29 @@ func set_team(state: Dictionary) -> void:
 	_policies_lock.visible = locked
 	_empties[&"policy"].text = "Bloqueadas hasta Enterprise." if locked else "Las ofertas que cumplan las políticas activas se aceptan solas. Siempre puedes rechazar una a mano."
 	_empties[&"policy"].add_theme_color_override(&"font_color", Style.MUTED)
+	_show_policy_log(state.get("policy_log", []))
 	_empties[&"candidate"].text = "Sin candidatos hoy." + (" Podrás contratar desde Startup." if stage == &"freelancer" else "")
 	_empties[&"candidate"].visible = candidates.is_empty()
 	_empties[&"employee"].visible = employees.is_empty()
 	_empties[&"station"].visible = stations.is_empty()
 	if lost_focus:
 		focus_first()
+
+
+## The Enterprise decision log under the policies (AUT-003): a title and one line per
+## decision, newest first; hidden while empty.
+func _show_policy_log(lines: Array) -> void:
+	for child in _policy_log.get_children():
+		_policy_log.remove_child(child)
+		child.queue_free()
+	_policy_log.visible = not lines.is_empty()
+	if lines.is_empty():
+		return
+	var title := Style.label("Últimas decisiones", 18, Style.INK, true)
+	title.name = "PolicyLogTitle"
+	_policy_log.add_child(title)
+	for text in lines:
+		_policy_log.add_child(Style.wrapped(str(text), 16, Style.MUTED, false))
 
 
 ## Card of a candidate (kind `&"candidate"`), employee (`&"employee"`) or station
@@ -224,5 +242,10 @@ func _build() -> void:
 		section.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
 		column.add_child(section)
 		_sections[kind] = section
+	_policy_log = VBoxContainer.new()
+	_policy_log.name = "PolicyLog"
+	_policy_log.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
+	_policy_log.hide()
+	column.add_child(_policy_log)
 	_empties[&"employee"].text = "Aún no tienes empleados."
 	_empties[&"station"].text = "Sin estaciones instaladas."

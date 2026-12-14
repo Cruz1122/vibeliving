@@ -12,6 +12,7 @@ extends SceneTree
 const STREET_SCENE: PackedScene = preload("res://game/world/environment/freelancer_street.tscn")
 const STARTUP_SCENE: PackedScene = preload("res://game/world/buildings/startup_office.tscn")
 const ENTERPRISE_SCENE: PackedScene = preload("res://game/world/buildings/enterprise_office.tscn")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 
 const TARGET_GROUP: StringName = &"world_interaction_target"
 const ROOM_GROUP: StringName = &"world_room"
@@ -316,6 +317,7 @@ func _room_box(room: Node) -> AABB:
 func _make_walker() -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	body.name = "Walker"
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = PLAYER_RADIUS

@@ -91,7 +91,7 @@ const DEFAULT_CONFIG: Dictionary = {
 	"sawing_unlock_day": 3,
 	## Quality a new contract starts at: 5 points of margin over the expected
 	## quality, so a few misses do not cost money (BAL-D8, OQ-52).
-	"starting_quality": 85.0,
+	"starting_quality": 100.0,
 	## Quality a client expects when its offer carries no figure.
 	"default_quality_expected": 80.0,
 	"default_client_esteem": 50.0,
@@ -527,6 +527,15 @@ func get_contract_ids() -> Array[StringName]:
 	ids.assign(_contracts.keys())
 	ids.sort()
 	return ids
+
+
+## Delivered contracts of [param client_id] (OQ-08 contacts). Records are never pruned.
+func get_delivered_count(client_id: StringName) -> int:
+	var count: int = 0
+	for record: Dictionary in _contracts.values():
+		if record["status"] == STATUS_DELIVERED and StringName(record["client_id"]) == client_id:
+			count += 1
+	return count
 
 
 func get_ids_with_status(status: StringName) -> Array[StringName]:

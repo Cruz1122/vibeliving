@@ -1,12 +1,12 @@
 extends SceneTree
-## Headless tests for CurrencyFormat (`1 = luka`, `1000 = palo`).
+## Headless tests for CurrencyFormat (`1 = luca`, `1000 = palo`).
 ## Run: godot --headless --path . -s res://game/core/currency/tests/test_currency_format.gd
 
 var _failures: int = 0
 
 
 func _initialize() -> void:
-	_test_lukas_scale()
+	_test_lucas_scale()
 	_test_palos_exact()
 	_test_palos_fractional_lossless()
 	_test_negative_sign_accessibility()
@@ -15,14 +15,14 @@ func _initialize() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _test_lukas_scale() -> void:
-	_expect(0, "0 lukas", "zero uses plural lukas without sign")
-	_expect(1, "1 luka", "one uses singular luka")
-	_expect(-1, "−1 luka", "minus one uses real minus and singular luka")
-	_expect(-80, "−80 lukas", "starting debt uses real minus and plural lukas")
-	_expect(200, "200 lukas", "hundreds stay in lukas")
-	_expect(999, "999 lukas", "999 stays in lukas just below 1 palo")
-	_expect(-999, "−999 lukas", "negative 999 stays in lukas")
+func _test_lucas_scale() -> void:
+	_expect(0, "0 lucas", "zero uses plural lucas without sign")
+	_expect(1, "1 luca", "one uses singular luca")
+	_expect(-1, "−1 luca", "minus one uses real minus and singular luca")
+	_expect(-80, "−80 lucas", "starting debt uses real minus and plural lucas")
+	_expect(200, "200 lucas", "hundreds stay in lucas")
+	_expect(999, "999 lucas", "999 stays in lucas just below 1 palo")
+	_expect(-999, "−999 lucas", "negative 999 stays in lucas")
 
 
 func _test_palos_exact() -> void:
@@ -45,7 +45,7 @@ func _test_palos_fractional_lossless() -> void:
 		"4999 and 5000 are visually distinct at the Startup gate")
 	_expect(12500, "12,5 palos", "multi-digit palos with half remainder")
 	_expect(-1500, "−1,5 palos", "negative fractional palos keep real minus")
-	_expect(-1234567, "−1.234,567 palos", "large negative amount keeps thousands dot, decimal comma and exact lukas")
+	_expect(-1234567, "−1.234,567 palos", "large negative amount keeps thousands dot, decimal comma and exact lucas")
 
 
 func _test_negative_sign_accessibility() -> void:
@@ -55,7 +55,7 @@ func _test_negative_sign_accessibility() -> void:
 			"%d starts with Unicode minus U+2212 (got '%s')" % [value, formatted])
 		_check(not formatted.contains("-"),
 			"%d does not use ASCII hyphen (got '%s')" % [value, formatted])
-	_check(CurrencyFormat.UNKNOWN == "-- lukas", "unknown balance placeholder uses lukas")
+	_check(CurrencyFormat.UNKNOWN == "-- lucas", "unknown balance placeholder uses lucas")
 
 
 func _expect(amount: int, expected: String, label: String) -> void:

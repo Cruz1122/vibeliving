@@ -3,6 +3,7 @@ extends Node3D
 signal access_requested
 signal motion_started(opened: bool, position: Vector3)
 
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
@@ -26,7 +27,7 @@ var locked_prompt := "":
 	set(value):
 		locked_prompt = value
 		_sync_prompts()
-## Price in lukas shown with the money icon next to [member locked_prompt]; 0 shows none.
+## Price in lucas shown with the money icon next to [member locked_prompt]; 0 shows none.
 var locked_price := 0:
 	set(value):
 		locked_price = value
@@ -112,8 +113,9 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 		_add_box(clearance, sweeps[index].grow(0.04))
 		_mount_leaf(leaves[index], leaf_bounds[index])
 	_passage = Area3D.new()
+	_passage.add_to_group(&"door_passage")
 	_passage.collision_layer = 0
-	_passage.collision_mask = 1
+	_passage.collision_mask = CollisionLayers.CHARACTERS
 	_passage.monitorable = false
 	_passage.body_entered.connect(_entered)
 	_passage.body_exited.connect(_exited)
@@ -230,7 +232,7 @@ func _is_player_in_sweep() -> bool:
 		return false
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsShapeQueryParameters3D.new()
-	query.collision_mask = 1
+	query.collision_mask = CollisionLayers.CHARACTERS
 	for sweep: Dictionary in _sweep_poses:
 		query.shape = sweep.shape
 		query.transform = global_transform * (sweep.pose as Transform3D)

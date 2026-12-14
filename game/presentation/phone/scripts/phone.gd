@@ -137,6 +137,8 @@ const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## States of a change request (#189). Only `&"pending"` can be answered.
 const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
 const STAFF_CREWS_HISTORY_LIMIT := 100
+## Lines the policy screen keeps of the Enterprise decision log (AUT-003).
+const POLICY_LOG_LIMIT := 10
 ## Projects that ended (delivered, cancelled or lost) stay in the contracts view this many
 ## game days, then [method set_day] drops them (PERF-D8).
 const ENDED_CONTRACT_RETENTION_DAYS := 3
@@ -194,8 +196,9 @@ const CHAT_HISTORY_LIMIT := 30
 ## starts at the value with the same index. # PROVISIONAL (R5: bands and words)
 @export var relationship_bands: PackedInt32Array = [0, 30, 60, 85]
 @export var relationship_names: PackedStringArray = ["Mala", "Tibia", "Buena", "Excelente"]
-## App where change requests arrive (OQ-12: "The request arrives through Crews").
-@export var change_request_app: StringName = &"crews"
+## App where change requests arrive: the client app, next to that client's offers and
+## projects (UX-D1 B: Crews = team, Mensajes = clients; supersedes OQ-12's Crews).
+@export var change_request_app: StringName = &"chateo"
 ## Highest value of the aggregated reputation, shown as "64/100" in Crews.
 ## # PROVISIONAL (R5: scale of the aggregated reputation; the GDD only calls it informative)
 @export var reputation_scale: int = 100
@@ -254,6 +257,7 @@ var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
 var _station_order: Array[StringName] = []
+var _policy_log: PackedStringArray = []
 var _policies: Dictionary[StringName, Dictionary] = {
 	&"min_profit": {"value": -1, "known": false, "enabled": false, "pending": &""},
 	&"viable_deadline": {"value": -1, "known": false, "enabled": false, "pending": &""},
@@ -392,6 +396,11 @@ func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
 		_notify(&"crews", message["author"], message["body"])
 
 
+## Whether Crews still holds [param message_id] (the staff history is bounded).
+func has_crews_message(message_id: StringName) -> bool:
+	return _messages.has(message_id)
+
+
 ## Marks a message read or unread.
 func set_crews_message_read(message_id: StringName, read: bool) -> void:
 	if not _messages.has(message_id):
@@ -517,13 +526,13 @@ func relationship_text(relationship: int) -> String:
 
 
 ## Sections of Mensajes shown in the current stage, in tab order: `&"compose"`
-## (Redactar), `&"chats"`, `&"requests"` (Solicitudes de mensajes). An unknown stage is
-## treated as Freelancer.
+## (Redactar, only while the domain lists a client to write to: OQ-08 contacts), `&"chats"`,
+## `&"requests"` (Solicitudes de mensajes). An unknown stage is treated as Freelancer.
 func get_message_sections() -> Array[StringName]:
 	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
 	var list: Array[StringName] = []
 	for section in MESSAGE_SECTIONS:
-		if section == &"chats" or (section == &"compose" and compose_stages.has(stage)) or (section == &"requests" and request_stages.has(stage)):
+		if section == &"chats" or (section == &"compose" and compose_stages.has(stage) and not _clients.is_empty()) or (section == &"requests" and request_stages.has(stage)):
 			list.append(section)
 	return list
 
@@ -539,8 +548,11 @@ func open_messages(section: StringName = &"chats") -> void:
 func _sections_hint() -> String:
 	var sections: Array[StringName] = get_message_sections()
 	var parts: PackedStringArray = []
-	if not sections.has(&"compose"):
+	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
+	if not compose_stages.has(stage):
 		parts.append("Redactar no está en esta etapa: ya no ruegas, los clientes te escriben.")
+	elif _clients.is_empty():   # OQ-08: only contacts can be written to
+		parts.append("Redactar aparece cuando un cliente ya trabajó contigo y te tiene confianza.")
 	if not sections.has(&"requests"):
 		parts.append("Solicitudes de mensajes llega con Startup: por ahora te toca escribir a ti.")
 	return " ".join(parts)
@@ -986,6 +998,18 @@ func set_policy(policy_id: StringName, value: int, enabled: bool) -> void:
 	_sync_team()
 
 
+## Adds one line to the policy screen's decision log (AUT-003), newest first; it keeps
+## the latest [constant POLICY_LOG_LIMIT], apart from the Crews history. The domain
+## writes the text and decides [param notify]: a banner in [member team_app] with it.
+func add_policy_log(text: String, notify: bool = false) -> void:
+	_policy_log.insert(0, text)
+	if _policy_log.size() > POLICY_LOG_LIMIT:
+		_policy_log.resize(POLICY_LOG_LIMIT)
+	_sync_team()
+	if notify:
+		_notify(team_app, "Políticas", text)
+
+
 ## Marks an offer that the active policies would accept (the domain decides). The card
 ## says "Tus políticas la aceptarían"; the player can still reject it by hand.
 func set_offer_policy_match(offer_id: StringName, matches: bool) -> void:
@@ -1130,6 +1154,7 @@ func get_team() -> Dictionary:
 		"stage": _stage, "candidates": candidates, "employees": employees, "stations": stations,
 		"projects": projects, "tools": tools, "free_stations": free, "hire_slots": free - pending_hires,
 		"policies": policies, "policies_locked": _stage != &"enterprise",
+		"policy_log": Array(_policy_log),
 	}
 
 
@@ -1760,10 +1785,11 @@ func _build_banner() -> void:
 ## Pop-up banner (and the optional sound) for [param app_id], unless muted, that app
 ## is already open or the phone is hidden (replayed state never pops up).
 func _notify(app_id: StringName, title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == app_id:
+	if _banner == null or _muted:
 		return
+	# Posted also with the app open (BAL-D7): only the banner is redundant there.
 	notification_posted.emit(app_id)
-	if not is_visible_in_tree():
+	if _current_app == app_id or not is_visible_in_tree():
 		return
 	_show_banner(app_id, title, body)
 

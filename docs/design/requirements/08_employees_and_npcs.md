@@ -26,7 +26,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Source: §2.3.2, Tabla 20
 - Description: An employee is junior, intermediate, or senior. The level affects performance, decisions, and salary.
 - Acceptance: A senior and a junior with the same role differ in salary and base productivity.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Salaries are 150, 300, and 550 lucas per day for junior, intermediate, and senior.
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Salaries are 150, 300, and 550 lucas per day for junior, intermediate, and senior, settled through each seated employee's prepaid pay box in physical offices (GDD-D1; auto-funded by an Enterprise operations administrator when present).
 - Resolution [OQ-36](16_resolved_questions.md#oq-36-hiring): Startup offers juniors and intermediates. Seniors appear from Enterprise.
 
 ### EMP-004 Humorous archetypes

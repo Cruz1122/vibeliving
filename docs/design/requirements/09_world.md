@@ -99,6 +99,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 22, §3.3.6, §4.7, Tabla 26, A06
 - Description: D2 is a food shop that is open from the start. It sells papas, Speedmin, and other foods. It reads as a recognizable food shop with products of fictional brands. It is also the setting of the epilogue.
 - Acceptance: The player buys each of the three consumables at D2 on day 1, subject to the balance rule.
+- Amendment (GDD-D2 "Shop lock", T-529): while the tutorial mission `m03_basic_consumerism` is open, D2 sells only Speedmin. Every other display stays closed and shows the sign "Disponible al terminar el tutorial" on its label and prompt; a refused purchase shows the same text, never "Producto no disponible". The shops open fully when the mission ends. The same lock applies to Ntronix and the tienda de barrio.
 
 ### WLD-014 Ntronix
 

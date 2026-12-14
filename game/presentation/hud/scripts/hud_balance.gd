@@ -10,6 +10,11 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Glass tint while the balance is zero or positive. # PROVISIONAL (R5: bill color)
 const BILL_TINT := Color(0.298, 0.765, 0.353)
 const OUTLINE_SIZE: int = 4
+## A balance below zero also carries a down triangle and the word below, so the debt does
+## not rest on the colour or the minus sign alone (A12-014, UIX-010).
+const DEBT_WORD: String = "deuda"
+const DEBT_MARK := Vector2(16, 14)
+const DEBT_FONT_SIZE: int = 20
 
 var _balance: int = 0
 var _has_balance: bool = false
@@ -19,6 +24,8 @@ var _style: HudStyle
 @onready var _shape: Control = $Row/Shape
 @onready var _bill: Control = $Row/Shape/Icon
 
+var _debt_tag: HBoxContainer
+
 
 func _ready() -> void:
 	_shape.border_width = UiTokens.BORDER
@@ -26,6 +33,7 @@ func _ready() -> void:
 	# Dark outline: the amount has no plate behind it, so it must read over bright skies.
 	_label.add_theme_color_override(&"font_outline_color", Palette.TRACK)
 	_label.add_theme_constant_override(&"outline_size", OUTLINE_SIZE)
+	_build_debt_tag()
 	_layout_icon()
 	_refresh()
 
@@ -55,6 +63,40 @@ func _refresh() -> void:
 	_label.add_theme_color_override(&"font_color", debt_color if in_debt else Palette.TEXT)
 	_shape.tint = debt_color if in_debt else BILL_TINT
 	_shape.reduce_motion = _style != null and _style.reduce_motion
+	_debt_tag.visible = _has_balance and in_debt
+
+
+func is_debt_marked() -> bool:
+	return _debt_tag != null and _debt_tag.visible
+
+
+func _build_debt_tag() -> void:
+	_debt_tag = HBoxContainer.new()
+	_debt_tag.name = "DebtTag"
+	_debt_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_debt_tag.add_theme_constant_override(&"separation", 6)
+	_debt_tag.visible = false
+	var mark := Control.new()
+	mark.name = "Mark"
+	mark.custom_minimum_size = DEBT_MARK
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.draw.connect(func() -> void:
+		var triangle := PackedVector2Array([Vector2(0, 0), Vector2(DEBT_MARK.x, 0), Vector2(DEBT_MARK.x * 0.5, DEBT_MARK.y)])
+		mark.draw_colored_polygon(triangle, Palette.TEXT)
+		triangle.append(triangle[0])
+		mark.draw_polyline(triangle, Palette.TRACK, 2.0))
+	_debt_tag.add_child(mark)
+	var word := Label.new()
+	word.name = "Word"
+	word.text = DEBT_WORD
+	word.theme_type_variation = &"BoldLabel"
+	word.add_theme_font_size_override(&"font_size", DEBT_FONT_SIZE)
+	word.add_theme_color_override(&"font_outline_color", Palette.TRACK)
+	word.add_theme_constant_override(&"outline_size", OUTLINE_SIZE)
+	word.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_debt_tag.add_child(word)
+	$Row.add_child(_debt_tag)
 
 
 func _layout_icon() -> void:

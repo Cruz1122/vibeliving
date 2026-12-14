@@ -51,6 +51,8 @@ const CATEGORY_COMPUTER: StringName = &"computer"
 const FORBIDDEN_TERMS: Dictionary[String, String] = {
 	"teléfono": "the device is a 'celular' (docs/design/glossary.md)",
 	"workstation": "computer tier 3 is 'Estación de trabajo' (docs/design/glossary.md)",
+	"lukas": "the currency is spelled 'lucas' (UX-D2, docs/design/glossary.md)",
+	"luka": "the currency is spelled 'luca' (UX-D2, docs/design/glossary.md)",
 }
 
 ## Strings that are correct today but would trip a rule, keyed by `<resource path>|<term>`

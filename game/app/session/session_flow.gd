@@ -73,9 +73,12 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const PolicyLog := preload("res://game/app/session/policy_log.gd")
+const ClientContacts := preload("res://game/app/session/client_contacts.gd")
+const ContractMessages := preload("res://game/app/session/contract_messages.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
-const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
+const SHOP := preload("res://game/presentation/shop/sell_panel.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
 const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
@@ -99,6 +102,23 @@ const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
 enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX, MISSION_BRIEFING }
+
+const CLOCK_RUNS_IN_VIEW := {
+	View.TITLE: false,
+	View.CINEMATIC: false,
+	View.WORLD: true,
+	View.PHONE: true,
+	View.COMPUTER: true,
+	View.SHOP: true,
+	View.PAUSE: false,
+	View.CONSOLE_GESTURE: true,
+	View.WASTE_STATION: true,
+	View.MEETING: true,
+	View.INVENTORY: false,
+	View.OFFICE_ASSIGNMENT: false,
+	View.PAY_BOX: false,
+	View.MISSION_BRIEFING: false,
+}
 
 
 ## Work capacity and consumable factors. The buff and dopamine reach the session
@@ -162,6 +182,8 @@ var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
+## Offer indexes and outreach answers; outlives the board and joins the save (T-511).
+var _offer_ledger := OfferLedger.new()
 var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
@@ -172,6 +194,7 @@ var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
 var _preferences := PlayerPreferences.new()
+var _cached_shadow_lights: Array[DirectionalLight3D] = []
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
 ## The last input came from a gamepad (prompts show pad buttons).
@@ -216,8 +239,6 @@ var _client_meeting_open := false
 var _npc_attention: Node
 var _npc_visits: Dictionary = {}
 var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
-## The clock scale to restore after a conversation (0.0 while the panel is open).
-var _npc_time_scale := 1.0
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
@@ -238,17 +259,27 @@ var _daily_pending: DailyMeetings.DailyMeeting
 var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
 var _daily_seats: Array[Node3D] = []
 var _daily_wait := 0.0
+var _pause_resume_view := View.WORLD
+var _pause_resume_scrolltok := false
 var _office_ready: Dictionary = {}
 var _office_station_computers: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
 var _active_computer_station: StringName = &"computer"
 var _active_computer_unit := 0
+var _pending_employee_takeover_unit := -1
 var _office_actions: Control
 var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
+var _policy_alert_tick := -1
+## Employees whose pay box was already synced this session: only a notice that appears
+## after that is announced, so a load rebuilds old notices quietly.
+var _pay_synced: Dictionary = {}
+## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
+var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -360,7 +391,9 @@ func _ready() -> void:
 
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
 	# A load replaces this with the saved seed; a new game keeps the random one.
-	events.set_run_seed(randi() & 0x7FFFFFFF)
+	var run_seed: int = randi() & 0x7FFFFFFF
+	events.set_run_seed(run_seed)
+	company.set_run_seed(run_seed)
 	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
@@ -376,6 +409,7 @@ func _ready() -> void:
 	policies = EnterprisePolicies.new(company, contracts)
 	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
+	policies.decision_made.connect(_on_policy_decision)
 
 	var continue_after_reload := _continue_after_reload
 	_continue_after_reload = ""
@@ -400,6 +434,7 @@ func _ready() -> void:
 		&"scope_changes": scope_changes,
 		&"consumables": consumables,
 		&"policies": policies,
+		&"offer_ledger": _offer_ledger,
 	}
 	for id: StringName in providers:
 		session.save_service.register_provider(id, providers[id])
@@ -419,6 +454,7 @@ func _ready() -> void:
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
+	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
 
 	_audio = AUDIO.instantiate()
@@ -441,11 +477,12 @@ func _ready() -> void:
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
-		menu.mouse_sensitivity_change_requested.connect(_save_preference.bind(&"sensitivity"))
-		menu.fov_change_requested.connect(_save_preference.bind(&"fov"))
-		menu.ui_scale_change_requested.connect(_save_preference.bind(&"ui_scale"))
+		menu.mouse_sensitivity_change_requested.connect(_save_slider_preference.bind(&"sensitivity"))
+		menu.fov_change_requested.connect(_save_slider_preference.bind(&"fov"))
+		menu.ui_scale_change_requested.connect(_save_slider_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
+		menu.bar_values_change_requested.connect(_on_bar_values_changed)
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
 		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
 		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
@@ -453,10 +490,7 @@ func _ready() -> void:
 		# the embedded OptionsMenu instead of widening the title/pause contract.
 		var options := _embedded_options(menu)
 		if options != null:
-			options.quality_preset_change_requested.connect(_save_quality_preset)
-			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
-			options.shadow_distance_change_requested.connect(_save_graphics_preference.bind(&"shadow_distance"))
-			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
@@ -486,6 +520,7 @@ func _ready() -> void:
 	_phone.mute_requested.connect(_phone.set_muted)
 	_phone.flashlight_change_requested.connect(_on_phone_flashlight_requested)
 	_phone.notification_posted.connect(_on_phone_notification_posted)
+	_phone.outreach_requested.connect(_on_outreach_requested)
 	_phone.deadline_warning_raised.connect(_on_deadline_warning_raised)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
 	_phone.policy_value_requested.connect(_on_policy_value_requested)
@@ -505,7 +540,6 @@ func _ready() -> void:
 	_computer.computer_close_requested.connect(_close_computer)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
-	_shop.purchase_requested.connect(_buy_item)
 	_shop.sale_requested.connect(_sell_item)
 	_shop.close_requested.connect(_close_overlay)
 	if physical_displays:
@@ -544,6 +578,9 @@ func _ready() -> void:
 	# undo the mode/VSync they set before mounting the scene.
 	if not startup_display_is_script_owned():
 		apply_display_preferences(_preferences.read(&"fullscreen"), _preferences.read(&"vsync"))
+		if _preferences.has_key(&"window_size") and not _preferences.read(&"fullscreen"):
+			var window_size_applied := apply_saved_window_size(_preferences)
+			_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
@@ -622,6 +659,15 @@ func _embedded_options(menu: Control) -> Control:
 	return menu.find_child("OptionsMenu", true, false) as Control
 
 
+func _set_window_size_hint_visible(visible: bool) -> void:
+	for menu: Control in [_title, _pause]:
+		if menu == null:
+			continue
+		var options := _embedded_options(menu)
+		if options != null:
+			options.set_window_size_hint_visible(visible)
+
+
 func _device_viewport(resolution: Vector2i) -> SubViewport:
 	var viewport := SubViewport.new()
 	viewport.size = resolution
@@ -629,6 +675,10 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(viewport)
 	return viewport
+
+
+func _exit_tree() -> void:
+	_preferences.flush()
 
 
 func _process(delta: float) -> void:
@@ -677,9 +727,7 @@ func _process(delta: float) -> void:
 		var phone_tier := _active_phone_tier()
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
-	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
-	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] \
-			and not talking:
+	if CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
@@ -687,8 +735,7 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		session.flush_autosave()
-	# Losing window focus pauses the exploration, exactly like pressing pause.
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _view == View.WORLD:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_pause_game()
 
 
@@ -879,7 +926,7 @@ func _begin_play() -> void:
 		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 		_event_effects.adopt_active_events()
 		for event_id: StringName in events.get_active_events():
-			hud.show_event_started(event_id, events.get_event_detail(event_id))
+			hud.restore_event(event_id, events.get_event_detail(event_id))   # a chip, no toast
 		_complete_profile_scene()
 		if progression.has_reached(CompanyProgression.STAGE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
@@ -1405,7 +1452,52 @@ func _sync_psychosis() -> void:
 
 
 func _save_volume(channel: StringName, value: float) -> void:
-	_save_preference(value, channel)
+	_save_slider_preference(value, channel)
+
+
+func _save_slider_preference(value: Variant, key: StringName) -> void:
+	_preferences.set_value(key, value)
+	match key:
+		&"master", &"music", &"sfx", &"crews":
+			var volume := clampf(float(_preferences.read(key)), 0.0, 1.0)
+			_audio.set_channel_volume(key, volume)
+			_title.set_volume(key, volume)
+			_pause.set_volume(key, volume)
+		&"sensitivity":
+			var sensitivity := clampf(float(_preferences.read(key)), 0.25, 2.0)
+			_title.set_mouse_sensitivity(sensitivity)
+			_pause.set_mouse_sensitivity(sensitivity)
+			if is_instance_valid(_player):
+				_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
+		&"fov":
+			var fov := clampf(float(_preferences.read(key)), 60.0, 100.0)
+			_title.set_fov(fov)
+			_pause.set_fov(fov)
+			if is_instance_valid(_player):
+				_player.set_field_of_view(fov)
+		&"ui_scale":
+			var scale := clampf(float(_preferences.read(key)), 0.6, 1.25)
+			_title.set_ui_scale(scale)
+			_pause.set_ui_scale(scale)
+			hud.set_ui_scale(scale)
+			if is_instance_valid(_mission_tracker):
+				_mission_tracker.set_ui_scale(scale)
+
+
+func _flush_preferences() -> void:
+	_preferences.flush()
+
+
+func _wire_graphics_options(options: Control) -> void:
+	options.preferences_commit_requested.connect(_flush_preferences)
+	options.quality_preset_change_requested.connect(_save_quality_preset)
+	options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
+	options.shadow_distance_change_requested.connect(_save_slider_graphics_preference.bind(&"shadow_distance"))
+	options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+	options.render_scale_change_requested.connect(_save_slider_graphics_preference.bind(&"render_scale"))
+	options.shadows_enabled_change_requested.connect(_save_graphics_preference.bind(&"shadows_enabled"))
+	options.fps_cap_change_requested.connect(_save_graphics_preference.bind(&"fps_cap"))
+	options.window_size_change_requested.connect(_save_graphics_preference.bind(&"window_size"))
 
 
 func _save_preference(value: Variant, key: StringName) -> void:
@@ -1414,6 +1506,13 @@ func _save_preference(value: Variant, key: StringName) -> void:
 	# never on every slider tick and never one setting from the other's control.
 	if key == &"fullscreen":
 		apply_fullscreen(_preferences.read(&"fullscreen"))
+		if _preferences.read(&"fullscreen"):
+			_set_window_size_hint_visible(_preferences.has_key(&"window_size"))
+		elif _preferences.has_key(&"window_size"):
+			var window_size_applied := apply_saved_window_size(_preferences)
+			_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
+		else:
+			_set_window_size_hint_visible(false)
 	elif key == &"vsync":
 		apply_vsync(_preferences.read(&"vsync"))
 	_apply_preferences()
@@ -1427,9 +1526,53 @@ func _save_quality_preset(preset: StringName) -> void:
 
 ## One graphics knob moved: it no longer matches a preset, so mark the rest custom.
 func _save_graphics_preference(value: Variant, key: StringName) -> void:
-	_preferences.write(key, value)
-	_preferences.write(&"quality_preset", PlayerPreferences.CUSTOM_PRESET)
-	_apply_preferences()
+	if not _preferences.set_graphics_value(key, value):
+		return
+	_preferences.flush()
+	_sync_graphics_option_controls(key)
+	_apply_graphics_option(key)
+
+
+func _save_slider_graphics_preference(value: Variant, key: StringName) -> void:
+	if not _preferences.set_graphics_value(key, value):
+		return
+	_sync_graphics_option_controls(key)
+	_apply_graphics_option(key)
+
+
+func _sync_graphics_option_controls(key: StringName) -> void:
+	for menu: Control in [_title, _pause]:
+		var options := _embedded_options(menu)
+		if options == null:
+			continue
+		options.set_quality_preset(PlayerPreferences.CUSTOM_PRESET)
+		match key:
+			&"msaa":
+				options.set_msaa(int(_preferences.read(key)))
+			&"shadow_distance":
+				options.set_shadow_distance(float(_preferences.read(key)))
+			&"shadow_quality":
+				options.set_shadow_quality(int(_preferences.read(key)))
+				options.set_shadows_enabled(bool(_preferences.read(&"shadows_enabled")))
+			&"render_scale":
+				options.set_render_scale(float(_preferences.read(key)))
+			&"shadows_enabled":
+				options.set_shadows_enabled(bool(_preferences.read(key)))
+			&"fps_cap":
+				options.set_fps_cap(int(_preferences.read(key)))
+			&"window_size":
+				options.set_window_size(Vector2i(_preferences.read(key)))
+
+
+func _apply_graphics_option(key: StringName) -> void:
+	if key == &"window_size":
+		var window_size_applied := apply_window_size(Vector2i(_preferences.read(key)))
+		_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
+	else:
+		PlayerPreferences.apply_graphics_setting(get_viewport(), _active_shadow_lights(), key, _preferences.read(key))
+	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
+		_viewmodel.set_flashlight_shadows(
+			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
 
 
 func _apply_preferences() -> void:
@@ -1443,6 +1586,7 @@ func _apply_preferences() -> void:
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
+	var bar_values: bool = _preferences.read(&"bar_values")
 	var invert_y: bool = _preferences.read(&"invert_y")
 	var fullscreen: bool = _preferences.read(&"fullscreen")
 	var vsync: bool = _preferences.read(&"vsync")
@@ -1450,12 +1594,17 @@ func _apply_preferences() -> void:
 	var msaa := int(_preferences.read(&"msaa"))
 	var shadow_distance := float(_preferences.read(&"shadow_distance"))
 	var shadow_quality := int(_preferences.read(&"shadow_quality"))
+	var render_scale := float(_preferences.read(&"render_scale"))
+	var shadows_enabled := bool(_preferences.read(&"shadows_enabled"))
+	var fps_cap := int(_preferences.read(&"fps_cap"))
+	var window_size: Vector2i = _preferences.read(&"window_size")
 	for menu: Control in [_title, _pause]:
 		menu.set_mouse_sensitivity(sensitivity)
 		menu.set_fov(fov)
 		menu.set_ui_scale(scale)
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
+		menu.set_bar_values(bar_values)
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1466,7 +1615,12 @@ func _apply_preferences() -> void:
 		options.set_msaa(clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X))
 		options.set_shadow_distance(clampf(shadow_distance, 20.0, 120.0))
 		options.set_shadow_quality(clampi(shadow_quality, 0, 2))
+		options.set_render_scale(clampf(render_scale, 0.5, 1.0))
+		options.set_shadows_enabled(shadows_enabled)
+		options.set_fps_cap(fps_cap)
+		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
+	_apply_bar_labels_mode()
 	_audio.set_subtitles_enabled(subtitles)
 	_loading.set_reduce_motion(reduced)
 	_phone.reduce_motion = reduced
@@ -1481,6 +1635,21 @@ func _apply_preferences() -> void:
 	_apply_graphics_preferences()
 
 
+func _on_bar_values_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"bar_values")
+
+
+## «Mostrar valores de barras»: the HUD bars keep their name and percentage on.
+func _apply_bar_labels_mode() -> void:
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ALWAYS if _preferences.read(&"bar_values") else hud.BarLabelsMode.ON_CHANGE)
+
+
+## The inventory and the item wheel are the player's "show details" moments: the bar
+## labels stay on while either is open.
+func _sync_bar_labels_hold() -> void:
+	hud.set_bar_labels_held(_view == View.INVENTORY or not _wheel_slot.is_empty())
+
+
 func _apply_camera_preferences() -> void:
 	if is_instance_valid(_player):
 		var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
@@ -1493,11 +1662,14 @@ func _apply_camera_preferences() -> void:
 ## mounted after the options are created (see _mount_world), so this runs again there.
 func _apply_graphics_preferences() -> void:
 	var viewport := get_viewport()
+	PlayerPreferences.apply_graphics_setting(
+		viewport, _cached_shadow_lights, &"fps_cap", _preferences.read(&"fps_cap"))
 	if viewport == null:
 		return
+	_refresh_shadow_lights()
 	PlayerPreferences.apply_graphics(
 		viewport,
-		_shadow_lights(),
+		_cached_shadow_lights,
 		int(_preferences.read(&"msaa")),
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
@@ -1529,10 +1701,31 @@ func _sky_quality_for_preset(preset: StringName) -> int:
 	return -1
 
 
+## Refreshes the world light cache after a world mount or profile rebuild.
+func _refresh_shadow_lights(tree: SceneTree = null) -> void:
+	_cached_shadow_lights = _shadow_lights(tree)
+
+
+## Drops freed or detached instances without walking the world on a slider tick.
+func _active_shadow_lights() -> Array[DirectionalLight3D]:
+	var active: Array[DirectionalLight3D] = []
+	for candidate: Variant in _cached_shadow_lights:
+		if not is_instance_valid(candidate) or not candidate is DirectionalLight3D:
+			continue
+		var light := candidate as DirectionalLight3D
+		if light.is_inside_tree():
+			active.append(light)
+	_cached_shadow_lights = active
+	return active
+
+
 ## The profile's shadow-casting sun and moon, wherever the world mounted it.
-func _shadow_lights() -> Array[DirectionalLight3D]:
+func _shadow_lights(tree: SceneTree = null) -> Array[DirectionalLight3D]:
 	var lights: Array[DirectionalLight3D] = []
-	for profile: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+	var active_tree := tree if tree != null else get_tree()
+	if active_tree == null:
+		return lights
+	for profile: Node in active_tree.get_nodes_in_group(&"vibeliving_visual_profile"):
 		if not is_instance_valid(profile) or profile.is_queued_for_deletion():
 			continue
 		for child: Node in profile.find_children("*", "DirectionalLight3D", true, false):
@@ -1579,6 +1772,52 @@ static func apply_fullscreen(fullscreen: bool, driver_name: String = "") -> void
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
+## Applies a saved size only when a player selected one.
+func apply_saved_window_size(preferences: PlayerPreferences, driver_name: String = "") -> bool:
+	if not preferences.has_key(&"window_size"):
+		return false
+	return apply_window_size(Vector2i(preferences.read(&"window_size")), driver_name)
+
+
+## Keeps the requested window inside a screen's usable area and centres it.
+func window_rect_for_usable_rect(requested_size: Vector2i, usable_rect: Rect2i) -> Rect2i:
+	if usable_rect.size.x <= 0 or usable_rect.size.y <= 0:
+		return Rect2i(usable_rect.position, Vector2i.ZERO)
+	var size := Vector2i(
+		clampi(requested_size.x, 1, usable_rect.size.x),
+		clampi(requested_size.y, 1, usable_rect.size.y))
+	var position := usable_rect.position + Vector2i(
+		(usable_rect.size.x - size.x) / 2,
+		(usable_rect.size.y - size.y) / 2)
+	return Rect2i(position, size)
+
+
+func window_mode_allows_resize(mode: int) -> bool:
+	return mode == DisplayServer.WINDOW_MODE_WINDOWED
+
+
+func _window_size_mode_blocks_resize() -> bool:
+	var driver := DisplayServer.get_name()
+	return display_applies(driver) and not window_mode_allows_resize(DisplayServer.window_get_mode())
+
+
+## Applies a selected size only when a real window is in windowed mode.
+func apply_window_size(size: Vector2i, driver_name: String = "") -> bool:
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	if not display_applies(driver) or not window_mode_allows_resize(DisplayServer.window_get_mode()):
+		return false
+	var requested := size if PlayerPreferences.WINDOW_SIZE_OPTIONS.has(size) else Vector2i(1920, 1080)
+	var geometry := window_rect_for_usable_rect(
+		requested, DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()))
+	if geometry.size == Vector2i.ZERO:
+		return false
+	if DisplayServer.window_get_size() != geometry.size:
+		DisplayServer.window_set_size(geometry.size)
+	if DisplayServer.window_get_position() != geometry.position:
+		DisplayServer.window_set_position(geometry.position)
+	return true
+
+
 ## Vertical sync through DisplayServer, only when it actually changes.
 static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
 	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
@@ -1590,6 +1829,8 @@ static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
 
 
 func _set_view(view: View) -> void:
+	if _view == View.COMPUTER and view not in [View.COMPUTER, View.PAUSE]:
+		_pending_employee_takeover_unit = -1
 	if _view == View.PHONE and view != View.PHONE:
 		_set_scrolltok(false)
 	if view != View.WORLD and _is_furnishing():
@@ -1641,6 +1882,7 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
+	_sync_bar_labels_hold()
 	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING, View.MISSION_BRIEFING]
 	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
 	# keep coloring the view while the player looks at it.
@@ -1648,7 +1890,8 @@ func _set_view(view: View) -> void:
 	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
 	hud.set_quick_access_input_enabled(view == View.WORLD and not console_open)
 	if is_instance_valid(_player):
-		_player.set_input_enabled(view == View.WORLD and not console_open)
+		var dialogue_open := is_instance_valid(_npc_talk) and _npc_talk.visible
+		_player.set_input_enabled(view == View.WORLD and not console_open and not dialogue_open)
 	if is_instance_valid(_viewmodel):
 		if view == View.WORLD:
 			_sync_quick_viewmodel()
@@ -1662,7 +1905,7 @@ func _set_view(view: View) -> void:
 				hud.set_selected_quick_slot(&"")
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
-	session.clock.set_process(view != View.MISSION_BRIEFING and (hud.visible or view == View.WASTE_STATION))
+	session.clock.set_process(CLOCK_RUNS_IN_VIEW.get(view, false))
 	_sync_mission_tracker_visibility()
 	view_changed.emit(view)
 
@@ -1694,7 +1937,11 @@ func _pending_mission_briefing() -> MissionTaskData:
 
 func _maybe_show_mission_briefing() -> void:
 	if _view != View.WORLD or _fade_running or (is_instance_valid(_debug_console) and _debug_console.is_open()) \
-			or (is_instance_valid(_npc_talk) and _npc_talk.visible):
+			or (is_instance_valid(_npc_talk) and _npc_talk.visible) \
+			or _is_furnishing() or (is_instance_valid(_player) and _player.is_holding()) or _use_held \
+			or is_instance_valid(_placing_station) or not _wheel_slot.is_empty() \
+			or _daily_pending != null or _sequence_active() \
+			or (is_instance_valid(_client_visits.visitor) and _client_visits.visitor.is_seated()):
 		return
 	var task := _pending_mission_briefing()
 	if task == null:
@@ -1728,6 +1975,9 @@ func _quit_game() -> void:
 
 
 func _pause_game() -> void:
+	if _view != View.PAUSE:
+		_pause_resume_view = _view
+		_pause_resume_scrolltok = _view == View.PHONE and _scrolltok
 	_pause.set_can_load_game(session.save_service.can_continue())
 	_pause.show_main()
 	_set_view(View.PAUSE)
@@ -1755,8 +2005,23 @@ func _load_game_from_pause() -> void:
 func _resume() -> void:
 	if _view != View.PAUSE:
 		return
+	var resume_view: View = _pause_resume_view if _pause_resume_view != View.PAUSE else View.WORLD
+	var resume_scrolltok := _pause_resume_scrolltok
+	_pause_resume_view = View.WORLD
+	_pause_resume_scrolltok = false
 	get_tree().paused = false
-	_set_view(View.WORLD)
+	match resume_view:
+		View.PHONE:
+			_open_phone()
+			if resume_scrolltok:
+				_set_scrolltok(true)
+		View.WASTE_STATION:
+			_open_waste_station()
+		View.CONSOLE_GESTURE:
+			_set_view(View.WORLD)
+			_on_interaction(&"wastestation", &"resume", null)
+		_:
+			_set_view(resume_view)
 
 
 func _open_phone() -> void:
@@ -1941,6 +2206,8 @@ func reset_player_position(at_center := false) -> void:
 		_player.stand_up()
 	var marker := _world.get_node("PlayerReset" if at_center else "Spawn") as Marker3D
 	_player.reset_pose(marker.global_transform)
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
 
 
 func _mount_furnishing() -> void:
@@ -2204,7 +2471,7 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
-		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
+		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2", &"shop_barrio"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		if storable:
@@ -2323,6 +2590,9 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
+		&"shop_barrio":
+			# A papas stall: it buys nothing back, so no sell panel. The papas are bought on display.
+			_flash_prompt("Aquí solo vendemos papas")
 		&"shop_product":
 			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
@@ -2582,6 +2852,8 @@ func _stand_near_client() -> void:
 	beside.y = visitor.global_position.y
 	_player.global_position = beside
 	_player.velocity = Vector3.ZERO
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
 
 
 func _visit_setup() -> Dictionary:
@@ -2856,8 +3128,6 @@ func _open_npc_talk(target: Node) -> void:
 		return
 	var visit := int(_npc_visits.get(character_id, 0))
 	_npc_visits[character_id] = visit + 1
-	_npc_time_scale = session.clock.time_scale
-	session.clock.time_scale = 0.0
 	_npc_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_instance_valid(_player):
@@ -2961,7 +3231,6 @@ func _find_attention(target: Node) -> Node:
 
 func _on_npc_talk_dismissed() -> void:
 	_release_npc()
-	session.clock.time_scale = _npc_time_scale
 	var in_world := _view == View.WORLD
 	if is_instance_valid(_player):
 		_player.set_input_enabled(in_world)
@@ -3209,7 +3478,7 @@ func _label_shop_displays() -> void:
 		return
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
-	for shop in [&"d2", &"ntronix"]:
+	for shop in [&"d2", &"ntronix", &"barrio"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
 			products[entry.id] = entry
 	for target: WorldInteractable in get_tree().get_nodes_in_group(&"playtest_shop_product"):
@@ -3250,29 +3519,23 @@ func _label_shop_displays() -> void:
 		target.interaction_enabled = true
 		var shortfall := maxi(price - economy.get_balance(), 0)
 		if shortfall > 0:
-			target.prompt_text = "Te faltan %d lucas para este producto" % shortfall
+			target.prompt_text = "Te faltan %s para este producto" % CurrencyFormat.format(shortfall)
 			target.prompt_price = 0
 			if label != null:
-				label.text = "%s\nTe faltan %d lucas para este producto" % [display_name, shortfall]
+				label.text = "%s\nTe faltan %s para este producto" % [display_name, CurrencyFormat.format(shortfall)]
 				label.modulate = PURCHASE_ERROR_COLOR
 			continue
 		target.prompt_text = "Comprar %s" % display_name
 		target.prompt_price = price
 		if label != null:
-			label.text = "%s\n%d lucas" % [display_name, price]
+			label.text = "%s\n%s" % [display_name, CurrencyFormat.format(price)]
 			label.modulate = Color.WHITE
 
 
 func _open_shop(shop_id: StringName, display_name: String) -> void:
 	_shop_id = shop_id
 	_set_view(View.SHOP)
-	_shop.configure(shop_id, display_name, _inventory.get_products(shop_id, _shop_stage()))
-	_shop.set_assets(_inventory.get_sellable_assets(), economy.get_balance())
-
-
-func _buy_item(item_id: StringName) -> void:
-	var result := _purchase_item(_shop_id, item_id)
-	_shop.show_purchase_result(item_id, result)
+	_shop.configure_shop(shop_id, display_name)
 	_refresh_shop()
 
 
@@ -3297,7 +3560,7 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"insufficient_balance":
 			_label_shop_displays()
 			var shortfall := maxi(product_price - economy.get_balance(), 0)
-			var message := "Te faltan %d lucas para este producto" % shortfall
+			var message := "Te faltan %s para este producto" % CurrencyFormat.format(shortfall)
 			target.prompt_text = message
 			target.prompt_price = 0
 			_focus_id = target.interactable_id
@@ -3312,6 +3575,9 @@ func _buy_display_product(target: WorldInteractable) -> void:
 			_purchase_notice.remove_theme_color_override(&"font_color")
 		&"stage_locked":
 			_purchase_notice.text = "Este producto aún no está disponible"
+			_purchase_notice.remove_theme_color_override(&"font_color")
+		&"tutorial_locked":
+			_purchase_notice.text = SHOP_TUTORIAL_MESSAGE
 			_purchase_notice.remove_theme_color_override(&"font_color")
 		_:
 			_purchase_notice.text = "Producto no disponible"
@@ -3340,7 +3606,7 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 
 func _sell_item(asset_id: StringName) -> void:
 	var result := _inventory.sell(asset_id)
-	_shop.show_sale_result(asset_id, result)
+	_shop.show_sale_result(asset_id, result == &"", result)
 	_refresh_quick_inventory()
 	_sync_phone_appearance()
 	_sync_waste_console()
@@ -3512,6 +3778,7 @@ func _process_item_wheel(delta: float) -> void:
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
 	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
 
@@ -3521,6 +3788,7 @@ func _close_item_wheel() -> void:
 	_wheel_slot = &""
 	_hold_slot = &""
 	_hold_action = &""
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(_view == View.WORLD)
 	if chosen.is_empty():
 		return
@@ -3844,8 +4112,8 @@ func _sync_waste_console() -> void:
 
 
 func _refresh_shop() -> void:
-	_shop.set_products(_inventory.get_products(_shop_id, _shop_stage()))
-	_shop.set_assets(_inventory.get_sellable_assets(), economy.get_balance())
+	_shop.set_assets(_inventory.get_sellable_assets())
+	_shop.set_balance(economy.get_balance())
 
 
 func _open_office(stage: StringName) -> void:
@@ -3873,8 +4141,9 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
+	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
-	_phone.chat_reply_chosen.connect(_on_pay_reply)
+	_phone.crews_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
 		door.access_requested.connect(_open_office.bind(stage))
@@ -3996,7 +4265,7 @@ func _update_office_schedule() -> void:
 	for marker: Node3D in _office_markers.values():
 		var employee: Dictionary = marker.get_meta(&"staff_state")
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
-		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
+		var on_shift: bool = minute >= CompanyState.WORK_START_MINUTE and minute < int(employee.departure_minute)
 		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
 		var desk_unit := String(employee.station_id).trim_prefix("desk_unit_").to_int()
 		var computer_unit := int(_office_layout.desks.get(desk_unit, {}).get("computer", 0))
@@ -4231,17 +4500,24 @@ func _resolve_computer_station(unit: int) -> bool:
 func _sync_pay_message(employee: Dictionary) -> void:
 	var missed: int = company.get_pay_box(employee.id).missed
 	var current: StringName = _pay_messages.get(employee.id, &"")
+	var announce: bool = _pay_synced.has(employee.id) and _crews_available()
+	_pay_synced[employee.id] = true
 	if missed == 0:
 		if current != &"":
 			_phone.set_reply_options(current, PackedStringArray())
 			_pay_messages.erase(employee.id)
 		return
 	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
-	if id == current:
+	# The notice shares Crews' bounded staff history: once newer messages push it out,
+	# post it again (quietly) so the pay box can still be acknowledged from the phone.
+	if id == current and _phone.has_crews_message(id):
 		return
+	announce = announce and id != current
 	_pay_messages[employee.id] = id
-	_phone.add_chat_message(id, employee.display_name,
-		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
+	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
+		"body": "Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?",
+		"notify": missed > 0}, announce)
 	if missed > 0:
 		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
 
@@ -4261,7 +4537,7 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.set_meta(&"chair", chair)
 	marker.set_meta(&"staff_state", employee)
 	# Keep the markers out of the desk's geometry and collision measurements.
-	_world.add_child(marker)
+	desk.get_parent().add_child(marker)
 	marker.global_transform = desk.global_transform
 	marker.global_position = desk.to_global(Vector3(bounds.end.x - 0.17, bounds.end.y, bounds.position.z + 0.18))
 	var box := MeshInstance3D.new()
@@ -4370,7 +4646,7 @@ func _open_office_assignment(unit: int) -> void:
 			_flash_prompt("Puesto de %s" % employee.display_name)
 			return
 	if employees.is_empty():
-		_flash_prompt("Contrata primero en Mensajes → Equipo")
+		_flash_prompt("Contrata primero en %s → Equipo" % _phone.APP_NAMES[_phone.team_app])
 		return
 	_office_assignment.clear()
 	_office_assignment.set_meta(&"station", station)
@@ -4405,9 +4681,11 @@ func _sync_doors() -> void:
 func _configure_stage() -> void:
 	var stage := progression.get_stage()
 	_offers = OfferBoard.new(_content.clients_for_stage(stage), contracts.get_clients())
+	_offers.use_ledger(_offer_ledger)
 	_offers.set_stage(stage)
 	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)
+	_sync_contacts()
 	_audio.set_stage(stage)
 	_team.refresh()
 	_sync_all_policies()
@@ -4488,9 +4766,18 @@ func _on_day_changed(day: int) -> void:
 func _on_hour_changed(hour: int) -> void:
 	company.advance_hour(hour)
 	_run_office_operations()
-	if _view == View.COMPUTER and not _watching_employee and not _physical_doors.is_empty() \
-			and not _computer_worker(_active_computer_station).is_empty():
-		_open_computer(_active_computer_unit, true)
+	if _view == View.COMPUTER and not _watching_employee and not _physical_doors.is_empty():
+		var worker := _computer_worker(_active_computer_station)
+		if not worker.is_empty():
+			if _vibecoding.is_active():
+				_pending_employee_takeover_unit = _active_computer_unit
+				_flash_prompt("Empieza el turno de %s. Termina este intento para ceder el computador." % worker.display_name)
+			else:
+				_open_computer(_active_computer_unit, true)
+	if not _physical_doors.is_empty():
+		if hour == CompanyState.PAY_BOX_WARNING_HOUR:
+			_payroll_warning_pending_day = session.clock.get_day()
+		_flush_payroll_warnings()
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
@@ -4527,6 +4814,13 @@ func _sync_deadline_hours(hour: int) -> void:
 		if contracts.get_status(id) not in [ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY]:
 			continue
 		_phone.set_contract_hours_left(id, float(contracts.get_hours_until_deadline(id, day, hour)))
+
+
+func _on_employee_resigned(employee_id: StringName) -> void:
+	var info: Dictionary = company.get_last_resignation(employee_id)
+	if info.is_empty():
+		return
+	_show_staff_messages(_office_crews.publish_resignation_notice(info))
 
 
 func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
@@ -4570,9 +4864,35 @@ func _active_crews_staff() -> Array[Dictionary]:
 	var staff: Array[Dictionary] = []
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	for employee: Dictionary in company.get_employees():
-		if employee.can_work and minute >= 8 * 60 and minute < employee.departure_minute:
+		if employee.can_work and minute >= CompanyState.WORK_START_MINUTE and minute < employee.departure_minute:
 			staff.append(employee)
 	return staff
+
+
+## AUT-003: every policy decision is visible, in Crews and on the policy screen.
+func _on_policy_decision(decision: Dictionary) -> void:
+	var data := _content.get_contract(decision.get("offer_id", &""))
+	var title := String(decision.get("offer_id", "")) if data == null else data.title
+	var who := PolicyLog.responsible(decision)
+	var cause := PolicyLog.error_cause(company, who) if decision.get("wrong", false) else ""
+	var enabled := policies.get_policies().filter(func(policy: Dictionary) -> bool: return policy.enabled).map(
+		func(policy: Dictionary) -> StringName: return policy.id)
+	var text := PolicyLog.line(decision, title, _employee_name(decision.get("assigned_to", &""), "un desarrollador"),
+		cause, PolicyLog.policy_text(decision, enabled))
+	var author := _employee_name(who, "Encargado de políticas")
+	var day := session.clock.get_day()
+	var tick := PolicyLog.hour_tick(day, session.clock.get_hour())
+	var alert := PolicyLog.should_alert(decision, tick, _policy_alert_tick) and _crews_available()
+	if alert:
+		_policy_alert_tick = tick
+	_phone.add_policy_log("Día %d · %s: %s" % [day, author, text], alert)
+
+
+func _employee_name(employee_id: StringName, fallback: String) -> String:
+	for employee: Dictionary in company.get_employees():
+		if employee.id == employee_id:
+			return employee.display_name
+	return fallback
 
 
 func _publish_staff_assignment(employee_id: StringName, project: StringName) -> void:
@@ -4602,12 +4922,17 @@ func _publish_staff(id: StringName, kind: StringName, sender: Dictionary, projec
 	_show_staff_messages(_office_crews.publish(id, kind, sender, staff, context))
 
 
+## One batch (an event and its replies, or OfficeCrews.advance() follow-ups, up to
+## MAX_PENDING) notifies at most once: the rest arrive unread but quiet. Stress is
+## charged by the phone's notification_posted, so also once per batch (BAL-D7).
 func _show_staff_messages(messages: Array[Dictionary]) -> void:
+	var notified := false
 	for entry: Dictionary in messages:
-		var notify: bool = entry.notify and _crews_available()
+		var notify: bool = entry.notify and not notified and _crews_available()
 		_phone.add_staff_crews_message(entry, notify)
-		if notify and _audio.play_cue(&"notification"):
-			app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
+		if notify:
+			notified = true
+			_audio.play_cue(&"notification")
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
@@ -4700,7 +5025,11 @@ func _accept_contract(id: StringName) -> void:
 	var setup := _meeting_setup(true)
 	if not bool(setup["ready"]):
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
-		_flash_prompt("%s Así no aceptas." % String(setup["hint"]))
+		var where := ClientVisits.place_label(_current_meeting_place())
+		if data != null:
+			_phone.add_chat_message(StringName("offer_blocked:%s" % id), _content.client_name(data.client_id),
+				ContractMessages.refusal_line(setup, where), false)
+		_flash_prompt(ContractMessages.refusal_prompt(setup, where))
 		return
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
@@ -4734,7 +5063,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif mode == AserradorRules.CONTEXT_RECOVERY:
 		if not aserrador_meeting.was_recovery_settled():
-			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 			flash = "%s: la recuperación no se pudo registrar." % client
 		elif result == AserradorRules.RESULT_PERFECT:
 			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
@@ -4746,11 +5075,11 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			body = "No se pudo salvar: el contrato se pierde y perdiste 15 de confianza."
 			flash = "%s: se perdió el contrato." % client
 	elif result == AserradorRules.RESULT_FAILED:
-		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
+		body = "Eso no salió. El encargo sigue como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 		flash = "La reunión no salió."
 	else:
-		body = "Listo. La reunión quedó. Revisa el encargo en Mensajes."
-		flash = "Reunión lista. Revisa Mensajes."
+		body = "Listo. La reunión quedó. Revisa el encargo en %s." % _phone.APP_NAMES[_phone.contracts_app]
+		flash = "Reunión lista. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 	_phone.add_chat_message(
 		StringName("meeting_result:%s:%d" % [_meeting_contract, session.clock.get_day()]),
 		client, body
@@ -4864,19 +5193,17 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 		var when := appointments.get_day(id)
 		_phone.show_contract(
 			id, client, data.title, payment,
-			"Día %d · 09:00 · Si duermes sin hacerla, se pierde." % when,
+			"Día %d · 09:00" % when,
 			roundi(contracts.get_work_required(id)), roundi(contracts.get_work_done(id)),
 			expected, data.difficulty, state
 		)
 		return
 	if state == ContractsState.STATUS_OFFER:
 		_complete_profile_scene()
-		_phone.add_chat_message(
-			StringName("offer_pitch:%s" % id), client,
-			"Te escribo por un encargo: %s. Te pago %s y son %d días de trabajo. Si aceptas, nos vemos al día siguiente a las 9. Todavía no es un proyecto: primero esa reunión. Si no te sirve, rechaza." % [
-				data.title, CurrencyFormat.format(payment), data.deadline_days,
-			]
-		)
+		var pitch_id := StringName("offer_pitch:%s" % id)
+		# Re-showing a pitch (a refused Aceptar) keeps the read state the player left.
+		_phone.add_chat_message(pitch_id, client, ContractMessages.pitch(data.title, payment, data.deadline_days,
+			data.is_intro, _phone.APP_NAMES[_phone.contracts_app]), _chat_unread(pitch_id))
 		_phone.show_contract_offer(id, client, data.title, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
 		_sync_offer_policy_match(id)
 		return
@@ -4908,10 +5235,35 @@ func _on_contract_conditions_changed(id: StringName) -> void:
 
 func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
+	_sync_contacts()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
-	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
+	var quality := roundi(contracts.get_quality(id))
+	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount),
+		ContractMessages.late_label(-contracts.get_hours_until_deadline(id, session.clock.get_day(), session.clock.get_hour())), quality,
+		quality < roundi(contracts.get_quality_expected(id)))
 	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
 		_publish_daily_offers(session.clock.get_day())
+
+
+## OQ-08: Redactar lists the clients with 50 esteem and a delivered contract.
+func _sync_contacts() -> void:
+	ClientContacts.sync(_phone, contracts, func(client_id: StringName) -> String:
+		var client := _content.get_client(client_id)
+		return "" if client == null else client.display_name)
+
+
+func _on_outreach_requested(client_id: StringName) -> void:
+	var day := session.clock.get_day()
+	var slots := _offer_supply.slots_to_publish(contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active())
+	ClientContacts.answer(_phone, contracts, _offers, client_id, day, slots, events.get_run_seed())
+
+
+## Whether [param message_id] is unread in Mensajes; a message not shown yet counts as unread.
+func _chat_unread(message_id: StringName) -> bool:
+	for message: Dictionary in _phone.get_chat_messages():
+		if message["id"] == message_id:
+			return message["unread"]
+	return true
 
 
 func _deadline(id: StringName) -> String:
@@ -4928,7 +5280,7 @@ func _deadline(id: StringName) -> String:
 func _staff_uses_computer(employee: Dictionary) -> bool:
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	return employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work \
-		and minute >= 8 * 60 and minute < int(employee.departure_minute) \
+		and minute >= CompanyState.WORK_START_MINUTE and minute < int(employee.departure_minute) \
 		and not _daily_staff.has(employee.id) and contracts.needs_development(employee.project_id)
 
 
@@ -5011,6 +5363,17 @@ func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_sync_computer_zone()
+	if _pending_employee_takeover_unit >= 0:
+		var unit := _pending_employee_takeover_unit
+		_pending_employee_takeover_unit = -1
+		_complete_employee_takeover.call_deferred(unit)
+
+
+func _complete_employee_takeover(unit: int) -> void:
+	if _view != View.COMPUTER or _watching_employee or unit != _active_computer_unit \
+			or _computer_worker(_active_computer_station).is_empty():
+		return
+	_open_computer(unit, true)
 
 
 ## Sends the current state modifiers to the session, then draws exactly what the
@@ -5081,8 +5444,20 @@ func _shift_bar(bar_id: StringName, points: float) -> void:
 	app.get_player_vitals().adjust_bar_value(bar_id, points / 100.0)
 
 
+func _flush_payroll_warnings() -> void:
+	if _physical_doors.is_empty() or _payroll_warning_pending_day != session.clock.get_day():
+		return
+	if not _crews_available():
+		return
+	_payroll_warning_pending_day = 0
+	_show_staff_messages(_office_crews.publish_payroll_warnings(
+		session.clock.get_day(), company.get_unpaid_pay_boxes()))
+
+
 func _on_event_ended(event_id: StringName) -> void:
 	hud.show_event_ended(event_id)
+	if event_id == UnexpectedEvents.EVENT_CONNECTIVITY:
+		_flush_payroll_warnings()
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
 		_vibecoding.finish()
@@ -5184,8 +5559,13 @@ func _start_office_daily(unit: int) -> void:
 func _update_daily_gathering(delta: float) -> void:
 	if _daily_pending == null:
 		return
-	if _view != View.WORLD or _is_furnishing() or not is_instance_valid(_daily_table):
-		_release_daily_staff()
+	if not is_instance_valid(_daily_table):
+		_cancel_daily_gathering("La mesa ya no está disponible.")
+		return
+	if _is_furnishing():
+		_cancel_daily_gathering("El amueblado interrumpió la reunión.")
+		return
+	if _view != View.WORLD:
 		return
 	var seated := _daily_attendees().size()
 	_daily_wait -= delta
@@ -5196,8 +5576,7 @@ func _update_daily_gathering(delta: float) -> void:
 		_prompt.show()
 		return
 	if seated == 0:
-		_release_daily_staff()
-		_flash_prompt("Deja libre el paso a las sillas para que llegue el equipo")
+		_cancel_daily_gathering("No llegaron empleados. Deja libre el paso a las sillas.")
 		return
 	var meeting := _daily_pending
 	_daily_pending = null
@@ -5206,6 +5585,11 @@ func _update_daily_gathering(delta: float) -> void:
 	var also := daily_meetings.get_team_project_ids(session.clock.get_day())
 	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY, also):
 		_end_meeting()
+
+
+func _cancel_daily_gathering(reason: String) -> void:
+	_release_daily_staff()
+	_flash_prompt("Reunión diaria cancelada. %s" % reason)
 
 
 func _daily_attendees() -> Array[StringName]:
@@ -5313,16 +5697,21 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 		return
 	if _view == View.PHONE:
 		_close_overlay()
-	# A table gathering in progress is abandoned: the card starts the meeting.
+	var cancelled_gathering := _daily_pending != null
 	_release_daily_staff()
 	# The result message is filed under this project; _end_meeting clears it (also on a failed start).
 	_meeting_contract = meeting.get_project_id()
 	if not _begin_sawing_meeting(meeting_id, _meeting_contract, AserradorRules.CONTEXT_DAILY):
 		_end_meeting()
 		_sync_daily_meeting_state(meeting_id)
-		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
+		var message := "La reunión no pudo empezar. Inténtalo de nuevo."
+		if cancelled_gathering:
+			message = "Reunión diaria cancelada. Atendiste una tarjeta de Crews. La reunión no pudo empezar."
+		_flash_prompt(message)
 		return
 	daily_meetings.attend(meeting_id)
+	if cancelled_gathering:
+		_flash_prompt("Reunión diaria cancelada. Atendiste una tarjeta de Crews.")
 
 
 func _on_meeting_skip_requested(meeting_id: StringName) -> void:
