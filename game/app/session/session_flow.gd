@@ -4366,10 +4366,10 @@ func _on_office_action(action: StringName, value: Variant) -> void:
 		_advance_office_work()
 		match action:
 			&"deposit":
-				var deposited := company.deposit_pay(_office_action_employee, int(value))
-				if deposited:
+				var reason := company.deposit_pay_with_reason(_office_action_employee, int(value))
+				if reason == CompanyState.DEPOSIT_OK:
 					_run_office_operations()
-				_refresh_employee_actions("Depósito recibido" if deposited else "No se pudo depositar")
+				_refresh_employee_actions(_deposit_feedback(reason))
 				return
 			&"assign_project":
 				var project := StringName(str(value))
@@ -4401,6 +4401,28 @@ func _on_office_action(action: StringName, value: Variant) -> void:
 				var changed := _office_billing.change_tool(_active_computer_station, int(value))
 				_open_computer_actions(_active_computer_unit)
 				_office_actions.set_feedback("Herramienta instalada" if changed else "No se pudo instalar")
+
+
+func _deposit_feedback(reason: StringName) -> String:
+	match reason:
+		CompanyState.DEPOSIT_OK:
+			return "Depósito recibido"
+		CompanyState.DEPOSIT_REASON_INSUFFICIENT_FUNDS:
+			return "Sin fondos suficientes en tu cartera"
+		CompanyState.DEPOSIT_REASON_STATION_NOT_READY:
+			return "El puesto del empleado no está listo"
+		CompanyState.DEPOSIT_REASON_ZERO_AMOUNT:
+			return "Ingresa un monto mayor a 0"
+		_:
+			return "No se pudo depositar"
+
+
+func _tool_effect_text(tool_data: ToolTierData) -> String:
+	var speed := str(int(tool_data.work_factor)) if is_equal_approx(tool_data.work_factor, roundf(tool_data.work_factor)) \
+		else "%.1f" % tool_data.work_factor
+	var zone_bonus := roundi((tool_data.zone_factor - 1.0) * 100.0)
+	var zone := "zona +%d%%" % zone_bonus if zone_bonus > 0 else "zona base"
+	return "Avance ×%s · %s" % [speed, zone]
 
 
 func _computer_furniture_unit() -> int:
@@ -4435,17 +4457,20 @@ func _open_computer_actions(unit: int) -> void:
 			reason = "Requiere Enterprise" if tool_data.min_stage == &"enterprise" else "Requiere Startup"
 		elif wallet < tool_data.price_per_5_days:
 			reason = "Faltan %s" % CurrencyFormat.format(tool_data.price_per_5_days - wallet)
-		entries.append({"tier": tier, "name": tool_data.display_name, "price": tool_data.price_per_5_days,
-			"selected": tier == tool, "available": reason.is_empty(), "reason": reason,
-			"renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
+		entries.append({"tier": tier, "name": tool_data.display_name, "effect": _tool_effect_text(tool_data),
+			"price": tool_data.price_per_5_days, "selected": tier == tool, "available": reason.is_empty(),
+			"reason": reason, "renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
 	var computer_name := "Equipo personal" if unit == 0 else "Equipo de oficina"
-	var busy := "%s está trabajando en este equipo" % worker.display_name if not worker.is_empty() else ""
-	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty())
+	var worker_name := String(worker.get("display_name", ""))
+	var busy := "%s está trabajando en este equipo" % worker_name if not worker.is_empty() else ""
+	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty(), worker_name)
 	_set_view(View.PAY_BOX)
 
 
 func _employee_menu_data(employee: Dictionary) -> Dictionary:
 	employee.operations_unlocked = progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
+	if employee.role == CompanyState.ROLE_ADMINISTRATIVE:
+		employee.hint = "Coordinación de equipo atiende Crews; Operaciones automatiza la nómina en Enterprise."
 	if employee.project_id != &"":
 		employee.project_title = _project_title(employee.project_id)
 		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)

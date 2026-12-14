@@ -464,19 +464,37 @@ func _box(id: StringName) -> Dictionary:
 	return _pay_boxes.get(id, {"balance": 0, "paid": 0, "missed": 0, "acknowledged": false}).duplicate()
 
 
-func deposit_pay(id: StringName, amount: int) -> bool:
+const DEPOSIT_OK := &""
+const DEPOSIT_REASON_NO_OFFICES := &"no_physical_offices"
+const DEPOSIT_REASON_UNKNOWN_EMPLOYEE := &"unknown_employee"
+const DEPOSIT_REASON_ZERO_AMOUNT := &"zero_amount"
+const DEPOSIT_REASON_STATION_NOT_READY := &"station_not_ready"
+const DEPOSIT_REASON_INSUFFICIENT_FUNDS := &"insufficient_funds"
+
+
+func deposit_pay_with_reason(id: StringName, amount: int) -> StringName:
+	if not _physical_offices:
+		return DEPOSIT_REASON_NO_OFFICES
 	var employee: EmployeeState = _employees.get(id)
-	if not _physical_offices or employee == null or not _station_is_ready(employee.station_id) or amount <= 0:
-		return false
+	if employee == null:
+		return DEPOSIT_REASON_UNKNOWN_EMPLOYEE
+	if amount <= 0:
+		return DEPOSIT_REASON_ZERO_AMOUNT
+	if not _station_is_ready(employee.station_id):
+		return DEPOSIT_REASON_STATION_NOT_READY
 	if not _economy.try_purchase(amount, StringName("pay_box_%d" % (_deposit_serial + 1))):
-		return false
+		return DEPOSIT_REASON_INSUFFICIENT_FUNDS
 	_deposit_serial += 1
 	var box := _box(id)
 	box.balance += amount
 	_pay_boxes[id] = box
 	_pay_from_box(id, employee)
 	team_changed.emit()
-	return true
+	return DEPOSIT_OK
+
+
+func deposit_pay(id: StringName, amount: int) -> bool:
+	return deposit_pay_with_reason(id, amount) == DEPOSIT_OK
 
 
 func acknowledge_pay(id: StringName) -> bool:
