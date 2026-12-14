@@ -37,6 +37,9 @@ func _initialize() -> void:
 	_test_operations_records_the_reserve_before_it_is_consumed()
 	_test_policy_rejected_offers_leave_the_board()
 	_test_decision_log_is_bounded()
+	_test_capacity_rejection_keeps_the_offer_open()
+	_test_offer_without_staff_on_shift_survives_until_staff_can_take_it()
+	_test_operations_without_policies_explains_itself_once_a_day()
 	_test_policy_filters()
 	_test_reserve_and_assignment_share_one_eligible_list()
 	_test_missing_role_does_not_run()
@@ -408,6 +411,63 @@ func _test_policy_rejected_offers_leave_the_board() -> void:
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "a capacity rejection leaves the offer open")
 
 
+func _test_capacity_rejection_keeps_the_offer_open() -> void:
+	# station_reserve is a capacity rule: it defers the offer, it does not discard it.
+	var ops: Dictionary = _operations_setup()
+	var ops_policies: EnterprisePolicies = ops["policies"]
+	ops_policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 1, true)
+	_add_offer(GOOD)
+	_check(ops_policies.run_operations(1).is_empty(), "the reserve keeps the last developer free")
+	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "operations leaves the offer open under the reserve")
+
+	var day: Dictionary = _policy_company()
+	var day_policies: EnterprisePolicies = day["policies"]
+	day_policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 1, true)
+	_add_offer(GOOD)
+	var decisions: Array[Dictionary] = day_policies.run_day(1)
+	_check(decisions.size() == 1 and not decisions[0]["accepted"], "run_day does not take it either")
+	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "run_day leaves the offer open under the reserve")
+
+	var mixed: Dictionary = _operations_setup()
+	var mixed_policies: EnterprisePolicies = mixed["policies"]
+	mixed_policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 1, true)
+	mixed_policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 5000, true)
+	_add_offer(BAD, 100)
+	mixed_policies.run_operations(1)
+	_check(_contracts.get_status(BAD) == ContractsState.STATUS_CANCELLED, "a content rejection still declines under a reserve")
+
+
+func _test_offer_without_staff_on_shift_survives_until_staff_can_take_it() -> void:
+	var setup: Dictionary = _operations_setup()
+	var company: CompanyState = setup["company"]
+	var policies: EnterprisePolicies = setup["policies"]
+	policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 0, true)
+	company.advance_hour(20)
+	_check(company.get_eligible_developers().is_empty(), "setup: nobody is on shift")
+	_add_offer(GOOD)
+	_check(policies.run_operations(1).is_empty(), "nobody on shift: nothing is accepted")
+	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "the offer waits for staff instead of being declined")
+	company.advance_day(2)
+	company.advance_hour(9)
+	_check(company.get_eligible_developers().size() == 1, "setup: staff is on shift the next morning")
+	var decisions: Array[Dictionary] = policies.run_operations(2)
+	_check(decisions.size() == 1 and decisions[0]["accepted"], "operations takes the waiting offer once staff can")
+
+
+func _test_operations_without_policies_explains_itself_once_a_day() -> void:
+	var setup: Dictionary = _operations_setup()
+	var policies: EnterprisePolicies = setup["policies"]
+	_check(policies.take_operations_idle_notice(1), "operations with every policy off explains why it takes nothing")
+	_check(not policies.take_operations_idle_notice(1), "the notice shows once a day")
+	_check(policies.take_operations_idle_notice(2), "and again the next day")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 0, true)
+	_check(not policies.take_operations_idle_notice(3), "no notice once a policy is enabled")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 0, false)
+
+	var without_admin: Dictionary = _policy_company()
+	_check(not without_admin["policies"].take_operations_idle_notice(1), "no notice without an operations admin")
+
+
 func _test_decision_log_is_bounded() -> void:
 	var setup: Dictionary = _policy_company()
 	var policies: EnterprisePolicies = setup["policies"]
@@ -474,7 +534,7 @@ func _test_stressed_employee_makes_wrong_decisions() -> void:
 			wrong += 1
 	_check(wrong >= 1, "the stressed employee makes at least one wrong decision")
 	for offer_id in offer_ids:
-		_check(_contracts.get_status(offer_id) == ContractsState.STATUS_CANCELLED,
+		_check(_contracts.get_status(offer_id) == ContractsState.STATUS_OFFER,
 			"the wrong decisions discard valid offers")
 
 

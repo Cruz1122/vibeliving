@@ -4472,6 +4472,8 @@ func _run_office_operations() -> void:
 	for decision: Dictionary in policies.run_operations(session.clock.get_day(), SessionContent.INTRO.id):
 		if decision.assigned_to != &"":
 			_publish_staff_assignment(decision.assigned_to, decision.offer_id)
+	if policies.take_operations_idle_notice(session.clock.get_day()):
+		_announce_after_fade("Operaciones no acepta contratos: activa una política en Equipo.")
 
 
 ## Feeds the phone the hours left on every contract it shows, so its deadline

@@ -58,6 +58,9 @@ var _last_decisions: Array[Dictionary] = []
 ## [constant UNKNOWN_DIFFICULTY] when it has none. [ContractsState] records omit
 ## difficulty, so stored offers are looked up here instead of passing the filter.
 var _difficulty_source: Callable = Callable()
+## Last day the operations idle notice was taken. Not saved: after a load the
+## notice may show once more that day.
+var _idle_notice_day: int = -1
 
 
 ## [param error_roll] is `func(chance: float) -> bool` or a
@@ -153,6 +156,14 @@ func has_active_policies() -> bool:
 ## `station_reserve` keeps that many free developers unassigned. While
 ## `max_difficulty` is enabled an offer of unknown difficulty is deferred.
 func matches_policies(offer: Dictionary) -> bool:
+	return _matches(offer, true)
+
+
+## The rules of [method matches_policies]. [param with_capacity] false skips
+## `station_reserve`: it depends on who is free and on shift right now, so an
+## offer it defers must stay open, while one the content policies reject is
+## declined.
+func _matches(offer: Dictionary, with_capacity: bool) -> bool:
 	if not has_active_policies():
 		return false
 	for policy_id: StringName in POLICY_IDS:
@@ -171,7 +182,7 @@ func matches_policies(offer: Dictionary) -> bool:
 				if difficulty == UNKNOWN_DIFFICULTY or difficulty > value:
 					return false
 			POLICY_STATION_RESERVE:
-				if _company.get_eligible_developers().size() <= value:
+				if with_capacity and _company.get_eligible_developers().size() <= value:
 					return false
 	return true
 
@@ -269,8 +280,10 @@ func evaluate_offer(offer: Dictionary, current_day: int) -> Dictionary:
 	}
 	if not accept:
 		decision["reason"] = &"wrong_discard" if acquisition_error else &"policy_rejected"
-		# A discarded offer leaves the board so the next day can publish new ones.
-		_contracts.decline_offer(contract_id)
+		# An offer the content policies reject leaves the board so the next day can
+		# publish new ones. A capacity deferral (reserve) or a mistake stays open.
+		if not acquisition_error and not _matches(offer, false):
+			_contracts.decline_offer(contract_id)
 		return _record(decision)
 	if _company.get_eligible_developers().is_empty():
 		decision["reason"] = &"no_free_developer"
@@ -330,7 +343,8 @@ func run_operations(day: int, intro_id: StringName = &"") -> Array[Dictionary]:
 		# Read once: accepting consumes a free developer and changes the reserve.
 		var matches: bool = matches_policies(offer)
 		if not matches:
-			_contracts.decline_offer(contract_id)
+			if not _matches(offer, false):
+				_contracts.decline_offer(contract_id)
 			continue
 		var developer: StringName = _pick_available_operations_developer()
 		if developer == EMPTY_ID:
@@ -343,6 +357,15 @@ func run_operations(day: int, intro_id: StringName = &"") -> Array[Dictionary]:
 		decision["matches_policies"] = matches
 		decisions.append(_record(decision))
 	return decisions
+
+
+## True the first time per [param day] that an operations admin is available but
+## every policy is off, so the session can say why nothing is being accepted.
+func take_operations_idle_notice(day: int) -> bool:
+	if has_active_policies() or not _company.has_available_operations_admin() or day == _idle_notice_day:
+		return false
+	_idle_notice_day = day
+	return true
 
 
 func _pick_available_operations_developer() -> StringName:
