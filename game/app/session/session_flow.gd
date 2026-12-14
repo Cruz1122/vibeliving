@@ -73,6 +73,7 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const ContractMessages := preload("res://game/app/session/contract_messages.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
 const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
@@ -4700,7 +4701,11 @@ func _accept_contract(id: StringName) -> void:
 	var setup := _meeting_setup(true)
 	if not bool(setup["ready"]):
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
-		_flash_prompt("%s Así no aceptas." % String(setup["hint"]))
+		var where := ClientVisits.place_label(_current_meeting_place())
+		if data != null:
+			_phone.add_chat_message(StringName("offer_blocked:%s" % id), _content.client_name(data.client_id),
+				ContractMessages.refusal_line(setup, where), false)
+		_flash_prompt(ContractMessages.refusal_prompt(setup, where))
 		return
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
@@ -4864,19 +4869,17 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 		var when := appointments.get_day(id)
 		_phone.show_contract(
 			id, client, data.title, payment,
-			"Día %d · 09:00 · Si duermes sin hacerla, se pierde." % when,
+			"Día %d · 09:00" % when,
 			roundi(contracts.get_work_required(id)), roundi(contracts.get_work_done(id)),
 			expected, data.difficulty, state
 		)
 		return
 	if state == ContractsState.STATUS_OFFER:
 		_complete_profile_scene()
-		_phone.add_chat_message(
-			StringName("offer_pitch:%s" % id), client,
-			"Te escribo por un encargo: %s. Te pago %s y son %d días de trabajo. Si aceptas, nos vemos al día siguiente a las 9. Todavía no es un proyecto: primero esa reunión. Si no te sirve, rechaza." % [
-				data.title, CurrencyFormat.format(payment), data.deadline_days,
-			]
-		)
+		var pitch_id := StringName("offer_pitch:%s" % id)
+		# Re-showing a pitch (a refused Aceptar) keeps the read state the player left.
+		_phone.add_chat_message(pitch_id, client, ContractMessages.pitch(data.title, payment, data.deadline_days,
+			data.is_intro, _phone.APP_NAMES[_phone.contracts_app]), _chat_unread(pitch_id))
 		_phone.show_contract_offer(id, client, data.title, payment, "%d días" % data.deadline_days, data.work_units, expected, data.difficulty)
 		_sync_offer_policy_match(id)
 		return
@@ -4909,9 +4912,20 @@ func _on_contract_conditions_changed(id: StringName) -> void:
 func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
-	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
+	var quality := roundi(contracts.get_quality(id))
+	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount),
+		ContractMessages.late_label(-contracts.get_hours_until_deadline(id, session.clock.get_day(), session.clock.get_hour())), quality,
+		quality < roundi(contracts.get_quality_expected(id)))
 	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
 		_publish_daily_offers(session.clock.get_day())
+
+
+## Whether [param message_id] is unread in Mensajes; a message not shown yet counts as unread.
+func _chat_unread(message_id: StringName) -> bool:
+	for message: Dictionary in _phone.get_chat_messages():
+		if message["id"] == message_id:
+			return message["unread"]
+	return true
 
 
 func _deadline(id: StringName) -> String:
