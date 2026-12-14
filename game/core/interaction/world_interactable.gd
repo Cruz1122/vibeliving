@@ -28,7 +28,7 @@ const PLAYER_GROUP: StringName = &"player"
 ## Prompt shown by R4's HUD. A prompt is required: when it is empty the HUD shows nothing and
 ## the world logs one warning, so a raw id never reaches the player (T-325, A04-013).
 @export var prompt_text: String = DEFAULT_PROMPT_TEXT
-## Price in lukas the prompt shows after its text with the money icon; 0 shows none.
+## Price in lucas the prompt shows after its text with the money icon; 0 shows none.
 @export var prompt_price: int = 0
 ## Whether the interaction ray may focus and activate this object.
 @export var interaction_enabled: bool = DEFAULT_INTERACTION_ENABLED

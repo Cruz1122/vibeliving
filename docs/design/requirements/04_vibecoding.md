@@ -54,7 +54,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, T02
 - Description: Enter outside the zone lowers the quality of the project, raises the stress of the player, and consumes time. A miss adds no work.
 - Acceptance: T02. A miss lowers quality, raises stress, and leaves `work_done` unchanged.
-- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 85, five points above the expected quality of 80, and each miss lowers it by 0.5.
+- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 100 (amended in 1.1: every contract starts perfect and only loses quality) and each miss lowers it by 0.5. The per-contract expected quality (70 to 90 by difficulty) is the difficulty knob.
 
 ### VIB-008 Spam gives no free progress
 

@@ -26,8 +26,9 @@ The world references only `res://game/world/` paths. The composition root mounts
 | `&"computer"` | `&"workstation"` | `Usar el computador` | Desk with the laptop |
 | `&"door_startup"` | `&"portal"` | `Entrar a Startup` | Sliding door of the Startup building |
 | `&"door_enterprise"` | `&"portal"` | `Entrar a Enterprise` | Sliding door of the Enterprise building |
-| `&"shop_d2"` | `&"shop"` | `Comprar en D2` | D2 entrance |
-| `&"shop_ntronix"` | `&"shop"` | `Comprar en Ntronix` | Ntronix entrance |
+| `&"shop_d2"` | `&"shop"` | `Vender en D2` | D2 entrance |
+| `&"shop_ntronix"` | `&"shop"` | `Vender en Ntronix` | Ntronix entrance |
+| `&"shop_barrio"` | `&"shop"` | `Tienda de barrio` (says it only sells papas; no sell panel) | Counter of the tienda de barrio stand (playtest map only; `neighborhood_shop.gd`). Papas on display at the D2 price (WLD-015, OQ-42) |
 
 3. **Company doors.** `door_startup` and `door_enterprise` are solid until the caller runs `set_open(true)` on the target node (`modules/sliding_door.gd`). The world never decides whether a building was bought (PRG-019).
 4. **Rooms.** Each office room is an `Area3D` in the group `world_room` (`buildings/building_room.gd`) with a `room_id`. It emits `player_entered_room(room_id)` and `player_left_room(room_id)` when a `CharacterBody3D` enters or leaves. The ids are `startup_f{0,1}_{front,back}` and `enterprise_f{0,1,2}_{front,back_west,back_east}`.
