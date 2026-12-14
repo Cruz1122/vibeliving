@@ -7,3 +7,7 @@ The initial QA round checks project import, file boundaries, and pull request re
 ## Balance probes
 
 - [`balance_abuse_log.md`](balance_abuse_log.md) — five abuse attempts and the Freelancer/Enterprise growth comparison (`#198`, ECO-019, ECO-021). Reproduce with `tests/integration/test_balance_abuses.gd`.
+
+## Gameplay performance
+
+- [B1–B5 acceptance runs and PR evidence](performance.md)
