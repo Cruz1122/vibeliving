@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_hiring_needs_startup_and_a_free_station()
 	_test_three_stations_hire_three()
 	_test_employee_works_inside_the_workday()
+	_test_physical_office_workday_starts_at_nine()
 	_test_finished_project_leaves_the_employee_idle()
 	_test_precise_work_advancement_is_idempotent()
 	_test_level_scale_and_no_high_dependency_penalty()
@@ -330,6 +331,33 @@ func _test_employee_works_inside_the_workday() -> void:
 	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
 	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 42.91375), "from 19:01 nobody adds work")
+
+
+## Both office modes share WORK_START_MINUTE = 09:00 (BAL-D6, OQ-34, T-415).
+## Between 08:00 and 09:00 employees are off shift and produce zero work.
+func _test_physical_office_workday_starts_at_nine() -> void:
+	_check(CompanyState.WORK_START_MINUTE == 9 * 60, "WORK_START_MINUTE is 09:00 (540)")
+	var company: CompanyState = _new_company(100000)
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"startup_f0_front")
+	company.sync_workstations({&"desk_unit_0": &"startup_f0_front"})
+	var emp: StringName = company.hire(_candidate(company, &"junior"))
+	_check(company.assign_workstation(emp, &"desk_unit_0"), "setup: junior seated")
+	_check(company.deposit_pay(emp, int(_employee(company, emp)["salary"])), "setup: pay box funded")
+	_check(company.change_tool(&"desk_unit_0", 1), "setup: tool tier I bought")
+	var project: StringName = _active_project()
+	_check(company.assign(emp, project), "setup: project assigned")
+
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_OFF_SHIFT, "physical 08:00 is off_shift")
+	company.advance_work_to(8 * 60 + 30)
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_OFF_SHIFT, "physical 08:30 is off_shift")
+	_check(_contracts.get_work_done(project) == 0.0, "physical 08:00-08:30 adds no work")
+	company.advance_work_to(CompanyState.WORK_START_MINUTE)
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_WORKING, "physical 09:00 is working")
+	_check(_contracts.get_work_done(project) == 0.0, "physical 08:00-09:00 adds no work")
+	company.advance_work_to(10 * 60)
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_WORKING, "physical 10:00 is working")
+	_check(_contracts.get_work_done(project) > 0.0, "physical 09:00-10:00 adds work")
 
 
 ## A project with no work left no longer needs development, so its developer

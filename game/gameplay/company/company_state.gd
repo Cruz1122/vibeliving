@@ -1080,7 +1080,7 @@ func _apply_daily_quality(employee: EmployeeState) -> void:
 func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MINUTES_PER_HOUR) -> void:
 	if not _employee_can_work(employee):
 		return
-	var start: float = maxf(_minute - elapsed_minutes, 8 * 60 if _physical_offices else WORK_START_MINUTE)
+	var start: float = maxf(_minute - elapsed_minutes, WORK_START_MINUTE)
 	var stop: float = minf(_minute, _departure_minute(employee))
 	if stop <= start:
 		return
@@ -1176,7 +1176,7 @@ func _has_paid_tool(station_id: StringName) -> bool:
 
 
 func _status(employee: EmployeeState) -> StringName:
-	if _minute < (8 * 60 if _physical_offices else WORK_START_MINUTE) or _minute >= _departure_minute(employee):
+	if _minute < WORK_START_MINUTE or _minute >= _departure_minute(employee):
 		return STATUS_OFF_SHIFT
 	if not _employee_can_work(employee):
 		return STATUS_IDLE

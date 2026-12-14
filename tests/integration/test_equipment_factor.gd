@@ -106,7 +106,7 @@ func _run() -> void:
 		_check(flow.company.assign(juniors[i], project_id), "setup: junior %d assigned" % i)
 
 	flow.company.set_player_room(&"outside")
-	flow.company.advance_hour(9)
+	flow.company.advance_hour(10)
 	var staff_laptop: float = flow.contracts.get_work_done(staff_projects[0])
 	var staff_workstation: float = flow.contracts.get_work_done(staff_projects[1])
 	var staff_tower: float = flow.contracts.get_work_done(staff_projects[2])
