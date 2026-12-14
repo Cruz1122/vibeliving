@@ -172,8 +172,12 @@ func matches_policies(offer: Dictionary) -> bool:
 ## offer it defers must stay open, while one the content policies reject is
 ## declined.
 func _matches(offer: Dictionary, with_capacity: bool) -> bool:
-	if not has_active_policies():
-		return false
+	return has_active_policies() and _failed_policy(offer, with_capacity) == EMPTY_ID
+
+
+## The first enabled policy, in [constant POLICY_IDS] order, that [param offer]
+## breaks, or `&""` when it breaks none. [param with_capacity] as in [method _matches].
+func _failed_policy(offer: Dictionary, with_capacity: bool) -> StringName:
 	for policy_id: StringName in POLICY_IDS:
 		if not is_policy_enabled(policy_id):
 			continue
@@ -181,21 +185,18 @@ func _matches(offer: Dictionary, with_capacity: bool) -> bool:
 		match policy_id:
 			POLICY_MIN_PROFIT:
 				if _offer_price(offer) - _staff_cost(offer) < value:
-					return false
+					return policy_id
 			POLICY_VIABLE_DEADLINE:
-				if _offer_deadline(offer) < value:
-					return false
-				var days: int = _staff_days(offer)
-				if days > _offer_deadline(offer):
-					return false
+				if _offer_deadline(offer) < value or _staff_days(offer) > _offer_deadline(offer):
+					return policy_id
 			POLICY_MAX_DIFFICULTY:
 				var difficulty: int = _offer_difficulty(offer)
 				if difficulty == UNKNOWN_DIFFICULTY or difficulty > value:
-					return false
+					return policy_id
 			POLICY_STATION_RESERVE:
 				if with_capacity and _company.get_eligible_developers().size() <= value:
-					return false
-	return true
+					return policy_id
+	return EMPTY_ID
 
 
 ## Alias used by the app when it marks an offer card.
@@ -281,6 +282,7 @@ func evaluate_offer(offer: Dictionary, current_day: int) -> Dictionary:
 		"accepted": false,
 		"assigned_to": EMPTY_ID,
 		"matches_policies": matches,
+		"failed_policy": _failed_policy(offer, true),
 		"acquisition_employee": acquisition,
 		"acquisition_error": acquisition_error,
 		"coordination_employee": coordination,
@@ -542,6 +544,7 @@ func _blocked(contract_id: StringName, reason: StringName) -> Dictionary:
 		"accepted": false,
 		"assigned_to": EMPTY_ID,
 		"matches_policies": false,
+		"failed_policy": EMPTY_ID,
 		"acquisition_employee": EMPTY_ID,
 		"acquisition_error": false,
 		"coordination_employee": EMPTY_ID,

@@ -250,6 +250,8 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
+var _policy_alert_tick := -1
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -4583,11 +4585,17 @@ func _on_policy_decision(decision: Dictionary) -> void:
 	var title := String(decision.get("offer_id", "")) if data == null else data.title
 	var who := PolicyLog.responsible(decision)
 	var cause := PolicyLog.error_cause(company, who) if decision.get("wrong", false) else ""
-	var text := PolicyLog.line(decision, title, _employee_name(decision.get("assigned_to", &""), "un desarrollador"), cause)
+	var enabled := policies.get_policies().filter(func(policy: Dictionary) -> bool: return policy.enabled).map(
+		func(policy: Dictionary) -> StringName: return policy.id)
+	var text := PolicyLog.line(decision, title, _employee_name(decision.get("assigned_to", &""), "un desarrollador"),
+		cause, PolicyLog.policy_text(decision, enabled))
 	var author := _employee_name(who, "Encargado de políticas")
 	var day := session.clock.get_day()
-	_phone.add_staff_crews_message(PolicyLog.crews_entry(decision, day, author, text), _crews_available())
-	_phone.add_policy_log("Día %d · %s: %s" % [day, author, text])
+	var tick := PolicyLog.hour_tick(day, session.clock.get_hour())
+	var alert := PolicyLog.should_alert(decision, tick, _policy_alert_tick) and _crews_available()
+	if alert:
+		_policy_alert_tick = tick
+	_phone.add_policy_log("Día %d · %s: %s" % [day, author, text], alert)
 
 
 func _employee_name(employee_id: StringName, fallback: String) -> String:

@@ -990,12 +990,15 @@ func set_policy(policy_id: StringName, value: int, enabled: bool) -> void:
 
 
 ## Adds one line to the policy screen's decision log (AUT-003), newest first; it keeps
-## the latest [constant POLICY_LOG_LIMIT]. The domain writes the text.
-func add_policy_log(text: String) -> void:
+## the latest [constant POLICY_LOG_LIMIT], apart from the Crews history. The domain
+## writes the text and decides [param notify]: a banner in [member team_app] with it.
+func add_policy_log(text: String, notify: bool = false) -> void:
 	_policy_log.insert(0, text)
 	if _policy_log.size() > POLICY_LOG_LIMIT:
 		_policy_log.resize(POLICY_LOG_LIMIT)
 	_sync_team()
+	if notify:
+		_notify(team_app, "Políticas", text)
 
 
 ## Marks an offer that the active policies would accept (the domain decides). The card

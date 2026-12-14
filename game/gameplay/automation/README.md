@@ -82,8 +82,10 @@ Signals: `policy_changed(policy_id, value, enabled)` and
 `decision_made(decision)`.
 
 `game/app/` listens to `decision_made` (both `run_day` and `run_operations` decisions)
-and shows each one in Crews and in the phone's policy log, naming the decision, the
-reason, the responsible employee and, for a wrong one, its debuff (AUT-003, T-514).
+and adds each one to the phone's policy log, naming the decision, the policy behind it,
+the responsible employee and, for a wrong one, its debuff (AUT-003, T-514). Only wrong
+decisions raise a banner, at most one per in-game hour; the log does not use the staff
+Crews history.
 
 ## Error model (OQ-41)
 
@@ -101,7 +103,8 @@ one. A coordination error assigns the project to the free developer with the
 lowest productivity instead of the highest.
 
 A decision dictionary holds `offer_id`, `accepted`, `assigned_to`,
-`matches_policies`, `acquisition_employee`, `acquisition_error`,
+`matches_policies`, `failed_policy` (the first enabled policy, in `POLICY_IDS`
+order, that the offer breaks, `&""` when none), `acquisition_employee`, `acquisition_error`,
 `coordination_employee`, `coordination_error`, the two error chances, `wrong`
 and `reason`. `reason` is one of `&"assigned"`, `&"policy_rejected"`,
 `&"wrong_discard"`, `&"no_free_developer"`, `&"accept_failed"`,

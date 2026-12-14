@@ -327,6 +327,15 @@ func _test_policy_log() -> void:
 	var log: Array = phone.get_team()["policy_log"]
 	_check(log.size() == phone.POLICY_LOG_LIMIT and log[0] == "Decisión %d" % (phone.POLICY_LOG_LIMIT + 1), "the log keeps the newest %d lines first" % phone.POLICY_LOG_LIMIT)
 	_check(_visible(view, "PolicyLog") and _has_text(view, "Últimas decisiones") and _has_text(view, log[0]), "the policy screen shows the log")
+	var posted: Array[StringName] = []
+	phone.notification_posted.connect(func(app_id: StringName) -> void: posted.append(app_id))
+	phone.go_home()
+	var crews_before: int = phone.get_crews_messages().size()
+	phone.add_policy_log("Rutina")
+	_check(posted.is_empty(), "a routine line raises no banner")
+	phone.add_policy_log("Error", true)
+	_check(posted == [phone.team_app], "a line the domain flags raises one banner in the team app: %s" % [posted])
+	_check(phone.get_crews_messages().size() == crews_before, "the log never adds to the Crews history")
 	phone.free()
 
 
