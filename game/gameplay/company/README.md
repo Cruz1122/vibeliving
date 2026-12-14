@@ -58,7 +58,7 @@ provisional employee rates, experience and quality values (#166).
 | `get_vitals_config() -> EmployeeVitalsConfig` | Injected balance rates | Provisional (#166). |
 | `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
 | `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
-| `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. Used at 09:00 (`PAY_BOX_WARNING_HOUR`) to post Crews warnings via `OfficeCrews.publish_payroll_warnings` (GDD-D1). |
+| `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. At 09:00 (`PAY_BOX_WARNING_HOUR`), pre-deadline entries (`missed_day == 0`) post a Crews warning via `OfficeCrews.publish_payroll_warnings` (queued across Crews outages, one notification per day; overdue `missed_day > 0` boxes rely on the missed-pay notice; GDD-D1). |
 | `set_stress_resignation_roll(roll: Callable) -> void` | | Injects a `func() -> float` in `[0, 1)` for deterministic stress-resignation tests (EMP-017, OQ-39). Invalid callable restores `_rng.randf()`. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
