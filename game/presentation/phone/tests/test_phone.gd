@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_navigation()
 	await _test_state()
 	await _test_banner_signal()
+	await _test_scrolltok_hide_and_deadline_focus()
 	await _test_playground()
 	if _failures == 0:
 		print("test_phone: all checks passed")
@@ -174,6 +175,31 @@ func _test_banner_signal() -> void:
 	phone.set_muted(true)
 	phone.add_crews_message(&"m5", "Cliente", "Silencio")
 	_check(posted.size() == 1, "a muted phone posts nothing")
+	phone.free()
+
+
+func _test_scrolltok_hide_and_deadline_focus() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	var stop_requests: Array[int] = [0]
+	phone.scrolltok_stop_requested.connect(func() -> void: stop_requests[0] += 1)
+	phone.open_app(&"scrolltok")
+	phone.set_scrolltok_active(true)
+	phone.hide()
+	_check(stop_requests[0] == 1, "hiding the phone stops active ScrollTok once")
+	phone.hide()
+	_check(stop_requests[0] == 1, "hiding the phone repeatedly does not duplicate the stop intent")
+	phone.show()
+	phone.set_scrolltok_active(false)
+
+	phone.set_scrolltok_focus(1.0)
+	phone.show_contract(&"deadline", "Cliente", "Entrega", 1000, "Día 2", 10, 0, 80, 2, &"active")
+	phone.set_contract_hours_left(&"deadline", 5.0)
+	await process_frame
+	_check(not phone.is_banner_shown(), "deadline warning stays queued while ScrollTok focus is high")
+	phone.set_scrolltok_focus(0.2)
+	await process_frame
+	_check(phone.is_banner_shown(), "queued deadline warning appears after ScrollTok focus drops")
 	phone.free()
 
 
