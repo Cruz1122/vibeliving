@@ -54,13 +54,14 @@ func _run() -> void:
 	map.call(&"refresh_interior_culling")
 	await _wait_for_light_update()
 	for path in [
+		^"House/CeilingLight",
 		^"D2/d2/Interior",
 		^"Ntronix/ntronix/Interior/InteriorProps",
 		^"StartupOffice/Lights",
 		^"EnterpriseOffice/Lights",
 	]:
 		var holder := map.get_node(path)
-		_check(_visible_lights(holder.find_children("*", "Light3D", true, false)).is_empty(),
+		_check(_visible_lights_under(holder).is_empty(),
 			"interior lights stay off outside and beyond the door cull distance: %s" % path)
 
 	var startup_room := map.get_node(^"StartupOffice/Rooms/F0Front") as Area3D
@@ -68,14 +69,19 @@ func _run() -> void:
 	camera.global_position = volume.global_position
 	map.call(&"refresh_interior_culling")
 	await process_frame
-	_check(not _visible_lights(map.get_node(^"StartupOffice/Lights").find_children(
-		"*", "Light3D", true, false)).is_empty(),
+	_check(not _visible_lights_under(map.get_node(^"StartupOffice/Lights")).is_empty(),
 		"Startup lights turn on when the camera enters a room")
-	_check(_visible_lights(map.get_node(^"EnterpriseOffice/Lights").find_children(
-		"*", "Light3D", true, false)).is_empty(),
+	_check(_visible_lights_under(map.get_node(^"EnterpriseOffice/Lights")).is_empty(),
 		"Enterprise lights stay off while the camera is in Startup")
 	_check(_visible_light_count(map) <= light_budget,
 		"visible world lights stay within max_renderable_lights inside Startup")
+
+	var d2_door := _door_position(map.get_node(^"D2/d2/EntranceDoor"))
+	camera.global_position = d2_door + Vector3(0.0, 0.0, 8.0)
+	map.call(&"refresh_interior_culling")
+	await process_frame
+	_check(not _visible_lights_under(map.get_node(^"D2/d2/Interior")).is_empty(),
+		"D2 interior lights turn on within the door cull distance")
 
 	map.free()
 	camera.free()
@@ -99,6 +105,14 @@ func _visible_lights(nodes: Array[Node]) -> Array[Light3D]:
 
 func _visible_light_count(node: Node) -> int:
 	return _visible_lights(node.find_children("*", "Light3D", true, false)).size()
+
+
+func _visible_lights_under(node: Node) -> Array[Light3D]:
+	var lights: Array[Node] = []
+	if node is Light3D:
+		lights.append(node)
+	lights.append_array(node.find_children("*", "Light3D", true, false))
+	return _visible_lights(lights)
 
 
 func _nearest_spot(nodes: Array[Node], position: Vector3) -> SpotLight3D:
@@ -127,6 +141,13 @@ func _farthest_spot(nodes: Array[Node], position: Vector3) -> SpotLight3D:
 			best_distance = distance
 			farthest = spot
 	return farthest
+
+
+func _door_position(door: Node3D) -> Vector3:
+	for child in door.get_children():
+		if child is Area3D and child.get_child_count() > 0 and child.get_child(0) is CollisionShape3D:
+			return (child.get_child(0) as CollisionShape3D).global_position
+	return door.global_position
 
 
 func _wait_for_light_update() -> void:
