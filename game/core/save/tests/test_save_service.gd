@@ -740,6 +740,13 @@ func _test_finished_checkpoints_stay_closed() -> void:
 	_check(service.save_now() == OK, "the ending replaces the playable checkpoint")
 	_check(service.get_status() == SaveService.Status.FINISHED, "the ending takes priority over a playable backup")
 	_check(service.load_game() == ERR_UNAVAILABLE, "the playable backup cannot reopen a finished run")
+	# OQ-35: the first finished save must also close the backup, or damaging
+	# the primary right after the credits would reopen the pre-ending run.
+	var finished_text: String = FileAccess.get_file_as_string(service.save_path)
+	_write_text(service.save_path, "damaged right after the credits")
+	_check(not service.can_continue(), "a damaged first finished save does not reopen the run")
+	_check(service.load_game() != OK, "the pre-ending checkpoint cannot be loaded")
+	_write_text(service.save_path, finished_text)
 	_check(service.save_now() == OK, "the finished checkpoint rotates into the backup")
 	_write_text(service.save_path, "damaged")
 	_check(not service.can_continue() and service.load_game() != OK, "a finished backup stays closed")

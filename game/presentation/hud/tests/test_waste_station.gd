@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_session_intents()
 	await _test_game_runs()
 	await _test_cartridges()
+	await _test_fog_rng_and_single_roll()
 	await _test_integration_sources()
 	await _test_leave_gives_control_back()
 	await _test_playground()
@@ -200,6 +201,12 @@ func _test_cartridges() -> void:
 	screen.jump()
 	orbit.step(0.02, Vector2(1, -1).normalized())
 	_check(orbit.visible and not arena.visible and orbit._ball.position.y > ball_start.y and orbit._ball.position.x > ball_start.x and orbit._ball.position.z < ball_start.z, "Órbita Neón jumps and rolls across a 3D field")
+	orbit._finished = true
+	orbit._finale_time = 0.0
+	for _tick in 150:
+		orbit.step(0.04, Vector2.ZERO)
+	_check(orbit._finale_ring.scale.x <= 2.001 and orbit._finale_ring.scale.y <= 2.001 and orbit._finale_ring.scale.z <= 2.001,
+		"Órbita Neón finale ring scale caps at 2.0 (got %.2f)" % orbit._finale_ring.scale.x)
 	screen.set_session_active(false)
 	picker.select(3)
 	screen.set_session_active(true)
@@ -316,6 +323,40 @@ func _test_cartridges() -> void:
 	_check(not doom.is_started() and not doom.visible, "ending the session stops and hides Doom")
 	_check(screen._sun.visible, "the shared showroom sun is restored after Doom")
 	screen.get_parent().free()
+
+
+func _test_fog_rng_and_single_roll() -> void:
+	var fog_source: String = FileAccess.get_file_as_string("res://game/presentation/hud/arcade/waste_fog_game.gd")
+	_check(not fog_source.contains(" randf(") and not fog_source.contains(" randf_range("),
+		"waste_fog_game.gd does not call global randf()/randf_range()")
+	var screen: Control = await _screen()
+	var fog = screen._fog_game
+	_check(fog.get("_rng") is RandomNumberGenerator, "waste_fog_game owns an instance RandomNumberGenerator")
+	_check(fog.has_method("get_habit_rolls") and int(fog.get_habit_rolls()) == 0,
+		"Paso de Niebla does not roll shadow habits in _ready() before start()")
+	var any_nonzero_before := false
+	for mark: float in fog._shadow_mark:
+		if not is_zero_approx(mark):
+			any_nonzero_before = true
+			break
+	_check(not any_nonzero_before, "shadow marks remain unrolled before start()")
+	fog.start(screen._camera)
+	_check(fog.has_method("get_habit_rolls") and int(fog.get_habit_rolls()) == 1,
+		"Paso de Niebla rolls shadow habits once on start()")
+	if fog.has_method("set_seed"):
+		fog.set_seed(4242)
+		fog.start(screen._camera)
+		var roam_a: PackedByteArray = fog._shadow_roam.duplicate()
+		var mark_a: PackedFloat32Array = fog._shadow_mark.duplicate()
+		fog.set_seed(4242)
+		fog.start(screen._camera)
+		_check(fog._shadow_roam == roam_a and fog._shadow_mark == mark_a,
+			"Paso de Niebla instance RNG is reproducible with set_seed()")
+	else:
+		_check(false, "Paso de Niebla exposes set_seed() for instance RNG")
+	fog.stop()
+	screen.get_parent().free()
+	await process_frame
 
 
 func _test_playground() -> void:

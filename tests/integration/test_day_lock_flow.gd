@@ -224,6 +224,11 @@ func _test_input_contexts_and_clock(app: AppRoot, flow: Node, ui: Node) -> void:
 	flow.economy.credit(500, &"input_context_fixture")
 	_check(flow._inventory.purchase(&"d2", &"papas", &"freelancer") == &"", "buy papas for right-click test")
 	_check(flow._inventory.purchase(&"ntronix", &"vaper_nivel_1", &"freelancer") == &"", "buy vaper for right-click test")
+	# New games start with an empty hotbar, so each slot the test presses gets its item first.
+	_check(hud.get_quick_slot_ids() == [&"phone", &"vaper", &"papas", &"speedmin"], "the quick slots keep their order")
+	flow._assign_quick_item(0, &"phone")
+	flow._assign_quick_item(1, &"vaper_nivel_1")
+	flow._assign_quick_item(2, &"papas")
 	flow._refresh_quick_inventory()
 
 	# 1. Mouse wheel switches quick slots in exploration (View.WORLD).

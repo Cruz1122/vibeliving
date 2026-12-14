@@ -20,7 +20,7 @@ Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/character
 
 | Tipo | Firma | Cuándo |
 |---|---|---|
-| Señal | `look_confirmed(look: Dictionary)` | Botón icono «Empezar» (`▶`) en Fase 2 o `confirm()`. `look` tiene las claves de atuendo de las cinemáticas (`sex`, `top`, `bottom`, `hair`, `glasses`, `shoes`, `skin`, `face`, y opcionalmente `top_color`, `hair_color` y `name`). |
+| Señal | `look_confirmed(look: Dictionary)` | Botón icono «Empezar» (`▶`) en Fase 2 o `confirm()`; una segunda llamada en el mismo fotograma se ignora (Enter y clic juntos no confirman dos veces). `look` tiene las claves de atuendo de las cinemáticas (`sex`, `top`, `bottom`, `hair`, `glasses`, `shoes`, `skin`, `face`, y opcionalmente `top_color`, `hair_color` y `name`). |
 | Señal | `back_requested()` | Botón icono «Menú» (casa) o `ui_cancel` desde Fase 1 (en Fase 2, `←` y `ui_cancel` vuelven a Fase 1). |
 | Método | `set_model_library(models: Dictionary)` / `set_character_models(male, female)` | Inyección de los rigs (`rig_male`, `rig_female`). |
 | Método | `get_model_ids() -> PackedStringArray` | `["rig_male", "rig_female"]` (vacío con fábrica de avatar). |

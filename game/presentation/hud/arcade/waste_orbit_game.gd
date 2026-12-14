@@ -126,7 +126,7 @@ func start(camera: Camera3D) -> void:
 
 func stop() -> void:
 	_sound.stop()
-	if visible and is_instance_valid(_camera):
+	if is_instance_valid(_camera):
 		_camera.environment = null
 	hide()
 
@@ -392,7 +392,7 @@ func _tick_finale(delta: float) -> void:
 		var phase := _finale_time * 2.4 + i * 2.1
 		var radius := 0.55 + i * 0.12
 		_sparkles[i].position = Vector3(cos(phase) * radius, 0.55 + sin(phase * 1.4) * 0.18, sin(phase) * radius)
-	var span := 0.4 + _finale_time * 1.7
+	var span := minf(0.4 + _finale_time * 1.7, 2.0)
 	_finale_ring.scale = Vector3(span, span, span)
 	_finale_ring.position = _aura.position + Vector3(0, 0.15, 0)
 	_finale_ring.visible = true

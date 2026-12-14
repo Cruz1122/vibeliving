@@ -32,6 +32,7 @@ func _initialize() -> void:
 	await _test_feedback()
 	await _test_reduce_motion()
 	await _test_close()
+	await _test_contract_change_resets_values()
 	await _test_tool_level()
 	await _test_tool_styles_palette()
 	await _test_zone_flat_green()
@@ -511,8 +512,12 @@ func _test_close() -> void:
 	var screen: Control = await _session()
 	var counter: Array[int] = [0]
 	screen.computer_close_requested.connect(func() -> void: counter[0] += 1)
+	# The key that opened the screen is still down in the frame it appears: ignore it.
 	_press(KEY_E)
-	_check(counter[0] == 1, "E leaves")
+	_check(counter[0] == 0, "E in the show frame does not leave")
+	await process_frame
+	_press(KEY_E)
+	_check(counter[0] == 1, "E leaves from the next frame")
 	await process_frame
 	await process_frame
 	_click(MOUSE_BUTTON_RIGHT)
@@ -532,6 +537,29 @@ func _test_close() -> void:
 	_click(MOUSE_BUTTON_RIGHT)
 	_check(counter[0] == 3, "hidden: no intents")
 	_check(screen.get_node("%CloseButton").focus_mode == Control.FOCUS_NONE, "no button can swallow Enter")
+	screen.free()
+
+
+func _test_contract_change_resets_values() -> void:
+	var screen: Control = await _session()
+	screen.set_progress(0.6)
+	screen.set_quality(0.7)
+	screen.set_contract(&"c1", "CLIENTE", "Portal", "hoy")
+	_check(is_equal_approx(screen.get_progress(), 0.6) and is_equal_approx(screen.get_quality(), 0.7),
+		"the same contract keeps its progress and quality")
+	screen.set_contract(&"c2", "OTRO", "App", "mañana")
+	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.get_quality() == -1.0,
+		"another contract starts without the old progress and quality")
+	_check(screen.get_node("%ProgressValue").text == "0%", "the progress label follows")
+	_check(screen.get_node("%ContractLabel").text == "OTRO — App — Entrega: mañana", "the header shows the new contract")
+	screen.set_progress(0.4)
+	screen.set_quality(0.5)
+	screen.clear_contract()
+	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.get_quality() == -1.0,
+		"clearing the contract drops progress and quality")
+	screen.set_contract(&"c1", "CLIENTE", "Portal", "hoy")
+	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.get_quality() == -1.0,
+		"a contract set after a clear does not inherit values")
 	screen.free()
 
 

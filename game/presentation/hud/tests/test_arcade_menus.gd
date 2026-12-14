@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_identity_data()
 	await _test_flow_all_cabinets()
 	await _test_mouse_and_keyboard_routing()
+	await _test_focused_enter_activates_once()
 	await _test_exit_and_refusal()
 	await _test_menu_reflow_across_cartridges()
 	await _test_legacy_screen()
@@ -220,11 +221,13 @@ func _test_mouse_and_keyboard_routing() -> void:
 	screen._unhandled_input(_action(&"ui_accept"))
 	_check(screen.get_screen_state() == &"menu" and screen.get_menu_cartridge() == 2,
 		"Enter opens the selected cabinet menu")
-	# Arrow keys inside the menu move focus; Enter activates Credits.
+	# Arrow keys inside the menu move focus; focused Enter activates Credits via GUI.
 	screen._unhandled_input(_action(&"ui_down"))
 	_check(screen.get_viewport().gui_get_focus_owner() == screen._menu.credits_button,
 		"ui_down moves focus from Play to Credits")
-	screen._unhandled_input(_action(&"ui_accept"))
+	screen.get_viewport().push_input(_action(&"ui_accept", true))
+	screen.get_viewport().push_input(_action(&"ui_accept", false))
+	await process_frame
 	_check(screen.get_screen_state() == &"credits", "Enter on Credits opens the credits")
 	screen._unhandled_input(_action(&"ui_cancel"))
 	_check(screen.get_screen_state() == &"menu", "Esc in credits returns to the menu")
@@ -245,6 +248,70 @@ func _test_mouse_and_keyboard_routing() -> void:
 	_check(screen.get_runner_height() > 0.05, "left click in play jumps the Taco Express runner")
 	screen.set_session_active(false)
 	screen.get_parent().free()
+	await process_frame
+
+
+func _test_focused_enter_activates_once() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(1280, 720)
+	root.add_child(holder)
+	var menu: Control = load("res://game/presentation/hud/arcade/arcade_menu.gd").new()
+	menu.size = Vector2(1280, 720)
+	holder.add_child(menu)
+	await process_frame
+	menu.show_menu()
+	await process_frame
+	var counts := {"play": 0, "credits": 0, "back": 0, "cback": 0}
+	menu.play_pressed.connect(func() -> void: counts["play"] += 1)
+	menu.credits_pressed.connect(func() -> void: counts["credits"] += 1)
+	menu.back_pressed.connect(func() -> void: counts["back"] += 1)
+	menu.credits_back_pressed.connect(func() -> void: counts["cback"] += 1)
+	var enter_down := InputEventKey.new()
+	enter_down.keycode = KEY_ENTER
+	enter_down.physical_keycode = KEY_ENTER
+	enter_down.pressed = true
+	var enter_up := InputEventKey.new()
+	enter_up.keycode = KEY_ENTER
+	enter_up.physical_keycode = KEY_ENTER
+	enter_up.pressed = false
+	# Host calls navigate() before GUI input while Play owns focus: must emit once.
+	menu.play_button.grab_focus()
+	await process_frame
+	menu.navigate(enter_down)
+	root.push_input(enter_down)
+	root.push_input(enter_up)
+	await process_frame
+	_check(counts["play"] == 1, "focused Play + Enter emits play_pressed once (got %d)" % counts["play"])
+	# Same for Credits and Back buttons.
+	menu.credits_button.grab_focus()
+	await process_frame
+	menu.navigate(enter_down)
+	root.push_input(enter_down)
+	root.push_input(enter_up)
+	await process_frame
+	_check(counts["credits"] == 1, "focused Credits + Enter emits credits_pressed once (got %d)" % counts["credits"])
+	menu.back_button.grab_focus()
+	await process_frame
+	menu.navigate(enter_down)
+	root.push_input(enter_down)
+	root.push_input(enter_up)
+	await process_frame
+	_check(counts["back"] == 1, "focused Back + Enter emits back_pressed once (got %d)" % counts["back"])
+	# Credits screen: focused CreditsBack emits once; unfocused Enter still returns once.
+	menu.show_credits()
+	await process_frame
+	menu.credits_back_button.grab_focus()
+	await process_frame
+	menu.navigate(enter_down)
+	root.push_input(enter_down)
+	root.push_input(enter_up)
+	await process_frame
+	_check(counts["cback"] == 1, "focused CreditsBack + Enter emits credits_back_pressed once (got %d)" % counts["cback"])
+	root.gui_release_focus()
+	await process_frame
+	menu.navigate(enter_down)
+	_check(counts["cback"] == 2, "unfocused Credits + Enter still emits credits_back_pressed once (got %d)" % counts["cback"])
+	holder.free()
 	await process_frame
 
 
@@ -374,10 +441,10 @@ func _screen() -> Control:
 	return screen
 
 
-func _action(action: StringName) -> InputEventAction:
+func _action(action: StringName, pressed: bool = true) -> InputEventAction:
 	var event := InputEventAction.new()
 	event.action = action
-	event.pressed = true
+	event.pressed = pressed
 	return event
 
 

@@ -34,6 +34,10 @@ func _run() -> void:
 	var view: CanvasLayer = flow._viewmodel
 	var camera: Camera3D = flow._player_camera
 	view.show()
+	# New games start with an empty hotbar, so the phone slot gets its item first.
+	_check(hud.get_quick_slot_ids()[0] == &"phone", "the first quick slot is the phone slot")
+	flow._assign_quick_item(0, &"phone")
+	flow._refresh_quick_inventory()
 
 	var light: SpotLight3D = view.get_flashlight()
 	_check(light != null and camera.is_ancestor_of(light), "the light lives under the player camera")
