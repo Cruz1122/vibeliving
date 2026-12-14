@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_test_hiring_needs_startup_and_a_free_station()
 	_test_three_stations_hire_three()
 	_test_employee_works_inside_the_workday()
+	_test_finished_project_leaves_the_employee_idle()
 	_test_precise_work_advancement_is_idempotent()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
@@ -320,6 +321,19 @@ func _test_employee_works_inside_the_workday() -> void:
 	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
 	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9.5 * 4.4), "from 19:01 nobody adds work")
+
+
+## A project with no work left no longer needs development, so its developer
+## reports idle for the rest of the shift instead of working (T-112).
+func _test_finished_project_leaves_the_employee_idle() -> void:
+	var company: CompanyState = _staffed_company()
+	company.assign(&"employee_1", _active_project(6.0))
+	company.set_player_room(OFFICE)
+	company.advance_hour(10)
+	_check(_employee(company)["status"] == &"working", "a project with work left keeps the developer working")
+	_hours(company, range(11, 19))
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 6.0), "the project stops at its required work")
+	_check(_employee(company)["status"] == &"idle", "a finished project leaves the developer idle at 18:00")
 
 
 func _test_precise_work_advancement_is_idempotent() -> void:
