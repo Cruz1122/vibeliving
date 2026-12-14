@@ -21,6 +21,7 @@ func _run() -> void:
 	await _missed_pay_lands_in_crews()
 	await _empty_desk_prompt_names_the_team_app()
 	await _change_requests_arrive_with_the_client()
+	_session_copy_has_no_app_literals()
 	if _failures == 0:
 		print("PASS test_phone_app_ownership")
 	quit(1 if _failures > 0 else 0)
@@ -56,6 +57,13 @@ func _missed_pay_lands_in_crews() -> void:
 		return String(message["id"]).begins_with("pay_notice_")), "Mensajes holds no employee notice")
 	var posted: Array[StringName] = []
 	phone.notification_posted.connect(func(app_id: StringName) -> void: posted.append(app_id))
+	# Crews keeps a bounded staff history: newer messages can push the notice out.
+	for index in phone.STAFF_CREWS_HISTORY_LIMIT:
+		phone.add_staff_crews_message({"id": StringName("filler_%d" % index), "author": "Ana", "body": "…", "unread": false})
+	_check(not phone.has_crews_message(notices[0]["id"]) if notices.size() == 1 else false, "a full Crews history pushes the notice out")
+	flow._sync_office_team()
+	_check(notices.size() == 1 and phone.has_crews_message(notices[0]["id"]), "the next sync posts the evicted notice again")
+	_check(posted.is_empty(), "the re-posted notice does not notify again: %s" % [posted])
 	# A loaded run rebuilds the notice from the pay box; it must not notify (and charge
 	# Crews stress) again on every Continue.
 	var flow_after_load: Node = flow
@@ -134,6 +142,13 @@ func _seated_employee(flow: Node) -> StringName:
 func _free(app: Node) -> void:
 	app.queue_free()
 	await process_frame
+
+
+## T-301 requirement 3: session copy names apps from Phone.APP_NAMES, never a literal.
+func _session_copy_has_no_app_literals() -> void:
+	var source := FileAccess.get_file_as_string("res://game/app/session/session_flow.gd")
+	for literal: String in ["Revisa Mensajes", "en Mensajes →", "Revisa el encargo en Mensajes"]:
+		_check(not source.contains(literal), "session_flow has no '%s' literal" % literal)
 
 
 func _check(condition: bool, message: String) -> void:

@@ -393,6 +393,11 @@ func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
 		_notify(&"crews", message["author"], message["body"])
 
 
+## Whether Crews still holds [param message_id] (the staff history is bounded).
+func has_crews_message(message_id: StringName) -> bool:
+	return _messages.has(message_id)
+
+
 ## Marks a message read or unread.
 func set_crews_message_read(message_id: StringName, read: bool) -> void:
 	if not _messages.has(message_id):

@@ -4241,8 +4241,11 @@ func _sync_pay_message(employee: Dictionary) -> void:
 			_pay_messages.erase(employee.id)
 		return
 	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
-	if id == current:
+	# The notice shares Crews' bounded staff history: once newer messages push it out,
+	# post it again (quietly) so the pay box can still be acknowledged from the phone.
+	if id == current and _phone.has_crews_message(id):
 		return
+	announce = announce and id != current
 	_pay_messages[employee.id] = id
 	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
 	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
@@ -4740,7 +4743,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif mode == AserradorRules.CONTEXT_RECOVERY:
 		if not aserrador_meeting.was_recovery_settled():
-			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 			flash = "%s: la recuperación no se pudo registrar." % client
 		elif result == AserradorRules.RESULT_PERFECT:
 			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
