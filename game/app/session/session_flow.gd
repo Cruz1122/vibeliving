@@ -3249,16 +3249,16 @@ func _label_shop_displays() -> void:
 		target.interaction_enabled = true
 		var shortfall := maxi(price - economy.get_balance(), 0)
 		if shortfall > 0:
-			target.prompt_text = "Te faltan %d lucas para este producto" % shortfall
+			target.prompt_text = "Te faltan %s para este producto" % CurrencyFormat.format(shortfall)
 			target.prompt_price = 0
 			if label != null:
-				label.text = "%s\nTe faltan %d lucas para este producto" % [display_name, shortfall]
+				label.text = "%s\nTe faltan %s para este producto" % [display_name, CurrencyFormat.format(shortfall)]
 				label.modulate = PURCHASE_ERROR_COLOR
 			continue
 		target.prompt_text = "Comprar %s" % display_name
 		target.prompt_price = price
 		if label != null:
-			label.text = "%s\n%d lucas" % [display_name, price]
+			label.text = "%s\n%s" % [display_name, CurrencyFormat.format(price)]
 			label.modulate = Color.WHITE
 
 
@@ -3296,7 +3296,7 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"insufficient_balance":
 			_label_shop_displays()
 			var shortfall := maxi(product_price - economy.get_balance(), 0)
-			var message := "Te faltan %d lucas para este producto" % shortfall
+			var message := "Te faltan %s para este producto" % CurrencyFormat.format(shortfall)
 			target.prompt_text = message
 			target.prompt_price = 0
 			_focus_id = target.interactable_id
