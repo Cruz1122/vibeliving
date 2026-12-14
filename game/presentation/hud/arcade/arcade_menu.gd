@@ -232,11 +232,13 @@ func get_title_text_rect() -> Rect2:
 	return Rect2(Vector2(x, y), text_size)
 
 
-## Keyboard routing. The screen calls it first for menu events; GUI buttons keep
-## their own mouse and focus behavior.
+## Keyboard routing. The screen calls it for menu navigation; focused GUI
+## buttons own ui_accept activation so Enter never double-fires.
 func navigate(event: InputEvent) -> bool:
 	if _credits_shown:
 		if event.is_action_pressed(&"ui_accept"):
+			if get_viewport() != null and get_viewport().gui_get_focus_owner() == credits_back_button:
+				return false
 			credits_back_pressed.emit()
 			return true
 		return false
@@ -244,8 +246,6 @@ func navigate(event: InputEvent) -> bool:
 		_move_focus(-1)
 	elif event.is_action_pressed(&"ui_down") or event.is_action_pressed(&"ui_right"):
 		_move_focus(1)
-	elif event.is_action_pressed(&"ui_accept"):
-		_activate_focused()
 	else:
 		return false
 	return true
@@ -258,16 +258,6 @@ func _move_focus(step: int) -> void:
 		current = 0
 	var next := posmod(current + step, ring.size())
 	ring[next].grab_focus()
-
-
-func _activate_focused() -> void:
-	var owner := get_viewport().gui_get_focus_owner()
-	if owner == credits_button:
-		_emit_credits()
-	elif owner == back_button:
-		back_pressed.emit()
-	else:
-		_emit_play()
 
 
 func _emit_play() -> void:

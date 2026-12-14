@@ -159,7 +159,8 @@ func _test_size(size_px: Vector2i, tag: String) -> void:
 	_screen._unhandled_input(_action(&"ui_down"))
 	_check(_viewport.gui_get_focus_owner() == _screen._menu.back_button,
 		"%s: two downs reach Volver" % tag)
-	_screen._unhandled_input(_action(&"ui_accept"))
+	_viewport.push_input(_action(&"ui_accept", true))
+	_viewport.push_input(_action(&"ui_accept", false))
 	await process_frame
 	_check(_screen.get_screen_state() == &"catalog", "%s: Enter on Volver returns to the catalog" % tag)
 	_viewport.free()
@@ -452,10 +453,10 @@ func _click(at: Vector2) -> void:
 	await process_frame
 
 
-func _action(action: StringName) -> InputEventAction:
+func _action(action: StringName, pressed: bool = true) -> InputEventAction:
 	var event := InputEventAction.new()
 	event.action = action
-	event.pressed = true
+	event.pressed = pressed
 	return event
 
 
