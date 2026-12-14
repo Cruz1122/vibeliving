@@ -2502,9 +2502,10 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 	if is_d2:
 		_separate_register_parts(counter)
 	# The playtest map rebuilds the shops from the authored GLB, so the original
-	# door target is gone. The counter now opens the catalog and the sell panel.
+	# door target is gone. Purchases are physical (the product displays); the counter
+	# only opens the sell panel.
 	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
-	var target := _target(counter, _bounds(counter), shop_id, "Comprar en %s" % shop_name, Vector3.ZERO)
+	var target := _target(counter, _bounds(counter), shop_id, "Vender en %s" % shop_name, Vector3.ZERO)
 	target.interaction_kind = &"shop"
 	_shop_clerk(interior, counter, shop_id)
 

@@ -275,9 +275,9 @@ func _test_company(app: AppRoot) -> Dictionary:
 	phone.request_close()
 
 	await _interact(app, &"shop_ntronix")
-	var shop: Control = ui.get_node("ShopCatalog")
-	_check(shop.visible, "Ntronix opens the real shop")
-	shop.purchase_requested.emit(&"computer_basic_laptop")
+	var shop: Control = ui.get_node("SellPanel")
+	_check(shop.visible, "the Ntronix counter opens the sell panel")
+	flow._purchase_item(&"ntronix", &"computer_basic_laptop")
 	_check(flow.economy.get_balance() == 700, "Ntronix sells the real catalog computer")
 	shop.close_requested.emit()
 

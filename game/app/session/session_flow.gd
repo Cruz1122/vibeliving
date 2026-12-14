@@ -75,7 +75,7 @@ const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
-const SHOP := preload("res://game/presentation/shop/shop_catalog.tscn")
+const SHOP := preload("res://game/presentation/shop/sell_panel.tscn")
 const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn")
 const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
@@ -504,7 +504,6 @@ func _ready() -> void:
 	_computer.computer_close_requested.connect(_close_computer)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
-	_shop.purchase_requested.connect(_buy_item)
 	_shop.sale_requested.connect(_sell_item)
 	_shop.close_requested.connect(_close_overlay)
 	if physical_displays:
@@ -3265,13 +3264,7 @@ func _label_shop_displays() -> void:
 func _open_shop(shop_id: StringName, display_name: String) -> void:
 	_shop_id = shop_id
 	_set_view(View.SHOP)
-	_shop.configure(shop_id, display_name, _inventory.get_products(shop_id, _shop_stage()))
-	_shop.set_assets(_inventory.get_sellable_assets(), economy.get_balance())
-
-
-func _buy_item(item_id: StringName) -> void:
-	var result := _purchase_item(_shop_id, item_id)
-	_shop.show_purchase_result(item_id, result)
+	_shop.configure_shop(shop_id, display_name)
 	_refresh_shop()
 
 
@@ -3339,7 +3332,7 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 
 func _sell_item(asset_id: StringName) -> void:
 	var result := _inventory.sell(asset_id)
-	_shop.show_sale_result(asset_id, result)
+	_shop.show_sale_result(asset_id, result == &"", result)
 	_refresh_quick_inventory()
 	_sync_phone_appearance()
 	_sync_waste_console()
@@ -3843,8 +3836,8 @@ func _sync_waste_console() -> void:
 
 
 func _refresh_shop() -> void:
-	_shop.set_products(_inventory.get_products(_shop_id, _shop_stage()))
-	_shop.set_assets(_inventory.get_sellable_assets(), economy.get_balance())
+	_shop.set_assets(_inventory.get_sellable_assets())
+	_shop.set_balance(economy.get_balance())
 
 
 func _open_office(stage: StringName) -> void:
