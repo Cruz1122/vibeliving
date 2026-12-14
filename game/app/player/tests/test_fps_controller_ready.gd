@@ -2,6 +2,7 @@ extends SceneTree
 
 const PLAYER_SCENE := preload("res://game/app/player/fps_controller.tscn")
 const MAX_FOV := 179.0
+const CHARACTER_LAYER := 1 << 2
 
 var _failures := 0
 
@@ -31,6 +32,8 @@ func _run() -> void:
 	_check(ray.collide_with_areas and ray.collide_with_bodies, "ready enables ray collisions with areas and bodies")
 	_check(ray.target_position.is_equal_approx(Vector3.FORWARD * 4.0), "ready applies the configured ray reach")
 	_check(player.is_in_group(WorldInteractable.PLAYER_GROUP), "ready joins the player group world props check")
+	_check((player.collision_layer & CHARACTER_LAYER) == CHARACTER_LAYER, "ready adds the dedicated character collision layer")
+	_check(player.collision_mask == 1, "the player keeps colliding with world geometry")
 
 	var collider := StaticBody3D.new()
 	root.add_child(collider)

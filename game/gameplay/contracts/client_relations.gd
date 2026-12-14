@@ -25,6 +25,10 @@ const DEFAULT_CONFIG: Dictionary = {
 	"default_esteem": 50.0,
 	"min_offer_esteem": 20.0,
 	"daily_recovery": 2.0,
+	# OQ-08: a contact (listed in Mensajes Redactar) has this esteem or more...
+	"contact_esteem": 50.0,
+	# ...and at least this many delivered contracts.
+	"contact_deliveries": 1,
 }
 
 var _config: Dictionary = {}
@@ -86,6 +90,14 @@ func adjust_esteem(client_id: StringName, delta: float) -> float:
 ## True when the client is allowed to make offers.
 func can_offer(client_id: StringName) -> bool:
 	return get_esteem(client_id) >= float(_config["min_offer_esteem"])
+
+
+## True when the client is a contact (OQ-08): [code]contact_esteem[/code] or more and
+## at least [code]contact_deliveries[/code] delivered contracts. The deliveries come from
+## the caller (ContractsState.get_delivered_count) so this save section stays esteem-only.
+func is_contact(client_id: StringName, delivered_contracts: int) -> bool:
+	return has_client(client_id) and get_esteem(client_id) >= float(_config["contact_esteem"]) \
+		and delivered_contracts >= int(_config["contact_deliveries"])
 
 
 ## Recovers [code]daily_recovery[/code] points for every client still below the

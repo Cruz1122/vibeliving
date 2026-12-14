@@ -81,9 +81,6 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 			_apply_style()
 
 var _placing_event_notice: bool = false
-var _notice_placements: int = 0
-var _layout_queued: bool = false
-var _layout_frame: int = -1
 var _values: Dictionary[StringName, float] = {}
 var _labelled_values: Dictionary[StringName, float] = {}   # value when the labels last showed
 var _labels_mode: BarLabelsMode = BarLabelsMode.ON_CHANGE
@@ -164,10 +161,10 @@ func _ready() -> void:
 		_refresh_level(bar_id)
 	# Keep every group on its corner when a size changes (text, screen, scale).
 	for group: Control in [self, _margin(), _balance(), _notice(), _quick(), _event_notice(), _employee_panel()]:
-		group.resized.connect(_queue_layout)
+		group.resized.connect(_apply_ui_scale)
 	# Wrapped chip texts settle a frame late: the event notice dodges their final size.
-	_event_chips().resized.connect(_queue_layout)
-	_employee_panel().visibility_changed.connect(_queue_layout)
+	_event_chips().resized.connect(_place_event_notice)
+	_employee_panel().visibility_changed.connect(_place_event_notice)
 	_apply_ui_scale()
 
 
@@ -424,12 +421,7 @@ func set_time(hour: int, minute: int = 0) -> void:
 func set_day_locked(locked: bool) -> void:
 	_notice().set_locked(locked)
 	if is_node_ready():
-		_queue_layout()   # the event notice moves below the 04:00 notice (#189)
-
-
-## How many times the notices were laid out since the HUD was created (tests).
-func get_notice_placement_count() -> int:
-	return _notice_placements
+		_place_event_notice()   # the event notice moves below the 04:00 notice (#189)
 
 
 func is_lock_notice_visible() -> bool:
@@ -614,7 +606,7 @@ func show_event_started(event_id: StringName, detail: String = "") -> void:
 	_event_chips().show_events(_events)
 	_event_notice().show_notice(event_id, title, style.event_bodies.get(event_id, ""), detail, false,
 		style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
-	_queue_layout()
+	_place_notice()
 
 
 ## The event ended (R2 emits `event_ended(event_id)`): the chip goes away and a short
@@ -632,7 +624,7 @@ func show_event_ended(event_id: StringName) -> void:
 	_event_chips().show_events(_events)
 	_event_notice().show_notice(event_id, style.event_end_title.format({"title": title}), style.event_end_body, "", true,
 		style.event_end_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
-	_queue_layout()
+	_place_notice()
 
 
 ## Ids of the events going on, in start order.
@@ -745,27 +737,7 @@ func _event_title(event_id: StringName) -> String:
 	return style.event_titles.get(event_id, style.event_unknown_title)
 
 
-## Resizes of the groups and notice changes all end here. Placing the notices writes
-## offsets, which resizes them and used to re-enter the placement on every group (A12-016).
-## The placement now runs once per frame: at the end of this frame when none ran yet, and
-## otherwise at the start of the next one, so late resizes still settle.
-func _queue_layout() -> void:
-	if _layout_queued or not is_node_ready():
-		return
-	_layout_queued = true
-	if _layout_frame == Engine.get_process_frames():
-		get_tree().process_frame.connect(_run_queued_layout, CONNECT_ONE_SHOT)
-	else:
-		_run_queued_layout.call_deferred()
-
-
-func _run_queued_layout() -> void:
-	_layout_queued = false
-	_apply_ui_scale()
-
-
 func _apply_ui_scale() -> void:
-	_layout_frame = Engine.get_process_frames()
 	var scale_vector := Vector2.ONE * _ui_scale
 	var margin: Control = _margin()
 	margin.pivot_offset = Vector2.ZERO
@@ -791,7 +763,6 @@ func _apply_ui_scale() -> void:
 ## The notice sits at the top center; when a large scale makes it touch the bars or the
 ## balance, it moves down below them.
 func _place_notice() -> void:
-	_notice_placements += 1
 	var notice: Control = _notice()
 	var top: float = NOTICE_TOP
 	_set_notice_top(top)
