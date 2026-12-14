@@ -163,7 +163,7 @@ func _test_computers(computers: Array[ComputerTierData]) -> void:
 	var expected_names: Array[String] = [
 		"Portátil básico",
 		"Computador de escritorio",
-		"Workstation",
+		"Estación de trabajo",
 		"Torre de alto rendimiento",
 	]
 

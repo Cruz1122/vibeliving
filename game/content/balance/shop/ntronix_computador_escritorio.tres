@@ -5,12 +5,12 @@
 [resource]
 script = ExtResource("1_schema")
 id = &"computer_desktop"
-display_name = "Portátil intermedio"
+display_name = "Computador de escritorio"
 shop_id = &"ntronix"
 category = &"computer"
 price = 900
 min_stage = &"freelancer"
 resellable = true
 resell_ratio = 0.5
-description = "Portátil de gama media de Ntronix para estaciones de trabajo portátiles."
+description = "Computador de escritorio de Ntronix para la estación fija de la oficina."
 is_provisional = true

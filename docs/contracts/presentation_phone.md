@@ -10,7 +10,7 @@
 
 ## Single responsibility
 
-The phone is the in-world menu. It **displays** the state it receives (team messages in Crews, client conversations and contract offers in Chateo, muted state, LinkedOut profile, ScrollTok session, Stopify playback) and **emits intents** when the player wants something. It owns only its navigation (home screen, open app, back).
+The phone is the in-world menu. It **displays** the state it receives (team messages in Crews, client conversations and contract offers in Mensajes, muted state, LinkedOut profile, ScrollTok session, Stopify playback) and **emits intents** when the player wants something. It owns only its navigation (home screen, open app, back).
 
 **Out of scope:**
 - Whether a message raises stress or lowers dopamine, whether a contract can be accepted, ScrollTok effects, contract terms (R2 domain, R5 balance).
@@ -31,10 +31,15 @@ The phone is the in-world menu. It **displays** the state it receives (team mess
 
 ### App identifiers (canonical)
 
+The names come from `game/core/phone/phone_app_catalog.gd`
+([`core_phone_app_catalog.md`](core_phone_app_catalog.md)); this module re-exports them as
+`APP_IDS` and `APP_NAMES`, so no consumer reads a literal. The authored copy follows
+`docs/design/glossary.md` and is linted by `game/content/tests/test_player_copy.gd`.
+
 | `app_id` | App (GCD) | Purpose |
 |---|---|---|
 | `&"crews"` | Crews | Messages from the player's **own team** only (satire: interruptions, pointless meetings, reminders). No offers, no tasks. Each notification is what the GCD ties to stress and dopamine (R2). |
-| `&"chateo"` | **Mensajes** (team decision of 2026-12-01, #176; formerly Chateo — the id did not change) | Generic messaging app for **client conversations**. Contract offers appear **inside** the client's conversation, as a card among the messages. Sections Redactar, Chats and Solicitudes de mensajes (see below). |
+| `&"chateo"` | **Mensajes** (team decision of 2026-12-01, #176; formerly Mensajes — the id did not change) | Generic messaging app for **client conversations**. Contract offers appear **inside** the client's conversation, as a card among the messages. Sections Redactar, Chats and Solicitudes de mensajes (see below). |
 | `&"linkedout"` | LinkedOut | Deliberately useless professional profile. The inbox is **always empty** by design (GCD); this is not state the phone receives. |
 | `&"scrolltok"` | ScrollTok | Distraction feed. |
 | `&"stopify"` | Stopify | Music player with 5 songs. |
@@ -49,10 +54,10 @@ All methods only change what is shown. They may be called before the node is in 
 | `add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true, from_player: bool = false) -> void` | R1 (from R2) | Adds a team message to Crews (newest first). An unread message adds to the Crews badge. Re-using an existing `message_id` replaces that message. With `from_player = true` it is the player's own reply: `sender` names the conversation (who the player answers), it is shown as sent by the player, it is never unread and never notifies. |
 | `set_crews_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a message read/unread. The badge counts unread messages. |
 | `remove_crews_message(message_id: StringName) -> void` | R1 | Removes a message (for example, a new day). |
-| `add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true, from_player: bool = false) -> void` | R1 (from R2) | Adds a client message to Chateo, in the conversation named `client_name` (created if needed). Unread messages add to the Chateo badge. Re-using a `message_id` replaces it. `from_player = true`: the player's own reply in that conversation (same rules as Crews). |
-| `set_chat_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a Chateo message read/unread. |
-| `remove_chat_message(message_id: StringName) -> void` | R1 | Removes a Chateo message. |
-| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int = -1, expected_quality: int = -1, difficulty: int = -1) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons **inside the Chateo conversation with `client_name`**, in arrival order among its messages (the conversation is created if needed), and in the contracts view. `work_required`, `expected_quality` and `difficulty` complete the data the player reads before accepting (CON-008); a negative value means unknown and shows as "—". `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
+| `add_chat_message(message_id: StringName, client_name: String, body: String, unread: bool = true, from_player: bool = false) -> void` | R1 (from R2) | Adds a client message to Mensajes, in the conversation named `client_name` (created if needed). Unread messages add to the Mensajes badge. Re-using a `message_id` replaces it. `from_player = true`: the player's own reply in that conversation (same rules as Crews). |
+| `set_chat_message_read(message_id: StringName, read: bool) -> void` | R1 (from R2) | Marks a Mensajes message read/unread. |
+| `remove_chat_message(message_id: StringName) -> void` | R1 | Removes a Mensajes message. |
+| `show_contract_offer(offer_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int = -1, expected_quality: int = -1, difficulty: int = -1) -> void` | R1 (from R2) | Shows a contract offer card with accept / reject buttons **inside the Mensajes conversation with `client_name`**, in arrival order among its messages (the conversation is created if needed), and in the contracts view. `work_required`, `expected_quality` and `difficulty` complete the data the player reads before accepting (CON-008); a negative value means unknown and shows as "—". `payment` is in fictional in-game currency units; `deadline_label` is already formatted by the domain because day length and clock speed are still open in the GCD. Re-using an `offer_id` replaces it. |
 | `remove_contract_offer(offer_id: StringName) -> void` | R1 (from R2) | Removes an offer after the domain accepted, rejected or expired it. |
 | `show_contract(contract_id: StringName, client_name: String, summary: String, payment: int, deadline_label: String, work_required: int, work_done: int, expected_quality: int, difficulty: int, state: StringName) -> void` | R1 (from R2) | Shows (or replaces) an accepted project in the contracts view (#135). `state` is one of `&"negotiation"`, `&"active"`, `&"ready"`, `&"late"`, `&"delivered"`, `&"cancelled"`, `&"lost"` (CON-016; offers use `show_contract_offer`). A pending request stays pending while the state does not change. Negative `work_required` / `work_done` / `expected_quality` / `difficulty` mean unknown. |
 | `set_contract_state(contract_id: StringName, state: StringName) -> void` | R1 (from R2) | Changes the state. It is also **the answer to a delivery or cancel request**: it ends the pending state, even with the same state (request refused). |
@@ -73,8 +78,8 @@ All methods only change what is shown. They may be called before the node is in 
 | `go_home() -> void` | R1, tests | Returns to the home screen. |
 | `get_current_app() -> StringName` | Tests | `&""` on the home screen, otherwise the open `app_id`. |
 | `get_unread_count() -> int` | Tests | Unread Crews messages shown in the badge. |
-| `get_chat_unread_count() -> int` | Tests | Unread Chateo messages shown in its badge. |
-| `set_reply_options(message_id: StringName, options: PackedStringArray) -> void` | R1 (texts from R5, availability from R2) | Offers the player **up to 3 reply options** to a Crews or Chateo message. The player cannot type freely. They show at the bottom of that conversation while it is open. More than 3 are cut to 3 with a warning; an empty array removes them. |
+| `get_chat_unread_count() -> int` | Tests | Unread Mensajes messages shown in its badge. |
+| `set_reply_options(message_id: StringName, options: PackedStringArray) -> void` | R1 (texts from R5, availability from R2) | Offers the player **up to 3 reply options** to a Crews or Mensajes message. The player cannot type freely. They show at the bottom of that conversation while it is open. More than 3 are cut to 3 with a warning; an empty array removes them. |
 
 #### Team view (#138, UIX-006)
 
@@ -100,7 +105,7 @@ The four policies are a section at the end of the team view, **locked before Ent
 | Method signature | Caller | Description |
 |---|---|---|
 | `set_policy(policy_id: StringName, value: int, enabled: bool) -> void` | R1 (from R2, #124) | Whole policy as the domain has it: `&"min_profit"` (lucas), `&"viable_deadline"` (days), `&"max_difficulty"`, `&"station_reserve"` (stations). It is the answer to a value or toggle request. Unknown id: warning, ignored. Until it arrives the value shows "—". |
-| `set_offer_policy_match(offer_id: StringName, matches: bool) -> void` | R1 (from R2) | The active policies would take this offer: its card (Chateo and contracts view) says "Tus políticas la aceptarían". "Rechazar" stays available (AUT-004). The mark survives a `show_contract_offer` for the same id. |
+| `set_offer_policy_match(offer_id: StringName, matches: bool) -> void` | R1 (from R2) | The active policies would take this offer: its card (Mensajes and contracts view) says "Tus políticas la aceptarían". "Rechazar" stays available (AUT-004). The mark survives a `show_contract_offer` for the same id. |
 | `show_daily_meeting(meeting_id: StringName, project_id: StringName, due_label: String = "", state: StringName = &"pending") -> void` | R1 (from R2, #162) | Shows or replaces a daily meeting of a project (`show_contract` id; unknown shows "—"). Empty `due_label` uses `meeting_due_label`. `state`: `&"pending"`, `&"attended"`, `&"skipped"`, `&"delegated"`, `&"expired"` (others: shown, no actions). A new pending meeting shows one banner in `team_app` (not while muted, hidden or with that app open); tapping it opens the meetings. Ends a pending request. |
 | `set_daily_meeting_state(meeting_id: StringName, state: StringName) -> void` | R1 (from R2) | Changes the state; it is the answer to Atender / Saltar / Delegar, even with the same state (refused). |
 | `remove_daily_meeting(meeting_id: StringName) -> void` | R1 | Takes a meeting off (new day). |
@@ -155,7 +160,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 |---|---|---|
 | `phone_close_requested()` | The player presses the close button or the `ui_back` / `ui_cancel` action on the home screen. | R1 hides or frees the scene. |
 | `crews_message_opened(message_id: StringName)` | The player opens a message in Crews. | R2 decides whether this marks it read; the phone waits for `set_crews_message_read`. |
-| `chat_message_opened(message_id: StringName)` | The player opens a Chateo conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
+| `chat_message_opened(message_id: StringName)` | The player opens a Mensajes conversation that holds this unread message. | Same rule: the phone waits for `set_chat_message_read`. |
 | `crews_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Crews message. | The options stay disabled ("Enviando…") until the domain answers: usually `add_crews_message(..., from_player = true)` with the reply and `set_reply_options(message_id, [])`. R2 decides any effect. |
 | `chat_reply_chosen(message_id: StringName, option_index: int)` | The player picks one of the reply options of a Mensajes message. | The options leave at once, with no "Enviando…" (comment of 2026-12-02); the domain answers with `add_chat_message(..., from_player = true)` and `set_reply_options(message_id, [])` whenever it wants. |
 | `contract_accept_requested(offer_id: StringName)` | The player presses "Aceptar" on an offer. | The card shows a pending state until `remove_contract_offer`: in the Mensajes chat both buttons only stay disabled, with their own text (no "Enviando…", comment of 2026-12-02); the contracts view (#135) shows "Enviando…". |
@@ -243,7 +248,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | Reply chance, acceptance by relationship, when a message request arrives, the offer that follows | R2 / R5 | Not in the phone. The playground stub (`phone_messages_stub.gd`) fakes them with `# PROVISIONAL (R2/R5)` exports. |
 | Outreach texts and relationship words | R5 | `outreach_texts`, `relationship_bands` = 0/30/60/85, `relationship_names` = Mala/Tibia/Buena/Excelente `# PROVISIONAL`. |
 | Reply option texts and which messages get options | R5 (texts) / R2 (when and what each option does) | The phone shows whatever it receives, up to 3. |
-| Whether Chateo notifications also affect stress / dopamine (the GCD only mentions Crews) | R2 / R5 | The phone shows banners for both apps; effects are R2's. |
+| Whether Mensajes notifications also affect stress / dopamine (the GCD only mentions Crews) | R2 / R5 | The phone shows banners for both apps; effects are R2's. |
 | App that hosts the team view | R5 (OQ-14) | `team_app = &"crews"` `# PROVISIONAL`. |
 | Stage that unlocks each tool level | R5 (OQ-20) | `tool_unlock_stage = [freelancer, freelancer, startup, enterprise]` `# PROVISIONAL`. The prices 80 / 150 / 300 / 1.000 lucas every 5 days are fixed by the GDD. |
 | Payroll period written after a salary and attribute scale | R5 (OQ-04) / R2 | "/día" and bars on 0-100, display only `# PROVISIONAL`. Every amount on the phone is written "400 lucas" (GDD p. 15), with the Spanish thousands separator and the sign as received: team view, contract cards and offers (`currency_suffix = " lucas"` in the team view, the contracts view and Mensajes). |
@@ -254,7 +259,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 ## Acceptance tests
 
 - [ ] **Normal case:** `add_crews_message(&"m1", "Cliente", "Hola")` → the Crews badge shows `1`; opening it emits `crews_message_opened(&"m1")`; `set_crews_message_read(&"m1", true)` → badge `0`.
-- [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Chateo shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
+- [ ] **Normal case:** `add_chat_message(&"c1", "Cliente S.A.", "Hola")` and `show_contract_offer(&"o1", "Cliente S.A.", ...)` → Mensajes shows one conversation with the message and, below it, the offer card; pressing "Aceptar" emits `contract_accept_requested(&"o1")` and the card stays until `remove_contract_offer(&"o1")`. Crews never shows offers.
 - [ ] **Normal case:** `set_reply_options(&"m1", ["A", "B", "C"])` → opening that conversation shows three reply buttons; pressing the second emits `crews_reply_chosen(&"m1", 1)` and the buttons wait disabled until `add_crews_message(&"r1", "Tu jefe", "B", false, true)` and `set_reply_options(&"m1", [])`.
 - [ ] **Normal case:** `show_contract(&"c1", ..., &"active")` → "Entregar" disabled; `set_contract_state(&"c1", &"ready")` → pressing it emits `delivery_requested(&"c1")` once and waits; `set_contract_state(&"c1", &"delivered")` shows "Entregado". "Cancelar" emits `contract_cancel_requested` only after confirming. `set_contract_hours_left(&"c1", 1.0)` shows one banner.
 - [ ] **Normal case (#138):** with one station `free`, "Contratar" emits `hire_requested(&"k1")` once and the other candidates show "Sin estación libre" with a lock; choosing a project emits `assign_requested(&"e1", &"c1")`; "Despedir" asks first and then emits `fire_requested(&"e1")`. The station names its current tool and offers no install picker. Nothing changes until the matching setter.
@@ -293,3 +298,4 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-12-08 | Linterna app (`&"linterna"`): the phone is the only flashlight switch now. Adds `set_flashlight_state`, `is_flashlight_on` and the `flashlight_change_requested(on)` signal; the app scene lives in `apps/flashlight/`. | controls-remap | Pending R1, R5 |
 | 2026-12-13 | Late projects (T-101): the card offers "Entregar" on a `late` project whose `work_done` reaches `work_required`; `delivery_requested` can now come from that state. No method or signal changed. | T-101 | Pending R1, R2 |
 | 2026-12-13 | Tutorial contract lock (T-102): `set_contract_locked(contract_id, locked)`; locked offers and projects hide "Rechazar" / "Cancelar" and never emit reject or cancel; entries carry `locked`. No existing method or signal changed. | T-102 | Pending R1, R2 |
+| 2026-12-13 | App names move to `core_phone_app_catalog.gd` and are re-exported unchanged (T-300). `APP_IDS` and `APP_NAMES` keep the same values; the contract text uses "Mensajes" for the client app. | P-32 T-300 | Pending R1, R4 |

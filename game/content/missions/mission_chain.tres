@@ -91,7 +91,7 @@ target = 1.0
 [sub_resource type="Resource" id="mission_m02_phone_unemployment"]
 script = ExtResource("2_mission")
 id = &"m02_phone_unemployment"
-title = "El teléfono del desempleo"
+title = "El celular del desempleo"
 model_id = &"phone_tier1"
 tasks = Array[ExtResource("3_task")]([SubResource("task_m02_phone_unemployment_open_phone"), SubResource("task_m02_phone_unemployment_linkedout"), SubResource("task_m02_phone_unemployment_profile"), SubResource("task_m02_phone_unemployment_messages"), SubResource("task_m02_phone_unemployment_contract")])
 
@@ -394,7 +394,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m10_people_pretending_team"]
 script = ExtResource("3_task")
 id = &"team"
-text = "Abre el celular y entra a Chateo para ver tu equipo"
+text = "Abre el celular y entra a Crews para ver tu equipo"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:app:crews"
 target = 1.0
@@ -440,7 +440,7 @@ target = 3.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_policy"]
 script = ExtResource("3_task")
 id = &"policy"
-text = "Abre el celular y activa una política en Chateo"
+text = "Abre el celular y activa una política en Crews"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:policy"
 target = 1.0
@@ -448,7 +448,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_coordinator"]
 script = ExtResource("3_task")
 id = &"coordinator"
-text = "En Chateo, abre Candidatos y contrata al Coordinador de reuniones"
+text = "En Crews, abre Candidatos y contrata al Coordinador de reuniones"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:coordinators"
 target = 1.0
@@ -456,7 +456,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_delegate"]
 script = ExtResource("3_task")
 id = &"delegate"
-text = "Abre Chateo → Reuniones de 09:00 a 13:00 y pulsa Delegar"
+text = "Abre Crews → Reuniones de 09:00 a 13:00 y pulsa Delegar"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"event:daily_meeting_delegated"
 target = 1.0

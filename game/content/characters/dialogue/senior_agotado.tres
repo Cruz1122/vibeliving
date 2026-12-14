@@ -31,7 +31,7 @@ npc_reply = "Sí. Que no me toques el código. Y un café."
 [resource]
 script = ExtResource("1_bank")
 character_id = &"senior_agotado"
-display_name = "Senior Agotado"
+display_name = "Senior agotado"
 npc_lines = PackedStringArray("Eso ya se rompió tres veces. La cuarta también puede.", "Si quieres que lo mire, déjame terminar el café.", "Funciona. No lo toques solo para que se vea más nuevo.", "El café no es un beneficio. Es una herramienta de trabajo.", "Si me preguntas cómo va, va. Si me preguntas cómo estoy, también va.", "A veces me gustaría que algo funcionara a la primera. Solo para variar.")
 player_options = Array[ExtResource("2_option")]([SubResource("opt_0"), SubResource("opt_1"), SubResource("opt_2"), SubResource("opt_3"), SubResource("opt_4")])
 is_provisional = true

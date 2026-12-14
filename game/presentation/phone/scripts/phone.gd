@@ -96,18 +96,13 @@ signal change_request_accept_requested(request_id: StringName)
 signal change_request_negotiate_requested(request_id: StringName)
 signal change_request_reject_requested(request_id: StringName)
 
-## Canonical app ids, in home-screen order (contract #12).
-## Crews = team messages (satire); Chateo = client conversations with offers
-## (team decision 2026-11-23, contract change proposed in #106).
-const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
-const APP_NAMES: Dictionary[StringName, String] = {
-	&"crews": "Crews",
-	&"chateo": "Mensajes",  # team decision 2026-12-01 (#176); the id stays &"chateo"
-	&"linkedout": "LinkedOut",
-	&"scrolltok": "ScrollTok",
-	&"stopify": "Stopify",
-	&"linterna": "Linterna",
-}
+## Canonical app ids and display names, in home-screen order (contract #12). The values
+## live in `game/core/phone/phone_app_catalog.gd` so authored content can lint against them
+## (T-300); this module keeps the public constants. Crews = team messages (satire);
+## Mensajes = client conversations with offers (team decision 2026-12-01, #176).
+const PhoneAppCatalog = preload("res://game/core/phone/phone_app_catalog.gd")
+const APP_IDS: Array[StringName] = PhoneAppCatalog.APP_IDS
+const APP_NAMES: Dictionary[StringName, String] = PhoneAppCatalog.APP_NAMES
 ## Fixed logical size at the 1920x1080 base. # PROVISIONAL (R5: phone size)
 const PHONE_SIZE := Vector2(480, 960)
 const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps/placeholder_app.tscn")
