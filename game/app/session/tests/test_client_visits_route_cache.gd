@@ -45,6 +45,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _route_and_door_cached_across_ticks()
 	await _route_recomputes_when_door_changes()
+	await _late_door_and_late_passage_are_picked_up()
 	await _visitor_does_not_restart_same_clip_every_tick()
 	if _failures == 0:
 		print("PASS test_client_visits_route_cache")
@@ -150,6 +151,45 @@ func _route_recomputes_when_door_changes() -> void:
 	)
 	visits.clear()
 	world.queue_free()
+	await physics_frame
+
+
+## P-47 review: a door that appears after the first tick, or whose passage area is built
+## later (#403), must reach the cached route instead of leaving the fallback for good.
+func _late_door_and_late_passage_are_picked_up() -> void:
+	var fixture := _make_world()
+	var world: Node3D = fixture["world"]
+	var building: Node3D = fixture["building"]
+	var door: Node3D = fixture["door"]
+	building.remove_child(door)
+	await physics_frame
+	var visits := _make_visits()
+	visits.tick(world, DAY, float(GameClock.WAKE_HOUR) + 0.02)
+	_check(visits._cached_entrance_door(building) == null, "no door yet")
+	building.add_child(door)
+	visits.tick(world, DAY, float(GameClock.WAKE_HOUR) + 0.04)
+	_check(visits._route_cache_door == door, "a door added after the first tick is picked up by the route")
+	visits.clear()
+	world.queue_free()
+	await physics_frame
+	# The passage area arrives a tick after the door.
+	var late := _make_world()
+	var late_world: Node3D = late["world"]
+	var late_door: Node3D = late["door"]
+	var area: Node = late_door.get_child(0)
+	late_door.remove_child(area)
+	await physics_frame
+	var late_visits := _make_visits()
+	late_visits.tick(late_world, DAY, float(GameClock.WAKE_HOUR) + 0.02)
+	var fallback_calls := late_visits.planned_route_calls
+	late_door.add_child(area)
+	await physics_frame
+	late_visits.tick(late_world, DAY, float(GameClock.WAKE_HOUR) + 0.04)
+	_check(late_visits.planned_route_calls == fallback_calls + 1, "a passage area built later replans the route (got %d -> %d)" % [fallback_calls, late_visits.planned_route_calls])
+	late_visits.tick(late_world, DAY, float(GameClock.WAKE_HOUR) + 0.06)
+	_check(late_visits.planned_route_calls == fallback_calls + 1, "once the passage exists the route is cached again (got %d)" % late_visits.planned_route_calls)
+	late_visits.clear()
+	late_world.queue_free()
 	await physics_frame
 
 

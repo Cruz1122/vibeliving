@@ -201,7 +201,9 @@ func _scheduled_route(world: Node) -> PackedVector3Array:
 		_route_cache_door = entrance
 		_route_building_transform = building_transform
 		_route_door_transform = door_transform
-		_route_cache_valid = true
+		# The door's passage area is built after the door (#403). Until it exists the
+		# route is a fallback, so it is not kept: the next tick plans it again.
+		_route_cache_valid = entrance == null or _passage_point(entrance).is_finite()
 	return _cached_route
 
 
@@ -212,7 +214,8 @@ func _cached_entrance_door(building: Node3D) -> Node3D:
 		_route_building = building
 		_route_door = _entrance_door(building)
 		_route_door_id = _route_door.get_instance_id() if is_instance_valid(_route_door) else 0
-	elif _route_door_id != 0 and (not is_instance_valid(_route_door) or not building.is_ancestor_of(_route_door)):
+	elif not is_instance_valid(_route_door) or not building.is_ancestor_of(_route_door):
+		# No door yet (or it went away): scan again until one appears.
 		_route_door = _entrance_door(building)
 		_route_door_id = _route_door.get_instance_id() if is_instance_valid(_route_door) else 0
 	return _route_door if is_instance_valid(_route_door) else null
