@@ -53,6 +53,21 @@ func _initialize() -> void:
 	_check(pay_crews.publish_payroll_warnings(2, unpaid).is_empty(), "payroll warning deduplicates on the same day")
 	var pay_restore = OfficeCrewsScript.new()
 	_check(pay_restore.from_save(pay_crews.to_save()) and pay_restore.get_messages().size() == 2, "payroll warnings survive save round trip")
+	var resign_crews = OfficeCrewsScript.new()
+	var r_stress: Array[Dictionary] = resign_crews.publish_resignation_notice({"id": &"employee_1", "display_name": "Ana", "reason": &"stress", "day": 2})
+	var r_unpaid: Array[Dictionary] = resign_crews.publish_resignation_notice({"id": &"employee_2", "display_name": "Luis", "reason": &"unpaid", "day": 2})
+	var r_disc: Array[Dictionary] = resign_crews.publish_resignation_notice({"id": &"employee_3", "display_name": "Eva", "reason": &"discipline", "day": 2})
+	_check(r_stress.size() == 1 and r_stress[0]["body"].contains("Ana") and r_stress[0]["body"].contains("estrés"),
+		"stress resignation notice names employee and reason")
+	_check(r_unpaid.size() == 1 and r_unpaid[0]["body"].contains("Luis") and r_unpaid[0]["body"].contains("pago"),
+		"unpaid resignation notice names employee and reason")
+	_check(r_disc.size() == 1 and r_disc[0]["body"].contains("Eva") and r_disc[0]["body"].contains("disciplina"),
+		"discipline resignation notice names employee and reason")
+	_check(resign_crews.publish_resignation_notice({"id": &"employee_1", "display_name": "Ana", "reason": &"stress", "day": 2}).is_empty(),
+		"resignation notice deduplicates per employee and day")
+	var resign_restore = OfficeCrewsScript.new()
+	_check(resign_restore.from_save(resign_crews.to_save()) and resign_restore.get_messages().size() == 3,
+		"resignation notices survive save round trip")
 	if failures == 0:
 		print("test_office_crews: all checks passed")
 	quit(1 if failures else 0)

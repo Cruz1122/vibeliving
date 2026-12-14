@@ -59,7 +59,9 @@ provisional employee rates, experience and quality values (#166).
 | `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
 | `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
 | `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. At 09:00 (`PAY_BOX_WARNING_HOUR`), pre-deadline entries (`missed_day == 0`) post a Crews warning via `OfficeCrews.publish_payroll_warnings` (queued across Crews outages, one notification per day; overdue `missed_day > 0` boxes rely on the missed-pay notice; GDD-D1). |
-| `set_stress_resignation_roll(roll: Callable) -> void` | | Injects a `func() -> float` in `[0, 1)` for deterministic stress-resignation tests (EMP-017, OQ-39). Invalid callable restores `_rng.randf()`. |
+| `set_stress_resignation_roll(roll: Callable) -> void` | | Injects a `func() -> float` in `[0, 1)` for deterministic stress-resignation tests (EMP-017, OQ-39). Invalid callable restores the deterministic `(run_seed, day, employee_id)` roll. |
+| `set_run_seed(run_seed: int) -> void` / `get_run_seed() -> int` | | Sets/reads the run seed used for deterministic day-change rolls (`NO_RUN_SEED = -1` falls back to `LEGACY_RUN_SEED`). Saved as optional `run_seed` (v1.0.0 saves default to `NO_RUN_SEED`). |
+| `get_last_resignation(employee_id) -> Dictionary` | `{id, display_name, reason, day}` | Metadata of the latest resignation (`&"unpaid"`, `&"stress"`, or `&"discipline"`), read by `SessionFlow` to post one Crews notice per resignation. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
 | `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
@@ -162,10 +164,17 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    ends with a negative balance, the last hire resigns, one per day. In both
    modes, before overnight stress recovery, any employee with stress at 100
    resigns certainly and any employee with stress from 85 to 99 resigns with a
-   50 % chance (`STRESS_RESIGN_THRESHOLD = 85`, `STRESS_RESIGN_CERTAIN_THRESHOLD = 100`,
-   `STRESS_RESIGN_CHANCE = 0.5`; EMP-017, OQ-39). Every resignation keeps the
-   project's `work_done`, releases the assignment, frees the station and emits
-   `employee_resigned`.
+   50 % chance derived deterministically from `(run_seed, day, employee_id)` so
+   reloading an 08:00 save never rerolls the outcome
+   (`STRESS_RESIGN_THRESHOLD = 85`, `STRESS_RESIGN_CERTAIN_THRESHOLD = 100`,
+   `STRESS_RESIGN_CHANCE = 0.5`; EMP-017, OQ-39). Stress resignations are
+   evaluated per employee and are independent of the 1/day pay-box cap
+   (`MAX_PAY_BOX_RESIGNATIONS_PER_DAY = 1`): a single day change can resign one
+   overdue unpaid employee and any employee who triggers stress resignation.
+   Every resignation keeps the project's `work_done`, releases the assignment,
+   frees the station, records `{id, display_name, reason, day}` for
+   `get_last_resignation`, emits `employee_resigned`, and posts one Crews notice
+   naming the employee and reason.
 8. **Employee bars (#166).** Each worked hour, on the same ids as the player:
    dopamine −4, sleep +4, stress +1; a late project raises stress +3 instead of
    +1; a distracted hour raises dopamine +8 and lowers stress −2; rumination +5
