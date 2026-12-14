@@ -486,6 +486,9 @@ func _test_employee_work_hours_do_not_add_tier_quality_bonus() -> void:
 	var project: StringName = _active_project(5000.0)
 	_check(company.assign(senior, project), "setup: senior assigned to project")
 	company.set_player_room(&"enterprise_f0_front")
+	# Quality starts at 100 and clamps there (OQ-52 amended in 1.1), so lower it
+	# first to leave room for the +1 the calm senior adds at day close.
+	_check(_contracts.apply_quality_delta(project, -5.0), "setup: project quality lowered below 100")
 	var starting_quality: float = _contracts.get_quality(project)
 
 	_hours(company, range(10, 15))

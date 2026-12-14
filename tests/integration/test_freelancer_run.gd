@@ -63,8 +63,8 @@ func _run() -> void:
 	_press_action(&"open_phone")
 	phone.delivery_requested.emit(INTRO_ID)
 	phone.delivery_requested.emit(INTRO_ID)
-	_check(hud.get_balance() == 120, "delivery pays once and leaves 120 lukas")
-	_check(hud.get_node("BalancePill/Row/Value").text == "120 lukas", "HUD formats 120 as '120 lukas'")
+	_check(hud.get_balance() == 120, "delivery pays once and leaves 120 lucas")
+	_check(hud.get_node("BalancePill/Row/Value").text == "120 lucas", "HUD formats 120 as '120 lucas'")
 	phone.request_close()
 
 	await _interact(app, &"bed")
@@ -230,7 +230,7 @@ func _test_company(app: AppRoot) -> Dictionary:
 
 	# 1. Door gate 4.999 vs 5.000 + S06 milestone once + currency presentation.
 	flow.economy.credit(4879, &"startup_fixture")
-	_check(flow.economy.get_balance() == 4999, "fixture leaves exactly 4999 lukas before Startup gate")
+	_check(flow.economy.get_balance() == 4999, "fixture leaves exactly 4999 lucas before Startup gate")
 	_check(hud_balance.text == "4,999 palos", "4999 never rounds to 5 palos in HUD (got '%s')" % hud_balance.text)
 	await _interact(app, &"door_startup")
 	_check(flow.progression.get_stage() == &"freelancer", "4999 does not open Startup")
@@ -244,7 +244,7 @@ func _test_company(app: AppRoot) -> Dictionary:
 	await _interact(app, &"door_startup")
 	_check(flow.progression.get_stage() == &"startup", "5000 buys Startup")
 	_check(flow.economy.get_balance() == 0, "Startup charges exactly 5000 and leaves 0")
-	_check(hud_balance.text == "0 lukas", "0 formats as '0 lukas' in HUD (got '%s')" % hud_balance.text)
+	_check(hud_balance.text == "0 lucas", "0 formats as '0 lucas' in HUD (got '%s')" % hud_balance.text)
 	_check(startup_door != null and startup_door.open, "Startup door opens after promotion")
 	_check(enterprise_door != null and not enterprise_door.open, "Enterprise door stays closed in Startup")
 	_check(flow._milestones.has_scene(Milestones.SCENE_STARTUP), "Startup promotion records narrative milestone S06")
@@ -275,9 +275,9 @@ func _test_company(app: AppRoot) -> Dictionary:
 	phone.request_close()
 
 	await _interact(app, &"shop_ntronix")
-	var shop: Control = ui.get_node("ShopCatalog")
-	_check(shop.visible, "Ntronix opens the real shop")
-	shop.purchase_requested.emit(&"computer_basic_laptop")
+	var shop: Control = ui.get_node("SellPanel")
+	_check(shop.visible, "the Ntronix counter opens the sell panel")
+	flow._purchase_item(&"ntronix", &"computer_basic_laptop")
 	_check(flow.economy.get_balance() == 700, "Ntronix sells the real catalog computer")
 	shop.close_requested.emit()
 
@@ -439,7 +439,7 @@ func _test_startup_reload_and_ending(app: AppRoot, snapshot: Dictionary) -> void
 	_check(flow._milestones.has_scene(Milestones.SCENE_OFFICE_PRETENDS), "Continue preserves S07 milestone")
 	_check(startup_office != null and not startup_office.find_children("OfficeStation*", "", true, false).is_empty(), "Continue restores placed OfficeStation in Startup")
 
-	# Enterprise stays closed even at 99.999 lukas.
+	# Enterprise stays closed even at 99.999 lucas.
 	var balance_now: int = flow.economy.get_balance()
 	if balance_now < 99999:
 		flow.economy.credit(99999 - balance_now, &"enterprise_gate_fixture")
