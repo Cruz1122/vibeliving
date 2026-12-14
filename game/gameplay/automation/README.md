@@ -42,8 +42,8 @@ The four provisional policies of the phone contract (`presentation_phone.md`,
 
 | Id | Unit | Range | Rule |
 |---|---|---|---|
-| `min_profit` | lucas | 0-20,000 step 500 | `agreed_price` (or `base_price`) at least the value. |
-| `viable_deadline` | days | 1-10 | `deadline_days` at least the value. |
+| `min_profit` | lucas | 0-20,000 step 500 | `agreed_price` (or `base_price`) minus the estimated staff cost at least the value. |
+| `viable_deadline` | days | 1-10 | `deadline_days` at least the value, and the estimated workdays fit `deadline_days`. |
 | `max_difficulty` | tier | 1-5 | `difficulty` at most the value. Unknown difficulty is deferred while the filter is on. |
 | `station_reserve` | employees | 0-10 | Keep that many free developers unassigned. |
 
@@ -126,7 +126,22 @@ and `reason`. `reason` is one of `&"assigned"`, `&"policy_rejected"`,
 7. Operations does not wait for a negotiation meeting: no offer field exempts an
    offer from it (the old `requires_meeting` guard had no writer and was
    removed). The player path through the meeting is unchanged.
-8. A decision records the policy match checked before the acceptance, not a
+8. **Estimate (AUT-002).** The staff cost and the viability come from
+   `CompanyState.estimate_offer_hours(developer, work_required)` for the best
+   free eligible developer (the one an assignment would pick). The estimate is
+   nominal: the developer's own productivity, level and tool, ignoring transient
+   state (distraction, observation, buffs), so a developer on their phone this
+   hour does not turn valid offers down. Hours become salary days by
+   `ceil(hours / STAFF_DAY_HOURS)` (8 h, the shortest workday), and the cost is
+   days times that developer's daily salary. Example: 100 units take 25 h, so 4
+   days, so 600 lucas of salary for a 150-lucas junior.
+   **Fail-open by design.** With no eligible developer, with no `work_required`,
+   or when the developer cannot produce, there is no estimate: the staff cost is
+   0 and the offer counts as viable. Whether somebody can take the offer is a
+   capacity question answered by `no_free_developer` (the offer stays open), not
+   a policy rejection, so it must not decline the offer. The price check of
+   `min_profit` and the days floor of `viable_deadline` still apply.
+9. A decision records the policy match checked before the acceptance, not a
    re-evaluation after the assignment consumed a free developer.
 
 ## Wiring for `game/app/` (#124)

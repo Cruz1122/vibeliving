@@ -45,6 +45,7 @@ provisional employee rates, experience and quality values (#166).
 | `get_employees_by_role(role) -> Array[Dictionary]` | Employees of one role | Hire order. |
 | `get_free_developers() -> Array[Dictionary]` | Developers without a project | Includes off-shift staff and stations without a tool. |
 | `get_eligible_developers() -> Array[Dictionary]` | Free developers on shift at a station with level I or more | The one list policies use to keep the `station_reserve` and to assign (#124, A06-011). |
+| `estimate_offer_hours(employee_id, work_units) -> float` | Hours the developer would need | `-1.0` when it cannot produce. Works before assignment; `estimate_project_hours` is the same estimate for an assigned project. Policies use it for `min_profit` and `viable_deadline` (AUT-002). |
 | `get_employee_bars(employee_id) -> Dictionary[StringName, float]` | Four bar values in `[0, 1]` | Snapshot keyed by `dopamine`, `sleep`, `stress`, `rumination`. |
 | `get_employee_bar_value(employee_id, bar_id) -> float` | One value in `[0, 1]` | Unknown employee warns and returns `0.0`. |
 | `get_employee_experience(employee_id) -> float` | Experience points | Grows only during worked hours (EMP-011). |

@@ -5399,6 +5399,7 @@ func _sync_offer_policy_match(offer_id: StringName) -> void:
 		"id": offer_id,
 		"agreed_price": record.get("agreed_price", 0),
 		"deadline_days": record.get("deadline_days", 0),
+		"work_required": record.get("work_required", 0.0),
 		"difficulty": data.difficulty if data != null else 1,
 	}
 	_phone.set_offer_policy_match(offer_id, policies.matches_policies(offer_dict))
