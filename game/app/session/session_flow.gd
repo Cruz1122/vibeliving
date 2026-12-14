@@ -2363,6 +2363,9 @@ func _advance_client_visit() -> void:
 	if change == "walking":
 		_listen_for_client()
 	elif change == "leave" and not _client_meeting_open:
+		var scope_request := _client_visits.scope_request_id
+		if scope_request != &"":
+			scope_changes.cancel_negotiation(scope_request)
 		_send_client_away()
 
 

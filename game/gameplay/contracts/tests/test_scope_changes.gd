@@ -6,6 +6,7 @@ extends SceneTree
 
 const ContractsStateScript: GDScript = preload("res://game/gameplay/contracts/contracts_state.gd")
 const ScopeChangesScript: GDScript = preload("res://game/gameplay/contracts/scope_changes.gd")
+const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/economy_state.gd")
 
 const INTRO: StringName = &"intro_dashboard_chispazo"
 const PROJECT_A: StringName = &"project_a"
@@ -33,6 +34,9 @@ func _initialize() -> void:
 	_test_lost_negotiation_changes_nothing()
 	_test_chance_and_progress_window()
 	_test_unknown_requests_are_rejected()
+	_test_delivery_closes_requests_without_penalty()
+	_test_accept_on_ready_reopens_the_project()
+	_test_cancel_negotiation_returns_to_pending()
 
 	if _failures == 0:
 		print("PASS test_scope_changes")
@@ -268,6 +272,50 @@ func _test_unknown_requests_are_rejected() -> void:
 	_check(not scope.begin_negotiation(&"missing"), "an unknown request cannot negotiate")
 	_check(not scope.resolve_negotiation(&"missing", true), "an unknown request cannot resolve")
 	_check(scope.get_request(&"missing") == null, "an unknown request is not stored")
+
+
+func _test_delivery_closes_requests_without_penalty() -> void:
+	var contracts: ContractsState = _new_contracts()
+	_add_active(contracts, PROJECT_A, CLIENT_A, 100.0, 50.0)
+	var scope: ScopeChanges = _new_scope(contracts, _always_roll)
+	scope.roll_day(4, true, 0)
+	var request: ScopeChanges.ScopeChangeRequest = _request_for(scope, PROJECT_A)
+
+	contracts.add_work(PROJECT_A, 50.0)
+	_check(contracts.deliver(PROJECT_A, EconomyStateScript.new()), "the project delivers")
+	_check(request.get_state() == ScopeChanges.STATE_REJECTED, "delivering closes the pending request")
+	_check(not scope.reject(request.get_id()), "a closed request cannot be rejected")
+	_check(contracts.get_client_esteem(PROJECT_A) == 58.0, "closing on delivery charges no reject penalty")
+
+
+func _test_accept_on_ready_reopens_the_project() -> void:
+	var contracts: ContractsState = _new_contracts()
+	_add_active(contracts, PROJECT_A, CLIENT_A, 100.0, 50.0)
+	var scope: ScopeChanges = _new_scope(contracts, _always_roll)
+	scope.roll_day(4, true, 0)
+	var request: ScopeChanges.ScopeChangeRequest = _request_for(scope, PROJECT_A)
+	contracts.add_work(PROJECT_A, 50.0)
+
+	_check(contracts.get_status(PROJECT_A) == ContractsState.STATUS_READY, "the project is ready")
+	_check(scope.accept(request.get_id()), "a ready project still accepts the change")
+	_check(contracts.get_status(PROJECT_A) == ContractsState.STATUS_ACTIVE, "accepting on ready reopens it to active")
+	_check(contracts.get_work_required(PROJECT_A) == 120.0, "the added scope stays")
+
+
+func _test_cancel_negotiation_returns_to_pending() -> void:
+	var contracts: ContractsState = _new_contracts()
+	_add_active(contracts, PROJECT_A, CLIENT_A, 100.0, 50.0)
+	var scope: ScopeChanges = _new_scope(contracts, _always_roll)
+	scope.roll_day(4, true, 0)
+	var request: ScopeChanges.ScopeChangeRequest = _request_for(scope, PROJECT_A)
+
+	_check(scope.begin_negotiation(request.get_id()), "the negotiation starts")
+	_check(request.get_state() == ScopeChanges.STATE_NEGOTIATING, "the request waits in negotiation")
+	_check(scope.cancel_negotiation(request.get_id()), "a negotiating request can be cancelled")
+	_check(request.get_state() == ScopeChanges.STATE_PENDING, "cancelling returns the request to pending")
+	_check(scope.get_pending_requests().has(request), "the request is pending again")
+	_check(not scope.cancel_negotiation(request.get_id()), "a pending request cannot be cancelled")
+	_check(not scope.cancel_negotiation(&"missing"), "an unknown request cannot be cancelled")
 
 
 func _check(condition: bool, label: String) -> void:
