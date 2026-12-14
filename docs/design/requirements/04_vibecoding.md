@@ -64,6 +64,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Acceptance: T02. Holding or hammering Enter for 10 seconds yields at most one attempt per crossing and no duplicate hit. The Tabla 37 test of 10 timing attempts shows no reproducible registration error.
 - Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): One attempt per crossing is final.
 - Resolution [product decision 2026-12-05]: The one-attempt-per-crossing limit is superseded. Every press counts; a hit accelerates the sweep and narrows the zone, a miss only resets the streak and keeps the ramp. The GDD acceptance above remains the historical baseline.
+- Resolution [BAL-D1, 2026-12-13]: While the elucubración buff is active, one hit per timing-bar crossing resolves and further presses in that crossing are ignored. Outside the buff every press still counts.
 
 ### VIB-009 Hit streaks raise dopamine
 

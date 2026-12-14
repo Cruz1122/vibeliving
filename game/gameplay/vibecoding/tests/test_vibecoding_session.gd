@@ -101,6 +101,7 @@ func _initialize() -> void:
 	_test_completion_closes_session()
 	_test_leaving_preserves_state()
 	_test_multiple_attempts_in_one_crossing()
+	_test_buff_resolves_one_hit_per_crossing()
 	_test_zone_bounds_and_edges()
 	_test_state_modifiers_shape_the_zone()
 	_test_state_modifiers_scale_work_once()
@@ -498,6 +499,42 @@ func _test_state_modifiers_scale_work_once() -> void:
 		is_equal_approx(contract.work_done, 1.5 * 1.2 * 2.0),
 		"attributes, dopamine and buff multiply once each"
 	)
+
+
+## BAL-D1 / T-401: while the elucubración buff makes the whole bar valid, extra
+## presses in the same crossing are ignored; outside the buff nothing is gated.
+func _test_buff_resolves_one_hit_per_crossing() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({"speed_factor": 1.0, "zone_shrink_factor": 1.0})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_state_modifiers(_state({}, true))
+	var stress_before: int = _vitals.stress_deltas.size()
+
+	_check(session.attempt(0.2, 4), "the first press of a crossing resolves in the buff")
+	var work_after_first: float = contract.work_done
+	_check(work_after_first > 0.0, "the first press adds work")
+	_check(not session.attempt(0.3, 4), "a second press in the same crossing is ignored in the buff")
+	_check(not session.attempt(0.4, 4), "a third press in the same crossing is ignored in the buff")
+	_check(_attempts.size() == 1, "an ignored press reports no attempt")
+	_check(is_equal_approx(contract.work_done, work_after_first), "an ignored press adds no work")
+	_check(is_equal_approx(contract.quality, 80.0), "an ignored press changes no quality")
+	_check(_vitals.stress_deltas.size() == stress_before, "an ignored press adds no stress")
+	_check(session.get_streak() == 1, "an ignored press does not grow the streak")
+	_check(session.is_active(), "ignored presses keep the session active")
+
+	_check(session.attempt(0.2, 5), "the next crossing resolves again in the buff")
+	_check(session.attempt(0.2, 6) and _attempts.size() == 3, "every new crossing gets its one hit")
+	_check(session.attempt(0.5) and session.attempt(0.5), "a press without a crossing id is never gated")
+
+	session.set_state_modifiers(_state({}))
+	_check(session.attempt(0.5, 6) and session.attempt(0.5, 6), "without the buff the same crossing resolves every press")
+
+	session.set_state_modifiers(_state({}, true))
+	_check(session.attempt(0.5, 6), "a new buff starts with an open gate even in the last crossing")
+	_check(not session.attempt(0.5, 6), "the new buff gates that crossing from then on")
+	session.finish()
+	_check(session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1), "the session restarts")
+	_check(session.attempt(0.5, 6), "a restarted session forgets the gated crossing")
 
 
 func _test_buff_slows_the_sweep() -> void:

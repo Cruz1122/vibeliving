@@ -27,7 +27,7 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 |---|---|---|
 | `is_configured() -> bool` | config valid | A session with an invalid config cannot start. |
 | `start(contract_id, station_id, contract, tool_level, team_level) -> bool` | `true` when the session opened | Requires the contract API below and known factor levels. |
-| `attempt(position: float, crossing_index: int = NO_CROSSING) -> bool` | `true` when the attempt resolved | Position must be within `[0.0, 1.0]`. Every press resolves; the legacy `crossing_index` is ignored. |
+| `attempt(position: float, crossing_index: int = NO_CROSSING) -> bool` | `true` when the attempt resolved | Position must be within `[0.0, 1.0]`. Every press resolves, except while the elucubración buff is active: then one attempt per `crossing_index` resolves and repeats return `false` with no work, quality, stress or streak change. `NO_CROSSING` is never gated. |
 | `finish(reason: StringName = REASON_LEFT) -> bool` | `true` when an active session stopped | Keeps the work and quality already applied. |
 | `is_active() -> bool` | session open | |
 | `get_contract_id() / get_station_id()` | `StringName` | Identify the running session. |
@@ -62,9 +62,11 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 3. **Miss.** No work. Quality receives `miss_quality_delta`; stress receives
    `miss_stress_delta` through the injected vitals collaborator, if present. The
    miss resets the streak but keeps the ramp.
-4. **Every press counts.** There is no one-attempt-per-crossing limit: each call
-   resolves while the session is active. The legacy `crossing_index` argument is
-   accepted and ignored.
+4. **Every press counts, except under the buff.** There is no
+   one-attempt-per-crossing limit: each call resolves while the session is
+   active. While the elucubración buff is active (`ignores_zone_penalties`), only
+   the first attempt of each `crossing_index` resolves (BAL-D1); the gate opens
+   again when a buff starts and when a session starts.
 5. **Ramp.** Every hit multiplies the sweep time by `speed_factor`, floored at
    `min_crossing_seconds`, and multiplies the working zone width by
    `zone_shrink_factor`, floored at `min_zone_ratio`. The ramp is contract state:

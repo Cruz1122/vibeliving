@@ -44,6 +44,7 @@ const ENTERPRISE_PRICE_PER_UNIT := 16.0
 const ENTERPRISE_STATIONS := 15
 
 var _failures := 0
+var _baseline_bars: Dictionary[StringName, float] = {}
 var _save_path := "user://balance_abuses_%d.save" % OS.get_process_id()
 var _aimed_hits_per_day := 0.0
 var _freelancer_net_per_day := 0.0
@@ -92,6 +93,13 @@ func _test_enter_spam(app: AppRoot) -> void:
 	var aimed := await _run_scenario(app, flow, "abuse_aimed", 100000.0, {
 		"mode": "aim", "seconds": MASH_SECONDS,
 	})
+	var buffed := await _run_scenario(app, flow, "abuse_buff", 100000.0, {
+		"mode": "mash", "interval": MASH_PRESS_FRAMES, "seconds": MASH_SECONDS, "buff": true,
+	})
+	print("ABUSE enter_spam (15 Hz mash under the buff, %.0f s): %d presses over %d crossings -> %d hits, %.1f work, quality %+.1f, stress %+.2f" % [
+		MASH_SECONDS, buffed["presses"], buffed["crossings"], buffed["hits"], buffed["work"],
+		buffed["quality_delta"], buffed["stress_delta"],
+	])
 	print("ABUSE enter_spam (15 Hz mash, %.0f s): %d presses, %d hits (%.1f %%), %.1f work, quality %+.1f, stress %+.2f" % [
 		MASH_SECONDS, mash["presses"], mash["hits"], _percent(mash["hits"], mash["presses"]),
 		mash["work"], mash["quality_delta"], mash["stress_delta"],
@@ -104,6 +112,8 @@ func _test_enter_spam(app: AppRoot) -> void:
 	_check(frozen["hits"] <= 1, "a press train in one crossing hits at most once: the zone jumps away after every hit")
 	_check(not frozen["ready"], "pressing in one crossing does not finish the introduction contract")
 	_check(mash["quality_delta"] < 0.0 and mash["stress_delta"] > 0.0, "blind mashing pays for its misses in quality and stress")
+	_check(buffed["hits"] <= buffed["crossings"], "under the buff, mashing resolves at most one hit per crossing")
+	_check(buffed["hits"] > 0 and buffed["quality_delta"] >= 0.0 and buffed["stress_delta"] <= 0.0, "ignored buff presses cost no quality or stress")
 	_check(mash["quality_delta"] < aimed["quality_delta"] and mash["stress_delta"] > aimed["stress_delta"], "blind mashing costs more quality and stress than aiming")
 
 
@@ -359,6 +369,9 @@ func _boot_game() -> AppRoot:
 	await process_frame
 	# No random event may interrupt a scenario.
 	flow.events.from_save({"last_day": 999, "active": []})
+	# Every scenario starts from the vitals of a fresh run, not from the last one.
+	for bar_id: StringName in AppRoot.CANONICAL_BARS:
+		_baseline_bars[bar_id] = app.get_player_vitals().get_bar_value(bar_id)
 	return app
 
 
@@ -366,7 +379,8 @@ func _boot_game() -> AppRoot:
 ## opens the laptop through the world, plays the bar in 1/60 s steps and sends
 ## Enter as the `attempt` input action. Returns presses, hits, work and the
 ## quality and stress movement. [param plan] keys: mode ("aim" or "mash"),
-## seconds, interval (frames between mash presses), max_presses, freeze_in_zone.
+## seconds, interval (frames between mash presses), max_presses, freeze_in_zone,
+## buff (start the elucubración buff first).
 func _run_scenario(app: AppRoot, flow: Node, key: String, work: float, plan: Dictionary) -> Dictionary:
 	var contract_id := StringName("sim:%s:d1:%s" % [TEMPLATE_ID, key])
 	var data: ContractData = flow._content.get_contract(contract_id)
@@ -378,7 +392,8 @@ func _run_scenario(app: AppRoot, flow: Node, key: String, work: float, plan: Dic
 		"deadline_days": 30,
 	})
 	flow.contracts.accept(contract_id, 1)
-	app.get_player_vitals().set_bar_value(&"stress", 0.0)
+	for bar_id: StringName in _baseline_bars:
+		app.get_player_vitals().set_bar_value(bar_id, _baseline_bars[bar_id])
 	var quality_before: float = flow.contracts.get_quality(contract_id)
 	var stress_before: float = app.get_player_vitals().get_bar_value(&"stress")
 	# The zone placement is the only random input; a fixed seed makes the run repeat.
@@ -386,6 +401,9 @@ func _run_scenario(app: AppRoot, flow: Node, key: String, work: float, plan: Dic
 	await _interact(app, &"computer")
 	var computer: Control = app.presentation_mount.get_node("ComputerScreen")
 	_check(computer.is_session_running(), "%s: the laptop starts a vibecoding session" % key)
+	if plan.get("buff", false):
+		# The shower forces the elucubración buff; the bar stays valid everywhere.
+		_check(flow._wellbeing.shower(), "%s: the shower starts the elucubración buff" % key)
 	var bar: Control = computer.get_node("%TimingBar")
 	var cues: Dictionary = {"hit": 0, "miss": 0}
 	var on_cue := func(cue: StringName) -> void:
@@ -431,7 +449,9 @@ func _run_scenario(app: AppRoot, flow: Node, key: String, work: float, plan: Dic
 		"stress_delta": app.get_player_vitals().get_bar_value(&"stress") - stress_before,
 		"ready": flow.contracts.get_status(contract_id) == ContractsState.STATUS_READY,
 		"seconds": elapsed,
+		"crossings": bar.get_crossing_index() + 1,
 	}
+	flow._wellbeing.advance_real_time(GameClock.REAL_SECONDS_PER_DAY)
 	computer.computer_close_requested.emit()
 	flow.contracts.cancel(contract_id)
 	return result

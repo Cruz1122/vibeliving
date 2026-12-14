@@ -14,8 +14,10 @@ const GradientPanel = preload("res://game/presentation/computer/scripts/gradient
 const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 
 ## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
-## end, 1.0 right end). Every press counts: there is no limit per crossing.
-signal attempt_requested(indicator_position: float)
+## end, 1.0 right end) during crossing [param crossing_index] of the bar. Every press
+## is emitted; the session decides which ones count (one per crossing under the
+## elucubración buff).
+signal attempt_requested(indicator_position: float, crossing_index: int)
 ## The player wants to leave the station (E, Escape or the button).
 signal computer_close_requested()
 ## Sound hook: a result was shown. [param cue] is &"hit" or &"miss". No audio is
@@ -425,7 +427,7 @@ func _attempt() -> void:
 	_feedback = &"pending"
 	_apply_feedback()
 	# Last statement: the consumer may answer or close the session inside the signal.
-	attempt_requested.emit(_bar.get_indicator_position())
+	attempt_requested.emit(_bar.get_indicator_position(), _bar.get_crossing_index())
 
 
 ## Enter is the only input of the minigame (VIB-003), so "ui_accept" and "ui_confirm"
@@ -450,6 +452,12 @@ func _is_leave(event: InputEvent) -> bool:
 func _release_focus() -> void:
 	if is_inside_tree() and is_visible_in_tree():
 		get_viewport().gui_release_focus()
+
+
+## The session ignored the last press, so no result will come: clears the pending
+## mark and text. A press that already has a result keeps it.
+func discard_pending_attempt() -> void:
+	_drop_pending()
 
 
 func _drop_pending() -> void:
