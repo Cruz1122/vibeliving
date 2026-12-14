@@ -36,12 +36,13 @@ func _ready() -> void:
 ## [param fade] seconds of fade in and out (0 = none). While another notice is on screen
 ## the new one waits and shows after it, in arrival order (A12-010); [param queue_max]
 ## waiting notices at most, the oldest dropped first. A notice equal to the one showing
-## or waiting only refreshes its text.
-func show_notice(kind: StringName, title: String, body: String, detail: String, ending: bool, seconds: float, fade: float, queue_max: int = 6) -> void:
+## or waiting only refreshes its text. An [param urgent] notice jumps the queue and is
+## never the one dropped (the 03:00 cue).
+func show_notice(kind: StringName, title: String, body: String, detail: String, ending: bool, seconds: float, fade: float, queue_max: int = 6, urgent: bool = false) -> void:
 	if _icon == null:
 		_build()
 	_queue_max = maxi(queue_max, 1)
-	var entry: Dictionary = {"kind": kind, "title": title, "body": body, "detail": detail, "ending": ending, "seconds": seconds, "fade": fade}
+	var entry: Dictionary = {"kind": kind, "title": title, "body": body, "detail": detail, "ending": ending, "seconds": seconds, "fade": fade, "urgent": urgent}
 	if _showing:
 		if _kind == kind and _ending == ending:
 			_set_texts(entry)
@@ -50,11 +51,22 @@ func show_notice(kind: StringName, title: String, body: String, detail: String, 
 			if waiting["kind"] == kind and waiting["ending"] == ending:
 				waiting.merge(entry, true)
 				return
-		_queue.append(entry)
+		if urgent:
+			_queue.push_front(entry)
+		else:
+			_queue.append(entry)
 		while _queue.size() > _queue_max:
-			_queue.pop_front()
+			_drop_oldest()
 		return
 	_show_entry(entry)
+
+
+func _drop_oldest() -> void:
+	for i in _queue.size():
+		if not _queue[i]["urgent"]:
+			_queue.remove_at(i)
+			return
+	_queue.pop_front()
 
 
 ## Notices waiting behind the one on screen (tests).

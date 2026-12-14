@@ -152,6 +152,13 @@ func _test_clock_and_day_end_cue() -> void:
 	await process_frame
 	_check(not loaded.is_event_notice_visible(), "a game loaded after 03:00 does not replay the cue")
 	loaded.free()
+	# P-27 review: a load into the same HUD (pause menu) jumps from 01:00 to 03:30.
+	var reused: Control = await _make_hud()
+	reused.set_time(1, 0)
+	reused.set_time(3, 30)
+	await process_frame
+	_check(not reused.is_event_notice_visible(), "a load from 01:00 to 03:30 in the same HUD does not play the cue")
+	reused.free()
 
 
 ## A12-014: a debt carries a glyph and the word «deuda», not only a minus sign and a colour.
