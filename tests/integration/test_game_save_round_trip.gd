@@ -23,6 +23,9 @@ const CLIENT_A: StringName = &"client_alpha"
 const CLIENT_B: StringName = &"client_beta"
 const OFFER_ID: StringName = &"roundtrip_offer"
 const ACTIVE_ID: StringName = &"roundtrip_active"
+## The employee's project must outlast a whole workday at tier IV (20 units an
+## hour from 09:00); a project that finishes earlier leaves the employee idle.
+const ACTIVE_WORK_REQUIRED := 2000.0
 const READY_ID: StringName = &"roundtrip_ready"
 const DELIVERED_ID: StringName = &"roundtrip_delivered"
 const STATION_ID: StringName = &"desk_roundtrip"
@@ -201,7 +204,7 @@ func _play_one_day(world: GameWorld) -> void:
 	_check(world.vitals.set_attribute_value(&"stamina", 0.9), "stamina attribute is set")
 
 	_check(world.contracts.add_offer(_definition(OFFER_ID, CLIENT_A, 1.0, 150)), "an untouched offer exists")
-	_check(world.contracts.add_offer(_definition(ACTIVE_ID, CLIENT_B, 100.0, 300)), "a long active contract exists")
+	_check(world.contracts.add_offer(_definition(ACTIVE_ID, CLIENT_B, ACTIVE_WORK_REQUIRED, 300)), "a long active contract exists")
 	_check(world.contracts.add_offer(_definition(READY_ID, CLIENT_A, 1.0, 250)), "a ready contract exists")
 	_check(world.contracts.add_offer(_definition(DELIVERED_ID, CLIENT_B, 1.0, 200)), "a delivered contract exists")
 	for id: StringName in [ACTIVE_ID, READY_ID, DELIVERED_ID]:
@@ -385,8 +388,8 @@ func _test_round_trip_and_no_replay() -> void:
 	_check(_load_emissions > load_emissions_after_replay, "the next day charges through the normal path, not through the load")
 	_check(_clock_signals == [[&"day", 3]], "the next sleep emits exactly one day change")
 
-	# The departure schedule derives from the restored discipline (70): the
-	# employee still works at 18:00 and is off shift at 19:00.
+	# The departure schedule derives from the restored discipline (75, leaves at
+	# 18:30): the employee still works at 18:00 and is off shift at 19:00.
 	loaded.company.advance_hour(18)
 	_check(
 		loaded.company.get_employees()[0]["status"] == CompanyState.STATUS_WORKING,
