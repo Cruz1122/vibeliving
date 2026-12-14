@@ -195,6 +195,7 @@ var _remap_bindings: Dictionary = {}
 @onready var _grid: Container = %VolumeGrid
 @onready var _controls_grid: Container = %ControlsGrid
 @onready var _settings_grid: Container = %SettingsGrid
+@onready var _window_size_hint: Label = %WindowSizeHint
 @onready var _subtitles: Button = %Subtitles
 @onready var _animations: Button = %ReduceMotion
 @onready var _invert_y: Button = %InvertY
@@ -422,6 +423,11 @@ func get_window_size() -> Vector2i:
 		if _window_size_buttons[index].button_pressed:
 			return PlayerPreferences.WINDOW_SIZE_OPTIONS[index]
 	return default_window_size
+
+
+## Shows why a selected window size cannot be applied in the current display mode.
+func set_window_size_hint_visible(visible: bool) -> void:
+	_window_size_hint.visible = visible
 
 
 ## Shows whether shadows are enabled without emitting.

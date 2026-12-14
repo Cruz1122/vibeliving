@@ -44,6 +44,9 @@ func _test_window_size_policy() -> void:
 		_check(not prefs.has_key(&"window_size"), "a default size is not an explicit player choice")
 		_check(not bool(flow.call(&"apply_saved_window_size", prefs, "headless")), "session does not apply a window size without a saved key")
 		_remove(path)
+	_check(flow.window_mode_allows_resize(DisplayServer.WINDOW_MODE_WINDOWED), "windowed mode allows a window-size change")
+	_check(not flow.window_mode_allows_resize(DisplayServer.WINDOW_MODE_FULLSCREEN), "fullscreen mode blocks a window-size change")
+	_check(not flow.window_mode_allows_resize(DisplayServer.WINDOW_MODE_MAXIMIZED), "maximized mode blocks a window-size change")
 	flow.free()
 
 
@@ -68,6 +71,10 @@ func _test_graphics_session_wiring() -> void:
 	var pause_options: Control = pause_menu.get_node(^"OptionsMenu")
 	flow.call(&"_wire_graphics_options", title_options)
 	flow.call(&"_wire_graphics_options", pause_options)
+	flow.call(&"_set_window_size_hint_visible", true)
+	var window_hint := title_options.find_child("WindowSizeHint", true, false) as Label
+	_check(window_hint != null and window_hint.visible, "session shows a hint when the current mode blocks window resizing")
+	flow.call(&"_set_window_size_hint_visible", false)
 
 	var old_profile := _light_profile("OldProfile")
 	root.add_child(old_profile)
@@ -82,23 +89,29 @@ func _test_graphics_session_wiring() -> void:
 	_check(flow._cached_shadow_lights.size() == 2 and flow._cached_shadow_lights.has(sun) and flow._cached_shadow_lights.has(moon), "session refreshes its shadow cache after a world rebuild")
 
 	var original_fps_cap := Engine.max_fps
-	var fps_button: Button = title_options.get_node(^"SettingsGrid/FpsCapChoices/FpsCap1")
-	fps_button.button_pressed = true
-	_check(Engine.max_fps == 60, "the FPS cap option reaches Engine.max_fps through session wiring")
-	var shadows_button: Button = title_options.get_node(^"ShadowsEnabled")
-	shadows_button.button_pressed = false
-	_check(not sun.shadow_enabled and not moon.shadow_enabled, "the shadows-off option reaches the current scene lights")
+	var fps_button := title_options.find_child("FpsCap1", true, false) as Button
+	_check(fps_button != null, "the FPS cap choice is available in OptionsMenu")
+	if fps_button != null:
+		fps_button.button_pressed = true
+		_check(Engine.max_fps == 60, "the FPS cap option reaches Engine.max_fps through session wiring")
+	var shadows_button := title_options.find_child("ShadowsEnabled", true, false) as Button
+	_check(shadows_button != null, "the shadows toggle is available in OptionsMenu")
+	if shadows_button != null:
+		shadows_button.button_pressed = false
+		_check(not sun.shadow_enabled and not moon.shadow_enabled, "the shadows-off option reaches the current scene lights")
 
-	var render_scale: HSlider = title_options.get_node(^"SettingsGrid/RenderScaleSlider")
-	var saves_before_ticks := prefs.save_count
-	for value: float in [0.8, 0.75, 0.7, 0.65, 0.6]:
-		render_scale.value = value
-	_check(prefs.save_count == saves_before_ticks, "slider ticks through session wiring do not write settings")
-	var final_scale := render_scale.value
-	flow._exit_tree()
-	_check(prefs.save_count == saves_before_ticks + 1, "SessionFlow._exit_tree flushes the pending slider value once")
-	var reloaded := PlayerPreferences.new(path)
-	_check(is_equal_approx(float(reloaded.read(&"render_scale")), final_scale), "the _exit_tree flush persists the final slider value")
+	var render_scale := title_options.find_child("RenderScaleSlider", true, false) as HSlider
+	_check(render_scale != null, "the render-scale slider is available in OptionsMenu")
+	if render_scale != null:
+		var saves_before_ticks := prefs.save_count
+		for value: float in [0.8, 0.75, 0.7, 0.65, 0.6]:
+			render_scale.value = value
+		_check(prefs.save_count == saves_before_ticks, "slider ticks through session wiring do not write settings")
+		var final_scale := render_scale.value
+		flow._exit_tree()
+		_check(prefs.save_count == saves_before_ticks + 1, "SessionFlow._exit_tree flushes the pending slider value once")
+		var reloaded := PlayerPreferences.new(path)
+		_check(is_equal_approx(float(reloaded.read(&"render_scale")), final_scale), "the _exit_tree flush persists the final slider value")
 
 	Engine.max_fps = original_fps_cap
 	flow.free()

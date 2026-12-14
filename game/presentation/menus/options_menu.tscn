@@ -536,6 +536,17 @@ gap = 6.0
 pad_top = 12.0
 pad_bottom = 15.0
 
+[node name="WindowSizeHint" type="Label" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter/GraphicsBody/SettingsColumn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 16
+text = "Cambia a modo ventana para cambiar el tamaño"
+autowrap_mode = 3
+mouse_filter = 2
+
 [node name="GraphicsToggles" type="Container" parent="Center/Panel/Margin/Stack/GraphicsPage/GraphicsArea/GraphicsScroll/GraphicsInner/GraphicsCenter"]
 layout_mode = 2
 script = ExtResource("9_blades")

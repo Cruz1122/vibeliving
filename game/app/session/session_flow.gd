@@ -449,15 +449,7 @@ func _ready() -> void:
 		# the embedded OptionsMenu instead of widening the title/pause contract.
 		var options := _embedded_options(menu)
 		if options != null:
-			options.preferences_commit_requested.connect(_flush_preferences)
-			options.quality_preset_change_requested.connect(_save_quality_preset)
-			options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
-			options.shadow_distance_change_requested.connect(_save_slider_graphics_preference.bind(&"shadow_distance"))
-			options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
-			options.render_scale_change_requested.connect(_save_slider_graphics_preference.bind(&"render_scale"))
-			options.shadows_enabled_change_requested.connect(_save_graphics_preference.bind(&"shadows_enabled"))
-			options.fps_cap_change_requested.connect(_save_graphics_preference.bind(&"fps_cap"))
-			options.window_size_change_requested.connect(_save_graphics_preference.bind(&"window_size"))
+			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
@@ -544,8 +536,9 @@ func _ready() -> void:
 	# undo the mode/VSync they set before mounting the scene.
 	if not startup_display_is_script_owned():
 		apply_display_preferences(_preferences.read(&"fullscreen"), _preferences.read(&"vsync"))
-		if not _preferences.read(&"fullscreen"):
-			apply_window_size(Vector2i(_preferences.read(&"window_size")))
+		if _preferences.has_key(&"window_size") and not _preferences.read(&"fullscreen"):
+			var window_size_applied := apply_saved_window_size(_preferences)
+			_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
 
 	hud.quick_slot_select_requested.connect(_on_quick_slot)
 	hud.set_balance(economy.get_balance())
@@ -622,6 +615,15 @@ func _refresh_input_bindings() -> void:
 
 func _embedded_options(menu: Control) -> Control:
 	return menu.find_child("OptionsMenu", true, false) as Control
+
+
+func _set_window_size_hint_visible(visible: bool) -> void:
+	for menu: Control in [_title, _pause]:
+		if menu == null:
+			continue
+		var options := _embedded_options(menu)
+		if options != null:
+			options.set_window_size_hint_visible(visible)
 
 
 func _device_viewport(resolution: Vector2i) -> SubViewport:
@@ -1444,14 +1446,31 @@ func _flush_preferences() -> void:
 	_preferences.flush()
 
 
+func _wire_graphics_options(options: Control) -> void:
+	options.preferences_commit_requested.connect(_flush_preferences)
+	options.quality_preset_change_requested.connect(_save_quality_preset)
+	options.msaa_change_requested.connect(_save_graphics_preference.bind(&"msaa"))
+	options.shadow_distance_change_requested.connect(_save_slider_graphics_preference.bind(&"shadow_distance"))
+	options.shadow_quality_change_requested.connect(_save_graphics_preference.bind(&"shadow_quality"))
+	options.render_scale_change_requested.connect(_save_slider_graphics_preference.bind(&"render_scale"))
+	options.shadows_enabled_change_requested.connect(_save_graphics_preference.bind(&"shadows_enabled"))
+	options.fps_cap_change_requested.connect(_save_graphics_preference.bind(&"fps_cap"))
+	options.window_size_change_requested.connect(_save_graphics_preference.bind(&"window_size"))
+
+
 func _save_preference(value: Variant, key: StringName) -> void:
 	_preferences.write(key, value)
 	# The window mode and VSync are display-wide: only touch the one that changed,
 	# never on every slider tick and never one setting from the other's control.
 	if key == &"fullscreen":
 		apply_fullscreen(_preferences.read(&"fullscreen"))
-		if not _preferences.read(&"fullscreen"):
-			apply_window_size(Vector2i(_preferences.read(&"window_size")))
+		if _preferences.read(&"fullscreen"):
+			_set_window_size_hint_visible(_preferences.has_key(&"window_size"))
+		elif _preferences.has_key(&"window_size"):
+			var window_size_applied := apply_saved_window_size(_preferences)
+			_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
+		else:
+			_set_window_size_hint_visible(false)
 	elif key == &"vsync":
 		apply_vsync(_preferences.read(&"vsync"))
 	_apply_preferences()
@@ -1505,9 +1524,10 @@ func _sync_graphics_option_controls(key: StringName) -> void:
 
 func _apply_graphics_option(key: StringName) -> void:
 	if key == &"window_size":
-		apply_window_size(Vector2i(_preferences.read(key)))
+		var window_size_applied := apply_window_size(Vector2i(_preferences.read(key)))
+		_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
 	else:
-		PlayerPreferences.apply_graphics_setting(get_viewport(), _cached_shadow_lights, key, _preferences.read(key))
+		PlayerPreferences.apply_graphics_setting(get_viewport(), _active_shadow_lights(), key, _preferences.read(key))
 	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
 		_viewmodel.set_flashlight_shadows(
 			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
@@ -1586,7 +1606,7 @@ func _apply_graphics_preferences() -> void:
 		viewport, _cached_shadow_lights, &"fps_cap", _preferences.read(&"fps_cap"))
 	if viewport == null:
 		return
-	_cached_shadow_lights = _shadow_lights()
+	_refresh_shadow_lights()
 	PlayerPreferences.apply_graphics(
 		viewport,
 		_cached_shadow_lights,
@@ -1621,10 +1641,31 @@ func _sky_quality_for_preset(preset: StringName) -> int:
 	return -1
 
 
+## Refreshes the world light cache after a world mount or profile rebuild.
+func _refresh_shadow_lights(tree: SceneTree = null) -> void:
+	_cached_shadow_lights = _shadow_lights(tree)
+
+
+## Drops freed or detached instances without walking the world on a slider tick.
+func _active_shadow_lights() -> Array[DirectionalLight3D]:
+	var active: Array[DirectionalLight3D] = []
+	for candidate: Variant in _cached_shadow_lights:
+		if not is_instance_valid(candidate) or not candidate is DirectionalLight3D:
+			continue
+		var light := candidate as DirectionalLight3D
+		if light.is_inside_tree():
+			active.append(light)
+	_cached_shadow_lights = active
+	return active
+
+
 ## The profile's shadow-casting sun and moon, wherever the world mounted it.
-func _shadow_lights() -> Array[DirectionalLight3D]:
+func _shadow_lights(tree: SceneTree = null) -> Array[DirectionalLight3D]:
 	var lights: Array[DirectionalLight3D] = []
-	for profile: Node in get_tree().get_nodes_in_group(&"vibeliving_visual_profile"):
+	var active_tree := tree if tree != null else get_tree()
+	if active_tree == null:
+		return lights
+	for profile: Node in active_tree.get_nodes_in_group(&"vibeliving_visual_profile"):
 		if not is_instance_valid(profile) or profile.is_queued_for_deletion():
 			continue
 		for child: Node in profile.find_children("*", "DirectionalLight3D", true, false):
@@ -1671,14 +1712,50 @@ static func apply_fullscreen(fullscreen: bool, driver_name: String = "") -> void
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 
 
-## Applies a stored size only when a real window is in windowed mode.
-static func apply_window_size(size: Vector2i, driver_name: String = "") -> void:
+## Applies a saved size only when a player selected one.
+func apply_saved_window_size(preferences: PlayerPreferences, driver_name: String = "") -> bool:
+	if not preferences.has_key(&"window_size"):
+		return false
+	return apply_window_size(Vector2i(preferences.read(&"window_size")), driver_name)
+
+
+## Keeps the requested window inside a screen's usable area and centres it.
+func window_rect_for_usable_rect(requested_size: Vector2i, usable_rect: Rect2i) -> Rect2i:
+	if usable_rect.size.x <= 0 or usable_rect.size.y <= 0:
+		return Rect2i(usable_rect.position, Vector2i.ZERO)
+	var size := Vector2i(
+		clampi(requested_size.x, 1, usable_rect.size.x),
+		clampi(requested_size.y, 1, usable_rect.size.y))
+	var position := usable_rect.position + Vector2i(
+		(usable_rect.size.x - size.x) / 2,
+		(usable_rect.size.y - size.y) / 2)
+	return Rect2i(position, size)
+
+
+func window_mode_allows_resize(mode: int) -> bool:
+	return mode == DisplayServer.WINDOW_MODE_WINDOWED
+
+
+func _window_size_mode_blocks_resize() -> bool:
+	var driver := DisplayServer.get_name()
+	return display_applies(driver) and not window_mode_allows_resize(DisplayServer.window_get_mode())
+
+
+## Applies a selected size only when a real window is in windowed mode.
+func apply_window_size(size: Vector2i, driver_name: String = "") -> bool:
 	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
-	if not display_applies(driver) or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
-		return
+	if not display_applies(driver) or not window_mode_allows_resize(DisplayServer.window_get_mode()):
+		return false
 	var requested := size if PlayerPreferences.WINDOW_SIZE_OPTIONS.has(size) else Vector2i(1920, 1080)
-	if DisplayServer.window_get_size() != requested:
-		DisplayServer.window_set_size(requested)
+	var geometry := window_rect_for_usable_rect(
+		requested, DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()))
+	if geometry.size == Vector2i.ZERO:
+		return false
+	if DisplayServer.window_get_size() != geometry.size:
+		DisplayServer.window_set_size(geometry.size)
+	if DisplayServer.window_get_position() != geometry.position:
+		DisplayServer.window_set_position(geometry.position)
+	return true
 
 
 ## Vertical sync through DisplayServer, only when it actually changes.
