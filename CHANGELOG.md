@@ -2,7 +2,7 @@
 Notable changes to VibeLiving since the 1.0.0 baseline. Format follows Keep a Changelog.
 Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 
-<!-- changelog-synced-through: 6dc9df30ccea4a20a797392968ab3c313d831e66 -->
+<!-- changelog-synced-through: 884e1f558793c1e4c2864e0f58c3b2ff7c47ef35 -->
 
 ## [1.1.0] - Unreleased
 
@@ -21,12 +21,14 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Furniture holds, placement refusals and the F tap are now explained in game. ([#389](https://github.com/Cruz1122/vibeliving/pull/389))
 - Automation policies `min_profit` and `viable_deadline` compare real profit and deadline viability. ([#388](https://github.com/Cruz1122/vibeliving/pull/388))
 - Station computer equipment factor applies to quality; employee experience and wellbeing feed the shared productivity rate. ([#406](https://github.com/Cruz1122/vibeliving/pull/406), [#408](https://github.com/Cruz1122/vibeliving/pull/408))
-- "Tienda de barrio" street stand sells papas at the D2 price, and shop signs and facade windows are lit at night. ([#413](https://github.com/Cruz1122/vibeliving/pull/413), [#415](https://github.com/Cruz1122/vibeliving/pull/415))
+- Shop signs and facade windows are lit at night. ([#415](https://github.com/Cruz1122/vibeliving/pull/415))
 - Employees resign from extreme stress at day change; Enterprise candidates are filled with developers and the Startup pool varies by run seed. ([#420](https://github.com/Cruz1122/vibeliving/pull/420), [#421](https://github.com/Cruz1122/vibeliving/pull/421))
 - Perf tooling: interleaved A/B runs and an acceptance matrix. ([#332](https://github.com/Cruz1122/vibeliving/pull/332))
 - Graphics options: FPS limit, render scale, shadow quality and distance, and window size. ([#399](https://github.com/Cruz1122/vibeliving/pull/399))
 - Redactar lists the clients you met (OQ-08 contacts) and they answer your outreach with an offer when a slot is open. ([#407](https://github.com/Cruz1122/vibeliving/pull/407))
 - Enterprise automation decisions and errors show in Crews, in a short policy log; only wrong decisions raise an alert, once per hour. ([#412](https://github.com/Cruz1122/vibeliving/pull/412))
+- HUD: bars carry their name and value (option "Mostrar valores de barras", always shown while the item wheel is open) and a non-colour danger glyph; a clock pill, a one-time 03:00 warning before the 04:00 lock and a «deuda» marker on a negative balance. ([#427](https://github.com/Cruz1122/vibeliving/pull/427), [#428](https://github.com/Cruz1122/vibeliving/pull/428))
+- The WasteStation runs on session rules: the clock runs ×4, dopamine pulses with diminishing returns, and the session stops at 04:00, at sleep and when you leave the view. ([#438](https://github.com/Cruz1122/vibeliving/pull/438))
 
 ### Changed
 - Declining an offer is free; the tutorial contract is locked against reject and cancel. ([#345](https://github.com/Cruz1122/vibeliving/pull/345), [#343](https://github.com/Cruz1122/vibeliving/pull/343))
@@ -58,6 +60,8 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Menus honor loading fade and completion timing; view actions persist across transitions. ([#396](https://github.com/Cruz1122/vibeliving/pull/396), [#409](https://github.com/Cruz1122/vibeliving/pull/409))
 - Shop sell panel mounts from the shop counters; invalid shop items warn once, catalog configure is guarded, NPC option overflow is flagged and finished fades are released. ([#410](https://github.com/Cruz1122/vibeliving/pull/410), [#417](https://github.com/Cruz1122/vibeliving/pull/417))
 - Perf benchmark uses deterministic gameplay views. ([#322](https://github.com/Cruz1122/vibeliving/pull/322))
+- Event notices queue and show one after another instead of replacing each other; a reloaded event shows only its chip. ([#428](https://github.com/Cruz1122/vibeliving/pull/428))
+- HUD notices are placed at most once per frame; the reticle has an outline, and full-screen flashes are capped at two per second (stress edge pulse, dopamine flash). ([#426](https://github.com/Cruz1122/vibeliving/pull/426), [#429](https://github.com/Cruz1122/vibeliving/pull/429))
 
 ### Balance
 - Consumable prices scale with the company stage. ([#369](https://github.com/Cruz1122/vibeliving/pull/369))
@@ -76,6 +80,7 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Interior and street lights are budgeted to the nearest stable set. ([#392](https://github.com/Cruz1122/vibeliving/pull/392))
 - Static meshes with equivalent materials, and placed furniture, are batched into fewer draw calls; looked-up meshes (computer screens, keyboards) stay separate. ([#393](https://github.com/Cruz1122/vibeliving/pull/393))
 - Walls and characters share collision layers, and visiting clients walk through the office door passage. ([#403](https://github.com/Cruz1122/vibeliving/pull/403))
+- Client visits cache their route and entrance door and no longer restart the walk animation every tick; computer setters are idempotent and the screen pointer caches its mesh arrays. ([#434](https://github.com/Cruz1122/vibeliving/pull/434), [#436](https://github.com/Cruz1122/vibeliving/pull/436))
 
 ### Development
-- Test, tooling and docs follow-ups: full v1.0.0 checkpoint load through SessionFlow, hotbar, sound board, creator drag, pedestrian network, missions glossary, balance abuse probe and vibecoding attempt tests, round-trip employee project, plus a restored T-142 catalog note ([#356](https://github.com/Cruz1122/vibeliving/pull/356), [#325](https://github.com/Cruz1122/vibeliving/pull/325), [#317](https://github.com/Cruz1122/vibeliving/pull/317), [#323](https://github.com/Cruz1122/vibeliving/pull/323), [#328](https://github.com/Cruz1122/vibeliving/pull/328), [#336](https://github.com/Cruz1122/vibeliving/pull/336), [#352](https://github.com/Cruz1122/vibeliving/pull/352), [#342](https://github.com/Cruz1122/vibeliving/pull/342), [#376](https://github.com/Cruz1122/vibeliving/pull/376), [#423](https://github.com/Cruz1122/vibeliving/pull/423))
+- Test, tooling and docs follow-ups: full v1.0.0 checkpoint load through SessionFlow, hotbar, sound board, creator drag, pedestrian network, missions glossary, balance abuse probe and vibecoding attempt tests, round-trip employee project, plus a restored T-142 catalog note ([#356](https://github.com/Cruz1122/vibeliving/pull/356), [#325](https://github.com/Cruz1122/vibeliving/pull/325), [#317](https://github.com/Cruz1122/vibeliving/pull/317), [#323](https://github.com/Cruz1122/vibeliving/pull/323), [#328](https://github.com/Cruz1122/vibeliving/pull/328), [#336](https://github.com/Cruz1122/vibeliving/pull/336), [#352](https://github.com/Cruz1122/vibeliving/pull/352), [#342](https://github.com/Cruz1122/vibeliving/pull/342), [#376](https://github.com/Cruz1122/vibeliving/pull/376), [#423](https://github.com/Cruz1122/vibeliving/pull/423)); the four baseline integration failures are fixed and slow tests get scoped timeouts ([#424](https://github.com/Cruz1122/vibeliving/pull/424))

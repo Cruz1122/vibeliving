@@ -37,6 +37,7 @@ func _initialize() -> void:
 	await _test_quick_input()
 	await _test_quick_input_contexts()
 	await _test_values_before_ready()
+	await _test_employee_panel_experience_hours()
 	for container_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
 		await _test_layout(container_size)
 	await _test_playground()
@@ -456,6 +457,43 @@ func _test_playground() -> void:
 	list.get_node("QuickToggle").button_pressed = false
 	_check(not hud.is_quick_access_visible(), "the playground can hide the quick access")
 	playground.free()
+
+
+func _test_employee_panel_experience_hours() -> void:
+	var hud: Control = await _make_hud()
+	var panel: Control = hud.get_node("EmployeePanel")
+	var base: Dictionary = {
+		"name": "Junior entusiasta #1",
+		"role": &"development",
+		"level": &"junior",
+		"status": &"working",
+		"salary": 150,
+		"bars": {&"dopamine": 0.6, &"sleep": 0.2, &"stress": 0.3, &"rumination": 0.4},
+	}
+	for case_data: Dictionary in [
+		{"value": 0.0, "text": "0 h", "max_fill": 0.01},
+		{"value": 0.5, "text": "0.5 h", "max_fill": 0.05},
+		{"value": 40.0, "text": "40 h", "min_fill": 0.99},
+	]:
+		var state := base.duplicate(true)
+		state["experience"] = case_data["value"]
+		hud.show_employee_panel(&"e1", state)
+		await process_frame
+		var row: Node = panel.find_child("Row_experience", true, false)
+		_check(row != null, "employee panel has Row_experience")
+		_check(row.get_percent_text() == case_data["text"],
+			"experience %.1f formats as '%s' (got '%s')" % [case_data["value"], case_data["text"], row.get_percent_text()])
+		if case_data.has("max_fill"):
+			_check(float(row._shown) <= float(case_data["max_fill"]),
+				"experience %.1f does not saturate bar fill (got %.3f)" % [case_data["value"], float(row._shown)])
+		if case_data.has("min_fill"):
+			_check(float(row._shown) >= float(case_data["min_fill"]),
+				"experience %.1f fills bar to cap (got %.3f)" % [case_data["value"], float(row._shown)])
+	hud.show_employee_panel(&"e1", base)
+	await process_frame
+	var missing_row: Node = panel.find_child("Row_experience", true, false)
+	_check(missing_row.get_percent_text() == "—", "missing experience shows '—' (got '%s')" % missing_row.get_percent_text())
+	hud.free()
 
 
 func _make_hud() -> Control:

@@ -456,8 +456,10 @@ func _ready() -> void:
 	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.contract_status_changed.connect(_release_recovery_booking)
+	contracts.contract_status_changed.connect(func(_id: StringName, _status: StringName) -> void: _refresh_project_picker())
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
+	contracts.work_added.connect(func(_id: StringName, _applied: float, _remaining: float) -> void: _refresh_project_picker())
 	contracts.delivered.connect(_on_delivered)
 	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
@@ -2482,7 +2484,7 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
-		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2", &"shop_barrio"]:
+		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		if storable:
@@ -2601,9 +2603,6 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
-		&"shop_barrio":
-			# A papas stall: it buys nothing back, so no sell panel. The papas are bought on display.
-			_flash_prompt("Aquí solo vendemos papas")
 		&"shop_product":
 			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
@@ -3510,7 +3509,7 @@ func _label_shop_displays() -> void:
 		return
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
-	for shop in [&"d2", &"ntronix", &"barrio"]:
+	for shop in [&"d2", &"ntronix"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
 			products[entry.id] = entry
 	for target: WorldInteractable in get_tree().get_nodes_in_group(&"playtest_shop_product"):
@@ -3629,11 +3628,28 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 	if result == &"":
 		if item_id in [&"papas", &"speedmin"]:
 			consumables.add(item_id, 1)
+		_auto_assign_quick_slot(item_id)
 		_refresh_quick_inventory()
 		_sync_phone_appearance()
 		if item_id == &"wastestation":
 			_sync_waste_console()
 	return result
+
+
+func _auto_assign_quick_slot(item_id: StringName) -> void:
+	# No tutorial-lock check: the purchase already succeeded, and Speedmin (the first buy of a
+	# new game) is the one product sold while the shops are still locked.
+	if _is_placeable(item_id):
+		return
+	var items := _inventory.quick_items()
+	if items.has(item_id):
+		return
+	var free_slot := items.find(&"")
+	if free_slot < 0:
+		return
+	_assign_quick_item(free_slot, item_id)
+	if _inventory.quick_items()[free_slot] == item_id:
+		_flash_prompt("%s en la ranura %d" % [_quick_item_name(item_id), free_slot + 1])
 
 
 func _sell_item(asset_id: StringName) -> void:
@@ -3683,6 +3699,8 @@ func _on_quick_slot(slot: StringName) -> void:
 	if slot != &"" and slot == hud.get_selected_quick_slot():
 		slot = &""
 	hud.set_selected_quick_slot(slot)
+	if slot != &"" and _slot_product(slot) == &"":
+		_flash_prompt("Ranura vacía: abre el inventario (%s) para asignar" % action_glyph(&"inventory"))
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()
 
@@ -4398,9 +4416,7 @@ func _office_projects() -> Array[Dictionary]:
 	for id: StringName in open:
 		if not contracts.needs_development(id):
 			continue
-		var hours := company.estimate_project_hours(employee, id)
-		var eta := "ETA sin definir" if hours < 0.0 else "%.1f h" % hours
-		projects.append({"id": id, "title": _project_title(id), "eta": eta})
+		projects.append({"id": id, "title": _project_title(id), "eta": company.format_project_eta(employee, id)})
 	return projects
 
 
@@ -4420,10 +4436,10 @@ func _on_office_action(action: StringName, value: Variant) -> void:
 		_advance_office_work()
 		match action:
 			&"deposit":
-				var deposited := company.deposit_pay(_office_action_employee, int(value))
-				if deposited:
+				var reason := company.deposit_pay_with_reason(_office_action_employee, int(value))
+				if reason == CompanyState.DEPOSIT_OK:
 					_run_office_operations()
-				_refresh_employee_actions("Depósito recibido" if deposited else "No se pudo depositar")
+				_refresh_employee_actions(_deposit_feedback(reason))
 				return
 			&"assign_project":
 				var project := StringName(str(value))
@@ -4455,6 +4471,29 @@ func _on_office_action(action: StringName, value: Variant) -> void:
 				var changed := _office_billing.change_tool(_active_computer_station, int(value))
 				_open_computer_actions(_active_computer_unit)
 				_office_actions.set_feedback("Herramienta instalada" if changed else "No se pudo instalar")
+
+
+func _deposit_feedback(reason: StringName) -> String:
+	match reason:
+		CompanyState.DEPOSIT_OK:
+			return "Depósito recibido"
+		CompanyState.DEPOSIT_REASON_INSUFFICIENT_FUNDS:
+			return "Sin fondos suficientes en tu cartera"
+		CompanyState.DEPOSIT_REASON_STATION_NOT_READY:
+			return "El puesto del empleado no está listo"
+		CompanyState.DEPOSIT_REASON_ZERO_AMOUNT:
+			return "Ingresa un monto mayor a 0"
+		_:
+			return "No se pudo depositar"
+
+
+func _tool_effect_text(tool_data: ToolTierData) -> String:
+	# es-CO writes the decimal separator as a comma ("×2,5").
+	var speed := str(int(tool_data.work_factor)) if is_equal_approx(tool_data.work_factor, roundf(tool_data.work_factor)) \
+		else ("%.1f" % tool_data.work_factor).replace(".", ",")
+	var zone_bonus := roundi((tool_data.zone_factor - 1.0) * 100.0)
+	var zone := "zona +%d%%" % zone_bonus if zone_bonus > 0 else "zona base"
+	return "Avance ×%s · %s" % [speed, zone]
 
 
 func _computer_furniture_unit() -> int:
@@ -4489,17 +4528,20 @@ func _open_computer_actions(unit: int) -> void:
 			reason = "Requiere Enterprise" if tool_data.min_stage == &"enterprise" else "Requiere Startup"
 		elif wallet < tool_data.price_per_5_days:
 			reason = "Faltan %s" % CurrencyFormat.format(tool_data.price_per_5_days - wallet)
-		entries.append({"tier": tier, "name": tool_data.display_name, "price": tool_data.price_per_5_days,
-			"selected": tier == tool, "available": reason.is_empty(), "reason": reason,
-			"renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
+		entries.append({"tier": tier, "name": tool_data.display_name, "effect": _tool_effect_text(tool_data),
+			"price": tool_data.price_per_5_days, "selected": tier == tool, "available": reason.is_empty(),
+			"reason": reason, "renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
 	var computer_name := "Equipo personal" if unit == 0 else "Equipo de oficina"
-	var busy := "%s está trabajando en este equipo" % worker.display_name if not worker.is_empty() else ""
-	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty())
+	var worker_name := String(worker.get("display_name", ""))
+	var busy := "%s está trabajando en este equipo" % worker_name if not worker.is_empty() else ""
+	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty(), worker_name)
 	_set_view(View.PAY_BOX)
 
 
 func _employee_menu_data(employee: Dictionary) -> Dictionary:
 	employee.operations_unlocked = progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
+	if employee.role == CompanyState.ROLE_ADMINISTRATIVE:
+		employee.hint = "Coordinación de equipo atiende Crews. %s" % OFFICE_ACTIONS.OPERATIONS_DUTY_CAPTION
 	if employee.project_id != &"":
 		employee.project_title = _project_title(employee.project_id)
 		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)
@@ -4582,7 +4624,7 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.add_child(box)
 	box.position.y = 0.06
 	var pay: WorldInteractable = _world._target(marker, AABB(Vector3(-0.115, 0, -0.075), mesh.size),
-		&"office_pay_box", "Caja de nómina", Vector3.ZERO)
+		&"office_pay_box", "Caja de nómina · %s" % employee.display_name, Vector3.ZERO)
 	pay.set_meta(&"employee", employee.id)
 	var pole := MeshInstance3D.new()
 	var rod := CylinderMesh.new()
@@ -4694,7 +4736,7 @@ func _assign_office_employee(index: int) -> void:
 	var station: StringName = _office_assignment.get_meta(&"station")
 	var assigned := company.assign_workstation(employee, station)
 	_set_view(View.WORLD)
-	_flash_prompt("Empleado asignado" if assigned else "Puesto ocupado o edificio al límite")
+	_flash_prompt("Puesto asignado a %s" % company.get_employee_label(employee) if assigned else "Puesto ocupado o edificio al límite")
 
 
 func _office_station_id(unit: int) -> StringName:
@@ -4795,6 +4837,7 @@ func _on_day_changed(day: int) -> void:
 	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
+	_refresh_project_picker()
 
 
 func _on_hour_changed(hour: int) -> void:
@@ -4823,6 +4866,7 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+	_refresh_project_picker()
 
 
 func _run_office_operations() -> void:
@@ -5455,10 +5499,35 @@ func _start_computer_project(project_id: StringName, tool: int) -> void:
 		_computer.set_session_active(true)
 
 
+## Keeps the picker honest while it is open (T-524): a project that ended, went late
+## or lost its work since the picker was built must not stay as a row. One survivor
+## starts, as it does when the station opens; none leaves the "accept an offer" hint.
+func _refresh_project_picker() -> void:
+	if _view != View.COMPUTER or _watching_employee or not _computer.is_project_picker_visible():
+		return
+	var workable := _workable_projects()
+	var previous_ids: Array[StringName] = []
+	for entry: Dictionary in _computer.get_project_choices():
+		previous_ids.append(entry["id"])
+	if workable.size() < previous_ids.size():
+		_flash_prompt("Un proyecto de la lista ya no está disponible")
+	if workable.is_empty():
+		_computer.set_project_choices([])
+		_computer.clear_contract()
+		_computer.set_session_active(false, "Acepta una oferta desde el celular")
+	elif workable.size() == 1:
+		_computer.set_project_choices([])
+		_start_computer_project(workable[0], _effective_tool(_active_computer_station))
+	else:
+		_computer.set_project_choices(_computer_project_choices(workable))
+
+
 func _on_computer_project_selected(project_id: StringName) -> void:
 	if _view != View.COMPUTER or _watching_employee:
 		return
 	if project_id not in _workable_projects():
+		_flash_prompt("Ese proyecto ya no está disponible")
+		_refresh_project_picker()
 		return
 	_start_computer_project(project_id, _effective_tool(_active_computer_station))
 

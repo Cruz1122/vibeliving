@@ -21,13 +21,13 @@ var employees: Dictionary[StringName, Dictionary] = {
 		"name": "Ana Torres", "role": &"development", "level": &"intermediate", "status": &"working",
 		"salary": 300, "station_label": "Estación 2", "project_id": &"p1",
 		"bars": {&"dopamine": 0.42, &"sleep": 0.35, &"stress": 0.78, &"rumination": 0.6},
-		"experience": 0.35, "quality_effect": -2,
+		"experience": 14.0, "quality_effect": -2,
 	},
 	&"e2": {
 		"name": "Iván Restrepo", "role": &"development", "level": &"senior", "status": &"distracted",
 		"salary": 550, "station_label": "Estación 3", "project_id": &"",
 		"bars": {&"dopamine": 0.8, &"sleep": 0.2, &"stress": 0.15, &"rumination": 1.0},
-		"experience": 0.82, "quality_effect": 1,
+		"experience": 32.5, "quality_effect": 1,
 	},
 }
 ## Active projects the employees can take (placeholder).
