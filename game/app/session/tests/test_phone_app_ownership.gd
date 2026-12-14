@@ -1,0 +1,128 @@
+extends SceneTree
+## UX-D1 B: Crews hosts the player's team (Equipo, Candidatos, Políticas, Reuniones and
+## staff notices) and Mensajes hosts the clients (offers, deliveries, change requests).
+## Prompts that point to an app name it from Phone.APP_NAMES (T-301).
+## Run: godot --headless --path . -s res://game/app/session/tests/test_phone_app_ownership.gd
+
+const APP := preload("res://game/app/app_root.tscn")
+const MAP := preload("res://game/world/environment/model_playtest_map.tscn")
+const DESK := &"desk_unit_10000"
+const DESK_UNIT := 10000
+
+var _failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await _team_and_meetings_share_one_app()
+	await _missed_pay_lands_in_crews()
+	await _empty_desk_prompt_names_the_team_app()
+	await _change_requests_arrive_with_the_client()
+	if _failures == 0:
+		print("PASS test_phone_app_ownership")
+	quit(1 if _failures > 0 else 0)
+
+
+func _team_and_meetings_share_one_app() -> void:
+	var app := await _startup_app()
+	var flow: Node = app.get_node(^"SessionFlow")
+	var phone: Control = flow._phone
+	_check(phone.team_app == &"crews", "the team view lives in Crews (UX-D1 B): %s" % phone.team_app)
+	phone.open_team()
+	var team_host: StringName = phone.get_current_app()
+	phone.open_meetings()
+	_check(team_host == &"crews" and phone.get_current_app() == team_host,
+		"Equipo and Reuniones open in the same app: %s / %s" % [team_host, phone.get_current_app()])
+	await _free(app)
+
+
+func _missed_pay_lands_in_crews() -> void:
+	var app := await _startup_app()
+	var flow: Node = app.get_node(^"SessionFlow")
+	var phone: Control = flow._phone
+	var employee := _seated_employee(flow)
+	_check(employee != &"", "an employee sits at the ready desk")
+	var day: int = flow.session.clock.get_day()
+	flow.company.advance_day(day + 1)
+	flow._sync_office_team()
+	_check(flow.company.get_pay_box(employee).missed > 0, "the empty pay box misses a day")
+	var notices: Array = phone.get_crews_messages().filter(func(message: Dictionary) -> bool:
+		return String(message["id"]).begins_with("pay_notice_"))
+	_check(notices.size() == 1, "the missed pay notice is a Crews message: %s" % [notices])
+	_check(not phone.get_chat_messages().any(func(message: Dictionary) -> bool:
+		return String(message["id"]).begins_with("pay_notice_")), "Mensajes holds no employee notice")
+	if notices.size() == 1:
+		var notice_id: StringName = notices[0]["id"]
+		phone._on_reply_requested(notice_id, 0)
+		await process_frame
+		_check(flow.company.get_pay_box(employee).missed < 0, "answering the notice in Crews acknowledges the pay box")
+	await _free(app)
+
+
+func _empty_desk_prompt_names_the_team_app() -> void:
+	var app := await _startup_app()
+	var flow: Node = app.get_node(^"SessionFlow")
+	flow._office_ready = {DESK: &"startup_f0_front"}
+	flow._office_layout.desks[DESK_UNIT] = {"missing": [], "chair": 0}
+	flow._open_office_assignment(DESK_UNIT)
+	var expected := "Contrata primero en %s → Equipo" % flow._phone.APP_NAMES[flow._phone.team_app]
+	_check(flow._prompt.text == expected, "the empty desk points to the team app: '%s'" % flow._prompt.text)
+	await _free(app)
+
+
+func _change_requests_arrive_with_the_client() -> void:
+	var app := await _startup_app()
+	var flow: Node = app.get_node(^"SessionFlow")
+	var phone: Control = flow._phone
+	_check(phone.change_request_app == phone.contracts_app,
+		"change requests arrive in the client app (%s), not %s" % [phone.contracts_app, phone.change_request_app])
+	await _free(app)
+
+
+## A new run that bought Startup, with one ready desk.
+func _startup_app() -> AppRoot:
+	var app := APP.instantiate() as AppRoot
+	app.world_scene = MAP
+	app.physical_displays = true
+	app.save_path = "user://phone_app_ownership_%d.save" % OS.get_process_id()
+	root.add_child(app)
+	var title: Control = app.presentation_mount.get_node(^"TitleMenu")
+	title.new_game_requested.emit()
+	title.exit_transition_finished.emit()
+	(app.presentation_mount.get_node(^"CharacterCreator") as Control).confirm()
+	(app.presentation_mount.get_node(^"IntroCinematic") as Control).cinematic_finished.emit(&"intro_resignation")
+	await process_frame
+	var flow: Node = app.get_node(^"SessionFlow")
+	flow.economy.credit(120000, &"phone_app_ownership_test")
+	flow._open_office(&"startup")
+	await process_frame
+	return app
+
+
+func _seated_employee(flow: Node) -> StringName:
+	flow._office_ready = {DESK: &"startup_f0_front"}
+	flow._sync_office_team()
+	var candidates: Array[Dictionary] = flow.company.get_candidates()
+	if candidates.is_empty():
+		return &""
+	flow._phone.hire_requested.emit(candidates[0].id)
+	var employees: Array[Dictionary] = flow.company.get_employees()
+	if employees.is_empty() or not flow.company.assign_workstation(employees[0].id, DESK):
+		return &""
+	return employees[0].id
+
+
+func _free(app: Node) -> void:
+	app.queue_free()
+	await process_frame
+
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		print("ok   %s" % message)
+		return
+	_failures += 1
+	printerr("FAIL %s" % message)

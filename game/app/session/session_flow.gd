@@ -3865,8 +3865,7 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
-	_phone.team_app = &"crews"
-	_phone.chat_reply_chosen.connect(_on_pay_reply)
+	_phone.crews_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
 		door.access_requested.connect(_open_office.bind(stage))
@@ -4229,8 +4228,10 @@ func _sync_pay_message(employee: Dictionary) -> void:
 	if id == current:
 		return
 	_pay_messages[employee.id] = id
-	_phone.add_chat_message(id, employee.display_name,
-		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
+	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
+		"body": "Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?",
+		"notify": missed > 0}, _crews_available())
 	if missed > 0:
 		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
 
@@ -4359,7 +4360,7 @@ func _open_office_assignment(unit: int) -> void:
 			_flash_prompt("Puesto de %s" % employee.display_name)
 			return
 	if employees.is_empty():
-		_flash_prompt("Contrata primero en Mensajes → Equipo")
+		_flash_prompt("Contrata primero en %s → Equipo" % _phone.APP_NAMES[_phone.team_app])
 		return
 	_office_assignment.clear()
 	_office_assignment.set_meta(&"station", station)
@@ -4721,11 +4722,11 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			body = "%s El proyecto arranca hoy. Tienes hasta el día %d. Ábrelo en el computador." % [tone, until]
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif result == AserradorRules.RESULT_FAILED:
-		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
+		body = "Eso no salió. El encargo sigue como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 		flash = "La reunión no salió."
 	else:
-		body = "Listo. La reunión quedó. Revisa el encargo en Mensajes."
-		flash = "Reunión lista. Revisa Mensajes."
+		body = "Listo. La reunión quedó. Revisa el encargo en %s." % _phone.APP_NAMES[_phone.contracts_app]
+		flash = "Reunión lista. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 	_phone.add_chat_message(
 		StringName("meeting_result:%s:%d" % [_meeting_contract, session.clock.get_day()]),
 		client, body

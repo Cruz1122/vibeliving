@@ -191,8 +191,9 @@ const CHAT_HISTORY_LIMIT := 30
 ## starts at the value with the same index. # PROVISIONAL (R5: bands and words)
 @export var relationship_bands: PackedInt32Array = [0, 30, 60, 85]
 @export var relationship_names: PackedStringArray = ["Mala", "Tibia", "Buena", "Excelente"]
-## App where change requests arrive (OQ-12: "The request arrives through Crews").
-@export var change_request_app: StringName = &"crews"
+## App where change requests arrive: the client app, next to that client's offers and
+## projects (UX-D1 B: Crews = team, Mensajes = clients; supersedes OQ-12's Crews).
+@export var change_request_app: StringName = &"chateo"
 ## Highest value of the aggregated reputation, shown as "64/100" in Crews.
 ## # PROVISIONAL (R5: scale of the aggregated reputation; the GDD only calls it informative)
 @export var reputation_scale: int = 100
