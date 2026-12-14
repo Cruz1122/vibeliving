@@ -55,7 +55,8 @@ static func attach(button: BaseButton, width: float = TRACK_W, height: float = T
 
 ## True when the switch shows the "on" state.
 func is_on() -> bool:
-	return _on
+	# The figure is only polled while visible; the button always holds the real state.
+	return _button.button_pressed if _button != null else _on
 
 
 func _ready() -> void:
