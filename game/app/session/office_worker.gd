@@ -49,7 +49,13 @@ var _steer_for := Vector3.INF
 var _steer_point := Vector3.ZERO
 var _door_blocked := false
 ## Typing geometry, valid while the desk and the keyboard keep this position and facing.
-var _geometry_key: Array[Vector3] = []
+# What the cached typing geometry was computed from (desk and keyboard pose), kept in
+# fields so the per-frame "did anything move" check allocates nothing.
+var _geometry_desk_origin := Vector3.ZERO
+var _geometry_desk_axis := Vector3.ZERO
+var _geometry_keyboard_origin := Vector3.ZERO
+var _geometry_keyboard_axis := Vector3.ZERO
+var _geometry_has_keyboard := false
 var _geometry_ready := false
 var _desk_top_local_y := 0.0
 var _keys_top_world_y := NAN
@@ -124,7 +130,6 @@ func _build_avatar(look: Dictionary) -> Node3D:
 	return avatar
 
 
-## What the avatar is missing for the walk, sit and typing poses; empty when complete.
 ## Index of [param bone], looked up once: find_bone is a name search.
 func _bone_index(bone: String) -> int:
 	if not _bones.has(bone):
@@ -135,13 +140,16 @@ func _bone_index(bone: String) -> int:
 ## Fills the typing geometry the first time the worker sits (and again if the desk or the
 ## keyboard moves): scanning the desk meshes every frame was the cost (A02-006).
 func _refresh_typing_geometry() -> void:
-	var key: Array[Vector3] = [_desk.global_position, _desk.global_basis.z]
-	if is_instance_valid(_keyboard):
-		key.append_array([_keyboard.global_position, _keyboard.global_basis.z])
-	if _geometry_ready and key == _geometry_key:
+	var has_keyboard := is_instance_valid(_keyboard)
+	if _geometry_ready and not _typing_geometry_moved(has_keyboard):
 		return
 	_geometry_ready = true
-	_geometry_key = key
+	_geometry_desk_origin = _desk.global_position
+	_geometry_desk_axis = _desk.global_basis.z
+	_geometry_has_keyboard = has_keyboard
+	if has_keyboard:
+		_geometry_keyboard_origin = _keyboard.global_position
+		_geometry_keyboard_axis = _keyboard.global_basis.z
 	_desk_top_local_y = _world._bounds(_desk).end.y
 	_keys_top_world_y = NAN
 	if is_instance_valid(_keyboard):
@@ -169,6 +177,18 @@ func _compute_watched() -> bool:
 	return offset.length_squared() < 0.04 or (-camera.global_basis.z).dot(offset.normalized()) > 0.0
 
 
+## True when the desk or the keyboard is not where the cached geometry was taken. It runs
+## every frame per typing worker, so it compares fields and builds no array.
+func _typing_geometry_moved(has_keyboard: bool) -> bool:
+	if has_keyboard != _geometry_has_keyboard:
+		return true
+	if _desk.global_position != _geometry_desk_origin or _desk.global_basis.z != _geometry_desk_axis:
+		return true
+	return has_keyboard and (_keyboard.global_position != _geometry_keyboard_origin \
+			or _keyboard.global_basis.z != _geometry_keyboard_axis)
+
+
+## What the avatar is missing for the walk, sit and typing poses; empty when complete.
 func _rig_problem() -> String:
 	if _animation == null:
 		return "the avatar has no AnimationPlayer"

@@ -3,7 +3,10 @@ extends SceneTree
 ## (T-217: A02-006).
 ##
 ## - After sitting, the desk top and keyboard heights are cached: 60 frames cost no
-##   desk-bounds scan, and the hands still move.
+##   desk-bounds scan, and the hands still move. Turning the desk or moving the keyboard
+##   refreshes it once.
+## - The per-frame "did the desk move" check allocates nothing (a source guard: it used to
+##   build an Array[Vector3] on every call, which no call count can show).
 ## - A seated worker that the player cannot see (far away or behind the camera) keeps
 ##   its pose and its clip until it is in view again.
 ##
@@ -30,6 +33,8 @@ func _initialize() -> void:
 	root.add_child(_camera)
 	_camera.current = true
 	await _test_seated_worker_does_not_rescan()
+	await _test_geometry_follows_desk_rotation_and_keyboard()
+	_test_geometry_check_builds_no_array()
 	await _test_unseen_worker_pauses_pose()
 	await _test_walking_worker_steers_five_times_per_second()
 	if _failures == 0:
@@ -65,6 +70,55 @@ func _test_seated_worker_does_not_rescan() -> void:
 	_check(int(_world.get(&"bounds_calls")) == 1,
 		"moving the desk refreshes the cached geometry once (got %d scans)" % int(_world.get(&"bounds_calls")))
 	worker.get_parent().free()
+
+
+func _test_geometry_follows_desk_rotation_and_keyboard() -> void:
+	var worker := _seat_worker(true, true)
+	var keyboard: Node3D = worker.get("_keyboard")
+	_check(keyboard != null, "the worker found the keyboard of its computer")
+	_watch_from(Vector3(0.0, 1.6, 2.5))
+	for frame in 10:
+		worker._process(FRAME)
+	_world.set(&"bounds_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(int(_world.get(&"bounds_calls")) == 0,
+		"with a keyboard, an untouched desk is not rescanned (got %d)" % int(_world.get(&"bounds_calls")))
+	keyboard.global_position += Vector3(0.05, 0.0, 0.0)
+	_world.set(&"bounds_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(int(_world.get(&"bounds_calls")) == 1,
+		"moving the keyboard refreshes the cached geometry once (got %d)" % int(_world.get(&"bounds_calls")))
+	var desk: Node3D = worker.get("_desk")
+	desk.global_rotation.y += 0.3
+	_world.set(&"bounds_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(int(_world.get(&"bounds_calls")) == 1,
+		"turning the desk refreshes the cached geometry once (got %d)" % int(_world.get(&"bounds_calls")))
+	worker.get_parent().free()
+
+
+## The per-frame check must not allocate: it used to build an Array[Vector3] key on every
+## call (twice per typing worker per frame). Allocation has no counter in GDScript, so
+## the guard reads the code of the functions that run every frame.
+func _test_geometry_check_builds_no_array() -> void:
+	var source: String = FileAccess.get_file_as_string("res://game/app/session/office_worker.gd")
+	for function_name in ["_refresh_typing_geometry", "_typing_geometry_moved"]:
+		var body := _function_body(source, function_name)
+		_check(not body.is_empty(), "found %s in office_worker.gd" % function_name)
+		for forbidden in ["[", "Array", "append", "PackedVector3Array", "duplicate"]:
+			_check(not body.contains(forbidden),
+				"%s allocates nothing per call (found '%s')" % [function_name, forbidden])
+
+
+func _function_body(source: String, function_name: String) -> String:
+	var start := source.find("\nfunc %s(" % function_name)
+	if start < 0:
+		return ""
+	var end := source.find("\nfunc ", start + 1)
+	return source.substr(start, (end if end >= 0 else source.length()) - start)
 
 
 func _test_unseen_worker_pauses_pose() -> void:
@@ -119,8 +173,8 @@ func _test_walking_worker_steers_five_times_per_second() -> void:
 
 
 ## A worker already sitting at its desk, typing.
-func _seat_worker(working: bool) -> Node3D:
-	var worker := _new_worker()
+func _seat_worker(working: bool, with_keyboard := false) -> Node3D:
+	var worker := _new_worker(with_keyboard)
 	worker.update_shift(true, false, working)
 	_watch_from(Vector3(0.0, 1.6, 2.5))
 	for step in MAX_STEPS:
@@ -131,7 +185,7 @@ func _seat_worker(working: bool) -> Node3D:
 	return worker
 
 
-func _new_worker() -> Node3D:
+func _new_worker(with_keyboard := false) -> Node3D:
 	var desk := _prop(Vector3(0.0, 0.0, -0.8))
 	var chair := _prop(Vector3.ZERO)
 	var marker := Node3D.new()
@@ -143,6 +197,11 @@ func _new_worker() -> Node3D:
 	worker.set_process(false)
 	var computer := Node3D.new()
 	desk.add_child(computer)
+	if with_keyboard:
+		var keyboard := MeshInstance3D.new()
+		keyboard.name = "Teclado"
+		keyboard.mesh = BoxMesh.new()
+		computer.add_child(keyboard)
 	var look := preload("res://game/world/characters/mannequins/mannequin_avatar.gd").normalize({"sex": "male"})
 	worker.setup(_world, desk, chair, computer, &"startup_f0_front", look, null)
 	return worker
