@@ -5281,10 +5281,7 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 	if _view == View.PHONE:
 		_close_overlay()
 	var cancelled_gathering := _daily_pending != null
-	if cancelled_gathering:
-		_cancel_daily_gathering("Atendiste una tarjeta de Crews.")
-	else:
-		_release_daily_staff()
+	_release_daily_staff()
 	# The result message is filed under this project; _end_meeting clears it (also on a failed start).
 	_meeting_contract = meeting.get_project_id()
 	if not _begin_sawing_meeting(meeting_id, _meeting_contract, AserradorRules.CONTEXT_DAILY):
