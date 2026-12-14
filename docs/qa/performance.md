@@ -77,6 +77,45 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B4 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B4 at 22:00 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+## Startup trace (T-210)
+
+Boot the game with `--startup-trace` to print the elapsed time of the eight boot
+subsystems, one per line, in milliseconds:
+
+```bash
+godot --headless --path . -s res://tests/integration/test_startup_trace.gd
+# or a live run:
+godot --path . -- --startup-trace
+```
+
+| Section | What it times |
+| --- | --- |
+| `scene_load` | `world_scene.instantiate()` (PackedScene load + instantiation) |
+| `map_build` | `world_mount.add_child()` (the map's `_ready`: ground, canyon, shops, offices, meadow, grass) |
+| `static_batching` | `StaticMeshBatcher.batch(...)` and the interior sub-batches |
+| `waste_station` | mounting the WasteStation screen and its five cartridges |
+| `title_menu` | mounting the title (incl. its embedded OptionsMenu) |
+| `options_menu` | mounting the pause menu (incl. its embedded OptionsMenu) |
+| `avatar_dressing` | mannequin build/dress of the shop clerks and pedestrians |
+| `first_frame` | boot start to the first frame |
+
+Headless, warm-cache reference from this worktree (informative only; the
+acceptance numbers are the B5 runs below): `map_build` 2.94 s, `static_batching`
+0.46 s, `avatar_dressing` 0.38 s, `waste_station` 0.19 s, `title_menu` 0.17 s,
+`options_menu` 0.14 s, `first_frame` 4.98 s. On the target laptop the audit
+(P01-003) measured scene load ~4.2-4.4 s and instantiate+_ready ~5.6-6.4 s.
+
+### T-210 measurement status
+
+B5 runs on the GTX 1650 and UHD 630 are pending, blocked by host thermal limits.
+Record the top five sections per adapter with `--startup-trace` after the
+coordinator re-enables benchmarks, then fill this table.
+
+| Scenario | Top 5 sections (ms) | Status |
+| --- | --- | --- |
+| B5 GTX 1650 | Pending | pending, blocked by host thermal limits |
+| B5 UHD 630 | Pending | pending, blocked by host thermal limits |
+
 ### T-209 measurement status
 
 Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR.
