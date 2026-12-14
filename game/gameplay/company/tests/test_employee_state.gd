@@ -262,6 +262,9 @@ func _test_calm_senior_day_raises_quality() -> void:
 	_check(company.hire(senior) == &"employee_1", "the senior is hired")
 	company.assign(&"employee_1", _active_project())
 	company.set_player_room(OFFICE)
+	# Quality starts at 100 and clamps there (OQ-52 amended in 1.1), so lower it
+	# first to leave room for the +1 the calm senior adds at day close.
+	_check(_contracts.apply_quality_delta(PROJECT, -5.0), "setup: project quality lowered below 100")
 	var starting_quality: float = _contracts.get_quality(PROJECT)
 	_hours(company, range(10, 19))
 	company.advance_day(3)
