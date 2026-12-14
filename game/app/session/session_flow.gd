@@ -4831,7 +4831,7 @@ func _on_delivered(id: StringName, amount: int) -> void:
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 	var quality := roundi(contracts.get_quality(id))
 	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount),
-		ContractMessages.late_label(session.clock.get_day(), contracts.get_deadline_day(id)), quality,
+		ContractMessages.late_label(-contracts.get_hours_until_deadline(id, session.clock.get_day(), session.clock.get_hour())), quality,
 		quality < roundi(contracts.get_quality_expected(id)))
 	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
 		_publish_daily_offers(session.clock.get_day())

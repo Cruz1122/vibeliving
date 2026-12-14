@@ -29,10 +29,14 @@ static func refusal_prompt(setup: Dictionary, where: String) -> String:
 	return "Para aceptar: mesa y dos sillas en %s. %s" % [where, String(setup.get("hint", ""))]
 
 
-## "N día(s)" late when delivered on [param delivery_day] past [param deadline_day];
-## "" when on time (the deadline day itself is on time, as in ContractsState).
-static func late_label(delivery_day: int, deadline_day: int) -> String:
-	var delay := delivery_day - deadline_day
-	if delay <= 0:
+## How late a delivery is from [param hours_late] game hours past the deadline hour
+## (ContractsState.get_hours_until_deadline, negated): "N h" under a day, else whole
+## days. "" when on time (the deadline hour itself is on time, as in ContractsState).
+static func late_label(hours_late: int) -> String:
+	if hours_late <= 0:
 		return ""
-	return "%d día%s" % [delay, "" if delay == 1 else "s"]
+	if hours_late < 24:
+		return "%d h" % hours_late
+	@warning_ignore("integer_division")
+	var days := hours_late / 24
+	return "%d día%s" % [days, "" if days == 1 else "s"]

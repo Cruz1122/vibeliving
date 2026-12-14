@@ -6,6 +6,7 @@ extends SceneTree
 
 const APP := preload("res://game/app/app_root.tscn")
 const INTRO_ID := &"intro_dashboard_chispazo"
+const ContractMessages := preload("res://game/app/session/contract_messages.gd")
 
 var _failures := 0
 var _save_path := "user://contract_feedback_%d.save" % OS.get_process_id()
@@ -31,6 +32,7 @@ func _run() -> void:
 	var phone: Control = flow._phone
 	phone.linkedout_profile_submitted.emit()
 
+	_late_label_counts_hours()
 	_intro_pitch_matches_the_tutorial(phone)
 	await _late_delivery_says_so(flow, phone)
 	await _refused_accept_says_what_and_where(flow, phone)
@@ -40,6 +42,13 @@ func _run() -> void:
 	if _failures == 0:
 		print("PASS test_contract_feedback")
 	quit(0 if _failures == 0 else 1)
+
+
+## Lateness follows the domain's deadline hour, so a project late the same day says so.
+func _late_label_counts_hours() -> void:
+	_check(ContractMessages.late_label(0) == "" and ContractMessages.late_label(-3) == "", "on time at or before the deadline hour")
+	_check(ContractMessages.late_label(5) == "5 h", "five hours late the same day: '%s'" % ContractMessages.late_label(5))
+	_check(ContractMessages.late_label(24) == "1 día" and ContractMessages.late_label(50) == "2 días", "late by whole days")
 
 
 func _intro_pitch_matches_the_tutorial(phone: Control) -> void:
@@ -60,12 +69,12 @@ func _late_delivery_says_so(flow: Node, phone: Control) -> void:
 	await process_frame
 	flow.contracts.add_work(INTRO_ID, flow.contracts.get_remaining_work(INTRO_ID))
 	_check(flow.contracts.get_status(INTRO_ID) == &"late", "the intro project went late")
-	var delay: int = clock.get_day() - flow.contracts.get_deadline_day(INTRO_ID)
+	var hours_late: int = -flow.contracts.get_hours_until_deadline(INTRO_ID, clock.get_day(), clock.get_hour())
 	phone.delivery_requested.emit(INTRO_ID)
 	_check(flow.contracts.get_status(INTRO_ID) == &"delivered", "the late project is delivered")
 	var reply := _message(phone, StringName("delivery:%s" % INTRO_ID))
 	var notes := Array(reply.get("delivery_note", []))
-	var late_line := "Llegó tarde: %d día%s" % [delay, "" if delay == 1 else "s"]
+	var late_line := "Llegó tarde: %s" % ContractMessages.late_label(hours_late)
 	_check(notes.has(late_line), "the client's answer says '%s': %s" % [late_line, notes])
 	_check(notes.any(func(note: String) -> bool: return note.begins_with("Calidad: ")),
 		"the client's answer names the quality: %s" % [notes])
