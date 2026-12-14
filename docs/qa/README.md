@@ -16,3 +16,7 @@ The initial QA round checks project import, file boundaries, and pull request re
 - To give QA a release-optimised build with the console, add the custom feature tag `vibeliving_debug` to the export preset (Export > Features > Custom).
 - Tests and tools that need the console must tolerate `null`, as `game/app/model_playtest.gd` does.
 - Regression test: `tests/integration/test_debug_console_gate.gd` injects the gate through `SessionFlow.debug_tools_gate`.
+
+## Gameplay performance
+
+- [B1–B5 acceptance runs and PR evidence](performance.md)

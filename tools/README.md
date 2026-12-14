@@ -10,15 +10,18 @@ Run before opening any Pull Request:
 python3 tools/validate_structure.py
 ```
 
-## 1b. Frame benchmark (NVIDIA GPU, 1920x1080, VSync off)
+## 1b. Gameplay frame benchmark
 
 ```bash
-taskset -c 4-7 prime-run godot --path . -s res://tools/benchmark_fps.gd -- \
-  --scene res://game/app/model_playtest.tscn --seconds 20 --warmup 5 \
-  --width 1920 --height 1080 --out /tmp/bench.json
+XDG_DATA_HOME="$HOME/.cache/vl-bench" prime-run godot --windowed --path . \
+  -s res://tools/benchmark_fps.gd -- --windowed --view office --preset high \
+  --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --seconds 20 --warmup 5 --max-p95-ms 16.7 --out /tmp/bench.json
 ```
 
-On an 8+ core Linux desktop the command pins the renderer to cores 4-7 so background apps cannot steal the frame that sets the 1% low; drop `taskset -c 4-7` on smaller machines. The benchmark forces fullscreen: a tiling compositor is allowed to shrink a windowed 1920x1080 request, and the reported `resolution` is the real render viewport, not the requested size. It also locks the spawn camera and releases player input, so two runs measure the same view (`--no-lock-view` opts out, `--windowed` keeps a window). `--trace-out /tmp/frames.csv` writes per-frame timings. The JSON reports `avg_fps`, `one_percent_low_fps`, `avg_draw_calls`, `avg_primitives`, the adapter and the real camera pose. Acceptance for the 144 FPS target is `avg_fps >= 144` and `one_percent_low_fps >= 120`; run it at least three times and report all three, because a busy desktop moves the 1% low by ~10 FPS. `tools/run_game.sh` leaves CPU affinity to the OS by default (set `VIBELIVING_CPU_SET=4-7` to opt in) and auto-detects hybrid discrete GPUs on Linux via `/sys/class/drm` (NVIDIA PRIME offload or Mesa `DRI_PRIME`, no-op on single-GPU systems). On Windows, `tools\run_game.cmd` (or `tools\run_game.ps1`, also invoked by `tools/run_game.sh` in Git Bash) sets Windows' per-user High Performance GPU preference (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences` -> `GpuPreference=2;`) for Godot and restores it on exit; both launchers accept `VIBELIVING_GPU=discrete` (default), `igpu`, or `default`.
+The report gives the physical window, UI canvas, and effective 3D render size (`window × render_scale`). The default `spawn` view measures gameplay at the spawn camera. The `office` and `street` views lock to fixed poses after setup. Use `--trace-out /tmp/frames.csv` for individual frames.
+
+Run [B1–B5](../docs/qa/performance.md#b1b5-commands) three times for acceptance. B1 and B2 cover the office and street on GTX 1650 high. B3 and B4 cover those views on UHD 630 auto. B5 uses the startup time from B1 and B3. The office p95 targets are **16.7 ms** on GTX 1650 and **33.3 ms** on UHD 630. Float the window on tiling compositors and use an idle machine.
 
 ## 2. Reproducible Windows Desktop export (`#60`)
 
