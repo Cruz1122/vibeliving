@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_contact_threshold()
 	_test_delivered_count_per_client()
 	_test_outreach_answer_rolls_from_esteem()
+	_test_make_client_offer()
 	_test_ledger_survives_a_reload()
 
 	if _failures == 0:
@@ -285,6 +286,19 @@ func _test_outreach_answer_rolls_from_esteem() -> void:
 	_check(board.answer_outreach(&"stranger", 3, 1).is_empty(), "a client off the board declines")
 	var contracts: ContractsState = ContractsStateScript.new()
 	_check(contracts.add_offer(offer), "the outreach offer registers as a normal offer")
+
+
+func _test_make_client_offer() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 25.0), _client(CLIENT_B, 10.0)])
+	var first: Dictionary = board.make_client_offer(CLIENT_A, 3, 1)
+	var second: Dictionary = board.make_client_offer(CLIENT_A, 3, 1)
+	_check(not first.is_empty() and first["client_id"] == CLIENT_A, "make_client_offer builds an offer for an eligible client")
+	_check(not first.has("required_tool_level") and not first.has("required_team_level"), "make_client_offer strips equipment requirements")
+	_check(not second.is_empty() and second["id"] != first["id"], "make_client_offer advances the daily ledger index for unique ids")
+	_check(board.make_client_offer(CLIENT_B, 3, 1).is_empty(), "make_client_offer rejects clients below offer esteem")
+	_check(board.make_client_offer(&"unknown", 3, 1).is_empty(), "make_client_offer rejects unknown clients")
+	var contracts: ContractsState = ContractsStateScript.new()
+	_check(contracts.add_offer(first), "make_client_offer output registers in ContractsState")
 
 
 ## A reload on the same day keeps the outreach cooldown and the offer indexes, so a new

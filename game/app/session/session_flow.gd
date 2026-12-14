@@ -72,6 +72,7 @@ const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scroll
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
+const StreetClient := preload("res://game/app/session/street_client.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
 const PolicyLog := preload("res://game/app/session/policy_log.gd")
 const ClientContacts := preload("res://game/app/session/client_contacts.gd")
@@ -235,6 +236,7 @@ var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
 var _client_visits := ClientVisits.new()
+var _street_client := StreetClient.new()
 var _failed_seat_approaches: Array[Vector3] = []
 var _client_meeting_open := false
 var _npc_attention: Node
@@ -2614,6 +2616,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_npc_talk(target)
 		&"client_visit":
 			_open_client_visit(target)
+		&"street_client":
+			_open_street_client_offer(target)
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
@@ -2666,6 +2670,8 @@ func _advance_client_visit() -> void:
 	if not is_instance_valid(_world):
 		return
 	var clock := session.clock
+	if not _sleeping:
+		_street_client.tick(_world, clock.get_day(), clock.get_hour_float())
 	if not _client_visits.is_scheduled() and _view in [View.WORLD, View.PHONE] and not _sleeping:
 		var day := clock.get_day()
 		if _view == View.WORLD and appointments.has_scheduled_on(day) \
@@ -2693,6 +2699,23 @@ func _advance_client_visit() -> void:
 		if scope_request != &"":
 			scope_changes.cancel_negotiation(scope_request)
 		_send_client_away()
+
+
+func _on_client_of_day_changed(client: Dictionary) -> void:
+	_street_client.on_client_of_day(
+		client, _content, ClientVisits.place_for_stage(progression.get_stage()),
+		_world, session.clock.get_day(), session.clock.get_hour_float()
+	)
+
+
+func _open_street_client_offer(target: Node) -> void:
+	if _view != View.WORLD or _is_furnishing():
+		return
+	var offer_id := _street_client.request_offer(target, _offers, contracts, session.clock.get_day())
+	if offer_id == &"":
+		return
+	_open_phone()
+	_phone.open_app(_phone.contracts_app)
 
 
 ## The sleep fade covers the HUD, so a notice raised by a day change waits for it.
@@ -4692,6 +4715,7 @@ func _configure_stage() -> void:
 	_offers = OfferBoard.new(_content.clients_for_stage(stage), contracts.get_clients())
 	_offers.use_ledger(_offer_ledger)
 	_offers.set_stage(stage)
+	_offers.client_of_day_changed.connect(_on_client_of_day_changed)
 	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)
 	_sync_contacts()
@@ -4750,6 +4774,7 @@ func _on_day_changed(day: int) -> void:
 		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
 	_client_visits.on_day(day, _world)
+	_street_client.on_day(day, _world)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
 		_client_visits.report_missed(lost_id, _client_name_of(lost_id))
@@ -5077,6 +5102,7 @@ func _accept_contract(id: StringName) -> void:
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
 		return
+	_street_client.on_offer_resolved(id, _world)
 	var when := appointments.schedule(id, day, progression.get_stage())
 	_refresh_contract(id, ContractsState.STATUS_NEGOTIATION)
 	if when < 1:
@@ -5154,7 +5180,8 @@ func _say_self(line: String) -> void:
 func _reject_contract(id: StringName) -> void:
 	if id == ContractsState.INTRO_CONTRACT_ID:
 		return
-	contracts.cancel(id)
+	if contracts.cancel(id):
+		_street_client.on_offer_resolved(id, _world)
 
 
 func _cancel_contract(id: StringName) -> void:

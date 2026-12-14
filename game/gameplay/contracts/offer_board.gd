@@ -147,6 +147,26 @@ func answer_outreach(client_id: StringName, day: int, seed: int = 0) -> Dictiona
 	return _make_offer(client, day, index, rng)
 
 
+## Generates one contract offer directly from [param client_id]'s catalog on [param day]
+## (CON-007, OQ-08 street client of the day). Shares the per-day offer ledger so ids stay
+## unique. Returns an empty dictionary when the board is unconfigured or the client is
+## unknown or ineligible to offer.
+func make_client_offer(client_id: StringName, day: int, seed: int = 0) -> Dictionary:
+	if not _is_configured or day < 1:
+		return {}
+	var client: Dictionary = {}
+	for entry: Dictionary in _clients:
+		if entry["id"] == client_id:
+			client = entry
+			break
+	if client.is_empty() or not _relations.can_offer(client_id):
+		return {}
+	var index: int = _ledger.take_indexes(day, 1)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = int(seed) * 1000003 + day + index * 7919 + hash(client_id)
+	return _make_offer(client, day, index, rng)
+
+
 func get_clients() -> Array[Dictionary]:
 	var copy: Array[Dictionary] = []
 	for client: Dictionary in _clients:
