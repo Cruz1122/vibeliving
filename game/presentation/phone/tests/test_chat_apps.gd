@@ -15,6 +15,7 @@ func _initialize() -> void:
 	await _test_layout_fits()
 	await _test_replies()
 	await _test_banner()
+	await _test_focus_survives_rebuild()
 	await _test_playground()
 	if _failures == 0:
 		print("test_chat_apps: all checks passed")
@@ -206,6 +207,50 @@ func _test_playground() -> void:
 	playground.get_node("%ReadAll").pressed.emit()
 	_check(phone.get_unread_count() == 0 and phone.get_chat_unread_count() == 0, "stub marks opened messages read in both apps")
 	playground.free()
+
+
+func _test_focus_survives_rebuild() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	phone.add_crews_message(&"f1", "Ana", "Hola")
+	phone.add_crews_message(&"f2", "Beto", "Qué tal")
+	phone.open_app(&"crews")
+	var app: Control = _app(phone)
+	await process_frame
+	await process_frame
+	var row: Button = app.get_conversation_row("Ana")
+	row.grab_focus()
+	_check(root.gui_get_focus_owner() == row, "a Crews row can take focus")
+	phone.add_crews_message(&"f3", "Cris", "Nuevo")
+	var rebuilt: Button = app.get_conversation_row("Ana")
+	_check(rebuilt != row, "a new message rebuilds the Crews list")
+	_check(root.gui_get_focus_owner() == rebuilt, "Crews keeps focus on the same row after a rebuild")
+
+	phone.go_home()
+	phone.add_chat_message(&"f4", "Panadería", "Hola")
+	phone.add_chat_message(&"f5", "Ferretería", "Buenas")
+	phone.show_contract(&"fp", "Panadería", "Landing", 1200, "Hoy", 20, 5, 70, 1, &"active")
+	phone.open_app(&"chateo")
+	var chat: Control = _app(phone)
+	await process_frame
+	await process_frame
+	var project: Button = chat.get_project_row(&"fp")
+	project.grab_focus()
+	phone.add_chat_message(&"f6", "Ferretería", "¿Sigues ahí?")
+	_check(chat.get_project_row(&"fp") != project and root.gui_get_focus_owner() == chat.get_project_row(&"fp"), "Mensajes keeps focus on the same project row after a rebuild")
+	var conversation: Button = chat.get_conversation_row("Ferretería")
+	conversation.grab_focus()
+	phone.add_chat_message(&"f7", "Panadería", "Otro más")
+	_check(root.gui_get_focus_owner() == chat.get_conversation_row("Ferretería"), "Mensajes keeps focus on the same chat row, even when the order changes")
+
+	chat.open_conversation("Panadería")
+	phone.show_contract_offer(&"fo", "Panadería", "Menú", 500, "Viernes")
+	await process_frame
+	var accept: Button = chat.get_offer_buttons(&"fo")[0]
+	accept.grab_focus()
+	phone.add_chat_message(&"f8", "Panadería", "Responde")
+	_check(root.gui_get_focus_owner() == chat.get_offer_buttons(&"fo")[0], "an offer button keeps focus when the thread rebuilds")
+	phone.free()
 
 
 func _app(phone: Control) -> Control:

@@ -520,12 +520,16 @@ func get_conversation_row(sender: String) -> Button:
 func get_conversations() -> Array[Dictionary]:
 	var by_sender: Dictionary[String, Dictionary] = {}
 	var project_clients: Dictionary = _project_clients()
+	var day_seq: Dictionary[String, int] = {}   # sender -> seq of the message that gave last_day
 	for item in _items():
 		var sender: String = item["sender"]
 		if not by_sender.has(sender):
 			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1,
-				"request": false, "mine": false, "changes": 0}
+				"last_day": -1, "request": false, "mine": false, "changes": 0}
 		var entry: Dictionary = by_sender[sender]
+		if item["day"] >= 0 and item["seq"] > day_seq.get(sender, -1):
+			day_seq[sender] = item["seq"]
+			entry["last_day"] = item["day"]
 		if item["seq"] > entry["last_seq"]:
 			entry["last_seq"] = item["seq"]
 			entry["last_body"] = item["preview"]
@@ -575,13 +579,13 @@ func _items() -> Array[Dictionary]:
 	for message in _messages:
 		var mine: bool = message.get("from_player", false)
 		items.append({"kind": &"message", "sender": message["sender"], "seq": message["seq"], "preview": ("Tú: " if mine else "") + _one_line(message["body"]),
-			"unread": message["unread"], "data": message})
+			"unread": message["unread"], "day": int(message.get("day", -1)), "data": message})
 	for offer in _offers:
 		items.append({"kind": &"offer", "sender": offer["client"], "seq": offer["seq"], "preview": "Oferta: " + _one_line(offer["summary"]),
-			"pending": offer.get("pending", false), "data": offer})
+			"pending": offer.get("pending", false), "day": -1, "data": offer})
 	for change in _changes:
 		items.append({"kind": &"change", "sender": change["client"], "seq": change["seq"], "preview": "Cambio de alcance: " + _one_line(change["body"]),
-			"pending": change["state"] != &"pending" or change["pending"] != &"", "data": change})
+			"pending": change["state"] != &"pending" or change["pending"] != &"", "day": -1, "data": change})
 	return items
 
 
@@ -1066,6 +1070,7 @@ func _build_composer() -> void:
 # --- View: content --------------------------------------------------------------------
 
 func _rebuild() -> void:
+	var kept_focus: Array = _remember_focus()
 	var in_chat: bool = not _open_sender.is_empty() and _has_sender(_open_sender)
 	if not in_chat:
 		_open_sender = ""
@@ -1139,6 +1144,52 @@ func _rebuild() -> void:
 	if mode == &"chateo" and in_chat and chat_key != _chat_key:
 		_scroll_chat_to_end.call_deferred()
 	_chat_key = chat_key
+	_restore_focus(kept_focus)
+
+
+## The focused control under a rebuilt container, as [container, path]; [] if focus is
+## elsewhere. Rebuilding frees every row, so without this the player would lose the
+## keyboard or gamepad position on each new message or clock tick (A16-003).
+func _remember_focus() -> Array:
+	var viewport: Viewport = get_viewport()
+	var focused: Control = viewport.gui_get_focus_owner() if viewport != null else null
+	if focused == null:
+		return []
+	for container: Control in [_list, _chat, _reply_buttons]:
+		if container.is_ancestor_of(focused):
+			return [container, _focus_path(focused, container)]
+	return []
+
+
+func _restore_focus(kept: Array) -> void:
+	if kept.is_empty():
+		return
+	var target: Control = _find_by_focus_path(kept[0], kept[0], kept[1])
+	if target != null and target.is_visible_in_tree():
+		target.grab_focus()
+
+
+## Stable address of a control inside [param container]: names, with `focus_key` meta
+## replacing names that change on each rebuild and the child index for engine-made ones.
+func _focus_path(control: Node, container: Node) -> String:
+	var parts := PackedStringArray()
+	var node: Node = control
+	while node != null and node != container:
+		var key: String = str(node.get_meta(&"focus_key", node.name))
+		parts.append("#%d" % node.get_index() if key.begins_with("@") else key)
+		node = node.get_parent()
+	parts.reverse()
+	return "/".join(parts)
+
+
+func _find_by_focus_path(node: Node, container: Node, path: String) -> Control:
+	for child in node.get_children():
+		if child is Control and (child as Control).focus_mode != Control.FOCUS_NONE and _focus_path(child, container) == path:
+			return child
+		var found: Control = _find_by_focus_path(child, container, path)
+		if found != null:
+			return found
+	return null
 
 
 func _scroll_chat_to_end() -> void:
@@ -1455,6 +1506,7 @@ func _client_groups() -> Array[Dictionary]:
 func _client_group(conversation: Dictionary) -> VBoxContainer:
 	var group := VBoxContainer.new()
 	group.name = "Client%d" % _rows.size()
+	group.set_meta(&"focus_key", "Client_%s" % conversation["sender"])
 	group.add_theme_constant_override(&"separation", 0)
 	var row: Button = _conversation_row(conversation)
 	group.add_child(row)
@@ -1650,13 +1702,12 @@ func _build_chat() -> void:
 		if item["sender"] == _open_sender:
 			items.append(item)
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["seq"] < b["seq"])
-	var day := PanelContainer.new()   # "Hoy" pill
-	day.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	day.add_theme_stylebox_override(&"panel", _box(Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_4))
-	day.add_child(_label("Hoy", UiTokens.CAPTION, _t["muted"], true))
-	_chat.add_child(day)
 	var first_bubble: bool = true
+	var shown_day: int = -1
 	for item in items:
+		if item["day"] >= 0 and item["day"] != shown_day:   # one separator per game day
+			shown_day = item["day"]
+			_chat.add_child(_day_pill(shown_day))
 		if item["kind"] == &"offer":
 			_chat.add_child(_offer_card(item["data"]))
 			first_bubble = true
@@ -1672,6 +1723,25 @@ func _build_chat() -> void:
 			_chat.add_child(_bubble(item["data"], first_bubble))
 			first_bubble = false
 	# Mensajes shows no waiting state: the answer simply arrives later (comment of 2/12).
+
+
+## Separator between the days of a thread.
+func _day_pill(day: int) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.name = "DayPill%d" % day
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.add_theme_stylebox_override(&"panel", _box(Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_4))
+	pill.add_child(_label(day_label(day), UiTokens.CAPTION, _t["muted"], true))
+	return pill
+
+
+## "Día 3" for a game day; empty when the day is unknown (nothing is made up).
+static func day_label(day: int) -> String:
+	return "Día %d" % day if day >= 0 else ""
+
+
+func _message_day_text(message: Dictionary) -> String:
+	return day_label(int(message.get("day", -1)))
 
 
 ## Crews: a message as a corporate post (author, text, "+1", "Visto por n").
@@ -1697,7 +1767,7 @@ func _post(message: Dictionary) -> PanelContainer:
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(who)
-	top.add_child(_label("hace un momento", UiTokens.CAPTION, _t["muted"], false))
+	top.add_child(_label(_message_day_text(message), UiTokens.CAPTION, _t["muted"], false))
 	var text := _label(message["body"], UiTokens.BODY, _t["text"], false)
 	text.name = "Bubble_%s" % message["id"]
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1724,7 +1794,7 @@ func _out_bubble(message: Dictionary) -> HBoxContainer:
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	line.add_child(stack)
-	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, true, true)
+	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, _message_day_text(message), Palette.TEXT_MUTED, true, true)
 	stack.add_child(bubble)
 	var reactions := HBoxContainer.new()
 	reactions.alignment = BoxContainer.ALIGNMENT_END
@@ -1745,7 +1815,7 @@ func _bubble(message: Dictionary, first: bool) -> HBoxContainer:
 	var left_gap := Control.new()   # room for the tail
 	left_gap.custom_minimum_size = Vector2(14, 0)
 	line.add_child(left_gap)
-	line.add_child(_chat_bubble(message, IN_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, first, false))
+	line.add_child(_chat_bubble(message, IN_BUBBLE, Palette.TEXT, _message_day_text(message), Palette.TEXT_MUTED, first, false))
 	var right_gap := Control.new()   # incoming bubbles never reach the right edge
 	right_gap.custom_minimum_size = Vector2(56, 0)
 	line.add_child(right_gap)
@@ -1905,6 +1975,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	var crews: bool = mode == &"crews"
 	var row := Button.new()
 	row.name = "Chat%d" % _rows.size()
+	row.set_meta(&"focus_key", "Chat_%s" % sender)   # the index shifts when the order changes
 	_rows[sender] = row
 	row.set_meta(&"anim_key", "chat:%s:%d:%d" % [sender, conversation["count"], conversation["offers"]])
 	row.custom_minimum_size = Vector2(0, 84 if crews else 92)
@@ -1960,8 +2031,9 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	side.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(side)
-	if not crews:
-		var time := _label("ahora", UiTokens.CAPTION, Palette.BUTTON if unread > 0 else _t["muted"], unread > 0)
+	if not crews and conversation.get("last_day", -1) >= 0:   # no known day, no time label
+		var time := _label(day_label(conversation["last_day"]), UiTokens.CAPTION, Palette.BUTTON if unread > 0 else _t["muted"], unread > 0)
+		time.name = "Time"
 		time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		side.add_child(time)
 	var marks := HBoxContainer.new()

@@ -13,6 +13,7 @@ func _initialize() -> void:
 	await _test_every_clip_is_3d()
 	await _test_shuffle_without_repeats()
 	await _test_frozen_when_stopped()
+	await _test_video_mode_explains_refusal()
 	_test_sources_are_local()
 	if _failures == 0:
 		print("test_scrolltok_clips: all checks passed")
@@ -93,6 +94,31 @@ func _test_frozen_when_stopped() -> void:
 
 
 ## No internet content: the clip scripts load nothing outside the project.
+func _test_video_mode_explains_refusal() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(430, 860)
+	root.add_child(holder)
+	var app: Control = (load(APP_PATH) as PackedScene).instantiate()
+	var streams: Array[VideoStream] = [VideoStreamTheora.new()]
+	app.set_clip_streams(streams)
+	holder.add_child(app)
+	app.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await process_frame
+	app.set_active(false)
+	await process_frame
+	var retry := app.find_child("StartButton", true, false) as Button
+	var notice := app.find_child("UnavailableNotice", true, false) as Label
+	_check(retry != null and retry.visible and retry.text == "Reintentar", "video mode shows a retry button when the feed is not running")
+	_check(notice != null and notice.visible and not notice.text.is_empty(), "video mode explains why the screen is empty")
+	var requests: Array[int] = [0]
+	app.start_requested.connect(func() -> void: requests[0] += 1)
+	retry.pressed.emit()
+	_check(requests[0] == 1 and retry.disabled and retry.text == "Cargando…", "retry asks the domain to start again and waits")
+	app.set_active(false)
+	_check(retry.visible and not retry.disabled and retry.text == "Reintentar", "a second refusal offers the retry again")
+	holder.free()
+
+
 func _test_sources_are_local() -> void:
 	for path in ["res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_clip_view.gd", "res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_app.gd"]:
 		var source: String = FileAccess.get_file_as_string(path)
