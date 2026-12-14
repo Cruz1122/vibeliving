@@ -7,7 +7,6 @@ script = ExtResource("1_schema")
 id = &"papas"
 display_name = "Papas"
 shop_id = &"d2"
-also_sold_in = Array[StringName]([&"barrio"])
 category = &"consumable"
 price = 35
 stage_prices = Dictionary[StringName, int]({
