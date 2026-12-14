@@ -47,7 +47,7 @@ func _run() -> void:
 		house.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0)))
 	var startup_chair: Node3D = map.call(&"mount_furniture", &"silla",
 		startup.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0)))
-	var startup_holder: Node3D = map.call(&"interior_holder", &"startup")
+	var startup_holder := startup_chair.get_parent() as Node3D
 	var employee_marker := Node3D.new()
 	employee_marker.name = "EmployeeDeskMarker"
 	startup_holder.add_child(employee_marker)
@@ -105,9 +105,11 @@ func _run() -> void:
 	_check(bool(map.call(&"is_interior_visible", &"startup")), "Startup interior shows when player enters its BuildingRoom")
 	_check(startup_chair.is_visible_in_tree(), "Startup furniture is visible while inside Startup")
 	_check(seated_worker.is_visible_in_tree(), "Seated office worker shows with the Startup interior")
-	for other in [&"house", &"d2", &"ntronix", &"enterprise"]:
+	for other in [&"house", &"d2", &"enterprise"]:
 		_check(not bool(map.call(&"is_interior_visible", other)),
 			"%s interior stays hidden while player is inside Startup" % other)
+	_check(bool(map.call(&"is_interior_visible", &"ntronix")),
+		"nearby Ntronix interior stays visible while player is inside Startup")
 	_check(not house_chair.is_visible_in_tree(), "House furniture stays hidden while inside Startup")
 
 	# Leave StartupOffice back to the far point.
@@ -129,7 +131,7 @@ func _run() -> void:
 			"%s interior stays hidden while player is inside Enterprise" % other)
 
 	# Keep a nearby shop visible through a window while the player occupies House.
-	player.global_position = house.global_position + Vector3(0.0, 1.0, 0.0)
+	player.global_position = house.to_global(Vector3(0.0, 1.0, 2.5))
 	map.call(&"refresh_interior_culling")
 	_check(bool(map.call(&"is_interior_visible", &"d2")),
 		"D2 interior stays visible from the neighbouring House through its window")
@@ -137,10 +139,13 @@ func _run() -> void:
 
 	# Jitter around the 26 m show boundary must not hide a visible interior until 32 m.
 	var house_bounds: AABB = MAP_SCRIPT.FURNISHING_INTERIORS[^"House"]
-	var west_edge := house.to_global(Vector3(house_bounds.position.x, 0.0, 0.0))
-	player.global_position = Vector3(west_edge.x - 26.2, 0.5, west_edge.z)
+	var west_edge := house.to_global(Vector3(house_bounds.end.x, 0.0, 0.0))
+	player.global_position = Vector3(west_edge.x - 32.2, 0.5, west_edge.z)
 	map.call(&"refresh_interior_culling")
-	_check(not bool(map.call(&"is_interior_visible", &"house")), "House is hidden beyond its show threshold")
+	_check(not bool(map.call(&"is_interior_visible", &"house")), "House hides beyond its 32 m hide threshold")
+	player.global_position.x = west_edge.x - 26.2
+	map.call(&"refresh_interior_culling")
+	_check(not bool(map.call(&"is_interior_visible", &"house")), "House stays hidden beyond its 26 m show threshold")
 	player.global_position.x = west_edge.x - 25.8
 	map.call(&"refresh_interior_culling")
 	_check(bool(map.call(&"is_interior_visible", &"house")), "House shows inside its 26 m threshold")
@@ -220,7 +225,7 @@ func _check(condition: bool, message: String) -> void:
 
 func _finish() -> void:
 	if _failures.is_empty():
-		print("[test_interior_culling] PASS: per-building interior culling tracks rooms, door distance and static batches.")
+		print("[test_interior_culling] PASS: per-building interior culling tracks rooms, windows, hysteresis and static batches.")
 		quit(0)
 		return
 	for failure in _failures:
