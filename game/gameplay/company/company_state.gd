@@ -82,7 +82,8 @@ const FACTOR_UNOBSERVED: float = 1.0
 const FACTOR_DISTRACTED: float = 0.1
 ## Reference productivity per level (BAL-D5 A, REQ 18): normalises each
 ## archetype around its level's base work_units_per_hour without stacking a
-## second level multiplier.
+## second level multiplier. Kept as a provisional code table for 1.1 because
+## it mirrors the fixed three-level REQ 18 baseline.
 const LEVEL_REFERENCE_PRODUCTIVITY: Dictionary[StringName, float] = {
 	&"junior": 0.55,
 	&"intermediate": 0.55,
@@ -679,17 +680,7 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	var remaining: float = _contracts.get_remaining_work(project_id)
 	if remaining <= 0.0:
 		return 0.0
-	var tier: int = get_tool_tier(employee.station_id)
-	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
-		return -1.0
-	var state_factor: float = FACTOR_UNOBSERVED
-	if employee.distracted:
-		state_factor = FACTOR_DISTRACTED
-	elif _is_observed(employee):
-		state_factor = FACTOR_OBSERVED
-	var rate: float = employee.work_units_per_hour * TOOL_TIERS[tier].work_factor \
-		* get_station_equipment_factor(employee.station_id) * _productivity_factor(employee) * state_factor \
-		* employee.get_productivity_multiplier(_vitals_config)
+	var rate: float = _work_rate(employee, _state_factor(employee))
 	if rate <= 0.0:
 		return -1.0
 	var boosted_hours := maxf(0.0, _daily_boost_until.get(employee_id, 0.0) - _minute) / MINUTES_PER_HOUR
@@ -698,10 +689,11 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 
 ## Hours a developer who is not assigned yet would need for [param work_units] at
 ## its nominal rate, or -1.0 when it cannot produce (unknown or non-development
-## employee, cannot work, no paid tool). The rate is the employee's own
-## productivity, level and tool; it ignores transient state (distraction,
-## observation, the rumination buff, the daily boost) so a policy does not turn an
-## offer down because the developer happens to be on their phone this hour.
+## employee, cannot work, no paid tool). The rate uses the employee's base rate,
+## tool, equipment and experience; it ignores transient state (distraction,
+## observation, stress penalty, rumination buff, AI outage, daily boost) so a
+## policy does not turn an offer down because the developer happens to be on
+## their phone this hour.
 func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
 	var employee: EmployeeState = _employees.get(employee_id)
 	if employee == null or not employee.is_development() or not _employee_can_work(employee) \
@@ -709,8 +701,7 @@ func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
 		return -1.0
 	if work_units <= 0.0:
 		return 0.0
-	var rate: float = employee.work_units_per_hour * TOOL_TIERS[get_tool_tier(employee.station_id)].work_factor \
-		* get_station_equipment_factor(employee.station_id) * _productivity_factor(employee)
+	var rate: float = _work_rate(employee, FACTOR_UNOBSERVED, true)
 	return -1.0 if rate <= 0.0 else work_units / rate
 
 
@@ -1071,38 +1062,55 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 		if _physical_offices:
 			_update_distraction(employee, _minute - elapsed_minutes)
 		# A late project with nothing left to build (or no paid tool) still
-		# weighs on the assigned employee, though no work is added.
+		# weighs on the assigned employee, though no work or experience is added.
 		if late_project:
-			employee.finish_work_hour(_vitals_config, false, true, hours)
+			employee.finish_work_hour(_vitals_config, false, true, hours, false)
 		return
-	var factor: float = FACTOR_OBSERVED
 	_update_distraction(employee, _minute - elapsed_minutes)
 	var was_distracted: bool = employee.distracted
-	if was_distracted:
-		factor = FACTOR_DISTRACTED
-	elif not _is_observed(employee):
-		factor = FACTOR_UNOBSERVED
-	var tier: int = get_tool_tier(employee.station_id)
-	var outage: bool = _ai_outage.is_valid() and _ai_outage.call()
-	var tool: ToolTierData = TOOL_TIERS[CONTINGENCY_TIER if outage else tier]
-	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
+	var state_factor: float = _state_factor(employee)
 	var boost_hours := clampf(_daily_boost_until.get(id, 0.0) - start, 0.0, stop - start) / MINUTES_PER_HOUR
 	var productive_hours := hours + boost_hours * (DAILY_BOOST_FACTOR - 1.0)
-	var work: float = productive_hours * employee.work_units_per_hour * tool.work_factor \
-		* get_station_equipment_factor(employee.station_id) \
-		* _productivity_factor(employee) * factor * multiplier
+	var work: float = productive_hours * _work_rate(employee, state_factor)
 	_contracts.add_work(employee.project_id, work)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 	if _physical_offices and _contracts.get_remaining_work(employee.project_id) <= 0.0:
 		staff_project_finished.emit(employee.project_id, id)
 
 
+## Shared hourly work rate for `_work`, `estimate_project_hours` and
+## `estimate_offer_hours` (EMP-010, BAL-D5, OQ-19, GDD-D3):
+## base rate * tool * equipment * normalised productivity * experience * wellbeing * state.
+## When [param nominal] is true, transient conditions (AI outage, wellbeing and
+## observation/distraction state) are neutralised to 1.0 for offer evaluation.
+func _work_rate(employee: EmployeeState, state_factor: float = FACTOR_UNOBSERVED, nominal: bool = false) -> float:
+	var tier: int = get_tool_tier(employee.station_id)
+	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
+		return 0.0
+	var outage: bool = not nominal and _ai_outage.is_valid() and _ai_outage.call()
+	var tool: ToolTierData = TOOL_TIERS[CONTINGENCY_TIER if outage else tier]
+	var equipment: float = get_station_equipment_factor(employee.station_id)
+	var experience_factor: float = employee.get_experience_factor(_vitals_config)
+	var wellbeing: float = 1.0 if nominal else employee.get_wellbeing_factor(_vitals_config)
+	var effective_state: float = 1.0 if nominal else state_factor
+	return employee.work_units_per_hour * tool.work_factor * equipment \
+		* _productivity_factor(employee) * experience_factor * wellbeing * effective_state
+
+
+func _state_factor(employee: EmployeeState) -> float:
+	if employee.distracted:
+		return FACTOR_DISTRACTED
+	if _is_observed(employee):
+		return FACTOR_OBSERVED
+	return FACTOR_UNOBSERVED
+
+
 ## Coordination and acquisition employees do not vibecode: they still work the
-## shift, get distracted and tick their bars and experience, but add no work
-## units and have no assigned project (OQ-37).
+## shift, get distracted and tick their bars, but add no work units, have no
+## assigned project and gain no experience (OQ-37, EMP-011).
 func _work_non_development(employee: EmployeeState, hours: float, interval_start: float) -> void:
 	_update_distraction(employee, interval_start)
-	employee.finish_work_hour(_vitals_config, employee.distracted, false, hours)
+	employee.finish_work_hour(_vitals_config, employee.distracted, false, hours, false)
 
 
 func _update_distraction(employee: EmployeeState, interval_start: float) -> void:
