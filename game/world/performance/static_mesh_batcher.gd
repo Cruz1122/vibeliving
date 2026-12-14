@@ -305,3 +305,12 @@ static func _is_visible_for_batch(mesh: MeshInstance3D, root: Node3D, ignore_hid
 			return true
 		node = node.get_parent()
 	return false
+
+
+## Keeps the meshes under [param root] whose names match any of [param patterns] out of
+## every later batch. For meshes that gameplay code looks up by name after the batch has
+## already run, such as a laptop screen or keyboard found when an employee starts working.
+static func opt_out_named(root: Node, patterns: PackedStringArray) -> void:
+	for pattern in patterns:
+		for mesh in root.find_children(pattern, "MeshInstance3D", true, false):
+			mesh.add_to_group(BATCHER_OPT_OUT_GROUP)
