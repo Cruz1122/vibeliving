@@ -162,10 +162,25 @@ func _test_recovery_request() -> void:
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 19, 70, 1, &"late")
 	_check(_button(view, &"c1", "Recover").disabled, "Pedir recuperación is off while the late project has work left")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 20, 70, 1, &"late")
+	var card: Control = view.get_card(&"contract", &"c1")
 	_check(not _button(view, &"c1", "Recover").disabled, "Pedir recuperación is on for a late project with its work done")
+
+	# The risk comes first: pressing the button only asks, and nothing is booked.
 	_button(view, &"c1", "Recover").pressed.emit()
+	_check(requested.is_empty(), "Pedir recuperación books nothing by itself")
+	_check(card.is_confirming(), "the card asks before it books")
+	var question: String = ""
+	for label: Label in card.find_child("RecoverRow", true, false).find_children("*", "Label", true, false):
+		question += label.text + " "
+	for word: String in ["5 frases", "precio completo", "8", "15", "pierdes el contrato"]:
+		_check(question.contains(word), "the question states the outcomes (%s)" % word)
+	_button(view, &"c1", "KeepRecover").pressed.emit()
+	_check(requested.is_empty() and not card.is_confirming(), "declining the question books nothing")
+
 	_button(view, &"c1", "Recover").pressed.emit()
-	_check(requested == [&"c1"], "Pedir recuperación emits recovery_requested(contract_id) exactly once")
+	_button(view, &"c1", "ConfirmRecover").pressed.emit()
+	_button(view, &"c1", "ConfirmRecover").pressed.emit()
+	_check(requested == [&"c1"], "confirming emits recovery_requested(contract_id) exactly once")
 	phone.set_contract_state(&"c1", &"late")
 	_check(not _button(view, &"c1", "Recover").disabled, "a refusal lets the player ask again")
 	phone.free()
