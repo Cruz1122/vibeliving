@@ -114,7 +114,7 @@ const STRIP_REACTION_SHARE := 0.9
 ## prompt hides automatically (T-307 / A15-008).
 @export_range(1, 10, 1) var tutorial_hint_hits: int = 2
 
-var _player_can_leave: bool = true
+var _player_can_leave: bool = false
 var _first_time_hint: bool = false
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
@@ -217,10 +217,15 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 	_settle()
 
 
-## Controls whether ui_cancel lets the player leave the meeting (default true).
+## Controls whether ui_cancel lets the player leave the meeting (default false
+## per ASE-002 / GDD-D2; R1 enables it explicitly for meeting types that allow leaving).
 ## Even when false, ui_cancel is still consumed while a meeting runs.
 func set_player_can_leave(enabled: bool) -> void:
 	_player_can_leave = enabled
+
+
+func is_player_can_leave() -> bool:
+	return _player_can_leave
 
 
 ## Enables or disables the first-time typing prompt ('Escribe la palabra que falta'

@@ -55,6 +55,7 @@ func _initialize() -> void:
 	await _test_deterministic_letter_spot_and_blurt_hash()
 	await _test_first_time_prompt_timer_and_idle_counter()
 	await _test_per_phrase_length_tier_seconds()
+	await _test_escape_blocked_by_default_per_ase_002()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -211,7 +212,11 @@ func _test_cancel_and_invalid() -> void:
 	esc.pressed = true
 	root.push_input(esc)
 	await _frames(1)
-	_check(_cancelled == [[&"c1", &"player"]], "ui_cancel leaves: meeting_cancelled(id, player)")
+	_check(game.is_running() and _cancelled.is_empty(), "ui_cancel is blocked by default (ASE-002 / GDD-D2)")
+	game.set_player_can_leave(true)
+	root.push_input(esc)
+	await _frames(1)
+	_check(_cancelled == [[&"c1", &"player"]], "ui_cancel leaves when enabled: meeting_cancelled(id, player)")
 	game.start_meeting(&"c2", &"project_meeting", LINES, 3, 4.0)
 	game.start_meeting(&"c3", &"project_meeting", LINES, 3, 4.0)
 	_check(_cancelled.back() == [&"c2", &"system"], "starting while running cancels the old meeting with system")
@@ -960,6 +965,27 @@ func _test_per_phrase_length_tier_seconds() -> void:
 	_check(is_equal_approx(game.get_word_seconds(), 8.0),
 		"phrase without per-line seconds falls back to seconds_per_phrase (8.0 s)")
 	game.cancel_meeting()
+	game.free()
+
+
+## T-517 / A15-007 / ASE-002 / GDD-D2: Escape does not leave a meeting by default;
+## R1 enables leaving explicitly with set_player_can_leave(true).
+func _test_escape_blocked_by_default_per_ase_002() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"ase002", &"project_meeting", LINES, 3, 8.0)
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	root.push_input(esc)
+	await _frames(1)
+	_check(game.is_running() and _cancelled.is_empty(),
+		"ASE-002 default: Escape does not leave the meeting when player_can_leave is not enabled")
+	game.set_player_can_leave(true)
+	root.push_input(esc)
+	await _frames(1)
+	_check(not game.is_running() and _cancelled == [[&"ase002", &"player"]],
+		"ASE-002 opt-in: set_player_can_leave(true) lets Escape cancel with reason player")
 	game.free()
 
 

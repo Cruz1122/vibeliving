@@ -43,7 +43,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 | Method signature | Caller | Description |
 |---|---|---|
 | `start_meeting(meeting_id: StringName, context: StringName, lines: Array, phrase_count: int, seconds_per_phrase: float) -> void` | R1 (lines from R5, phrase count and times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
-| `set_player_can_leave(enabled: bool) -> void` | R1 | Controls whether `ui_cancel` cancels the running meeting with `meeting_cancelled(id, &"player")` (default `true`). When `false`, `ui_cancel` is still consumed while a meeting runs. |
+| `set_player_can_leave(enabled: bool) -> void` | R1 | Controls whether `ui_cancel` cancels the running meeting with `meeting_cancelled(id, &"player")` (default `false` per ASE-002 / GDD-D2; R1 enables it explicitly for meeting types that allow leaving). When `false`, `ui_cancel` is still consumed while a meeting runs. |
 | `set_first_time_hint(enabled: bool) -> void` | R1 | Shows `'Escribe la palabra que falta (N letras)'` during `TYPING` for first-time negotiations until `tutorial_hint_hits` (default `2`) phrases succeed (T-307 / A15-008). Off by default so returning meetings keep the minimal screen. |
 | `cancel_meeting() -> void` | R1 | Stops the running meeting and emits `meeting_cancelled(id, &"system")`. No effect when idle. |
 | `is_running() -> bool` | R1, tests | `true` between `start_meeting` and the final signal. |
@@ -72,7 +72,7 @@ The wood goal shown as "Maderas: n/meta" is the number of phrases played. The vi
 | Hint | Each phrase starts with its first letter on screen; the player types it too. | ASE-009 (OQ-22, provisional) |
 | Keys | During a meeting every key event is marked handled (`set_input_as_handled`) so Space, Enter, Tab, WASD and E never reach the game. Printable characters go to the word; one press is one evaluation and held-key echoes are not evaluated. | ASE-011 |
 | Pacing | Intro 2 s, each sentence types in for 1.2 s, pause of 2 s after each answer (the reaction's subtitle replaces the completed sentence at 0.8 s), summary 2 s. | `# PROVISIONAL (R5)` |
-| Leaving | `ui_cancel` asks to leave (`meeting_cancelled(id, &"player")`) when `set_player_can_leave(true)` is active (default `true`); ignored (still consumed) when `set_player_can_leave(false)`. | `# PROVISIONAL (R5: can the player leave?)` |
+| Leaving | `ui_cancel` is blocked (and still consumed) by default (`_player_can_leave = false`, ASE-002 / GDD-D2); R1 enables leaving explicitly with `set_player_can_leave(true)` for meeting types that allow it. | Resolved (ASE-002 / GDD-D2, T-517) |
 
 ## Outputs, events, and signals
 
@@ -147,3 +147,4 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 | 2026-12-13 | Restore fixed `seconds_per_phrase` timing (remove `HIT_TIME_BONUS` per BUG-D1 / X-D4 / ASE-015), swallow all key events while a meeting runs (Space/Enter/Tab), switch letter spots and fallback blurts to deterministic FNV-1a hash, document `set_player_can_leave` and minimal screen, mark contract agreed. | Pending | Agreed (BUG-D1 / X-D4) |
 | 2026-12-13 | Add first-time typing prompt with word length (`set_first_time_hint`), hide the strip wood counter while idle, and normalize the time bar against the full active phrase duration (T-307 / A15-008, A15-003, A15-014). | Pending | Agreed (1.1 hardening) |
 | 2026-12-13 | Support optional per-line `seconds` pre-computed by R2 (`AserradorRules.get_seconds_for_phrase`) for the X-D4 word-length tier (8 s <= 8 letters, 10 s > 8 letters; 5 s / 7 s recovery), keeping the view formula-free (T-411 / A15-012). | Pending | Agreed (X-D4) |
+| 2026-12-13 | Default `_player_can_leave` to `false` so Escape cannot leave meetings that forbid leaving (ASE-002 / GDD-D2, T-517 / A15-007); R5 leaving question resolved. | Pending | Agreed (GDD-D2) |
