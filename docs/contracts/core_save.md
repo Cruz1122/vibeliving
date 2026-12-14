@@ -278,5 +278,6 @@ any trigger is evaluated; a recorded scene never plays again.
 | 2026-12-06 | The `milestones` section gains the optional `completed_scenes` key (#154). Sections without it still load; `SAVE_VERSION` stays 1. | Pending | Pending R2, R4, R5 |
 | 2026-12-13 | BUG-D2: a save may lack or add sections within version 1; only a save with no common section is `INCOMPATIBLE`. A primary rejected by a provider no longer rotates over the backup. At most three `.corrupt` archives. `completed_help` is optional and accepts `String` ids. | T-105 | Coordinator (1.1 hardening) |
 | 2026-12-13 | The `milestones` section gains the optional `profile_name`, `profile_headline` and `d2_stock` keys (T-145). Sections without them still load; `SAVE_VERSION` stays 1. | T-145 | Coordinator (1.1 hardening) |
+| 2026-12-14 | The `events` section gains the optional `run_seed` key (T-136), the seed of the daily event roll. A v1.0.0 section without it loads with a fixed legacy seed; `SAVE_VERSION` stays 1. | T-136 | Coordinator (1.1 hardening) |
 | 2026-11-28 | The integration of the save (mounting the session, the providers of #207, the menu of #208) belongs to #209. | #206 | Pending R2, R4, R5 |
 | 2026-12-07 | Integrated the remaining R2 gameplay providers (`events`, `aserrador`, `meetings`, `scope_changes`, `consumables`, `policies`) into `SessionFlow`. | Pending | Pending R2, R4, R5 |
