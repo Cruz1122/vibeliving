@@ -50,6 +50,8 @@ func _initialize() -> void:
 	_test_tool_levels_follow_the_stage()
 	_test_hiring_needs_startup_and_a_free_station()
 	_test_three_stations_hire_three()
+	_test_enterprise_candidates_fill_with_developers_after_policy_roles()
+	_test_seeded_startup_candidates_vary_and_avoid_clones()
 	_test_employee_works_inside_the_workday()
 	_test_physical_office_workday_starts_at_nine()
 	_test_departure_times_follow_oq34_thresholds()
@@ -311,6 +313,120 @@ func _test_three_stations_hire_three() -> void:
 	_check(company.hire(fourth) == &"", "the fourth hire is rejected")
 	company.add_station(&"desk_3", OFFICE)
 	_check(company.hire(fourth) == &"employee_4", "a new station takes the fourth")
+
+
+## T-419 (A06-020, A28-019): Enterprise lists unhired policy roles first, then
+## fills remaining slots up to CANDIDATES_PER_DAY (3) with rotating developers.
+func _test_enterprise_candidates_fill_with_developers_after_policy_roles() -> void:
+	_check(CompanyState.CANDIDATES_PER_DAY == 3, "CANDIDATES_PER_DAY is 3")
+	var company: CompanyState = _new_company(100000, &"enterprise")
+	for i in 6:
+		company.add_station(StringName("desk_%d" % i), OFFICE)
+
+	# Day 1, no policy roles hired: 2 administrative + 1 developer = 3.
+	var day1: Array[Dictionary] = company.get_candidates()
+	_check(day1.size() == 3, "Enterprise day 1 lists 3 candidates, got %d" % day1.size())
+	var coord_id: StringName = &""
+	for c: Dictionary in day1:
+		if String(c["id"]).contains("coordinador_reuniones"):
+			coord_id = c["id"]
+	_check(coord_id != &"", "Enterprise day 1 offers coordination role")
+	var coord_emp: StringName = company.hire(coord_id)
+	_check(coord_emp != &"", "coordination role hired")
+	_check(company.get_candidates().size() == 2, "hiring 1 candidate leaves 2 remaining today")
+
+	# Day 2, coordination hired: 1 administrative (acquisition) + 2 developers = 3.
+	company.advance_day(2)
+	var day2: Array[Dictionary] = company.get_candidates()
+	_check(day2.size() == 3, "Enterprise day 2 keeps 3 candidates, got %d" % day2.size())
+	var day2_admins: int = 0
+	var day2_devs: int = 0
+	var acq_id: StringName = &""
+	for c: Dictionary in day2:
+		if c["role"] == CompanyState.ROLE_ADMINISTRATIVE:
+			day2_admins += 1
+			if String(c["id"]).contains("experto_parecer_productivo"):
+				acq_id = c["id"]
+		elif c["role"] == CompanyState.ROLE_DEVELOPMENT:
+			day2_devs += 1
+	_check(day2_admins == 1 and acq_id != &"", "day 2 offers only the unhired acquisition role (got %d admins)" % day2_admins)
+	_check(day2_devs == 2, "day 2 replaces coordination slot with a second developer (got %d devs)" % day2_devs)
+	_check(company.hire(acq_id) != &"", "acquisition role hired")
+
+	# Day 3, both policy roles hired: 0 administrative + 3 rotating developers = 3.
+	company.advance_day(3)
+	var day3: Array[Dictionary] = company.get_candidates()
+	_check(day3.size() == 3, "Enterprise day 3 keeps 3 candidates, got %d" % day3.size())
+	var day3_devs: int = 0
+	for c: Dictionary in day3:
+		if c["role"] == CompanyState.ROLE_DEVELOPMENT:
+			day3_devs += 1
+	_check(day3_devs == 3, "day 3 fills all 3 slots with developers (got %d)" % day3_devs)
+	# All 3 developer slots on day 3 can be hired, then the list is empty.
+	for c: Dictionary in day3:
+		_check(company.hire(c["id"]) != &"", "Enterprise day 3 developer %s is hireable" % c["id"])
+	_check(company.get_candidates().is_empty(), "after hiring all 3 candidates today's list is empty")
+
+	# Firing coordination restores the coordination slot on the next day.
+	_check(company.fire(coord_emp), "coordination employee fired")
+	company.advance_day(4)
+	var day4: Array[Dictionary] = company.get_candidates()
+	_check(day4.size() == 3, "Enterprise day 4 keeps 3 candidates")
+	var coord_back: bool = day4.any(func(c: Dictionary) -> bool: return String(c["id"]).contains("coordinador_reuniones"))
+	_check(coord_back, "firing coordination restores it to the candidate pool")
+
+
+## T-419 handoff A06-021: seeded Startup candidate pools vary by day and hired
+## employees are distinct (unique display names + seeded +/-10% attribute jitter),
+## while v1.0.0 saves without run_seed load cleanly.
+func _test_seeded_startup_candidates_vary_and_avoid_clones() -> void:
+	_check(is_equal_approx(CompanyState.CANDIDATE_ATTRIBUTE_JITTER, 0.10), "candidate attribute jitter is 10 %")
+	var company: CompanyState = _new_company(100000, &"startup")
+	company.set_run_seed(1337)
+	for i in 6:
+		company.add_station(StringName("desk_%d" % i), OFFICE)
+
+	var seen_signatures: Dictionary = {}
+	var hired_names: Dictionary = {}
+	var hired_attr_sets: Dictionary = {}
+	for day in range(1, 6):
+		if day > 1:
+			company.advance_day(day)
+		var daily: Array[Dictionary] = company.get_candidates()
+		_check(daily.size() == 3, "seeded Startup day %d has 3 candidates" % day)
+		var sig_parts: PackedStringArray = []
+		for c: Dictionary in daily:
+			sig_parts.append("%s:%s:%s" % [c["display_name"], c["level"], str(c["attributes"])])
+		seen_signatures["|".join(sig_parts)] = true
+		var emp_id: StringName = company.hire(daily[0]["id"])
+		_check(emp_id != &"", "hired seeded candidate on day %d" % day)
+		var emp: Dictionary = _employee(company, emp_id)
+		_check(emp["attributes"] == daily[0]["attributes"], "hired employee keeps candidate card attributes")
+		_check(not hired_names.has(emp["display_name"]),
+			"hired employee display_name '%s' is unique" % emp["display_name"])
+		hired_names[emp["display_name"]] = true
+		hired_attr_sets[str(emp["attributes"])] = true
+	_check(seen_signatures.size() >= 3, "Startup candidate pool varies across days (saw %d distinct days)" % seen_signatures.size())
+	_check(hired_attr_sets.size() >= 3, "hires are not identical attribute clones (saw %d distinct sets)" % hired_attr_sets.size())
+
+	# Same run seed reproduces identical day 1 candidates.
+	var twin_a: CompanyState = _new_company(100000, &"startup")
+	twin_a.set_run_seed(4242)
+	var twin_b: CompanyState = _new_company(100000, &"startup")
+	twin_b.set_run_seed(4242)
+	_check(twin_a.get_candidates() == twin_b.get_candidates(), "same run_seed produces deterministic candidates")
+
+	# Save round-trip preserves run_seed; v1.0.0 save without run_seed loads cleanly.
+	var saved: Dictionary = company.to_save()
+	_check(saved.get("run_seed") == 1337, "to_save stores run_seed")
+	var restored: CompanyState = _new_company(100000, &"startup")
+	_check(restored.from_save(saved) and restored.get_run_seed() == 1337, "from_save restores run_seed")
+	var legacy: Dictionary = saved.duplicate(true)
+	legacy.erase("run_seed")
+	var legacy_company: CompanyState = _new_company(100000, &"startup")
+	legacy_company.set_run_seed(999)
+	_check(legacy_company.from_save(legacy) and legacy_company.get_run_seed() == CompanyState.NO_RUN_SEED,
+		"v1.0.0 save without run_seed loads with NO_RUN_SEED")
 
 
 func _test_employee_works_inside_the_workday() -> void:

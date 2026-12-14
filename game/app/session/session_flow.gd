@@ -360,7 +360,9 @@ func _ready() -> void:
 
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
 	# A load replaces this with the saved seed; a new game keeps the random one.
-	events.set_run_seed(randi() & 0x7FFFFFFF)
+	var run_seed: int = randi() & 0x7FFFFFFF
+	events.set_run_seed(run_seed)
+	company.set_run_seed(run_seed)
 	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)

@@ -55,6 +55,21 @@ const LEVEL_STAGES: Dictionary[StringName, StringName] = {
 	&"senior": &"enterprise",
 }
 const CANDIDATES_PER_DAY: int = 3
+## Seeded candidate variation (A06-021): when a run seed is set, each daily
+## candidate gets a distinct Spanish first name and +/-10 % attribute jitter
+## deterministic from (run_seed, day, slot).
+const NO_RUN_SEED: int = -1
+const CANDIDATE_SEED_STRIDE: int = 1000003
+const CANDIDATE_SLOT_STRIDE: int = 97
+const CANDIDATE_ATTRIBUTE_JITTER: float = 0.10
+const CANDIDATE_ATTRIBUTE_MIN: float = 0.05
+const CANDIDATE_ATTRIBUTE_MAX: float = 1.0
+const CANDIDATE_NAMES: PackedStringArray = [
+	"Sofía", "Mateo", "Valentina", "Lucas", "Camila", "Santiago",
+	"Lucía", "Nicolás", "Martina", "Sebastián", "Paula", "Andrés",
+	"Elena", "Diego", "Valeria", "Tomás", "Isabella", "Gabriel",
+	"Mariana", "Daniel", "Laura", "Alejandro", "Natalia", "Samuel",
+]
 ## Staff roles (EMP-002, OQ-37). Coordination and acquisition arrive with
 ## Enterprise policies (#124); they do not produce work units.
 const ROLE_DEVELOPMENT: StringName = &"development"
@@ -175,6 +190,9 @@ var _next_employee: int = 1
 ## Tool changes bought so far. Gives each purchase its own economy id.
 var _tool_purchases: int = 0
 var _negative_days: int = 0
+## Seed of this run for daily candidate variation (A06-021). NO_RUN_SEED (-1)
+## keeps unseeded base archetype attributes for deterministic unit tests.
+var _run_seed: int = NO_RUN_SEED
 
 
 func _init(
@@ -557,18 +575,29 @@ func _settle_pay_boxes() -> void:
 # --- Staff (#119, #166) ---
 
 
+## Sets the run seed used for daily candidate pool variation and attribute
+## jitter (A06-021). Negative values disable seeded variation (NO_RUN_SEED).
+func set_run_seed(run_seed: int) -> void:
+	_run_seed = run_seed if run_seed >= 0 else NO_RUN_SEED
+
+
+## Current run seed, or NO_RUN_SEED (-1) when unset.
+func get_run_seed() -> int:
+	return _run_seed
+
+
 ## Candidates of the current day: `{id, display_name, role, level, salary,
 ## attributes}`. None before Startup (EMP-001). Attributes are 0 to 100.
 func get_candidates() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var candidates: Dictionary[StringName, EmployeeArchetypeData] = _candidates()
-	for id in candidates:
-		var archetype: EmployeeArchetypeData = candidates[id]
+	var candidates: Dictionary[StringName, Dictionary] = _candidate_entries()
+	for id: StringName in candidates:
+		var entry: Dictionary = candidates[id]
 		result.append({
-			"id": id, "display_name": archetype.display_name, "role": _role_for(archetype),
-			"level": archetype.level, "salary": archetype.daily_salary,
+			"id": id, "display_name": entry["display_name"], "role": entry["role"],
+			"level": entry["level"], "salary": entry["salary"],
 			"attributes": _attributes(
-				archetype.productivity, archetype.social, archetype.discipline, archetype.scrolltok_dependency
+				entry["productivity"], entry["social"], entry["discipline"], entry["scrolltok"]
 			),
 		})
 	return result
@@ -578,10 +607,11 @@ func get_candidates() -> Array[Dictionary]:
 ## station when it is empty. Hiring costs nothing up front (OQ-36). Returns the
 ## new employee id, or `&""` for an unknown candidate or no free station.
 func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName:
-	var archetype: EmployeeArchetypeData = _candidates().get(candidate_id)
-	if archetype == null:
+	var entry: Dictionary = _candidate_entries().get(candidate_id, {})
+	if entry.is_empty():
 		_warn("unknown candidate '%s'" % candidate_id)
 		return NONE
+	var archetype: EmployeeArchetypeData = entry["archetype"]
 	var free: Array[StringName] = _free_station_ids()
 	var station: StringName = station_id
 	if _physical_offices:
@@ -596,7 +626,12 @@ func hire(candidate_id: StringName, station_id: StringName = NONE) -> StringName
 	var employee_id: StringName = StringName("employee_%d" % _next_employee)
 	_next_employee += 1
 	_hired_today.append(candidate_id)
-	var employee: EmployeeState = EmployeeState.create(archetype, station, _vitals_config, _role_for(archetype))
+	var employee: EmployeeState = EmployeeState.create(archetype, station, _vitals_config, entry["role"])
+	employee.display_name = _unique_employee_name(str(entry["display_name"]))
+	employee.productivity = float(entry["productivity"])
+	employee.social = float(entry["social"])
+	employee.discipline = float(entry["discipline"])
+	employee.scrolltok = float(entry["scrolltok"])
 	if archetype.id == &"coordinador_reuniones" and employee.role == ROLE_ADMINISTRATIVE:
 		employee.admin_duty = &"crews"
 	_employees[employee_id] = employee
@@ -927,6 +962,7 @@ func to_save() -> Dictionary:
 		"negative_days": _negative_days,
 		"pay_boxes": _pay_boxes.duplicate(true),
 		"deposit_serial": _deposit_serial,
+		"run_seed": _run_seed,
 	}
 
 
@@ -937,11 +973,15 @@ func from_save(data: Dictionary) -> bool:
 	var boxes: Variant = data.get("pay_boxes", {})
 	var serial: Variant = data.get("deposit_serial", 0)
 	var station_computers_raw: Variant = data.get("station_computers", {})
+	var run_seed_raw: Variant = data.get("run_seed", NO_RUN_SEED)
 	data.erase("pay_boxes")
 	data.erase("deposit_serial")
 	data.erase("station_computers")
+	data.erase("run_seed")
 	if not _has_fields(data, SAVE_FIELDS):
 		return _warn("save rejected, wrong fields")
+	if typeof(run_seed_raw) != TYPE_INT or int(run_seed_raw) < NO_RUN_SEED:
+		return _warn("save rejected, invalid run seed")
 	if data["day"] < FIRST_DAY or data["next_employee"] < 1 or data["tool_purchases"] < 0 or data["negative_days"] < 0:
 		return _warn("save rejected, counters out of range")
 	var stations: Dictionary[StringName, Dictionary] = {}
@@ -1000,6 +1040,7 @@ func from_save(data: Dictionary) -> bool:
 			"acknowledged": acknowledged and box.missed != 0}
 	_pay_boxes = checked_boxes
 	_deposit_serial = serial
+	_run_seed = int(run_seed_raw)
 	_day = data["day"]
 	_stations = stations
 	_station_computers = station_computers
@@ -1259,45 +1300,140 @@ func _roll_unit() -> float:
 	return _rng.randf()
 
 
-## Candidate id -> preset for the current day. Startup rotates the developer
-## presets; Enterprise always offers one coordination, one acquisition and one
-## rotating developer, because both policy roles must be hireable (OQ-37). A
-## candidate hired today stays off the list.
-func _candidates() -> Dictionary[StringName, EmployeeArchetypeData]:
+## Candidate id -> entry for the current day.
+## - Enterprise (T-419, OQ-37): lists unhired policy roles first (coordination
+##   and acquisition), then fills remaining daily slots up to CANDIDATES_PER_DAY
+##   with rotating developers so hiring policy roles opens more developer slots.
+## - Startup (A06-021): rotates developer presets; when `_run_seed >= 0`, varies
+##   the daily pool and applies seeded names and +/-10 % attribute jitter.
+## Candidates hired today stay off the list and count toward the daily cap.
+func _candidate_entries() -> Dictionary[StringName, Dictionary]:
 	var eligible: Array[EmployeeArchetypeData] = []
 	for archetype in ARCHETYPES:
 		if _progression.has_reached(LEVEL_STAGES[archetype.level]):
 			eligible.append(archetype)
-	var result: Dictionary[StringName, EmployeeArchetypeData] = {}
+	var result: Dictionary[StringName, Dictionary] = {}
+	var remaining_today: int = maxi(0, CANDIDATES_PER_DAY - _hired_today.size())
+	if eligible.is_empty() or remaining_today == 0:
+		return result
+	var used_names: Dictionary = {}
 	if _progression.get_stage() == CompanyProgression.STAGE_ENTERPRISE:
-		var chosen: Array[EmployeeArchetypeData] = []
-		var coordination: EmployeeArchetypeData = _archetype_by_id(&"coordinador_reuniones")
-		var acquisition: EmployeeArchetypeData = _archetype_by_id(&"experto_parecer_productivo")
-		if coordination != null:
-			chosen.append(coordination)
-		if acquisition != null:
-			chosen.append(acquisition)
+		var policy_ids: Array[StringName] = [&"coordinador_reuniones", &"experto_parecer_productivo"]
+		for policy_slot in policy_ids.size():
+			if result.size() >= remaining_today:
+				break
+			var policy_id: StringName = policy_ids[policy_slot]
+			if _has_policy_employee(policy_id):
+				continue
+			var archetype: EmployeeArchetypeData = _archetype_by_id(policy_id)
+			if archetype == null:
+				continue
+			var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
+			if _hired_today.has(id):
+				continue
+			result[id] = _build_candidate_entry(archetype, policy_slot, used_names)
 		var developers: Array[EmployeeArchetypeData] = []
 		for archetype in eligible:
-			if archetype.id != &"coordinador_reuniones" and archetype.id != &"experto_parecer_productivo":
+			if not policy_ids.has(archetype.id):
 				developers.append(archetype)
 		if not developers.is_empty():
-			chosen.append(developers[(_day - FIRST_DAY) % developers.size()])
-		for archetype in chosen:
-			_add_candidate(result, archetype)
+			for dev_slot in CANDIDATES_PER_DAY:
+				if result.size() >= remaining_today:
+					break
+				var archetype: EmployeeArchetypeData = developers[(_day - FIRST_DAY + dev_slot) % developers.size()]
+				var id: StringName = StringName("candidate_%d_dev_%d_%s" % [_day, dev_slot, archetype.id])
+				if _hired_today.has(id):
+					continue
+				result[id] = _build_candidate_entry(archetype, policy_ids.size() + dev_slot, used_names)
+		return result
+	if _run_seed != NO_RUN_SEED:
+		var day_rng := RandomNumberGenerator.new()
+		day_rng.seed = _run_seed * CANDIDATE_SEED_STRIDE + _day
+		for slot in CANDIDATES_PER_DAY:
+			if result.size() >= remaining_today:
+				break
+			var archetype: EmployeeArchetypeData = eligible[day_rng.randi_range(0, eligible.size() - 1)]
+			var id: StringName = StringName("candidate_%d_slot_%d_%s" % [_day, slot, archetype.id])
+			if _hired_today.has(id):
+				continue
+			result[id] = _build_candidate_entry(archetype, slot, used_names)
 		return result
 	for offset in mini(CANDIDATES_PER_DAY, eligible.size()):
-		_add_candidate(result, eligible[(_day + offset) % eligible.size()])
+		if result.size() >= remaining_today:
+			break
+		var archetype: EmployeeArchetypeData = eligible[(_day + offset) % eligible.size()]
+		var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
+		if _hired_today.has(id):
+			continue
+		result[id] = _build_candidate_entry(archetype, offset, used_names)
 	return result
 
 
-func _add_candidate(
-	result: Dictionary[StringName, EmployeeArchetypeData],
-	archetype: EmployeeArchetypeData
-) -> void:
-	var id: StringName = StringName("candidate_%d_%s" % [_day, archetype.id])
-	if not _hired_today.has(id):
-		result[id] = archetype
+func _has_policy_employee(archetype_id: StringName) -> bool:
+	for employee: EmployeeState in _employees.values():
+		if employee.role != ROLE_ADMINISTRATIVE:
+			continue
+		if archetype_id == &"coordinador_reuniones" and employee.admin_duty == &"crews":
+			return true
+		if archetype_id == &"experto_parecer_productivo" and employee.admin_duty != &"crews":
+			return true
+	return false
+
+
+func _build_candidate_entry(
+	archetype: EmployeeArchetypeData,
+	slot: int,
+	used_names: Dictionary
+) -> Dictionary:
+	var display_name: String = archetype.display_name
+	var productivity: float = archetype.productivity
+	var social: float = archetype.social
+	var discipline: float = archetype.discipline
+	var scrolltok: float = archetype.scrolltok_dependency
+	if _run_seed != NO_RUN_SEED:
+		var slot_rng := RandomNumberGenerator.new()
+		slot_rng.seed = _run_seed * CANDIDATE_SEED_STRIDE + _day * CANDIDATE_SLOT_STRIDE + slot + 1
+		var start_index: int = slot_rng.randi_range(0, CANDIDATE_NAMES.size() - 1)
+		var first_name: String = CANDIDATE_NAMES[start_index]
+		for step in CANDIDATE_NAMES.size():
+			var candidate_name: String = CANDIDATE_NAMES[(start_index + step) % CANDIDATE_NAMES.size()]
+			if not used_names.has(candidate_name):
+				first_name = candidate_name
+				break
+		used_names[first_name] = true
+		display_name = "%s · %s" % [first_name, archetype.display_name]
+		productivity = _jitter_attribute(productivity, slot_rng)
+		social = _jitter_attribute(social, slot_rng)
+		discipline = _jitter_attribute(discipline, slot_rng)
+		scrolltok = _jitter_attribute(scrolltok, slot_rng)
+	return {
+		"archetype": archetype,
+		"display_name": display_name,
+		"role": _role_for(archetype),
+		"level": archetype.level,
+		"salary": archetype.daily_salary,
+		"productivity": productivity,
+		"social": social,
+		"discipline": discipline,
+		"scrolltok": scrolltok,
+	}
+
+
+func _jitter_attribute(base_value: float, rng: RandomNumberGenerator) -> float:
+	var factor: float = rng.randf_range(1.0 - CANDIDATE_ATTRIBUTE_JITTER, 1.0 + CANDIDATE_ATTRIBUTE_JITTER)
+	return clampf(base_value * factor, CANDIDATE_ATTRIBUTE_MIN, CANDIDATE_ATTRIBUTE_MAX)
+
+
+func _unique_employee_name(base_name: String) -> String:
+	var taken: Dictionary = {}
+	for employee: EmployeeState in _employees.values():
+		taken[employee.display_name] = true
+	if not taken.has(base_name):
+		return base_name
+	var suffix: int = 2
+	while taken.has("%s %d" % [base_name, suffix]):
+		suffix += 1
+	return "%s %d" % [base_name, suffix]
 
 
 func _archetype_by_id(archetype_id: StringName) -> EmployeeArchetypeData:
