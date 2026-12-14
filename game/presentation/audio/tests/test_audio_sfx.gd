@@ -12,7 +12,7 @@ const WavInfo = preload("res://game/presentation/audio/tests/wav_info.gd")
 ## Cues the issue names (AUD-003, ART-005, ART-008, #25).
 const REQUIRED_CUES: Array[StringName] = [
 	&"hit", &"miss", &"purchase", &"notification", &"ui_click", &"ui_error",
-	&"step", &"use_object", &"sit", &"button_press",
+	&"step", &"use_object", &"sit", &"stand", &"button_press",
 	&"saw_cut", &"saw_jam", &"saw_victory", &"saw_defeat",
 	&"message_sent", &"message_received", &"linkedout_notification",
 ]
@@ -211,6 +211,7 @@ func _test_no_sound_without_action() -> void:
 	_check(not director.play_interaction(&"inspect"), "a kind without sound is silent")
 	_check(director.play_interaction(&"portal") and director.get_last_cue() == &"door", "a portal sounds like a door")
 	_check(director.play_interaction(&"workstation") and director.get_last_cue() == &"sit", "workstation sits")
+	_check(director.play_interaction(&"stand") and director.get_last_cue() == &"stand", "stand plays stand")
 	_check(director.play_interaction(&"consumable") and director.get_last_cue() == &"use_object", "consumable uses")
 	director.play_purchase_result(true)
 	_check(director.get_last_cue() == &"purchase", "accepted purchase rings")
@@ -265,8 +266,10 @@ func _test_bindings() -> void:
 
 	avatar.interaction_triggered.emit(&"desk", &"workstation", avatar)
 	_check(director.get_play_count(&"sit") == 1, "avatar sits")
+	avatar.interaction_triggered.emit(&"stand", &"stand", avatar)
+	_check(director.get_play_count(&"stand") == 1, "avatar stands")
 	avatar.interaction_triggered.emit(&"poster", &"inspect", avatar)
-	_check(director.get_last_cue() == &"sit", "a kind without sound stays silent")
+	_check(director.get_last_cue() == &"stand", "a kind without sound stays silent")
 
 	b1.pressed.emit()
 	b2.pressed.emit()

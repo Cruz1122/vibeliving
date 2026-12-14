@@ -86,8 +86,18 @@ func _test_swivel_follows_look_and_turn_while_seated() -> void:
 		"swivel yaw follows look_at_world while seated (body=%.2f, swivel=%.2f)" % [body_delta, swivel_delta]
 	)
 
-	# After standing up, turning no longer rotates the chair swivel.
+	# After standing up, turning no longer rotates the chair swivel, and stand_up emitted the stand cue intent.
+	var stand_events: Array[Array] = []
+	player.interaction_triggered.connect(func(id: StringName, kind: StringName, target: Node) -> void:
+		stand_events.append([id, kind, target])
+	)
 	player.stand_up()
+	_check(
+		stand_events.size() == 1 and stand_events[0][0] == &"stand" and stand_events[0][1] == &"stand" and stand_events[0][2] == chair,
+		"stand_up emits interaction_triggered(&\"stand\", &\"stand\", chair) once (got %s)" % [stand_events]
+	)
+	player.stand_up()
+	_check(stand_events.size() == 1, "calling stand_up while already standing does not emit again")
 	var swivel_after_stand := swivel.rotation.y
 	player.look_at_world(Vector3(0.0, 1.6, 3.0))
 	_check(

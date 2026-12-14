@@ -52,6 +52,7 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 	&"workstation": &"sit",
 	&"seat": &"sit",
 	&"meeting": &"sit",
+	&"stand": &"stand",
 	&"device": &"use_object",
 	&"consumable": &"use_object",
 	&"leisure": &"use_object",

@@ -35,7 +35,7 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 | Método | `play_cue(cue) -> bool` | Suena el cue. Desconocido: aviso y `false`. Notificación con Crews silenciado: `false`. |
 | Método | `play_purchase_result(accepted: bool) -> bool` | Junto a `shop.show_purchase_result`: caja si se aceptó, aviso de error si no. Nunca con la intención `purchase_requested`. |
 | Método | `play_meeting_result(won: bool) -> bool` | Resultado de El Aserrador decidido por R2. |
-| Método | `play_interaction(kind) -> bool` | Según `interaction_kind` de #44: `workstation`/`seat`/`meeting` se sienta; `device`/`consumable`/`leisure`/`sleep` usa objeto. Otros: silencio. |
+| Método | `play_interaction(kind) -> bool` | Según `interaction_kind` de #44: `workstation`/`seat`/`meeting` se sienta; `stand` se levanta; `device`/`consumable`/`leisure`/`sleep` usa objeto; `portal` abre puerta. Otros: silencio. |
 | Método | `notify_walked(distance: float)` / `reset_steps()` | R1 manda los metros caminados; suena un paso cada `step_distance`. Quieto: silencio. |
 | Método | `set_notifications_muted(muted)` / `is_notifications_muted()` | El silencio del celular (lo decide R1/R2). |
 | Método | `apply_volumes(volumes: Dictionary) -> int`, `set_channel_volume(channel, value) -> bool`, `get_channel_volume(channel) -> float` | Lineal 0-1 por canal: `master`, `music`, `ambience`, `sfx`, `crews`, `voices` (los cuatro de #177 más dos). 0 silencia el bus. NaN o canal desconocido: aviso. |
@@ -89,7 +89,7 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 ## Cues
 
 `ui_click`, `ui_error`, `purchase`, `notification` (bus `Crews`; suena como parodia del aviso de chat de Teams), `hit`, `miss`,
-`button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `saw_cut`,
+`button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `stand`, `saw_cut`,
 `saw_jam`, `saw_victory`, `saw_defeat`.
 
 ### Apps del celular
