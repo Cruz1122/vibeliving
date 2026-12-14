@@ -337,7 +337,15 @@ func _check_employee_takeover(flow: Node) -> void:
 		"can_work": true, "departure_minute": 18 * 60, "station_id": &"computer",
 		"project_id": project,
 	}]
-	flow._on_hour_changed(8)
+	# Employees start at WORK_START_MINUTE (09:00, T-415) while the run wakes at 08:00. Restore
+	# the clock to the start of the workday without signals, then deliver that hour.
+	var clock_before: Dictionary = flow.session.clock.to_save()
+	var work_hour: int = CompanyState.WORK_START_MINUTE / 60
+	flow.session.clock.from_save({
+		GameClock.SAVE_KEY_DAY: flow.session.clock.get_day(),
+		GameClock.SAVE_KEY_ELAPSED: float(work_hour - GameClock.WAKE_HOUR) * GameClock.REAL_SECONDS_PER_GAME_HOUR,
+	})
+	flow._on_hour_changed(work_hour)
 	_check(flow._vibecoding.is_active(), "an employee shift does not interrupt the active attempt")
 	_check(flow._prompt.text.contains("Termina"), "the employee shift warns before takeover")
 	_check(flow._prompt.is_visible_in_tree(), "the employee takeover warning is visible over the computer UI")
@@ -347,6 +355,7 @@ func _check_employee_takeover(flow: Node) -> void:
 		_check(flow._watching_employee and not flow._vibecoding.is_active(),
 			"the employee takes over after the current attempt resolves")
 	flow.company = CompanyState.new(flow.economy, flow.progression, flow.contracts)
+	flow.session.clock.from_save(clock_before)
 	flow._set_view(flow.View.WORLD)
 
 
