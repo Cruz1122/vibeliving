@@ -21,6 +21,9 @@ var _body: Label
 var _detail: Label
 var _style: StyleBoxFlat
 var _tween: Tween
+var _showing: bool = false
+var _queue: Array[Dictionary] = []
+var _queue_max: int = 6
 
 
 func _ready() -> void:
@@ -30,16 +33,39 @@ func _ready() -> void:
 
 
 ## Shows the notice for [param seconds]. [param ending] uses the "it is over" look.
-## [param fade] seconds of fade in and out (0 = none).
-func show_notice(kind: StringName, title: String, body: String, detail: String, ending: bool, seconds: float, fade: float) -> void:
+## [param fade] seconds of fade in and out (0 = none). While another notice is on screen
+## the new one waits and shows after it, in arrival order (A12-010); [param queue_max]
+## waiting notices at most, the oldest dropped first. A notice equal to the one showing
+## or waiting only refreshes its text.
+func show_notice(kind: StringName, title: String, body: String, detail: String, ending: bool, seconds: float, fade: float, queue_max: int = 6) -> void:
 	if _icon == null:
 		_build()
-	_kind = kind
-	_ending = ending
-	_title.text = title
-	_body.text = body
-	_detail.text = detail
-	_detail.visible = not detail.is_empty()
+	_queue_max = maxi(queue_max, 1)
+	var entry: Dictionary = {"kind": kind, "title": title, "body": body, "detail": detail, "ending": ending, "seconds": seconds, "fade": fade}
+	if _showing:
+		if _kind == kind and _ending == ending:
+			_set_texts(entry)
+			return
+		for waiting: Dictionary in _queue:
+			if waiting["kind"] == kind and waiting["ending"] == ending:
+				waiting.merge(entry, true)
+				return
+		_queue.append(entry)
+		while _queue.size() > _queue_max:
+			_queue.pop_front()
+		return
+	_show_entry(entry)
+
+
+## Notices waiting behind the one on screen (tests).
+func get_queued_count() -> int:
+	return _queue.size()
+
+
+func _show_entry(entry: Dictionary) -> void:
+	_kind = entry["kind"]
+	_ending = entry["ending"]
+	_set_texts(entry)
 	_icon.queue_redraw()
 	show()
 	if _tween != null:
@@ -47,21 +73,39 @@ func show_notice(kind: StringName, title: String, body: String, detail: String, 
 	modulate.a = 1.0
 	if not is_inside_tree():
 		return
+	var fade: float = entry["fade"]
+	_showing = true
 	_tween = create_tween()
 	if fade > 0.0:
 		modulate.a = 0.0
 		_tween.tween_property(self, ^"modulate:a", 1.0, fade)
-	_tween.tween_interval(seconds)
+	_tween.tween_interval(entry["seconds"])
 	if fade > 0.0:
 		_tween.tween_property(self, ^"modulate:a", 0.0, fade)
-	_tween.tween_callback(hide)
+	_tween.tween_callback(_finish)
 
 
-## Hides the notice now.
+func _set_texts(entry: Dictionary) -> void:
+	_title.text = entry["title"]
+	_body.text = entry["body"]
+	_detail.text = entry["detail"]
+	_detail.visible = not String(entry["detail"]).is_empty()
+
+
+func _finish() -> void:
+	_showing = false
+	hide()
+	if not _queue.is_empty():
+		_show_entry(_queue.pop_front())
+
+
+## Hides the notice now and forgets the waiting ones.
 func dismiss() -> void:
 	if _tween != null:
 		_tween.kill()
 		_tween = null
+	_showing = false
+	_queue.clear()
 	hide()
 
 

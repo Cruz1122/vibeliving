@@ -43,6 +43,8 @@ const EmployeePanel = preload("res://game/presentation/hud/scripts/hud_employee_
 ## Unexpected events of the GDD (CON-026, OQ-13). Other ids are shown with a generic title.
 const EVENT_IDS: Array[StringName] = [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity"]
 const LAST_HOUR: int = 23
+## Kind of the event notice that announces the day-end cue (an unknown kind draws "!").
+const DAY_END_CUE_KIND: StringName = &"day_end_near"
 const LAST_MINUTE: int = 59
 const FIRST_DAY: int = 1
 const NO_SLOT: StringName = &""
@@ -84,6 +86,7 @@ var _placing_event_notice: bool = false
 var _notice_placements: int = 0
 var _layout_queued: bool = false
 var _layout_frame: int = -1
+var _clock_minutes: int = -1   # last time shown, in minutes since 00:00; -1 before the first
 var _values: Dictionary[StringName, float] = {}
 var _labelled_values: Dictionary[StringName, float] = {}   # value when the labels last showed
 var _labels_mode: BarLabelsMode = BarLabelsMode.ON_CHANGE
@@ -409,15 +412,31 @@ func get_day() -> int:
 	return _status().get_day()
 
 
-## Stores the wall-clock time; the HUD no longer shows a clock (team 6/12: the hour is
-## read on the phone). The 04:00 notice still uses it. [param minute] is optional, so GameClock.hour_changed can
-## connect here directly. Times outside 00:00-23:59 are ignored with a warning.
+## Shows the wall-clock time in the clock pill below the bars (UX-D3). The 04:00 notice
+## uses it too. When the clock crosses style.day_end_cue_hour (03:00) on its way to the
+## lock, a one-time notice says the time limit is near. [param minute] is optional, so
+## GameClock.hour_changed can connect here directly. Times outside 00:00-23:59 are
+## ignored with a warning.
 func set_time(hour: int, minute: int = 0) -> void:
 	if hour < 0 or hour > LAST_HOUR or minute < 0 or minute > LAST_MINUTE:
 		push_warning("Hud.set_time: time %d:%d ignored." % [hour, minute])
 		return
 	_status().show_time(hour, minute)
 	_notice().show_time(_status().get_time_text())
+	_cue_day_end(hour * 60 + minute)
+
+
+## The first time shown (a load) is never a crossing, and neither is a jump to the next
+## morning, so the cue plays once per night and never on a replay.
+func _cue_day_end(minutes: int) -> void:
+	var cue_at: int = style.day_end_cue_hour * 60
+	var previous: int = _clock_minutes
+	_clock_minutes = minutes
+	if previous < 0 or previous >= cue_at or minutes < cue_at or minutes >= cue_at + 60:
+		return
+	_event_notice().show_notice(DAY_END_CUE_KIND, style.day_end_cue_title, style.day_end_cue_body.format({"key": LockNotice.interact_key_text()}),
+		"", false, style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max)
+	_queue_layout()
 
 
 ## Shows or hides the notice of the 04:00 limit. The HUD never infers it from the hour.
@@ -599,10 +618,25 @@ func set_quick_access_input_enabled(enabled: bool) -> void:
 ## the clock until [method show_event_ended]. [param event_id]: `&"ai_outage"`,
 ## `&"employee_absence"`, `&"requirements_change"`, `&"connectivity"`; another id is
 ## shown as "Suceso inesperado" with a warning. [param detail] is the domain's own line
-## (who is absent, until when). A repeated start only refreshes the detail.
+## (who is absent, until when). A repeated start only refreshes the detail. Notices that
+## arrive while another one is on screen wait and show one after another, in arrival order.
 func show_event_started(event_id: StringName, detail: String = "") -> void:
+	var title: String = _track_event(event_id, detail, "show_event_started")
+	_event_notice().show_notice(event_id, title, style.event_bodies.get(event_id, ""), detail, false,
+		style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max)
+	_queue_layout()
+
+
+## Puts an event that was already going on back under the clock without any notice (a
+## loaded game or a remounted view replays the events that are running, A12-010). Same
+## rules as [method show_event_started] otherwise.
+func restore_event(event_id: StringName, detail: String = "") -> void:
+	_track_event(event_id, detail, "restore_event")
+
+
+func _track_event(event_id: StringName, detail: String, caller: String) -> String:
 	if not EVENT_IDS.has(event_id):
-		push_warning("Hud.show_event_started: unknown event '%s'; shown as a generic event." % event_id)
+		push_warning("Hud.%s: unknown event '%s'; shown as a generic event." % [caller, event_id])
 	var title: String = _event_title(event_id)
 	var found: bool = false
 	for event in _events:
@@ -612,9 +646,7 @@ func show_event_started(event_id: StringName, detail: String = "") -> void:
 	if not found:
 		_events.append({"id": event_id, "title": title, "detail": detail})
 	_event_chips().show_events(_events)
-	_event_notice().show_notice(event_id, title, style.event_bodies.get(event_id, ""), detail, false,
-		style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
-	_queue_layout()
+	return title
 
 
 ## The event ended (R2 emits `event_ended(event_id)`): the chip goes away and a short
@@ -631,7 +663,7 @@ func show_event_ended(event_id: StringName) -> void:
 	_events.remove_at(index)
 	_event_chips().show_events(_events)
 	_event_notice().show_notice(event_id, style.event_end_title.format({"title": title}), style.event_end_body, "", true,
-		style.event_end_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
+		style.event_end_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max)
 	_queue_layout()
 
 
