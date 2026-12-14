@@ -38,6 +38,9 @@ const OUTLINE_SIZE: int = 6
 const DRAG_KEY: String = "inventory_item"
 
 var _item: Dictionary = {}
+## True between _get_drag_data and the engine starting the drag. Godot only accepts a drag
+## preview once the drag is active, which is after _get_drag_data has returned.
+var _drag_pending: bool = false
 var _selected: bool = false
 var _shape: QuickShape
 var _ring: Control
@@ -200,11 +203,18 @@ func set_reduce_motion(on: bool) -> void:
 	_shape.reduce_motion = on
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN and _drag_pending:
+		_drag_pending = false
+		set_drag_preview(_make_drag_ghost())
+	elif what == NOTIFICATION_DRAG_END:
+		_drag_pending = false
+
+
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	if is_empty():
 		return null
-	if get_viewport() != null and get_viewport().gui_is_dragging():
-		set_drag_preview(_make_drag_ghost())
+	_drag_pending = true
 	drag_started.emit(get_item_id())
 	return {DRAG_KEY: get_item_id()}
 

@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await _test_lists()
 	await _test_hire_needs_free_station()
 	await _test_assign()
+	await _test_experience_hours_and_project_etas()
 	await _test_fire_confirmation()
 	await _test_tool_levels()
 	await _test_tool_icons()
@@ -112,6 +113,25 @@ func _test_assign() -> void:
 	_check(current.disabled and _has_text(current, "Actual"), "the current project is marked 'Actual' in text")
 	(view.get_card(&"employee", &"e2").find_child("Project_none", true, false) as Button).pressed.emit()
 	_check(assigned[-1] == [&"e2", &""], "'Sin proyecto' asks to unassign with an empty project id")
+	phone.free()
+
+
+func _test_experience_hours_and_project_etas() -> void:
+	var phone: Control = await _phone_with_team()
+	var view: Control = _view(phone)
+	# Without domain extras the card shows no invented numbers.
+	_check(_has_text(view.get_card(&"employee", &"e1"), "Experiencia: —"), "experience is a dash until the domain sends hours")
+	phone.show_employee(&"e1", "Ana Torres", &"development", &"intermediate", 300, &"s2", &"c1", &"working", ATTRS,
+		{"experience_hours": 12.5, "project_etas": {&"c1": "2 días"}})
+	phone.show_employee(&"e2", "Luis Mejía", &"development", &"junior", 150, &"s3", &"", &"idle", ATTRS,
+		{"experience_hours": 8.0, "project_etas": {&"c1": "5 días"}})
+	var card: Control = view.get_card(&"employee", &"e1")
+	_check(_has_text(card, "Experiencia: 12.5 h"), "the Crews card shows experience as worked hours")
+	_check(_has_text(view.get_card(&"employee", &"e2"), "Experiencia: 8 h"), "whole hours show no decimals")
+	_check(_has_text(card, "Proyecto: Camila · Tablero de ventas · 2 días"), "the current project line carries its ETA")
+	_button(view, &"employee", &"e2", "Assign").pressed.emit()
+	var option: Button = view.get_card(&"employee", &"e2").find_child("Project_c1", true, false)
+	_check(option != null and _has_text(option, "5 días · Camila · Tablero de ventas"), "the assign list shows the ETA of a project the employee is not on yet")
 	phone.free()
 
 
