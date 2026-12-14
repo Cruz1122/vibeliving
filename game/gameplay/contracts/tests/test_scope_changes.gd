@@ -31,7 +31,7 @@ func _initialize() -> void:
 	_test_accept_adds_twenty_percent_work()
 	_test_winning_negotiation_adds_twenty_five_percent_price()
 	_test_reject_keeps_conditions_and_costs_esteem()
-	_test_lost_negotiation_changes_nothing()
+	_test_lost_negotiation_costs_one_esteem()
 	_test_chance_and_progress_window()
 	_test_unknown_requests_are_rejected()
 	_test_delivery_closes_requests_without_penalty()
@@ -230,7 +230,7 @@ func _test_reject_keeps_conditions_and_costs_esteem() -> void:
 	_check(contracts.get_client_esteem(PROJECT_A) == esteem - 3.0, "a second reject costs no esteem")
 
 
-func _test_lost_negotiation_changes_nothing() -> void:
+func _test_lost_negotiation_costs_one_esteem() -> void:
 	var contracts: ContractsState = _new_contracts()
 	_add_active(contracts, PROJECT_A, CLIENT_A, 100.0, 50.0)
 	var scope: ScopeChanges = _new_scope(contracts, _always_roll)
@@ -243,7 +243,7 @@ func _test_lost_negotiation_changes_nothing() -> void:
 	_check(request.get_state() == ScopeChanges.STATE_REJECTED, "a lost negotiation rejects the request")
 	_check(contracts.get_agreed_price(PROJECT_A) == 1000, "a lost negotiation adds no price")
 	_check(contracts.get_work_required(PROJECT_A) == 100.0, "a lost negotiation adds no work")
-	_check(contracts.get_client_esteem(PROJECT_A) == esteem, "a lost negotiation costs no esteem")
+	_check(contracts.get_client_esteem(PROJECT_A) == esteem - 1.0, "a lost negotiation costs 1 esteem")
 
 
 func _test_chance_and_progress_window() -> void:
