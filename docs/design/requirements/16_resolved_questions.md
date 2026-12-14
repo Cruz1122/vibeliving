@@ -270,8 +270,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: GDD proposal, extended by the catalog
 - Source: §2.3.1
 - Question: Does the indicator move back and forth, and how does difficulty change the bar?
-- Resolution: The indicator moves back and forth and the zone stays fixed during a session, as the GDD proposes. Each crossing allows one attempt. Difficulty runs from 1 to 5 and changes only the zone width: the multipliers are 1.0, 0.95, 0.9, 0.85, and 0.8. Difficulty does not change the speed.
-- Reason: One variable per cause keeps the feedback readable: difficulty and stress change the zone, and nothing changes the 2-second crossing.
+- Resolution: The indicator moves back and forth. After a hit the zone moves to a new random center at least `zone_jump_distance` from the previous one (product decision 2026-12-05, recorded in [19_state_modifiers.md](19_state_modifiers.md) section 4); a config without that key keeps the zone fixed, as the GDD proposes. Each crossing allows one attempt. Difficulty runs from 1 to 5 and changes only the zone width: the multipliers are 1.0, 0.95, 0.9, 0.85, and 0.8. Difficulty does not change the speed.
+- Reason: One variable per cause keeps the feedback readable: difficulty and stress change the zone, and nothing changes the 2-second crossing. The zone jump after a hit stops the player from holding one timing.
 - Affects: VIB-005, VIB-008
 
 ### OQ-18 Effect of stress on the bar

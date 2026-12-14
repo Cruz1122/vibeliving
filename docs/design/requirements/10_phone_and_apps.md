@@ -6,15 +6,15 @@ This file lists the requirements for the phone and its applications. See [the RE
 
 - Status: Confirmed
 - Source: Tabla 17, Tabla 31, §3.4, Tabla 43, §5.3
-- Description: The phone is an object in the quick access. The player selects it and presses the right mouse button to open its applications. Opening the phone must not activate an object of the world at the same time. Closing the phone returns the camera control to the player.
-- Acceptance: With the phone selected, a right click opens the phone and triggers nothing else. Closing it restores the mouse look.
+- Description: The phone is an object in the quick access. The player opens it with P (the `open_phone` action) or selects it from the quick access. Opening the phone must not activate an object of the world at the same time. Closing the phone returns the camera control to the player.
+- Acceptance: Pressing P opens the phone and triggers nothing else. Closing it restores the mouse look.
 
-### APP-002 Four limited and independent applications
+### APP-002 Six limited and independent applications
 
 - Status: Confirmed
 - Source: §3.4, Figura 13, §4.4, Tabla 8
-- Description: The phone shows the time and five applications: Mensajes (Chateo), Crews, LinkedOut, ScrollTok, and Stopify. Each application has a limited function and works independently of the others. The phone has parody icons and simple navigation.
-- Acceptance: The home screen shows the clock and four icons, and each icon opens its application.
+- Description: The phone shows the time and six applications: Mensajes (Chateo), Crews, LinkedOut, ScrollTok, Stopify, and Linterna. Each application has a limited function and works independently of the others. The phone has parody icons and simple navigation.
+- Acceptance: The home screen shows the clock and six icons, and each icon opens its application.
 
 ### APP-003 Time runs while the phone is open
 
@@ -29,13 +29,13 @@ Phone offers appear as cards in client conversations. On day 1, the tutorial cli
 
 ## Crews
 
-### APP-004 Crews is the real work channel
+### APP-004 Crews is the team channel, Mensajes carries the deadlines
 
 - Status: Confirmed
 - Source: §2.3, §2.8, §3.2.1, §3.4, Tabla 30
-- Description: Crews shows messages and alerts about the team, the contracts, and the deadlines. It carries deadline warnings and meetings.
-- Acceptance: A contract close to its deadline produces a Crews alert.
-- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The contracts screen and the personnel screen are views inside Crews.
+- Description: Crews shows team messages, the team view, and the daily meetings. Deadline warnings arrive in Mensajes, next to the project they concern.
+- Acceptance: A contract close to its deadline produces a Mensajes warning.
+- Resolution [OQ-14](16_resolved_questions.md#oq-14-place-of-the-contracts-screen): The personnel screen is a view inside Crews; the contracts view and the deadline warnings live in Mensajes (amended by GDD-D8, UX-D1 B).
 
 ### APP-005 Each Crews notification raises stress
 

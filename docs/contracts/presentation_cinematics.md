@@ -1,6 +1,6 @@
 # Module contract: presentation_cinematics
 
-- Status: **proposed**
+- Status: **approved**
 - Implementation owner: **R4 (`@GuzGuz0208`): `game/presentation/cinematics/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (ending orchestration, return to the title menu, #113). Script data: R5 (`@altamayo02`) `EndingScriptData` / `ending_admiria_d2.tres` (#148, PR #211), always passed in by R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`) for the script fields**
@@ -87,7 +87,7 @@ A tap of Enter or Space (`ui_accept` / `ui_confirm`) still advances one subtitle
 
 ## Tale cinematic (#184): `aserrador_cinematic.tscn`
 
-`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" by Jesús del Corral (NAR-007), in a short retelling: 15 subtitles given by the team (2026-12-06), one per beat, about 70 s (public domain; the user confirmed the permission for internal use on 2026-12-05). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles; the sets paint no words. **R5:** `aserrador_story_script.tres` still holds the former 10 original lines; it must take the 15 lines of `scripts/aserrador_script_stub.gd` (one per beat) and `estimated_duration_seconds = 70`.
+`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" by Jesús del Corral (NAR-007), in a short retelling: 15 subtitles given by the team (2026-12-06), one per beat, about 70 s (public domain; the user confirmed the permission for internal use on 2026-12-05). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles; the sets paint no words. **R5:** `aserrador_story_script.tres` now holds the 15 subtitles (one per beat) and `estimated_duration_seconds = 70`.
 
 **Rights (#150, OQ-49 / REL-007).** The tale is treated as public domain with the user's confirmation (internal use); #150 / `docs/qa/rights_and_licenses_registry.md` §5 should record it before a public release.
 
@@ -100,7 +100,7 @@ New in `story_cinematic.gd` (the intro does not use them and is unchanged):
 | `play_once: bool` (export) | Scene | `true` in the tale: once seen, `play_cinematic` returns `false` (with a warning). |
 | `has_played() -> bool`, `set_already_played(value: bool)` | R1, tests | R1 restores the flag when loading a save (#154: the scene plays once per playthrough); `false` allows it again for a new game. |
 
-R1 wiring (not done yet in `game/app/session/session_flow.gd`, which only mounts the intro and the ending): when the player sleeps at the end of day 3, mount `aserrador_cinematic.tscn`, call `set_reduce_motion()`, `set_model_library(CinematicModels.build(get_model_ids()))`, `set_protagonist_look()` and `set_already_played(<saved flag>)`, connect `unlock_requested` (unlock and save El Aserrador, #154), `beat_changed` (optional voice, as the intro) and `cinematic_finished` (hide, free, back to the world), then `play_cinematic(preload("res://game/content/narrative/aserrador_story_script.tres"))`; if it returns `false` (already seen), continue as if it had finished.
+R1 wiring (done): `session_flow.gd` mounts `aserrador_cinematic.tscn` through `_play_story` (`session_flow.gd` `_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", ...)`), which calls `set_reduce_motion()`, `set_model_library(CinematicModels.build(get_model_ids()))`, `set_protagonist_look()` and connects `unlock_requested` (unlock and save El Aserrador, #154), `beat_changed` (voice, as the intro) and `cinematic_finished` (hide, free, back to the world), then `play_cinematic(preload("res://game/content/narrative/aserrador_story_script.tres"))`; if it returns `false` (already seen), it continues as if it had finished.
 
 Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"aserrador_story"`, `beat_shots` (15 shots over the sets `cauca_hacienda`, `war_camp`, `montana`, `rio_nus`, `mina_conde`, `conde_noche`, `monte_comino`, `aserradero`, `sopetran`, `indio_solo`), `line_seconds = 4.6`, the rest as in the intro (70 s). Model ids: `rig_male`, `rig_female`, `tale_newcomer` (Simón), `tale_owner` (the narrator), `tale_indio`, `tale_ferryman`, `tale_count`, `tale_lady`, `tale_child`, `tale_girl`, `tale_sawyer`, `tale_peon`; all are dressed on the rigs from `TALE_CAST` (the per-person stand-ins of `model_library_stub.gd` are only a fallback). Signals and methods unchanged.
 
@@ -153,15 +153,15 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 - [x] **Normal case:** a Dictionary and an Object script play news (3) → montage (5) → credits (1) in order, every beat with a subtitle, `ending_started` / `ending_finished` once each; the headline names the firing, its fictional cause and the collapse; the last montage beat is the protagonist at D2 with the location chip; five credits rows with handle, role and area; total ≈ `estimated_duration_seconds`.
 - [x] **Edge cases:** empty / null / blank-headline scripts rejected; second `play_ending` while playing refused; replay after the end; Enter/Space advance, echo ignored, `min_seconds_before_advance` and `allow_advance = false` respected; movement and pause keys never reach `_unhandled_input` while playing and reach it again after the end; no real names on screen; layout at 1920×1080, 2520×1080 and 1920×1200 (inside the screen, no overlaps, text ≥ 24 px).
 - [x] **Module can be reused without the main scene:** `ending_sequence.tscn` and `cinematics_playground.tscn` open alone.
-- [ ] **Compatible with current consumers:** pending R1 (#113) and the merge of #148 (PR #211).
+- [x] **Compatible with current consumers:** R1 wires the ending and returns to the title (#113); the script data of #148 (PR #211) is merged and passed in by R1.
 
 ## Review and consumer sign-off
 
 | Role | Stakeholder | Responsibility | Status |
 |---|---|---|---|
-| R1 (Tech Lead) | `@Cruz1122` | Technical approval; mounts the scene, locks the player controller, returns to the title (#113) | Pending PR review |
-| R5 (Design / QA) | `@altamayo02` | Script fields (#148), provisional durations, whether the ending can be advanced | Pending PR review |
-| R4 (UI) | `@GuzGuz0208` | Author and implementer (#139) | Proposed by author |
+| R1 (Tech Lead) | `@Cruz1122` | Technical approval; mounts the scene, locks the player controller, returns to the title (#113) | Merged |
+| R5 (Design / QA) | `@altamayo02` | Script fields (#148), provisional durations, whether the ending can be advanced | Merged (#148, PR #211) |
+| R4 (UI) | `@GuzGuz0208` | Author and implementer (#139) | Merged |
 
 ## Change history
 

@@ -10,6 +10,11 @@ Run before opening any Pull Request:
 python3 tools/validate_structure.py
 ```
 
+Besides the module/ownership/name checks, this script also enforces the itch.io page
+draft: `docs/release/itch_page.md` must exist and must not reveal the ending (no
+Admiria, 14-day interval, or D2). The rule lives in `check_itch_page` and is covered
+by `tools/test_validate_structure.py`.
+
 ## 1b. Gameplay frame benchmark
 
 ```bash
