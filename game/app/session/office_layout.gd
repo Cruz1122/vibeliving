@@ -52,6 +52,7 @@ static func scan(world: Node3D, furniture: Dictionary, inventory: RefCounted) ->
 	var meeting_chairs := 0
 	var enterprise_tables := 0
 	var daily_chairs: Dictionary = {}
+	var seats_by_office: Dictionary = {}
 	for table_unit: int in tables:
 		var table: Node3D = tables[table_unit]
 		var office := String(world.office_room_at(table.global_position + Vector3.UP * 0.18)).get_slice("_", 0)
@@ -60,11 +61,12 @@ static func scan(world: Node3D, furniture: Dictionary, inventory: RefCounted) ->
 			if MeetingFurniture.chair_serves_table(world, table, chairs[unit], reserved):
 				seats.append(unit)
 		daily_chairs[table_unit] = seats
+		seats_by_office[StringName(office)] = maxi(int(seats_by_office.get(StringName(office), 0)), seats.size())
 		if office == "enterprise":
 			enterprise_tables += 1
 			meeting_chairs = maxi(meeting_chairs, seats.size())
 	return {"desks": desks, "daily_chairs": daily_chairs, "meeting_tables": enterprise_tables,
-		"meeting_chairs": meeting_chairs, "reserved_chairs": reserved}
+		"meeting_chairs": meeting_chairs, "reserved_chairs": reserved, "seats_by_office": seats_by_office}
 
 
 static func _device_on_desk(desk: Node3D, bounds: AABB, computers: Dictionary, used: Dictionary) -> int:
