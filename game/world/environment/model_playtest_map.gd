@@ -349,7 +349,7 @@ func _setup_interior_culling() -> void:
 	_interiors.clear()
 	_interior_rooms.clear()
 	_room_buildings.clear()
-	_register_interior(&"house", _furnished_by_building[&"house"], [$House/Furniture],
+	_register_interior(&"house", _furnished_by_building[&"house"], [$House/Furniture, $House/CeilingLight],
 		$House/single_story_house/EntranceDoor, $House, FURNISHING_INTERIORS[^"House"])
 	var d2_building := $D2/d2 as Node3D
 	_register_interior(&"d2", $D2/d2/Interior, [],
@@ -364,9 +364,9 @@ func _setup_interior_culling() -> void:
 			nt_extra.append(child as Node3D)
 	_register_interior(&"ntronix", nt_props, nt_extra,
 		$Ntronix/ntronix/EntranceDoor, nt_building, _shop_audio_bounds[nt_building])
-	_register_interior(&"startup", _furnished_by_building[&"startup"], [],
+	_register_interior(&"startup", _furnished_by_building[&"startup"], [$StartupOffice/Lights],
 		$StartupOffice/two_story_house/EntranceDoor, $StartupOffice, FURNISHING_INTERIORS[^"StartupOffice"])
-	_register_interior(&"enterprise", _furnished_by_building[&"enterprise"], [],
+	_register_interior(&"enterprise", _furnished_by_building[&"enterprise"], [$EnterpriseOffice/Lights],
 		$EnterpriseOffice/three_story_luxury_building/EntranceDoor, $EnterpriseOffice, FURNISHING_INTERIORS[^"EnterpriseOffice"])
 	for rooms_parent: Node in [$StartupOffice/Rooms, $EnterpriseOffice/Rooms]:
 		for child in rooms_parent.get_children():
