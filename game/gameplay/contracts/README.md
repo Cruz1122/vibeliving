@@ -25,7 +25,7 @@ a parameter and client data is injected per contract.
 | `can_deliver(contract_id) -> bool` | `true` when deliverable | Ready or late, with no work left. |
 | `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
 | `decline_offer(contract_id) -> bool` | `true` when declined | Offer only; closes it as cancelled with `esteem_decline_delta` (free, BUG-D3). |
-| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. An offer is routed to `decline_offer`. |
+| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. A contract in negotiation is cancelled with no esteem change (the session also drops its appointment). An offer is routed to `decline_offer`. |
 | `mark_lost(contract_id) -> bool` | `true` when lost | Active, ready or late only. |
 | `create_view(contract_id) -> Object` | per-contract collaborator view | Exposes the four methods the vibecoding session (#117) requires. |
 | `get_clients() -> ClientRelations` | client esteem registry | Shared by offers and consumers. |

@@ -4735,8 +4735,24 @@ func _reject_contract(id: StringName) -> void:
 
 func _cancel_contract(id: StringName) -> void:
 	if id != ContractsState.INTRO_CONTRACT_ID:
-		contracts.cancel(id)
+		var negotiating := contracts.get_status(id) == ContractsState.STATUS_NEGOTIATION
+		if negotiating and appointments.get_state(id) == Appointments.STATE_IN_PROGRESS:
+			_flash_prompt("Estás en plena reunión. Termínala primero.")
+		elif contracts.cancel(id) and negotiating:
+			_drop_booked_meeting(id)
 	_phone.set_contract_state(id, contracts.get_status(id))
+
+
+## A cancelled negotiation takes its appointment, and its visitor if one is
+## already on the way, with it.
+func _drop_booked_meeting(id: StringName) -> void:
+	appointments.cancel(id)
+	if _client_visits.contract_id != id:
+		return
+	if is_instance_valid(_client_visits.visitor):
+		_send_client_away()
+	else:
+		_client_visits.clear()
 
 
 func _deliver_contract(id: StringName) -> void:

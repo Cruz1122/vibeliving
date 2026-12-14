@@ -359,7 +359,8 @@ func decline_offer(contract_id: StringName) -> bool:
 
 
 ## Cancels an active, ready or late contract with the cancellation esteem penalty.
-## An offer is declined instead, through [method decline_offer].
+## A contract still in negotiation has no work to lose: it is cancelled free of
+## charge. An offer is declined instead, through [method decline_offer].
 func cancel(contract_id: StringName) -> bool:
 	var record: Dictionary = _record(contract_id)
 	if record.is_empty():
@@ -367,6 +368,9 @@ func cancel(contract_id: StringName) -> bool:
 	var status: StringName = record["status"]
 	if status == STATUS_OFFER:
 		return decline_offer(contract_id)
+	if status == STATUS_NEGOTIATION:
+		_set_status(contract_id, record, STATUS_CANCELLED)
+		return true
 	if status not in [STATUS_ACTIVE, STATUS_READY, STATUS_LATE]:
 		return false
 	_set_status(contract_id, record, STATUS_CANCELLED)

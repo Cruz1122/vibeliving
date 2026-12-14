@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_deadline_marks_late()
 	_test_late_delivery_is_allowed()
 	_test_late_contract_can_be_cancelled()
+	_test_negotiation_can_be_cancelled_for_free()
 	_test_late_contract_is_workable_and_pays_the_late_ratio()
 	_test_delivery_needs_the_work_done()
 	_test_meeting_only_after_sawing_unlock()
@@ -199,6 +200,18 @@ func _test_late_contract_can_be_cancelled() -> void:
 	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "cancelling a late contract sets cancelled")
 	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem - 12.0),
 		"cancelling a late contract applies the cancellation penalty")
+
+
+## A scheduled negotiation has not started work: cancelling it costs no esteem.
+func _test_negotiation_can_be_cancelled_for_free() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_regular_definition())
+	var esteem: float = contracts.get_client_esteem(REGULAR_ID)
+	_check(contracts.schedule_offer(REGULAR_ID, 1), "the offer waits for its meeting")
+	_check(contracts.cancel(REGULAR_ID), "a contract in negotiation can be cancelled")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "cancelling a negotiation sets cancelled")
+	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem), "cancelling a negotiation costs no esteem")
+	_check(not contracts.cancel(REGULAR_ID), "a cancelled negotiation cannot be cancelled again")
 
 
 func _test_late_contract_is_workable_and_pays_the_late_ratio() -> void:

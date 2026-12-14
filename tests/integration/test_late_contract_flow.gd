@@ -72,11 +72,26 @@ func _run() -> void:
 	_check(flow.contracts.get_status(INTRO_ID) == &"delivered", "the card's Entregar delivers the late project")
 	_check(flow.economy.get_balance() > balance, "the late delivery pays")
 
+	_check_negotiation_cancel(flow, phone)
+
 	app.free()
 	DirAccess.remove_absolute(_save_path)
 	if _failures == 0:
 		print("PASS test_late_contract_flow")
 	quit(0 if _failures == 0 else 1)
+
+
+## Cancelling a negotiation cancels its appointment too and costs no esteem (T-522).
+func _check_negotiation_cancel(flow: Node, phone: Control) -> void:
+	var offer_id: StringName = flow.contracts.get_ids_with_status(&"offer")[0]
+	var esteem: float = flow.contracts.get_client_esteem(offer_id)
+	flow.contracts.schedule_offer(offer_id, flow.session.clock.get_day())
+	flow.appointments.schedule(offer_id, flow.session.clock.get_day(), &"freelancer")
+	_check(flow.appointments.get_state(offer_id) == &"scheduled", "the negotiation has a booked meeting")
+	phone.contract_cancel_requested.emit(offer_id)
+	_check(flow.contracts.get_status(offer_id) == &"cancelled", "the negotiation is cancelled")
+	_check(flow.appointments.get_state(offer_id) == &"", "its appointment is cancelled with it")
+	_check(is_equal_approx(flow.contracts.get_client_esteem(offer_id), esteem), "cancelling it costs no esteem")
 
 
 func _shown(phone: Control) -> Dictionary:
