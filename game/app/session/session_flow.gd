@@ -4858,12 +4858,17 @@ func _publish_staff(id: StringName, kind: StringName, sender: Dictionary, projec
 	_show_staff_messages(_office_crews.publish(id, kind, sender, staff, context))
 
 
+## One batch (an event and its replies, or OfficeCrews.advance() follow-ups, up to
+## MAX_PENDING) notifies at most once: the rest arrive unread but quiet. Stress is
+## charged by the phone's notification_posted, so also once per batch (BAL-D7).
 func _show_staff_messages(messages: Array[Dictionary]) -> void:
+	var notified := false
 	for entry: Dictionary in messages:
-		var notify: bool = entry.notify and _crews_available()
+		var notify: bool = entry.notify and not notified and _crews_available()
 		_phone.add_staff_crews_message(entry, notify)
-		if notify and _audio.play_cue(&"notification"):
-			app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
+		if notify:
+			notified = true
+			_audio.play_cue(&"notification")
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is

@@ -1766,10 +1766,11 @@ func _build_banner() -> void:
 ## Pop-up banner (and the optional sound) for [param app_id], unless muted, that app
 ## is already open or the phone is hidden (replayed state never pops up).
 func _notify(app_id: StringName, title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == app_id:
+	if _banner == null or _muted:
 		return
+	# Posted also with the app open (BAL-D7): only the banner is redundant there.
 	notification_posted.emit(app_id)
-	if not is_visible_in_tree():
+	if _current_app == app_id or not is_visible_in_tree():
 		return
 	_show_banner(app_id, title, body)
 
