@@ -60,6 +60,8 @@ func setup(world: Node3D, desk: Node3D, chair: Node3D, computer: Node3D, room: S
 	_chair = chair
 	_room = room
 	_keyboard = computer.find_child("Teclado*", true, false) as MeshInstance3D
+	if _keyboard != null:
+		_keyboard.add_to_group(&"static_mesh_batcher_opt_out")
 	var employee := String(get_parent().get_meta(&"employee", "employee_0")).get_slice("_", 1).to_int()
 	_arrival_spacing = float(posmod(employee, 11)) * 0.43
 	_avatar = _build_avatar(look)

@@ -49,6 +49,7 @@ const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
 const BuildingRoomScript := preload("res://game/world/buildings/building_room.gd")
 const SUN_OCCLUDER_LAYER := 1 << 1
 const BATCH_CELL_SIZE := 48.0
+const FURNITURE_BATCH_CELL_SIZE := 16.0
 ## Show an interior within this distance of its building bounds. Keep it visible
 ## until it is six metres farther away to avoid flicker near the show threshold.
 const INTERIOR_CULL_DISTANCE := 26.0
@@ -176,6 +177,10 @@ const WALL_DECOR: Array[StringName] = [
 	&"decoracion_poster_token", &"decoracion_poster_saltman",
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+## Meshes of a placed computer that office code finds by name (the work display and the
+## seated worker's keyboard). They are looked up when an employee starts working, after
+## the deferred furniture batch, so they must never be merged.
+const COMPUTER_LOOKED_UP_MESHES: PackedStringArray = ["Vidrio frontal*", "Teclado*"]
 const BED_PRODUCTS: Array[StringName] = [&"cama_individual", &"cama_doble"]
 ## Procedural two-door wardrobe (no source GLB): width (x), height (y) and depth (z) in metres.
 const WARDROBE_SIZE := Vector3(1.0, 2.0, 0.58)
@@ -209,6 +214,7 @@ var _d2_stock: Array[WorldInteractable] = []
 var _next_d2_restock := 0
 var _furnished_items: Node3D
 var _furnished_by_building: Dictionary[StringName, Node3D] = {}
+var _materialize_materials: Dictionary[Color, StandardMaterial3D] = {}
 var _shop_audio_bounds: Dictionary[Node3D, AABB] = {}
 var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
@@ -2609,7 +2615,26 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			wardrobe.set_meta(&"wardrobe_model", model)
 		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
+			StaticMeshBatcher.opt_out_named(model, COMPUTER_LOOKED_UP_MESHES)
+	_batch_placed_furniture.call_deferred(model)
 	return model
+
+
+## Runs deferred, so the furniture may already be stored or replaced and freed. The
+## argument stays a Variant: a typed Node3D parameter rejects a freed object before
+## the validity check below can run.
+func _batch_placed_furniture(model: Variant) -> void:
+	if not is_instance_valid(model):
+		return
+	var furniture := model as Node3D
+	if furniture == null or not furniture.is_inside_tree() or furniture.is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(furniture, {
+		"cell_size": FURNITURE_BATCH_CELL_SIZE,
+		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
+		"ignore_hidden_ancestors": true,
+		"excluded_names": [&"LeftHinge", &"RightHinge"],
+	})
 
 
 func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
@@ -2880,9 +2905,12 @@ func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> Me
 
 func _materialize(mesh: MeshInstance3D, geometry: Mesh, color: Color) -> void:
 	mesh.mesh = geometry
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.71
+	var material: StandardMaterial3D = _materialize_materials.get(color)
+	if material == null:
+		material = StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.71
+		_materialize_materials[color] = material
 	mesh.material_override = material
 
 
