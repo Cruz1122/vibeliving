@@ -3277,7 +3277,9 @@ func _sync_phone_appearance() -> void:
 
 
 func _on_quick_slot(slot: StringName) -> void:
-	if _view != View.WORLD:
+	# The talk panel no longer swallows number keys that pick nothing, so key 4 reaches the
+	# hotbar; an open dialogue must not swap the item in hand (T-326).
+	if _view != View.WORLD or (is_instance_valid(_npc_talk) and _npc_talk.visible):
 		return
 	if _is_furnishing():
 		_cancel_furnishing()
