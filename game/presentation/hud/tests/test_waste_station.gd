@@ -201,6 +201,12 @@ func _test_cartridges() -> void:
 	screen.jump()
 	orbit.step(0.02, Vector2(1, -1).normalized())
 	_check(orbit.visible and not arena.visible and orbit._ball.position.y > ball_start.y and orbit._ball.position.x > ball_start.x and orbit._ball.position.z < ball_start.z, "Órbita Neón jumps and rolls across a 3D field")
+	orbit._finished = true
+	orbit._finale_time = 0.0
+	for _tick in 150:
+		orbit.step(0.04, Vector2.ZERO)
+	_check(orbit._finale_ring.scale.x <= 2.001 and orbit._finale_ring.scale.y <= 2.001 and orbit._finale_ring.scale.z <= 2.001,
+		"Órbita Neón finale ring scale caps at 2.0 (got %.2f)" % orbit._finale_ring.scale.x)
 	screen.set_session_active(false)
 	picker.select(3)
 	screen.set_session_active(true)

@@ -79,10 +79,46 @@ func _run() -> void:
 		print("FAIL: BUG-D7 dead relic choice UI still present in waste_arena_iso.gd")
 	print("Pulso Verde playthrough: %s at %.1f s, level %d/5, health %d, theme %s" % [
 		"VICTORY" if won else "FAILED", elapsed, arena.get_level(), arena.get_health(), arena.get_theme_name()])
+	# Contact kill regression (A11-004): a non-boss enemy destroyed on contact must count toward quota.
+	arena.start(camera)
+	arena._clear_pools()
+	arena._spawn_timer = 1.0e9
+	arena._invincible = 0.0
+	arena._hero.position = Vector3.ZERO
+	var kills_before: int = arena._level_kills
+	var grunt_slot: int = arena._spawn_enemy(Vector3(0.1, 0.0, 0.0), 2, 1.0, arena.KIND_GRUNT)
+	arena.step(DT, Vector2.ZERO)
+	var contact_counted: bool = grunt_slot >= 0 and arena._enemy_active[grunt_slot] == 0 and arena._level_kills == kills_before + 1
+	if not contact_counted:
+		print("FAIL: non-boss contact destroy did not count toward wave quota (kills %d -> %d)" % [kills_before, arena._level_kills])
+	# Caster orb regression (A11-002): an active caster in range fires orbs from the shot pool.
+	arena.start(camera)
+	arena._clear_pools()
+	arena._spawn_timer = 1.0e9
+	arena._hero.position = Vector3.ZERO
+	arena._spawn_enemy(Vector3(3.6, 0.0, 0.0), 3, 0.0, arena.KIND_CASTER)
+	var max_shots := 0
+	var shot_moved := false
+	var tracked_slot := -1
+	var tracked_origin := Vector3.ZERO
+	for _frame in 120:
+		arena.step(DT, Vector2.ZERO)
+		max_shots = maxi(max_shots, arena.get_active_shots())
+		if tracked_slot < 0:
+			for s in arena.get_shot_cap():
+				if arena._shot_active[s] == 1:
+					tracked_slot = s
+					tracked_origin = arena._shot_pos[s]
+					break
+		elif arena._shot_active[tracked_slot] == 1 and arena._shot_pos[tracked_slot].distance_to(tracked_origin) > 0.2:
+			shot_moved = true
+	var caster_fired: bool = max_shots > 0 and shot_moved
+	if not caster_fired:
+		print("FAIL: active caster did not fire moving orbs (max_shots=%d, moved=%s)" % [max_shots, shot_moved])
 	arena.stop()
 	viewport.queue_free()
 	await create_timer(0.25).timeout
-	quit(0 if (won and no_dead_choice) else 1)
+	quit(0 if (won and no_dead_choice and contact_counted and caster_fired) else 1)
 
 
 func _nearest_enemy(arena: Node3D) -> int:
