@@ -15,8 +15,8 @@ signal sale_requested(asset_id: StringName)
 signal close_requested()
 
 const CLOSE_ACTIONS: Array[StringName] = [&"ui_cancel", &"ui_back", &"pause"]
-## Key printed on the hold buttons (Enter and the mouse hold them too).
-const KEY_TEXT := "E"
+## Input action whose binding is printed on the hold buttons (Enter and the mouse hold them too).
+@export var interact_action: StringName = &"interact"
 
 ## The list grows with its rows up to this height, then scrolls. # PROVISIONAL (R5)
 @export var list_max_height: float = 360.0
@@ -182,7 +182,7 @@ func _refresh_assets() -> void:
 		var entry: Dictionary = _assets[id]
 		var tag: String = "Nivel %s" % entry["level"] if entry.has("level") else ""
 		_rows[id].show_entry(_title_of(id), str(entry.get("effect", entry.get("description", ""))), tag,
-			entry["resale_price"], KEY_TEXT, "para vender", false, "")
+			entry["resale_price"], ShopRow.key_text_of(interact_action), "para vender", false, "")
 	_name_label.text = _shop_name
 	_name_label.visible = not _shop_name.is_empty()
 	_balance.text = _balance_text
