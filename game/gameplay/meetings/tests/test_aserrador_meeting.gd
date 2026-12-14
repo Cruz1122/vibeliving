@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_failed_acquisition_loses_the_contract()
 	_test_recovery_perfect_partial_and_failure()
 	_test_recovery_ignores_added_work()
+	_test_recovery_that_cannot_settle()
 	_test_scope_change_leaves_the_conditions_to_163()
 	_test_daily_failure_never_loses_the_contract()
 	_test_team_daily_applies_the_phrases_to_every_listed_project()
@@ -247,6 +248,60 @@ func _test_recovery_perfect_partial_and_failure() -> void:
 	_check(failed.get_client_esteem(CONTRACT) == 35.0, "a failed recovery applies the -15 penalty")
 	_check(not failed.deliver(CONTRACT, failed_economy), "a lost recovery cannot be delivered")
 	_check(failed_economy.get_balance() == failed_balance, "a failed recovery pays 0")
+
+
+## The settlement can be refused (the economy rejects the credit, or the contract
+## stopped being late). A won recovery then leaves the contract as it was and says
+## so; a failed one keeps the behavior from before the recovery payout existed.
+func _test_recovery_that_cannot_settle() -> void:
+	var broke: ContractsState = _new_contracts()
+	_add_contract(broke, CONTRACT, CLIENT, 100.0, 1000, 1, 1)
+	broke.advance_day(3)
+	broke.add_work(CONTRACT, 100.0)
+	var meeting: AserradorMeeting = _new_meeting(broke, _recovery_bank(), null)
+	meeting.start(MEETING, CONTRACT, RulesScript.CONTEXT_RECOVERY)
+	for index: int in 5:
+		meeting.resolve_phrase(index, true)
+	_check(meeting.close() == RulesScript.RESULT_PERFECT, "5 hits are still a perfect recovery")
+	_check(not meeting.was_recovery_settled(), "a won recovery with no economy is not settled")
+	_check(broke.get_status(CONTRACT) == ContractsState.STATUS_LATE, "the contract stays late")
+
+	var settled: ContractsState = _new_contracts()
+	_add_contract(settled, CONTRACT, CLIENT, 100.0, 1000, 1, 1)
+	settled.advance_day(3)
+	settled.add_work(CONTRACT, 100.0)
+	var ok_meeting: AserradorMeeting = _new_meeting(settled, _recovery_bank(), EconomyStateScript.new())
+	ok_meeting.start(MEETING, CONTRACT, RulesScript.CONTEXT_RECOVERY)
+	for index: int in 5:
+		ok_meeting.resolve_phrase(index, true)
+	ok_meeting.close()
+	_check(ok_meeting.was_recovery_settled(), "a paid recovery is settled")
+
+	# The contract left LATE while the meeting ran (delivered from the phone).
+	var gone: ContractsState = _new_contracts()
+	_add_contract(gone, CONTRACT, CLIENT, 100.0, 1000, 1, 1)
+	gone.advance_day(3)
+	gone.add_work(CONTRACT, 100.0)
+	var gone_economy: EconomyState = EconomyStateScript.new()
+	var gone_meeting: AserradorMeeting = _new_meeting(gone, _recovery_bank(), gone_economy)
+	gone_meeting.start(MEETING, CONTRACT, RulesScript.CONTEXT_RECOVERY)
+	gone.deliver(CONTRACT, gone_economy)
+	var balance: int = gone_economy.get_balance()
+	gone_meeting.resolve_phrase(0, true)
+	_check(gone_meeting.close() == RulesScript.RESULT_FAILED, "1 hit fails the recovery")
+	_check(not gone_meeting.was_recovery_settled(), "a failed recovery of a delivered contract settles nothing")
+	_check(gone.get_status(CONTRACT) == ContractsState.STATUS_DELIVERED, "a delivered contract is not lost by it")
+	_check(gone_economy.get_balance() == balance, "and nothing is paid twice")
+
+	# Work was added to a late contract: the failure keeps losing it, as before.
+	var busy: ContractsState = _new_contracts()
+	_add_contract(busy, CONTRACT, CLIENT, 100.0, 1000, 1, 1)
+	busy.advance_day(3)
+	var busy_meeting: AserradorMeeting = _new_meeting(busy, _recovery_bank(), EconomyStateScript.new())
+	busy_meeting.start(MEETING, CONTRACT, RulesScript.CONTEXT_RECOVERY)
+	busy_meeting.resolve_phrase(0, true)
+	busy_meeting.close()
+	_check(busy.get_status(CONTRACT) == ContractsState.STATUS_LOST, "a failed recovery still loses a late contract with work left")
 
 
 func _test_recovery_ignores_added_work() -> void:

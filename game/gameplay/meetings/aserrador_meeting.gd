@@ -56,6 +56,7 @@ var _contract_id: StringName = EMPTY_ID
 var _extra_contract_ids: Array[StringName] = []
 var _context: StringName = &""
 var _result: StringName = AserradorRules.RESULT_NONE
+var _recovery_settled: bool = false
 var _hits: int = 0
 var _misses: int = 0
 var _is_active: bool = false
@@ -189,6 +190,7 @@ func start(
 	_phrases = selected
 	_results.clear()
 	_result = AserradorRules.RESULT_NONE
+	_recovery_settled = false
 	_hits = 0
 	_misses = 0
 	_is_active = true
@@ -226,7 +228,11 @@ func close(day: int = -1) -> StringName:
 	if _context == AserradorRules.CONTEXT_RECOVERY:
 		# The project's work is already done; added work would only block its delivery.
 		_apply_phrase_effects(true)
-		_contracts.deliver_recovered(_contract_id, _economy, _result)
+		_recovery_settled = _contracts.deliver_recovered(_contract_id, _economy, _result)
+		if not _recovery_settled and _result == AserradorRules.RESULT_FAILED:
+			# Not late with its work done any more: a failed recovery loses the
+			# contract wherever it stands, as it did before the recovery payout.
+			_recovery_settled = _contracts.mark_lost(_contract_id)
 	elif scheduled:
 		if _result == AserradorRules.RESULT_FAILED:
 			_contracts.mark_lost(_contract_id)
@@ -261,6 +267,13 @@ func get_hits() -> int:
 ## Misses counted at the last [method close], 0 before it.
 func get_misses() -> int:
 	return _misses
+
+
+## True when the last recovery meeting changed its contract: paid and delivered,
+## or lost. False when the settlement was refused (the contract is not late with
+## its work done, or the economy rejected the credit) and the contract is as it was.
+func was_recovery_settled() -> bool:
+	return _recovery_settled
 
 
 func get_result() -> StringName:

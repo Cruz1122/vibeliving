@@ -4721,9 +4721,12 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			body = "%s El proyecto arranca hoy. Tienes hasta el día %d. Ábrelo en el computador." % [tone, until]
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif mode == AserradorRules.CONTEXT_RECOVERY:
-		if result == AserradorRules.RESULT_PERFECT:
-			body = "Salvado: cobras el precio completo y tu clientela confía más en ti."
-			flash = "%s: recuperación perfecta, cobro completo." % client
+		if not aserrador_meeting.was_recovery_settled():
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			flash = "%s: la recuperación no se pudo registrar." % client
+		elif result == AserradorRules.RESULT_PERFECT:
+			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
+			flash = "%s: recuperación perfecta, cobras como a tiempo." % client
 		elif result == AserradorRules.RESULT_PARTIAL:
 			body = "Se salvó a medias: cobras el precio completo, pero perdiste 8 de confianza."
 			flash = "%s: cobro completo, -8 de confianza." % client
