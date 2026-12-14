@@ -4439,7 +4439,7 @@ func _on_day_changed(day: int) -> void:
 	_publish_daily_offers(day)
 	_run_office_operations()
 	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
-	events.advance_day(day)
+	events.advance_day(day, day)
 	_refresh_clock()
 	progression.advance_day(day)
 

@@ -44,6 +44,8 @@ func _initialize() -> void:
 	_test_roll_once_on_day_four()
 	_test_stage_changes_the_chance()
 	_test_ai_outage_uses_the_contingency_factor_for_two_hours()
+	_test_hour_events_end_at_the_day_change()
+	_test_the_roll_follows_the_run_seed_and_day()
 	_test_absence_keeps_the_salary_and_ends_next_day()
 	_test_requirements_change_temporarily_modifies_a_project()
 	_test_connectivity_blocks_crews_and_scrolltok_for_one_hour()
@@ -150,6 +152,54 @@ func _test_ai_outage_uses_the_contingency_factor_for_two_hours() -> void:
 	_check(_ended.size() == 1 and _ended[0] == UnexpectedEvents.EVENT_AI_OUTAGE, "the end is announced")
 	_check(is_equal_approx(events.get_station_work_factor(station), normal_factor), "the station recovers its factor")
 	_check(events.can_employee_work(employee_id), "the employee works again")
+
+
+func _test_hour_events_end_at_the_day_change() -> void:
+	_reset_signals()
+	var world: Dictionary = _new_world(ENTERPRISE, 220000)
+	var station: StringName = _add_tooled_station(world, 4)
+	var events: UnexpectedEvents = _new_events(world, ROLL_SEED)
+	_check(events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "the outage starts at 22:00")
+	events.advance_hour(23)
+	_check(events.get_remaining_hours(UnexpectedEvents.EVENT_AI_OUTAGE) == 1, "one outage hour is left at bedtime")
+	_check(events.trigger_event(UnexpectedEvents.EVENT_CONNECTIVITY), "a connectivity event starts too")
+	_ended.clear()
+	events.advance_day(2)
+	_check(not events.is_ai_outage_active(), "the outage does not survive the night")
+	_check(events.is_service_available(UnexpectedEvents.SERVICE_CREWS), "Crews is available the next morning")
+	_check(is_equal_approx(events.get_station_work_factor(station), 5.0), "the station recovers its factor")
+	_check(_ended.count(UnexpectedEvents.EVENT_AI_OUTAGE) == 1, "the outage end is announced once")
+	_check(_ended.count(UnexpectedEvents.EVENT_CONNECTIVITY) == 1, "the connectivity end is announced once")
+	events.advance_day(2)
+	_check(_ended.size() == 2, "a replayed day ends nothing twice")
+
+
+func _test_the_roll_follows_the_run_seed_and_day() -> void:
+	var first: Array[StringName] = _events_after_day_four(7, 111)
+	var second: Array[StringName] = _events_after_day_four(7, 222)
+	_check(first == second, "the same run seed and day give the same event whatever the RNG state was")
+	var outcomes: Dictionary = {}
+	for run_seed in range(1, 40):
+		outcomes[str(_events_after_day_four(run_seed, 1))] = true
+	_check(outcomes.size() > 1, "the run seed changes the draw")
+
+
+## Starts a fresh Startup world whose injected RNG sits at [param rng_state],
+## then changes to day 4 under [param run_seed]. Returns the events that started.
+func _events_after_day_four(run_seed: int, rng_state: int) -> Array[StringName]:
+	_reset_signals()
+	var world: Dictionary = _new_world(STARTUP, 1000)
+	var events: UnexpectedEvents = _new_events(world, rng_state)
+	var started: Array[StringName] = []
+	for day in range(2, 5):
+		_started.clear()
+		events.advance_day(day, run_seed)
+		started.append_array(_started)
+		for id in events.get_active_events():
+			started.append(StringName("active_%s" % id))
+		events.advance_hour(9)
+		events.advance_hour(10)
+	return started
 
 
 func _test_absence_keeps_the_salary_and_ends_next_day() -> void:

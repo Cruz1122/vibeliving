@@ -37,6 +37,10 @@ const SERVICE_CREWS: StringName = &"crews"
 const SERVICE_SCROLLTOK: StringName = &"scrolltok"
 
 const NO_ID: StringName = &""
+## `advance_day` keeps the injected RNG as it is when it gets no run seed.
+const NO_SEED: int = -1
+## Same stride as `ScopeChanges`, so both modules derive one stream per day.
+const RNG_SEED_STRIDE: int = 1000003
 const FIRST_DAY: int = 1
 const HOURS_PER_DAY: int = 24
 ## GDD 0-100 bar points per normalized [VitalsState] unit.
@@ -101,19 +105,29 @@ func _init(
 # --- Day and hour input ---
 
 
-## Processes `GameClock.day_changed(day)`. Ages the day-based events, then rolls
-## the event of the new day. Days before the configured first day never roll.
-## A repeated or earlier day changes nothing.
-func advance_day(day: int) -> void:
+## Processes `GameClock.day_changed(day)`. Ends every hour-based event that still
+## has hours left (sleeping or the day change closes them, each emitting
+## [signal event_ended] once), ages the day-based events, then rolls the event of
+## the new day. Days before the configured first day never roll. A repeated or
+## earlier day changes nothing.
+##
+## [param run_seed], when not [constant NO_SEED], reseeds the RNG from the run
+## seed and the day before the roll, as `ScopeChanges.roll_day` does, so the same
+## run and day always give the same event. The seed is not saved: the day and
+## the seed rebuild it. Tests that inject a seeded RNG leave it at [constant NO_SEED].
+func advance_day(day: int, run_seed: int = NO_SEED) -> void:
 	if day < FIRST_DAY:
 		_warn("day must be %d or more, got %d" % [FIRST_DAY, day])
 		return
 	if day <= _last_day:
 		return
 	_last_day = day
+	_end_hour_events()
 	_age_day_events()
 	if not _is_configured or day < _config.first_day:
 		return
+	if run_seed != NO_SEED:
+		_rng.seed = run_seed * RNG_SEED_STRIDE + day
 	_roll_day()
 
 
@@ -435,6 +449,13 @@ func _age_day_events() -> void:
 		remaining -= 1
 		record[KEY_REMAINING_DAYS] = remaining
 		if remaining == 0:
+			_end_event(event_id)
+
+
+## An hour-based event never carries into the next day: the night ends it.
+func _end_hour_events() -> void:
+	for event_id: StringName in get_active_events():
+		if int(_active[event_id][KEY_REMAINING_HOURS]) > 0:
 			_end_event(event_id)
 
 
