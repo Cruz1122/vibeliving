@@ -544,6 +544,10 @@ func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
 	if not keep:
 		tween.tween_callback(player.stop)
 	_fades[player] = tween
+	# A finished fade drops its entry; a newer fade for the same player may already own the slot.
+	tween.finished.connect(func() -> void:
+		if _fades.get(player) == tween:
+			_fades.erase(player))
 
 
 # ---------------------------------------------------------------- volumes (stub of #153)

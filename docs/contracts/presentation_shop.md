@@ -89,6 +89,7 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 
 - No list, no description, no buttons. `configure()` shows one short notice in the style of the interaction prompt, "Entra a {display_name} y acércate a un producto para comprarlo", for 2.5 s and then emits `close_requested`, so the player goes back to the world.
 - It takes no input (mouse ignored, no focus). The other methods only keep the data they receive.
+- `configure()` before the node is ready is safe: the notice is stored and shown on `_ready` (T-142).
 - **Pending, physical purchase:** R1 replaces `_open_shop` with one interactable per product that uses the label of `shop.tscn` ("Mantén E para comprar"); R3 furnishes the inside of D2 and Ntronix with the models of `game/world/furnishings/stores` and `game/world/products`.
 
 ### Asset fields
@@ -154,7 +155,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 | Failure condition | Behavior | Consumer response |
 |---|---|---|
-| Item with empty id or a price that is not an `int` ≥ 0 | Warning (once per change, not every frame); the label is hidden. | Fix the data. |
+| Item with empty id or a price that is not an `int` ≥ 0 | Warning (once per change: the same rejected id and data warn once, not every frame); the label is hidden. | Fix the data. |
 | Item without `locked` | Warning; shown locked. | Add `locked`. |
 | Asset without id, repeated id, or bad `resale_price` | Warning; that asset is skipped. | Fix the data. |
 | Item data changes while holding | The hold is cancelled. Nothing is emitted. | None. |
