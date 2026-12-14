@@ -21,7 +21,7 @@ enum Status {
 	READY,  ## Loadable. The menu shows Continue.
 	FINISHED,  ## Valid, but the run already ended (OQ-35). No Continue entry.
 	CORRUPT,  ## Damaged. The menu warns and offers a new game.
-	INCOMPATIBLE,  ## Another save version or module set. Same menu response as CORRUPT.
+	INCOMPATIBLE,  ## Another save version, or no section in common with this build. Same menu response as CORRUPT.
 }
 
 ## Bump when a change to the layout or provider data breaks compatibility in
@@ -32,6 +32,9 @@ const DEFAULT_SAVE_PATH: String = "user://save_game.save"
 const TEMP_SUFFIX: String = ".tmp"
 const BACKUP_SUFFIX: String = ".bak"
 const CORRUPT_SUFFIX: String = ".corrupt"
+## Unusable primaries kept for diagnosis: `.corrupt`, `.corrupt.1`, `.corrupt.2`,
+## oldest first. The oldest is dropped to make room.
+const MAX_CORRUPT_ARCHIVES: int = 3
 
 const _WARNING_PREFIX: String = "SaveService"
 const _PROVIDER_METHODS: Array[StringName] = [&"to_save", &"from_save"]
@@ -59,6 +62,10 @@ var finished_source: Callable = Callable()
 
 var _providers: Dictionary[StringName, Object] = {}
 var _busy: bool = false
+## SHA-256 of the primary file whose sections a provider rejected in this
+## instance. Its checksum is fine, so only this mark keeps the next save from
+## rotating it over the backup, which may be the only loadable checkpoint.
+var _rejected_primary: String = ""
 
 
 ## One parsed save file: the verdict, and the sections when the verdict allows
@@ -101,7 +108,8 @@ func register_provider(section_id: StringName, provider: Object) -> bool:
 
 
 ## Verdict on the save on disk for the modules registered now. Register every
-## provider first: a file whose sections differ from them is INCOMPATIBLE.
+## provider first. A file may lack sections of newer providers or hold sections
+## of retired ones; it is INCOMPATIBLE only when it shares no section with them.
 ## [method load_game] refuses every status but READY.
 func get_status() -> Status:
 	var snapshot: _Snapshot = _read()
@@ -134,7 +142,9 @@ func save_now() -> Error:
 ## Restores every provider from the save. Nothing is restored unless the whole
 ## file is valid, and loading never writes: any number of loads leaves the same
 ## state and the same file (SAV-010). If a provider rejects its section, every
-## provider gets back the state it had before the load.
+## provider gets back the state it had before the load. A provider with no
+## section in the file keeps its state, and a section with no provider is
+## ignored.
 func load_game() -> Error:
 	if _busy:
 		_warn("load refused while another save or load is running.")
@@ -148,12 +158,13 @@ func load_game() -> Error:
 		_warn("load refused: %s" % snapshot.reason)
 		return _LOAD_ERRORS[snapshot.status]
 	_busy = true
-	var error: Error = _restore(snapshot.sections)
+	var error: Error = _restore(snapshot)
 	_busy = false
 	return error
 
 
-func _restore(sections: Dictionary) -> Error:
+func _restore(snapshot: _Snapshot) -> Error:
+	var sections: Dictionary = snapshot.sections
 	# from_save() cannot be undone, so the state before the load is kept to put
 	# back. A game restored by halves would be saved as such at the next sleep.
 	var previous: Dictionary[StringName, Dictionary] = {}
@@ -166,10 +177,15 @@ func _restore(sections: Dictionary) -> Error:
 		previous[section_id] = state.duplicate(true)
 	var touched: Array[StringName] = []
 	for section_id: StringName in _providers:
+		# Saved before this provider existed: it keeps its construction defaults.
+		if not sections.has(section_id):
+			continue
 		touched.append(section_id)
 		if _apply(section_id, sections[section_id]):
 			continue
 		_warn("load failed: section '%s' was not restored. Undoing the load." % section_id)
+		if snapshot.source == &"primary":
+			_rejected_primary = FileAccess.get_file_as_string(save_path).sha256_text()
 		for touched_id: StringName in touched:
 			if not _apply(touched_id, previous[touched_id]):
 				_warn("section '%s' could not be put back." % touched_id)
@@ -230,8 +246,10 @@ func _collect_and_write() -> Error:
 		_warn("save refused: the encoded state does not read back equal.")
 		return ERR_INVALID_DATA
 	var result: Error = _replace_file(text)
-	if result == OK and finished:
-		_close_backup(text)
+	if result == OK:
+		_rejected_primary = ""
+		if finished:
+			_close_backup(text)
 	return result
 
 
@@ -284,16 +302,33 @@ func _replace_file(text: String) -> Error:
 ## it.
 func _retire_previous_save() -> bool:
 	var backup_path: String = save_path + BACKUP_SUFFIX
-	if not _read_file(save_path).is_valid():
-		var archive: String = save_path + CORRUPT_SUFFIX
-		var index: int = 1
-		while FileAccess.file_exists(archive):
-			archive = "%s%s.%d" % [save_path, CORRUPT_SUFFIX, index]
-			index += 1
-		return DirAccess.rename_absolute(save_path, archive) == OK
+	if not _read_file(save_path).is_valid() or _is_rejected_primary():
+		return _archive_primary()
 	if FileAccess.file_exists(backup_path) and DirAccess.remove_absolute(backup_path) != OK:
 		return false
 	return DirAccess.rename_absolute(save_path, backup_path) == OK
+
+
+func _is_rejected_primary() -> bool:
+	return not _rejected_primary.is_empty() and FileAccess.get_file_as_string(save_path).sha256_text() == _rejected_primary
+
+
+## Moves the unusable primary to the first free archive slot. When every slot
+## is taken, the oldest archive is dropped and the others shift down a slot.
+func _archive_primary() -> bool:
+	var archives: Array[String] = []
+	for index: int in MAX_CORRUPT_ARCHIVES:
+		archives.append(save_path + CORRUPT_SUFFIX + ("" if index == 0 else ".%d" % index))
+	if archives.all(FileAccess.file_exists):
+		if DirAccess.remove_absolute(archives[0]) != OK:
+			_warn("could not drop the oldest archive %s." % archives[0])
+		for index: int in range(1, archives.size()):
+			if DirAccess.rename_absolute(archives[index], archives[index - 1]) != OK:
+				_warn("could not shift the archive %s." % archives[index])
+	for archive: String in archives:
+		if not FileAccess.file_exists(archive):
+			return DirAccess.rename_absolute(save_path, archive) == OK
+	return false
 
 
 func _read() -> _Snapshot:
@@ -313,18 +348,24 @@ func _read_file(path: String) -> _Snapshot:
 	var snapshot: _Snapshot = _parse(FileAccess.get_file_as_string(path))
 	if not snapshot.is_valid():
 		return snapshot
-	if not _has_registered_sections(snapshot.sections):
+	if not _shares_a_registered_section(snapshot.sections):
 		return _Snapshot.new(
 			Status.INCOMPATIBLE,
-			"the save holds sections %s but this build registers %s." % [
+			"the save holds sections %s but this build registers none of them: %s." % [
 				snapshot.sections.keys(), _providers.keys(),
 			]
 		)
 	return snapshot
 
 
-func _has_registered_sections(sections: Dictionary) -> bool:
-	return sections.size() == _providers.size() and sections.has_all(_providers.keys())
+## BUG-D2: sections added or retired within one SAVE_VERSION do not make a save
+## foreign. A file that shares no section with the providers is not a save of
+## this game's state at all.
+func _shares_a_registered_section(sections: Dictionary) -> bool:
+	for section_id: StringName in _providers:
+		if sections.has(section_id):
+			return true
+	return false
 
 
 func _first_freed_provider() -> StringName:

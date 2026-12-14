@@ -34,6 +34,8 @@ func from_save(data: Dictionary) -> bool:
 
 `from_save()` receives the same values and types that `to_save()` returned. It replaces the state, replays nothing, and returns `true`. Returning anything else rejects the section and undoes the load.
 
+A save written before a provider existed has no section for it: that provider is not called and keeps its construction state. Sections no provider claims are ignored. See [section-set compatibility](../../../docs/contracts/core_save.md#section-set-compatibility).
+
 ## Tests
 
 ```bash
