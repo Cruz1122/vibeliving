@@ -247,8 +247,9 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 9, Tabla 14
 - Question: With which quality does a project start, and how much does a vibecoding miss lower it?
-- Resolution: A project starts at quality 85 and the client expects 80. Each vibecoding miss lowers it by 0.5. The interface shows the rounded value. Hits do not raise quality. Phrases of El Aserrador and the daily staff effect of OQ-38 are the other sources of change.
-- Reason: The GDD gives quality no starting value. At 0.5 per miss, a player with 70 % accuracy ends a 100-unit contract near quality 64, inside the graded band below the expected quality of an early contract. A 90-hit tool I contract at 90 % accuracy ends at 80.5, above it.
+- Resolution: A project starts at quality 100. Each vibecoding miss lowers it by 0.5. The interface shows the rounded value. Hits do not raise quality. Phrases of El Aserrador and the daily staff effect of OQ-38 are the other sources of change; quality never exceeds 100, so upward changes only recover lost quality.
+- Amendment (1.1): The start moved from 85 to 100. With per-contract expected quality of 70 to 90 (T-521), a start of 85 left difficulty-5 contracts (expecting 90) below expectation from the first minute. Starting perfect reads as "perfect until you make mistakes", and the expected quality is the difficulty knob.
+- Reason: The GDD gives quality no starting value. At 0.5 per miss from 100, a player with 70 % accuracy ends a 100-unit contract near quality 79, enough for difficulty 1 to 2 (expected 70 to 75) and short of difficulty 5 (expected 90). A 90-hit tool I contract at 90 % accuracy ends near 95.5, above every expectation.
 - Affects: CON-014, VIB-007
 
 ## Minigames

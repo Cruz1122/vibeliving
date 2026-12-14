@@ -116,7 +116,7 @@ func _test_every_status_round_trips() -> void:
 	for id: StringName in expected:
 		_check(restored.get_status(id) == expected[id], "%s comes back %s" % [id, expected[id]])
 	_check(restored.get_work_done(ACTIVE_ID) == 0.45, "work in progress comes back")
-	_check(restored.get_quality(ACTIVE_ID) == 72.5, "quality comes back")
+	_check(restored.get_quality(ACTIVE_ID) == 87.5, "quality comes back")
 	_check(restored.get_deadline_day(LATE_ID) == 2, "the deadline comes back")
 	_check(var_to_bytes(restored.to_save()) == var_to_bytes(saved), "the restored section is byte-identical")
 	_check(_emissions == 0, "restoring emits no contract or esteem signal")

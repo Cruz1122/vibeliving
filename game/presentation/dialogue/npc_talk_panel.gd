@@ -36,6 +36,7 @@ var _bank: NpcDialogueBankData
 var _choices: Array[NpcPlayerOptionData] = []
 var _accent := FALLBACK_NAME
 var _answered := false
+var _warnings: int = 0
 var _line_box: Control
 var _message_height: float = 0.0
 var _speaker: Label
@@ -90,12 +91,24 @@ func _ready() -> void:
 func open_bank(bank: NpcDialogueBankData, visit: int, accent: Color = FALLBACK_NAME) -> void:
 	_bank = bank
 	_choices.assign(bank.player_options if bank != null else [])
+	if _choices.size() > MAX_CHOICES:
+		_warn("NpcTalkPanel: bank '%s' offers %d options but only the first %d are shown." % [bank.character_id, _choices.size(), MAX_CHOICES])
 	_accent = readable_name(accent)
 	_answered = false
 	_set_line(Library.opening(bank, visit))
 	_show_choices()
 	show()
 	move_to_front()
+
+
+## Warnings pushed so far (tests).
+func get_warning_count() -> int:
+	return _warnings
+
+
+func _warn(message: String) -> void:
+	_warnings += 1
+	push_warning(message)
 
 
 ## Lifts a dark garment so the name still reads on the world.

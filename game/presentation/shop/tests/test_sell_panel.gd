@@ -39,6 +39,7 @@ func _initialize() -> void:
 	await _test_sale_flow()
 	await _test_hold_vs_changes()
 	await _test_subtle_palette()
+	await _test_key_follows_interact_binding()
 	await _test_escape()
 	await _test_keyboard_and_mouse()
 	await _test_refresh_keeps_selection()
@@ -60,11 +61,11 @@ func _test_assets_come_from_data() -> void:
 	_check(panel.get_asset_ids() == [&"desk_1", &"lamp_1"], "assets keep the received order")
 	var row: Control = panel.get_asset_row(&"desk_1")
 	_check(row.get_node("%Name").text == "Escritorio de prueba", "the row shows the name")
-	_check(row.get_node("%Price").text == "73 lukas", "the resale price is the received one, not computed")
+	_check(row.get_node("%Price").text == "73 lucas", "the resale price is the received one, not computed")
 	_check(row.get_node("%Action").get_text() == "Mantén E para vender", "the action reads Mantén E para vender")
 	_check(panel.get_asset_row(&"lamp_1").get_node("%Tag").text == "Nivel 2", "the optional level is shown")
 	panel.set_balance(-80)
-	_check(panel.get_node("%Balance").text == "−80 lukas", "a negative balance is shown")
+	_check(panel.get_node("%Balance").text == "−80 lucas", "a negative balance is shown")
 	panel.configure_shop(&"other", "Otra")
 	_check(panel.get_asset_ids().is_empty() and panel.get_node("%SellEmpty").visible, "configuring again clears the list and says so")
 	panel.free()
@@ -92,7 +93,7 @@ func _test_sale_flow() -> void:
 	await create_timer(HOLD).timeout
 	_mouse(center, false)
 	_check(_sales.size() == 1, "keeping the mouse down does not sell again")
-	_check(panel.get_asset_ids().size() == 2 and panel.get_node("%Balance").text == "200 lukas", "the asset and the balance stay until the owner updates them")
+	_check(panel.get_asset_ids().size() == 2 and panel.get_node("%Balance").text == "200 lucas", "the asset and the balance stay until the owner updates them")
 	panel.show_sale_result(&"desk_1", true)
 	_check(panel.get_notice() == "Vendiste Escritorio de prueba." and not panel.is_notice_error(), "an accepted sale is announced")
 	_check(panel.get_node("%NoticeText").text == panel.get_notice(), "as a line of text")
@@ -151,6 +152,23 @@ func _test_subtle_palette() -> void:
 	var close_focus: StyleBoxFlat = panel.get_node("%CloseButton").get_theme_stylebox(&"focus")
 	_check(close_focus.border_color.is_equal_approx(Palette.TEXT_MUTED) and close_focus.border_width_left == 2, "Cerrar has a thin light focus border, not yellow")
 	panel.free()
+
+
+func _test_key_follows_interact_binding() -> void:
+	print("- the key cap on the sell rows is the current interact binding")
+	var saved: Array[InputEvent] = InputMap.action_get_events(&"interact")
+	InputMap.action_erase_events(&"interact")
+	var rebound := InputEventKey.new()
+	rebound.physical_keycode = KEY_F
+	InputMap.action_add_event(&"interact", rebound)
+	var panel: Control = await _open()
+	var row: Control = panel.get_asset_row(&"desk_1")
+	_check(row.get_node("%Action").get_text() == "Mantén F para vender", "rebinding interact to F reads Mantén F para vender (got '%s')" % row.get_node("%Action").get_text())
+	panel.queue_free()
+	InputMap.action_erase_events(&"interact")
+	for event in saved:
+		InputMap.action_add_event(&"interact", event)
+	await process_frame
 
 
 func _test_escape() -> void:
@@ -271,7 +289,7 @@ func _test_state_before_ready() -> void:
 	panel.set_reduce_motion(true)
 	root.add_child(panel)
 	await process_frame
-	_check(panel.get_node("%Balance").text == "321 lukas" and panel.get_asset_row(&"desk_1") != null and panel.get_node("%ShopName").text == "Tienda de prueba", "the state set before _ready is shown")
+	_check(panel.get_node("%Balance").text == "321 lucas" and panel.get_asset_row(&"desk_1") != null and panel.get_node("%ShopName").text == "Tienda de prueba", "the state set before _ready is shown")
 	panel.free()
 	panel = (load(PANEL_PATH) as PackedScene).instantiate()
 	root.add_child(panel)

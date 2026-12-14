@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_close_hint(panel)
 	_test_unused_keys(panel)
 	await _test_valid_key(panel)
+	_test_overflow_warning(panel)
 
 	if _failures == 0:
 		print("PASS test_npc_talk_panel")
@@ -70,6 +71,14 @@ func _test_valid_key(panel: NpcTalkPanel) -> void:
 	_check(panel.try_number(KEY_2), "key 2 selects the second option and is consumed")
 	_check(line.text == "Reply 2", "the second option's reply is shown (got '%s')" % line.text)
 	_check(not panel.try_number(KEY_1), "a second answer while the reply shows is not consumed")
+
+
+func _test_overflow_warning(panel: NpcTalkPanel) -> void:
+	var before: int = panel.get_warning_count()
+	panel.open_bank(_bank(NpcTalkPanel.MAX_CHOICES), 0)
+	_check(panel.get_warning_count() == before, "a bank that fits the choices does not warn")
+	panel.open_bank(_bank(NpcTalkPanel.MAX_CHOICES + 1), 0)
+	_check(panel.get_warning_count() == before + 1, "a bank with more options than MAX_CHOICES warns when it is loaded")
 
 
 func _bank(option_count: int) -> NpcDialogueBankData:
