@@ -398,22 +398,32 @@ func _card_box(bg: Color, border: Color) -> StyleBoxFlat:
 	return style
 
 
+var _gradient_cache: Dictionary[String, GradientTexture2D] = {}
+
+
 ## Plain color for one stop; a soft diagonal gradient texture for more (III, IV).
 func _fill_box(stops: Array) -> StyleBox:
 	if stops.size() <= 1:
 		return _box(stops[0] if not stops.is_empty() else Color.WHITE, 0)
-	var gradient := Gradient.new()
-	var offsets := PackedFloat32Array()
-	for i in stops.size():
-		offsets.append(float(i) / float(stops.size() - 1))
-	gradient.offsets = offsets
-	gradient.colors = PackedColorArray(stops)
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.width = 256
-	texture.height = 256
-	texture.fill_from = Vector2.ZERO
-	texture.fill_to = Vector2.ONE
+	var parts := PackedStringArray()
+	for color: Color in stops:
+		parts.append(color.to_html(true))
+	var key := ",".join(parts)
+	var texture: GradientTexture2D = _gradient_cache.get(key)
+	if texture == null:
+		var gradient := Gradient.new()
+		var offsets := PackedFloat32Array()
+		for i in stops.size():
+			offsets.append(float(i) / float(stops.size() - 1))
+		gradient.offsets = offsets
+		gradient.colors = PackedColorArray(stops)
+		texture = GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.width = 256
+		texture.height = 256
+		texture.fill_from = Vector2.ZERO
+		texture.fill_to = Vector2.ONE
+		_gradient_cache[key] = texture
 	var box := StyleBoxTexture.new()
 	box.texture = texture
 	return box
