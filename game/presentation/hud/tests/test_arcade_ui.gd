@@ -30,6 +30,7 @@ func _initialize() -> void:
 	await _test_size(Vector2i(1280, 720), "1280x720")
 	await _test_size(Vector2i(960, 540), "960x540")
 	await _test_doom_credits_paths()
+	await _test_arcade_perf_invariants()
 	await create_timer(0.2).timeout
 	if _failures == 0:
 		print("PASS test_arcade_ui (%d checks)" % _checks)
@@ -350,6 +351,106 @@ func _test_doom_credits_paths() -> void:
 	await process_frame
 	_screen.session_end_requested.disconnect(end_cb)
 	_viewport.free()
+	await process_frame
+
+
+func _test_arcade_perf_invariants() -> void:
+	print("-- arcade perf invariants")
+	# 1. arcade_hud.gd: no refit or plate rebuild on repeated identical input; resize invalidates.
+	await _mount(Vector2i(1280, 720))
+	var hud: Control = _screen._hud
+	hud.visible = true
+	hud.set_cartridge(2)
+	await process_frame
+	var title_txt := "ÓRBITA NEÓN"
+	var status_txt := "Nivel 2/5"
+	var score_txt := "Nivel 2/5 · Alas · Doble salto · 3/6 · Caídas 0"
+	var hint_txt := "WASD mover · Espacio saltar"
+	hud.set_texts(title_txt, status_txt, score_txt, hint_txt)
+	await process_frame
+	_check(hud.has_method("get_fit_count") and hud.has_method("get_plate_redraw_count"),
+		"arcade_hud exposes fit and plate redraw counters")
+	if hud.has_method("get_fit_count") and hud.has_method("get_plate_redraw_count"):
+		var fits_before: int = hud.get_fit_count()
+		var redraws_before: int = hud.get_plate_redraw_count()
+		for _i in 40:
+			hud.set_texts(title_txt, status_txt, score_txt, hint_txt)
+		_check(int(hud.get_fit_count()) == fits_before,
+			"repeated identical set_texts() does not refit labels (%d -> %d)" % [fits_before, int(hud.get_fit_count())])
+		_check(int(hud.get_plate_redraw_count()) == redraws_before,
+			"repeated identical set_texts() does not queue readability plate redraws (%d -> %d)" % [redraws_before, int(hud.get_plate_redraw_count())])
+		hud.set_texts(title_txt, status_txt, score_txt + "!", hint_txt)
+		_check(int(hud.get_fit_count()) == fits_before + 1,
+			"changing one HUD label refits only that label (%d -> %d)" % [fits_before, int(hud.get_fit_count())])
+		_check(int(hud.get_plate_redraw_count()) == redraws_before + 1,
+			"changing score queues one plate redraw (%d -> %d)" % [redraws_before, int(hud.get_plate_redraw_count())])
+		var fits_before_resize: int = hud.get_fit_count()
+		_viewport.size = Vector2i(960, 540)
+		(_screen.get_parent() as Control).size = Vector2(960, 540)
+		await process_frame
+		_check(int(hud.get_fit_count()) > fits_before_resize,
+			"resizing the HUD invalidates fit cache and refits labels")
+		_check_label_fits(hud.score_label, "resized HUD score label still fits its frame")
+	var hud_source := FileAccess.get_file_as_string("res://game/presentation/hud/arcade/arcade_hud.gd")
+	var plate_idx := hud_source.find("func _draw_plate(")
+	var plate_body := hud_source.substr(plate_idx, 1200) if plate_idx >= 0 else ""
+	_check(not plate_body.contains("StyleBoxFlat.new()"),
+		"arcade_hud._draw_plate reuses a cached StyleBoxFlat instead of allocating per draw")
+	_viewport.free()
+	await process_frame
+
+	# 2. waste_arcade_2d.gd: preallocated enemy polygon and cached best_sq.
+	var arcade_2d_src := FileAccess.get_file_as_string("res://game/presentation/hud/arcade/waste_arcade_2d.gd")
+	var draw_idx := arcade_2d_src.find("func _draw(")
+	var draw_body := arcade_2d_src.substr(draw_idx, 1200) if draw_idx >= 0 else ""
+	_check(not draw_body.contains("PackedVector2Array(["),
+		"waste_arcade_2d._draw allocates no PackedVector2Array per enemy")
+	var survive_idx := arcade_2d_src.find("var best_sq")
+	var loop_idx := arcade_2d_src.find("for i in range(1, _enemies.size())", maxi(survive_idx, 0))
+	var loop_body := arcade_2d_src.substr(loop_idx, 260) if loop_idx >= 0 else arcade_2d_src
+	_check(survive_idx >= 0 and not loop_body.contains("distance_squared_to(nearest)"),
+		"waste_arcade_2d._survive caches best_sq instead of recomputing distance_squared_to(nearest)")
+	var arcade_2d: Control = load("res://game/presentation/hud/arcade/waste_arcade_2d.gd").new()
+	arcade_2d.size = Vector2(960, 540)
+	root.add_child(arcade_2d)
+	await process_frame
+	arcade_2d.start()
+	arcade_2d._enemies.append(Vector2(200, 200))
+	arcade_2d._enemies.append(Vector2(560, 262))
+	arcade_2d._cooldown = 0.0
+	arcade_2d.step(0.016, Vector2.ZERO)
+	await process_frame
+	_check(arcade_2d._shots.size() == 1 and arcade_2d._directions[0].x > 0.9,
+		"waste_arcade_2d fires toward the nearest enemy")
+	arcade_2d.stop()
+	arcade_2d.free()
+	await process_frame
+
+	# 3. waste_doom_menu.gd: redraw only when blink state or mode changes.
+	var doom_menu: Control = load("res://game/presentation/hud/arcade/waste_doom_menu.gd").new()
+	doom_menu.size = Vector2(960, 540)
+	root.add_child(doom_menu)
+	await process_frame
+	_check(doom_menu.has_method("get_redraw_requests"), "waste_doom_menu exposes redraw request counter")
+	if doom_menu.has_method("get_redraw_requests"):
+		doom_menu.time = 0.0
+		doom_menu._process(0.016)
+		var idle_start: int = doom_menu.get_redraw_requests()
+		for _i in 10:
+			doom_menu._process(0.016)
+		_check(int(doom_menu.get_redraw_requests()) == idle_start,
+			"waste_doom_menu does not redraw while blink state is unchanged (%d -> %d)" % [idle_start, int(doom_menu.get_redraw_requests())])
+		doom_menu._process(0.7)
+		_check(int(doom_menu.get_redraw_requests()) == idle_start + 1,
+			"waste_doom_menu redraws once when blink state flips (%d -> %d)" % [idle_start, int(doom_menu.get_redraw_requests())])
+		doom_menu.mode = "credits"
+		doom_menu._process(0.016)
+		var credits_start: int = doom_menu.get_redraw_requests()
+		for _i in 30:
+			doom_menu._process(0.05)
+		_check(int(doom_menu.get_redraw_requests()) == credits_start,
+			"waste_doom_menu does not redraw on static credits screen (%d -> %d)" % [credits_start, int(doom_menu.get_redraw_requests())])
+	doom_menu.free()
 	await process_frame
 
 
