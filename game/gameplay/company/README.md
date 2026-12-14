@@ -58,6 +58,7 @@ provisional employee rates, experience and quality values (#166).
 | `get_vitals_config() -> EmployeeVitalsConfig` | Injected balance rates | Provisional (#166). |
 | `set_player_room(room_id) -> void` | | Updates observation. Entering alone does not startle anyone. |
 | `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
+| `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. Used at 09:00 (`PAY_BOX_WARNING_HOUR`) to post Crews warnings via `OfficeCrews.publish_payroll_warnings` (GDD-D1). |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
 | `to_save() -> Dictionary` / `from_save(data) -> bool` | | Save provider (`docs/contracts/core_save.md`). Deep copies both ways. A restore emits nothing and charges nothing. |
@@ -75,7 +76,7 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
 | Signal | Meaning |
 |---|---|
 | `team_changed` | Anything the team view shows changed. Read the `get_*` methods again. |
-| `employee_resigned(employee_id)` | The last hire left after a second negative day in a row. |
+| `employee_resigned(employee_id)` | In physical offices (GDD-D1), the most recently hired overdue unpaid employee left at day change (at most one per day); in legacy non-physical mode, the last hire left after a second negative day in a row. |
 
 ## Rules
 
@@ -97,12 +98,21 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    ahead is kept) and the new save does not write them.
    **Eligibility.** Nobody produces below level I: a station in contingency
    (tier 0) leaves its developer idle (EMP-009, OQ-03).
-   **Physical offices, staff.** Each employee has a pay box. A desk that is no
-   longer ready (a chair or computer was picked up) unseats its employee, who
-   stops being paid from the box; the balance stays for the next seat.
-   `acknowledge_pay` only clears the notice (`get_pay_box().missed` reads
-   negative); the missed day keeps counting, so the next unpaid settlement
-   resigns the employee and refunds the box. A save keeps this as
+   **Physical offices, staff (GDD-D1).** Shipped physical offices use a
+   per-employee prepaid pay box instead of the legacy OQ-01/OQ-04 automatic
+   obligation charge: `deposit_pay` spends available cash via `try_purchase`
+   and never pushes the balance negative (an Enterprise operations
+   administrator auto-funds daily deficits from company cash). A seated
+   employee whose box is unpaid for the day cannot work, and at 09:00
+   (`PAY_BOX_WARNING_HOUR`) Crews posts a warning naming the employee and the
+   day deadline. A desk that is no longer ready (a chair or computer was picked
+   up) unseats its employee, who stops being paid from the box; the balance
+   stays for the next seat. `acknowledge_pay` only clears the notice
+   (`get_pay_box().missed` reads negative); the missed day keeps counting. At a
+   day change, if pay boxes remain unpaid from an earlier missed day, only the
+   most recently hired overdue unpaid employee resigns, one per day
+   (`MAX_PAY_BOX_RESIGNATIONS_PER_DAY = 1`), refunding any partial box balance
+   and keeping project work (ECO-014, OQ-04). A save keeps this as
    `acknowledged` next to `missed`; a v1.0.0 negative `missed` loads as an
    acknowledged day, and a missing flag means not acknowledged. An invalid pay
    box rejects the whole section with a warning naming the box.
@@ -110,9 +120,12 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    300 and 1,000 lucas. Levels I and II from Freelancer, III from Startup, IV
    from Enterprise.
 3. **Day change.** `advance_day(day)` runs once per day: quality deltas, then
-   payroll with `charge_obligation` (it may leave the balance negative), then
-   unpaid-day stress, renewals, resignations and the night. A day already
-   settled, also after a load, changes nothing.
+   payroll (in physical offices, `fund_operational_payroll` + `_settle_pay_boxes`
+   under GDD-D1, never creating debt and resigning at most one newest overdue
+   unpaid employee per day; in the legacy non-physical path, `charge_obligation`
+   which may leave the balance negative), then unpaid-day stress, renewals,
+   legacy resignations and the night. A day already settled, also after a load,
+   changes nothing.
 4. **Hiring (#119).** Needs Startup and a free staff station. Startup offers
    juniors and intermediates; seniors appear in Enterprise (OQ-36). Enterprise
    also hires the `coordination` and `acquisition` roles from #124: the meeting
@@ -138,9 +151,12 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    floor ends it (EMP-015, EMP-016). Entering the room alone is not enough: the
    employee stays distracted, at the distracted output factor, until
    `startle_employee` runs at proximity. A boss on another floor never triggers it.
-7. **Resignation.** From the second day in a row that ends with a negative
-   balance, the last hire resigns, one per day. The project keeps its work and
-   the station is free.
+7. **Resignation.** In physical offices (GDD-D1, ECO-014, OQ-04), when pay
+   boxes stay unpaid at a subsequent day change, only the most recently hired
+   overdue unpaid employee resigns, one per day (refunding any partial box
+   balance). In the legacy non-physical mode, from the second day in a row that
+   ends with a negative balance, the last hire resigns, one per day. In both
+   modes the project keeps its work and the station is free.
 8. **Employee bars (#166).** Each worked hour, on the same ids as the player:
    dopamine −4, sleep +4, stress +1; a late project raises stress +3 instead of
    +1; a distracted hour raises dopamine +8 and lowers stress −2; rumination +5

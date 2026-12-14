@@ -4546,6 +4546,8 @@ func _on_staff_project_finished(project: StringName, employee: StringName) -> vo
 func _send_staff_update(hour: int) -> void:
 	if not _crews_available():
 		return
+	if hour == CompanyState.PAY_BOX_WARNING_HOUR:
+		_show_staff_messages(_office_crews.publish_payroll_warnings(session.clock.get_day(), company.get_unpaid_pay_boxes()))
 	var staff := _active_crews_staff()
 	_show_staff_messages(_office_crews.advance(staff))
 	var active: Array[Dictionary] = []

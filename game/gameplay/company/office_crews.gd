@@ -78,6 +78,40 @@ func advance(active_staff: Array[Dictionary]) -> Array[Dictionary]:
 	return []
 
 
+## Posts one Crews warning per seated employee whose pay box is unpaid at 09:00
+## (GDD-D1, ECO-014, OQ-04), naming the employee and the day deadline.
+func publish_payroll_warnings(day: int, unpaid: Array[Dictionary]) -> Array[Dictionary]:
+	var sent: Array[Dictionary] = []
+	for entry: Dictionary in unpaid:
+		var emp_id: StringName = entry.get("id", &"")
+		if emp_id == &"":
+			continue
+		var event_id := StringName("payroll_warning_%s_%d" % [emp_id, day])
+		if _events.has(event_id):
+			continue
+		_events.append(event_id)
+		while _events.size() > MAX_EVENTS:
+			var expired_event: StringName = _events.pop_front()
+			_pending = _pending.filter(func(item: Dictionary) -> bool: return item["event_id"] != expired_event)
+		var emp_name: String = str(entry.get("display_name", "Equipo"))
+		var deficit: int = int(entry.get("deficit", entry.get("salary", 0)))
+		var missed_day: int = int(entry.get("missed_day", 0))
+		var body: String = (
+			"%s tiene la caja de nómina sin fondos (faltan %d lucas). Deposita antes del cierre del día %d o habrá renuncia en el cambio de día."
+			% [emp_name, deficit, day]
+		) if missed_day > 0 else (
+			"%s tiene la caja de nómina sin fondos (faltan %d lucas). Deposita antes del cierre del día %d para que trabaje hoy."
+			% [emp_name, deficit, day]
+		)
+		var warning := _message(emp_name, body, event_id)
+		warning["kind"] = &"payroll_warning"
+		sent.append(warning)
+		_messages.append(warning.duplicate(true))
+	while _messages.size() > MAX_MESSAGES:
+		_messages.pop_front()
+	return sent.duplicate(true)
+
+
 func get_messages() -> Array[Dictionary]:
 	return _messages.duplicate(true)
 

@@ -112,11 +112,11 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-04 Salaries, settlement, and unpaid payroll
 
 - State: Closed
-- Basis: GDD proposal, extended by the catalog
+- Basis: GDD proposal, extended by the catalog (amended by GDD-D1)
 - Source: Tabla 11, Tabla 33
 - Question: What are the salaries, the settlement period, and the policy that removes employees when payroll is unpaid?
-- Resolution: Salaries are 150 lucas per day for a junior, 300 for an intermediate, and 550 for a senior. The game settles payroll at each day change for the day worked, which is the GDD proposal. The charge always applies. A day change that leaves the balance negative after settlement counts as an unpaid day, and Crews warns the player. From the second unpaid day in a row, each unpaid day makes the most recently hired employee resign.
-- Reason: A gradual loss keeps the operation recoverable, which the GDD requires. The salaries make a staff that works profitable and a staff that never works a loss, as the balance baseline checks.
+- Resolution: Salaries are 150 lucas per day for a junior, 300 for an intermediate, and 550 for a senior. In physical offices (the shipped game, GDD-D1), payroll uses a per-employee prepaid pay box on each seated desk rather than automatic debt-creating settlement: deposits use `try_purchase` (payroll never pushes the company balance negative, diverging from the original OQ-01/OQ-04 auto-charge text, which remains only in the legacy non-physical test path). An Enterprise operations administrator auto-funds daily deficits from company cash. While a seated employee's pay box is unpaid for the day, that employee does not work, and at 09:00 Crews posts a warning naming the employee and the day deadline. At a day change, an unpaid pay box records a missed day; if pay boxes stay unpaid at a subsequent day change, only the most recently hired overdue unpaid employee resigns, one per day (refunding any partial box balance and keeping completed project work).
+- Reason: Physical pay boxes make Startup payroll tangible on the office floor and teach the value of an Enterprise operations administrator, while the 09:00 Crews warning and one-per-day newest-first resignation preserve the recoverable gradual loss required by the GDD. The salaries make a staff that works profitable and a staff that never works a loss, as the balance baseline checks.
 - Affects: ECO-013, ECO-014, EMP-003
 
 ### OQ-05 Prices

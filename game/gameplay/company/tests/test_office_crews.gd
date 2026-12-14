@@ -38,6 +38,14 @@ func _initialize() -> void:
 	_check(bounded_restore.from_save(bounded.to_save()), "event eviction keeps pending save valid")
 	_check(bounded.to_save()["pending"].is_empty(), "evicted events remove stale pending entries")
 	_check(crews.publish(&"e3", &"idle", {}, [], {}).is_empty(), "no active staff means no message")
+	var pay_crews = OfficeCrewsScript.new()
+	var unpaid: Array[Dictionary] = [{"id": &"employee_1", "display_name": "Ana", "salary": 150, "balance": 50, "deficit": 100, "day": 2, "missed_day": 0}]
+	var warned: Array[Dictionary] = pay_crews.publish_payroll_warnings(2, unpaid)
+	_check(warned.size() == 1 and warned[0]["id"] == &"payroll_warning_employee_1_2" and warned[0]["notify"], "unpaid payroll warning posts once with notify")
+	_check(warned[0]["body"].contains("Ana") and warned[0]["body"].contains("día 2"), "payroll warning names employee and deadline")
+	_check(pay_crews.publish_payroll_warnings(2, unpaid).is_empty(), "payroll warning deduplicates on the same day")
+	var pay_restore = OfficeCrewsScript.new()
+	_check(pay_restore.from_save(pay_crews.to_save()) and pay_restore.get_messages().size() == 1, "payroll warning survives save round trip")
 	if failures == 0:
 		print("test_office_crews: all checks passed")
 	quit(1 if failures else 0)

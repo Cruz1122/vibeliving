@@ -105,8 +105,9 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Status: Confirmed
 - Source: §2.3, Tabla 11, Tabla 33, Tabla 43
 - Description: Each employee has a salary that depends on profile and level. The game charges salaries on their own period. The proposed period is a daily settlement. The amounts and the period are configurable and have no final values.
-- Acceptance: With daily settlement, each day change charges the sum of the salaries of the employees on staff.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily settlement at 150, 300, and 550 lucas. From the second unpaid day in a row, the newest employee resigns at each day change with a negative balance.
+- Acceptance: With daily settlement, each seated employee's pay box settles its daily salary at day change (or immediately upon deposit for the current day).
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily salaries are 150, 300, and 550 lucas for junior, intermediate, and senior.
+- Amendment (GDD-D1, 2026-12-14): Physical offices use per-employee prepaid pay boxes (`deposit_pay` via `try_purchase`, never creating debt; an Enterprise operations administrator auto-funds deficits from company cash). An employee whose pay box is unpaid for the day does not work, and at 09:00 Crews posts a warning naming the employee and the day deadline.
 
 ### ECO-014 Unpaid payroll removes staff
 
@@ -114,7 +115,8 @@ This file lists the requirements for money, obligations, non-payment, resale, an
 - Source: §2.3, §2.3.2, Tabla 12, Figura 6
 - Description: When the balance cannot sustain agents or salaries, the game reduces services and employees according to a payroll policy, and the player works again at minimum capacity. The policy that decides which employees leave and when is not defined in the GDD.
 - Acceptance: A save that cannot cover payroll loses employees according to the configured policy and keeps the work those employees already produced.
-- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): Daily settlement at 150, 300, and 550 lucas. From the second unpaid day in a row, the newest employee resigns at each day change with a negative balance.
+- Resolution [OQ-04](16_resolved_questions.md#oq-04-salaries-settlement-and-unpaid-payroll): From the second unpaid day change in a row, only the most recently hired unpaid employee resigns, one per day.
+- Amendment (GDD-D1, 2026-12-14): In physical offices, an employee whose pay box misses a day-change settlement is marked unpaid; if pay boxes stay unpaid on a subsequent day change, only the most recently hired overdue unpaid employee resigns (one per day), refunding any partial pay-box balance and keeping completed project work. Acknowledging the notice does not reset the unpaid day count.
 
 ### ECO-015 Food is paid at purchase and is not survival
 
