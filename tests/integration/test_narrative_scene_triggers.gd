@@ -404,7 +404,7 @@ func _test_legacy_section() -> void:
 	_check(flow.is_scene_completed(&"S01"), "a legacy run has seen S01")
 	_check(flow.is_scene_completed(&"S02"), "a legacy profile with an offer completes S02")
 	_check(not flow.is_scene_completed(&"S04"), "a legacy run has not seen S04")
-	_check(ui.get_node("MissionTracker").get_title_text() == "El teléfono del desempleo",
+	_check(ui.get_node("MissionTracker").get_title_text() == "El celular del desempleo",
 		"a legacy save bootstraps the mission chain")
 	await _interact(app, &"bed")
 	await process_frame
