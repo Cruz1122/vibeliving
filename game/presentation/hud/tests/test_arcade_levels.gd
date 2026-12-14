@@ -59,10 +59,11 @@ func _test_arena_levels_and_caps() -> void:
 	for cleared in range(1, 6):
 		if cleared == 1:
 			_open_arena_offer(arena)
-			_check(arena._relic_active and arena._relics[0].visible and not arena._relics[1].visible,
+			_check(arena._relic_active and arena._relics.size() == 1 and arena._relics[0].visible,
 				"the boss drops one relic on the floor")
-			_check(not arena.is_choosing() and arena.get_level() == 1 and arena.get_power_ups() == 0,
-				"the relic does not open a choice or apply itself")
+			_check(not arena.has_method("is_choosing") and not arena.has_method("choose_upgrade")
+				and arena.get_level() == 1 and arena.get_power_ups() == 0,
+				"the relic auto-pickups without choice UI and waits for walk-over")
 			var before: Vector3 = arena._hero.position
 			arena.step(0.05, Vector2(1, 0))
 			_check(arena._hero.position.distance_to(before) > 0.05 and arena._relic_active,
@@ -226,6 +227,11 @@ func _test_orbit_levels_and_evolution() -> void:
 	_check(orbit.get_level() == 5, "a finished course stays at level 5")
 	_check(orbit._checkpoint == 9, "the last level checkpoint is on the final platform (%d)" % orbit._checkpoint)
 	_check(orbit.get_child_count() == orbit_nodes, "the orbit levels reuse their nodes (%d)" % orbit.get_child_count())
+	orbit.start(screen._camera)
+	_check(screen._camera.environment != null, "start() installs the orbit environment")
+	orbit.hide()
+	orbit.stop()
+	_check(screen._camera.environment == null, "stop() clears the camera environment even while hidden")
 	orbit.start(screen._camera)
 	_check(orbit.get_level() == 1 and not orbit.is_finished() and not orbit._wings.visible, "restarting Órbita Neón returns to the core")
 	_check(orbit._checkpoint == 0 and orbit._ball.position.is_equal_approx(Vector3(0, 0.35, 0)), "restarting the orbit clears the old level-5 checkpoint")

@@ -52,6 +52,7 @@ func from_save(data: Dictionary) -> bool
 | Member | Returns | Meaning |
 |---|---|---|
 | `get_status() -> SaveService.Status` | See the table below. | Verdict on the file on disk for the providers registered now. |
+| `get_checkpoint_source() -> StringName` | `&"primary"` or `&"backup"` | Rechecks the current files using the same selection as `get_status()` and `load_game()`. The title can warn about recovery before Continue or report the restored day after a successful load. |
 | `can_continue() -> bool` | `get_status() == Status.READY` | The menu shows Continue exactly when this is `true`. |
 | `save_now() -> Error` | `OK`, or an error from the [errors table](#errors-and-failures). | Saves every section as one transaction. |
 | `load_game() -> Error` | `OK`, or an error from the errors table. | Restores every section. It refuses every status but `READY`. |
@@ -72,7 +73,9 @@ Both signals are emitted synchronously, before `save_now()` returns. They exist 
 
 `get_status()` warns in the log with the cause for `CORRUPT` and `INCOMPATIBLE`. The text the player reads belongs to R4 and R5.
 
-The service never deletes a save. A new game replaces the file at its first save.
+The service prefers a compatible `READY` or `FINISHED` primary. A finished run stays closed even if the backup is playable. If the primary is missing, the backup determines the status. If the primary is `CORRUPT` or `INCOMPATIBLE`, only a `READY` backup overrides that verdict. If neither file exists, the status is `NO_SAVE` and the source defaults to `&"primary"`.
+
+Loading a backup leaves both files untouched. A save with `finished = true` also overwrites the backup with the finished checkpoint, so a damaged primary after the credits cannot reopen the pre-ending run (OQ-35). If that write fails, the service warns and keeps the save. A new game replaces the file at its first save.
 
 ## Invariants
 
@@ -88,10 +91,10 @@ The service never deletes a save. A new game replaces the file at its first save
 A save replaces the previous one in this order, so that no step leaves the disk without a valid save and no rename has to replace an existing file:
 
 1. Write `save_path + ".tmp"` and read it back.
-2. If the save in place is valid, delete the old backup and rename the save to `.bak`. If it is damaged, delete it and keep the backup.
+2. Check the primary's format, integrity, version, and registered sections just as for a load. For `READY` or `FINISHED`, delete the old backup and rename the primary to `.bak`. For `CORRUPT` or `INCOMPATIBLE`, keep the backup and move the primary to `.corrupt` for diagnosis. If that name is taken, use `.corrupt.1`, `.corrupt.2`, and so on. If the move fails, abort the save. A missing primary leaves the backup untouched.
 3. Rename `.tmp` to `save_path`.
 
-The reader uses the backup only when `save_path` does not exist. It never reads `.tmp`.
+The reader never selects `.tmp` or a `.corrupt` archive.
 
 ### File format, version 1
 
@@ -159,8 +162,6 @@ Consumers respond to a failed load as they do to `CORRUPT`: stay in the menu, wa
 
 Known limits:
 
-- When the save is missing and the backup stands in for it, the game continues from the previous save without telling the player.
-- When the save is damaged, the status is `CORRUPT` even if the backup is valid. The backup stays on disk until the next save moves a valid save over it, and the service does not load it by itself. Whether the menu should offer it is an open decision for R5.
 - The service does not force the operating system to flush the file to the disk. A power cut right after a save can lose that save.
 - Undoing a rejected load depends on each provider accepting its own earlier state. A provider that was freed during the load cannot be put back.
 
@@ -172,7 +173,7 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 - [x] Three loads of one save give the same balance and the same processed obligations, and replaying the saved day charges nothing.
 - [x] Damaged, truncated, binary and foreign files give `CORRUPT`, restore nothing, and print no engine error.
 - [x] Another version and another set of sections give `INCOMPATIBLE`.
-- [x] A failed save and an interrupted save leave the previous save loadable, and a damaged save never replaces the backup.
+- [x] A failed or interrupted save leaves the previous save loadable. A damaged or incompatible primary neither hides nor replaces a playable backup. The service reports the source and keeps finished runs closed, even when the first finished save is damaged.
 - [x] A rejected section undoes the load and reports it.
 - [x] A finished run gives `FINISHED` and cannot be loaded.
 - [x] A clock stub that emits `day_changed(day)` saves the day after it was processed.

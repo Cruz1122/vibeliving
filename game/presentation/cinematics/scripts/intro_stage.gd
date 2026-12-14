@@ -746,7 +746,7 @@ func _stage_shot() -> void:
 
 
 func _set_actor_visible(actor: Dictionary, shown: bool) -> void:
-	(actor["root"] as Node3D).visible = shown
+	(actor["root"] as Node3D).visible = shown and not actor.get("absent", false)
 
 
 func _animate_desk(d: Dictionary) -> void:
