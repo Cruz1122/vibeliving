@@ -131,6 +131,7 @@ func _initialize() -> void:
 	_test_wellbeing_applies_after_the_ramp_floor()
 	_test_zone_never_drops_below_five_percent()
 	_test_flat_contract_keeps_the_base_ramp()
+	_test_higher_tools_widen_the_zone()
 
 	if _failures == 0:
 		print("PASS test_vibecoding_session")
@@ -935,6 +936,40 @@ func _test_flat_contract_keeps_the_base_ramp() -> void:
 		_hit(other)
 	_check(other.get_crossing_seconds() < 2.0 and other.get_effective_zone_ratio() < 0.2, "any other contract ramps as before")
 	_check(not VibecodingSessionScript.new(_config_with("flat_contract_ids", "intro")).is_configured(), "flat_contract_ids must be an array")
+
+
+## VIB-019 / T-525: a higher tool tier gives an equal or wider zone.
+func _test_higher_tools_widen_the_zone() -> void:
+	var factors: Dictionary = {&"contingency": 1.0, &"i": 1.0, &"ii": 1.1, &"iii": 1.2, &"iv": 1.3}
+	var tiers: Array[StringName] = [&"contingency", &"i", &"ii", &"iii", &"iv"]
+	var zones: Array[float] = []
+	for tier: StringName in tiers:
+		var session: VibecodingSession = _new_session({"zone_factors": factors})
+		session.start(CONTRACT_ID, STATION, StubContract.new(10000.0), tier, 1)
+		zones.append(session.get_effective_zone_ratio())
+	for index: int in range(1, zones.size()):
+		_check(zones[index] >= zones[index - 1], "zone of tool %s is not narrower than %s" % [tiers[index], tiers[index - 1]])
+	_check(is_equal_approx(zones[1], 0.2) and is_equal_approx(zones[4], 0.2 * 1.3), "tool IV widens the base zone by its factor")
+
+	var ramped: VibecodingSession = _new_session({"zone_factors": factors, "zone_shrink_factor": 0.5})
+	ramped.start(CONTRACT_ID, STATION, StubContract.new(10000.0), &"iv", 1)
+	for hit: int in range(10):
+		_hit(ramped)
+	_check(is_equal_approx(ramped.get_effective_zone_ratio(), 0.08 * 1.3), "the factor multiplies the ramped zone, floor included")
+	ramped.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(ramped.get_effective_zone_ratio(), 0.08 * 1.3 * 0.70), "the wellbeing penalty still applies after the tool factor")
+	ramped.set_state_modifiers(_state({}, true))
+	_check(is_equal_approx(ramped.get_effective_zone_ratio(), 1.0), "the buff still fills the whole bar")
+
+	var wide: VibecodingSession = _new_session({"zone_ratio": 0.9, "zone_factors": {&"iv": 2.0}})
+	wide.start(CONTRACT_ID, STATION, StubContract.new(10000.0), &"iv", 1)
+	_check(is_equal_approx(wide.get_effective_zone_ratio(), 1.0), "the zone never exceeds the bar")
+
+	var legacy: VibecodingSession = _new_session()
+	legacy.start(CONTRACT_ID, STATION, StubContract.new(10000.0), &"iv", 1)
+	_check(is_equal_approx(legacy.get_effective_zone_ratio(), 0.2), "a config without zone_factors keeps the zone")
+	_check(not VibecodingSessionScript.new(_config_with("zone_factors", {&"i": 0.0})).is_configured(), "a zone factor must be positive")
+	_check(not VibecodingSessionScript.new(_config_with("zone_factors", [1.0])).is_configured(), "zone_factors must be a dictionary")
 
 
 func _hit(session: VibecodingSession) -> bool:

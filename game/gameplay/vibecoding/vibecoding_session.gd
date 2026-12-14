@@ -60,6 +60,8 @@ var _contract: Object = null
 var _contract_id: StringName = &""
 var _station_id: StringName = &""
 var _tool_factor: float = 1.0
+## Zone width multiplier of the selected tool (VIB-019); 1.0 without zone_factors.
+var _tool_zone_factor: float = 1.0
 var _team_factor: float = 1.0
 var _modifiers: StateModifiers = StateModifiers.new()
 var _rng: RandomNumberGenerator
@@ -121,13 +123,13 @@ func get_station_id() -> StringName:
 
 
 ## Current effective zone width as a ratio of the bar: the ramp (already held at
-## `min_zone_ratio`) times the state modifiers, never below the modifiers' own
+## `min_zone_ratio`) times the tool's `zone_factors` entry, then the state modifiers, never below the modifiers' own
 ## floor nor wider than the bar. The wellbeing penalty comes after the ramp
 ## floor, so stress and sleep still narrow a zone the ramp has spent.
 func get_effective_zone_ratio() -> float:
 	if not _is_configured:
 		return BAR_MIN
-	return _modifiers.apply_zone(_zone_ratio)
+	return _modifiers.apply_zone(_zone_ratio * _tool_zone_factor)
 
 
 ## Seconds the indicator takes to cross the bar once: the ramp of this session
@@ -229,6 +231,7 @@ func start(
 	_contract_id = contract_id
 	_station_id = station_id
 	_tool_factor = float(_config["tool_factors"][tool_level])
+	_tool_zone_factor = float(_config.get("zone_factors", {}).get(tool_level, 1.0))
 	_team_factor = float(_config["team_factors"][team_level])
 	_streak = 0
 	_buff_crossing = NO_CROSSING
@@ -456,6 +459,14 @@ func _validate_config() -> bool:
 	if not (_config["team_factors"] is Dictionary) or _config["team_factors"].is_empty():
 		push_warning("%s: team_factors must be a non-empty dictionary" % WARNING_PREFIX)
 		return false
+	if _config.has("zone_factors"):
+		if not (_config["zone_factors"] is Dictionary):
+			push_warning("%s: zone_factors must be a dictionary" % WARNING_PREFIX)
+			return false
+		for factor: Variant in _config["zone_factors"].values():
+			if float(factor) <= 0.0:
+				push_warning("%s: every zone factor must be positive" % WARNING_PREFIX)
+				return false
 	if _config.has("flat_contract_ids") and not (_config["flat_contract_ids"] is Array):
 		push_warning("%s: flat_contract_ids must be an array" % WARNING_PREFIX)
 		return false

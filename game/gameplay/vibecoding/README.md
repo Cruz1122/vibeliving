@@ -31,7 +31,7 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 | `finish(reason: StringName = REASON_LEFT) -> bool` | `true` when an active session stopped | Keeps the work and quality already applied. |
 | `is_active() -> bool` | session open | |
 | `get_contract_id() / get_station_id()` | `StringName` | Identify the running session. |
-| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()` on the ramped zone (held at `min_zone_ratio`): floor `0.05` (the whole bar, centered, in the buff), never wider than the bar. |
+| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()` on the ramped zone (held at `min_zone_ratio`) times the tool tier's optional `zone_factors` entry (`ToolTierData.zone_factor`, 1.0 to 1.3, VIB-019): floor `0.05` (the whole bar, centered, in the buff), never wider than the bar. |
 | `get_crossing_seconds() -> float` | seconds one sweep takes now | The ramp, floored at `min_crossing_seconds` (0.9 s in the shipped data), times the state sweep multiplier (`x1.3` in the buff). |
 | `get_zone_center() -> float` | center of the zone | Moved inward as needed, so the whole zone always fits in the bar. |
 | `get_zone_bounds() -> Vector2` | inclusive `[start, end]` on the bar | Always inside `[0.0, 1.0]`; use it to draw the zone. |

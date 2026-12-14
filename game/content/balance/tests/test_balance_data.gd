@@ -134,6 +134,18 @@ func _test_tools(tools: Array[ToolTierData]) -> void:
 
 	_check(actual_prices == expected_prices, "exact GDD tool prices are [80, 150, 300, 1000], got %s" % str(actual_prices))
 
+	# VIB-019: each higher tier has an equal or wider zone than the one below.
+	var previous_zone := 0.0
+	for tier_num: int in range(0, 5):
+		if not by_tier.has(tier_num):
+			continue
+		var zone_factor: float = (by_tier[tier_num] as ToolTierData).zone_factor
+		_check(zone_factor >= ToolTierData.MIN_ZONE_FACTOR and zone_factor <= ToolTierData.MAX_ZONE_FACTOR, "tool zone_factor is bounded: tier %d" % tier_num)
+		_check(zone_factor >= previous_zone, "tool zone_factor is monotonic (VIB-019): tier %d" % tier_num)
+		previous_zone = zone_factor
+	_check(is_equal_approx((by_tier[1] as ToolTierData).zone_factor, 1.0), "tier I keeps the base zone")
+	_check((by_tier[4] as ToolTierData).zone_factor > (by_tier[1] as ToolTierData).zone_factor, "tier IV has a wider zone than tier I")
+
 
 func _test_computers(computers: Array[ComputerTierData]) -> void:
 	_check(computers.size() == 4, "expected 4 computer tiers, got %d" % computers.size())

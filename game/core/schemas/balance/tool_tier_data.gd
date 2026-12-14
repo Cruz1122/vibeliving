@@ -5,6 +5,8 @@ extends Resource
 
 const MIN_WORK_FACTOR: float = 0.01
 const MAX_WORK_FACTOR: float = 20.0
+const MIN_ZONE_FACTOR: float = 0.5
+const MAX_ZONE_FACTOR: float = 2.0
 const VALID_STAGES: Array[StringName] = [&"always", &"freelancer", &"startup", &"enterprise"]
 
 ## Canonical stable identifier for this tool tier.
@@ -17,6 +19,8 @@ const VALID_STAGES: Array[StringName] = [&"always", &"freelancer", &"startup", &
 @export_range(0, 100000, 1, "or_greater") var price_per_5_days: int = 0
 ## Positive bounded work-per-hit multiplier (VIB-016).
 @export_range(0.01, 20.0, 0.05) var work_factor: float = 1.0
+## Multiplier of the timing-bar zone width (VIB-019): equal or wider at each higher tier.
+@export_range(0.5, 2.0, 0.05) var zone_factor: float = 1.0
 ## Minimum progression stage required to select this tool (&"always", &"freelancer", &"startup", &"enterprise").
 @export var min_stage: StringName = &"freelancer"
 ## True only for the free fallback mode used when a station has no active subscription (OQ-03).

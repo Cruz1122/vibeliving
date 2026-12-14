@@ -55,7 +55,7 @@ the bar.
 
 ```
 work per hit  = hit_work_units x tool x equipment x work_capacity x consumable x buff x dopamine
-zone          = max(max(ramp_zone, min_zone_ratio) x stress x sleep, 0.05)
+zone          = max(max(ramp_zone, min_zone_ratio) x tool_zone x stress x sleep, 0.05)
 zone in buff  = 1.0 (whole bar, centered)
 sweep seconds = ramp_sweep (x1.3 during the buff)
 phrase        = 8 + communication + dopamine + buff - stress - sleep_or_psychosis, at least 3

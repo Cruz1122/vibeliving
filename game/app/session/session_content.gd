@@ -112,8 +112,10 @@ static func _in_band(phrase: AserradorPhraseData, band: DifficultyVocabularyTier
 
 func vibecoding_config() -> Dictionary:
 	var factors: Dictionary[StringName, float] = {}
+	var zone_factors: Dictionary[StringName, float] = {}
 	for tool: ToolTierData in TOOLS:
 		factors[StringName(str(tool.tier))] = tool.work_factor
+		zone_factors[StringName(str(tool.tier))] = tool.zone_factor
 	# OQ-18, OQ-26 and OQ-52. Values still provisional in the GDD catalog.
 	# The sweep starts at the approved 2 s and shortens on every hit; the zone
 	# narrows on every hit. Both ramps are session-long and clamp at their floor
@@ -129,6 +131,8 @@ func vibecoding_config() -> Dictionary:
 		"flat_contract_ids": [INTRO.id],
 		"hit_work_units": 1.0,
 		"tool_factors": factors,
+		# VIB-019: a higher tool tier widens the zone (PROVISIONAL, R5).
+		"zone_factors": zone_factors,
 		"team_factors": {1: LAPTOP.equipment_factor},
 		# 19_state_modifiers.md, section 4. Stress and sleep zone penalties live
 		# in StateModifiers.
