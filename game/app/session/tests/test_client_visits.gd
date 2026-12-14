@@ -7,7 +7,6 @@ extends SceneTree
 const MAP := preload("res://game/world/environment/model_playtest_map.tscn")
 const STREET := preload("res://game/world/environment/freelancer_street.tscn")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
-const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const DAY := 2
 
 var _failures := 0
@@ -98,10 +97,10 @@ func _visitor_route_reaches_door_passage(world: Node) -> void:
 		return
 	var passage: Area3D
 	for area: Area3D in door.find_children("*", "Area3D", true, false):
-		if area.collision_mask == CollisionLayers.CHARACTERS:
+		if area.is_in_group(&"door_passage"):
 			passage = area
 			break
-	_check(passage != null, "the startup door exposes its character passage")
+	_check(passage != null, "the startup door marks its passage for visitor routing")
 	if passage == null:
 		return
 	var shape: CollisionShape3D
