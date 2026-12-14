@@ -111,8 +111,8 @@ func _check_collision_hygiene(map: Node3D) -> void:
 				shapes.append(child as CollisionShape3D)
 		if shapes.size() != 1:
 			issues.append("%s has %d collision shapes" % [mesh.name, shapes.size()])
-		elif shapes[0].shape is ConcavePolygonShape3D and not (shapes[0].shape as ConcavePolygonShape3D).backface_collision:
-			issues.append("%s does not keep two-sided trimesh collision" % mesh.name)
+		elif shapes[0].shape is ConcavePolygonShape3D and (shapes[0].shape as ConcavePolygonShape3D).backface_collision:
+			issues.append("%s unexpectedly uses two-sided trimesh collision" % mesh.name)
 		elif shapes[0].shape is not ConcavePolygonShape3D and shapes[0].shape is not BoxShape3D:
 			issues.append("%s does not use a wall collision shape" % mesh.name)
 	_check(wall_mesh_count > 0, "StartupOffice contains facade or roof meshes")

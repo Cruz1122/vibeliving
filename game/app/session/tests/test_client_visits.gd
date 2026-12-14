@@ -7,6 +7,7 @@ extends SceneTree
 const MAP := preload("res://game/world/environment/model_playtest_map.tscn")
 const STREET := preload("res://game/world/environment/freelancer_street.tscn")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const DAY := 2
 
 var _failures := 0
@@ -25,6 +26,7 @@ func _run() -> void:
 	_null_world_is_safe()
 	_paced_visitor_leaves_at_closing_time(world)
 	_unpaced_visitor_leaves_only_if_it_saw_the_window(world)
+	_visitor_route_reaches_door_passage(world)
 	_present_visitor_walks_out_at_day_change(world)
 	_missed_appointment_is_announced()
 	await _routes_lie_on_walkable_ground(world, &"startup")
@@ -83,6 +85,49 @@ func _unpaced_visitor_leaves_only_if_it_saw_the_window(world: Node) -> void:
 	late.spawn(world, false)
 	_check(late.tick(world, DAY, 14.0) == "", "a visitor who arrives after closing is not sent off at once")
 	late.clear()
+
+
+func _visitor_route_reaches_door_passage(world: Node) -> void:
+	var building := world.get_node_or_null(^"StartupOffice") as Node3D
+	_check(building != null, "the startup building is present for a visitor route")
+	if building == null:
+		return
+	var door := building.find_child("EntranceDoor", true, false) as Node3D
+	_check(door != null, "the startup visitor route has an entrance door")
+	if door == null:
+		return
+	var passage: Area3D
+	for area: Area3D in door.find_children("*", "Area3D", true, false):
+		if area.collision_mask == CollisionLayers.CHARACTERS:
+			passage = area
+			break
+	_check(passage != null, "the startup door exposes its character passage")
+	if passage == null:
+		return
+	var shape: CollisionShape3D
+	for child: Node in passage.get_children():
+		shape = child as CollisionShape3D
+		if shape != null:
+			break
+	_check(shape != null, "the startup door passage has a collision shape")
+	if shape == null:
+		return
+	var visits := _visits(&"startup")
+	var route := visits._planned_route(world)
+	_check(route.size() >= 2, "a startup visitor has an entrance route")
+	if route.size() < 2:
+		return
+	var outward := building.global_basis.z
+	outward.y = 0.0
+	outward = outward.normalized()
+	var outside := shape.global_position + outward * 1.7
+	var inside := shape.global_position - outward * 0.75
+	outside.y = 0.23
+	inside.y = 0.23
+	_check(route[route.size() - 2].distance_to(outside) < 0.05,
+		"the visitor route approaches the startup door from outside")
+	_check(route[route.size() - 1].distance_to(inside) < 0.05,
+		"the visitor route carries the client through the startup door passage")
 
 
 func _present_visitor_walks_out_at_day_change(world: Node) -> void:
