@@ -4,6 +4,8 @@ extends SceneTree
 ## the fill level (drawn whole at full brightness, glow near 100 %, they beat with
 ## their bar) and keep their approved colours, and set_bar_debuff shows a debuff on a
 ## bar and a badge on its icon (docs/contracts/presentation_hud.md).
+## T-310 (UX-D7): each bar can show its name and percentage (4 s after a change of 10
+## points, while the inventory is open, or always by option) and a glyph above the alert.
 ## Run: godot --headless --path . -s res://game/presentation/hud/tests/test_hud_bars.gd
 
 const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
@@ -16,6 +18,8 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_layout()
+	await _test_bar_labels()
+	await _test_alert_glyph()
 	await _test_icon_reactivity()
 	await _test_debuff()
 	await _test_capacity()
@@ -31,7 +35,7 @@ func _test_layout() -> void:
 		var row: Control = _row(hud, bar_id)
 		var icon: Control = row.get_node("Icon")
 		var bar: Control = row.get_node("Bar")
-		_check(not row.get_node("Name").visible and not row.get_node("Bar/Percent").visible, "%s: no name and no percentage" % bar_id)
+		_check(not row.get_node("Bar/Name").visible and not row.get_node("Bar/Percent").visible, "%s: no name and no percentage until a change" % bar_id)
 		_check(icon.get_global_rect().position.x < 40.0 and bar.get_global_rect().position.x < 80.0, "%s: icon and bar sit all the way left" % bar_id)
 		_check(icon.get_global_rect().intersects(bar.get_global_rect()) and icon.get_global_rect().position.x < bar.get_global_rect().position.x, "%s: the icon sits on the left end of the bar" % bar_id)
 		# ...and the bar is cut around it, so it never shows behind the badge (8/12).
@@ -62,6 +66,81 @@ func _test_layout() -> void:
 	_check(order == ["DopamineRow", "RuminationRow", "SleepRow", "StressRow"], "order: dopamine, rumination, sleep, stress (%s)" % [order])
 	_check(_row(hud, &"dopamine").get_node("Icon").gradient != null, "the dopamine trophy takes the bar's gradient")
 	_check(_row(hud, &"stress").get_node("Icon").kind == 2 and _row(hud, &"stress").get_node("Icon").get_glyph_polygons().size() == 1, "stress shows a one-piece gauge dial")
+	hud.free()
+
+
+func _labels_shown(hud: Control, bar_id: StringName) -> bool:
+	var row: Control = _row(hud, bar_id)
+	return row.get_node("Bar/Name").is_visible_in_tree() and row.get_node("Bar/Percent").is_visible_in_tree()
+
+
+func _test_bar_labels() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	hud.style.bar_labels_seconds = 0.3
+	var names: Dictionary = {&"dopamine": "Dopamina", &"sleep": "Sueño", &"stress": "Estrés", &"rumination": "Elucubración"}
+	hud.set_bar_value(&"dopamine", 0.04)
+	hud.set_bar_value(&"sleep", 0.5)
+	await process_frame
+	_check(_labels_shown(hud, &"sleep") and not _labels_shown(hud, &"stress"), "a change of 10 points or more shows that bar's labels only")
+	_check(_row(hud, &"sleep").get_node("Bar/Name").text == names[&"sleep"] and _row(hud, &"sleep").get_percent_text() == "50%", "the labels carry the name and the percentage")
+	_check(not _labels_shown(hud, &"dopamine"), "a change below 10 points shows nothing")
+	hud.set_bar_value(&"dopamine", 0.08)
+	hud.set_bar_value(&"dopamine", 0.12)
+	hud.set_bar_value(&"dopamine", 0.16)
+	await process_frame
+	_check(_labels_shown(hud, &"dopamine"), "small changes add up to 10 points")
+	await create_timer(0.6).timeout
+	_check(not _labels_shown(hud, &"sleep") and not _labels_shown(hud, &"dopamine"), "the labels hide after the time")
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ALWAYS)
+	await process_frame
+	var all_shown: bool = true
+	for bar_id: StringName in ROWS:
+		all_shown = all_shown and _labels_shown(hud, bar_id)
+	_check(all_shown, "the always-on mode shows every bar's labels")
+	await create_timer(0.5).timeout
+	_check(_labels_shown(hud, &"stress"), "the always-on mode does not time out")
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ON_CHANGE)
+	await process_frame
+	_check(not _labels_shown(hud, &"stress"), "back to the on-change mode hides them")
+	hud.set_bar_labels_held(true)
+	await process_frame
+	_check(_labels_shown(hud, &"rumination") and _labels_shown(hud, &"sleep"), "holding the details (inventory open) shows them")
+	hud.set_bar_labels_held(false)
+	await process_frame
+	_check(not _labels_shown(hud, &"rumination"), "releasing the details hides them")
+	# They fit inside the bar next to the badge.
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ALWAYS)
+	hud.set_bar_value(&"rumination", 1.0)
+	await process_frame
+	await process_frame
+	for bar_id: StringName in ROWS:
+		var row: Control = _row(hud, bar_id)
+		var bar_rect: Rect2 = row.get_node("Bar").get_global_rect()
+		var label: Label = row.get_node("Bar/Name")
+		_check(label.size.x + 0.5 >= label.get_minimum_size().x, "%s: the name fits (%s vs %s)" % [bar_id, label.size.x, label.get_minimum_size().x])
+		_check(bar_rect.encloses(label.get_global_rect()), "%s: the name stays inside the bar" % bar_id)
+	hud.free()
+
+
+func _test_alert_glyph() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	hud.style.bar_labels_seconds = 0.1
+	for bar_id: StringName in [&"sleep", &"stress"]:
+		var row: Control = _row(hud, bar_id)
+		_check(not row.is_alert_glyph_shown(), "%s: no glyph below the threshold" % bar_id)
+		hud.set_bar_value(bar_id, hud.style.danger_alert_start + 0.05)
+		_check(row.is_alert_glyph_shown() and row.get_node("Bar/AlertGlyph").text == "!", "%s: a glyph above the threshold" % bar_id)
+		hud.style.bar_labels_seconds = 0.1
+		hud.set_bar_value(bar_id, 0.8)
+		await create_timer(0.3).timeout
+		_check(row.is_alert_glyph_shown() and not _labels_shown(hud, bar_id), "%s: the glyph stays once the labels are gone" % bar_id)
+		hud.set_bar_value(bar_id, 0.2)
+		_check(not row.is_alert_glyph_shown(), "%s: the glyph goes away below the threshold" % bar_id)
+	hud.set_bar_value(&"dopamine", 1.0)
+	hud.set_bar_value(&"rumination", 1.0)
+	_check(not _row(hud, &"dopamine").is_alert_glyph_shown() and not _row(hud, &"rumination").is_alert_glyph_shown(), "good-high and non-danger bars never show the glyph")
 	hud.free()
 
 

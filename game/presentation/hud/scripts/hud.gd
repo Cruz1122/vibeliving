@@ -58,6 +58,11 @@ const NOTICE_BASE_HEIGHT: float = 100.0
 ## Half the width of the event notice in hud.tscn (offsets -330 / 330).
 const EVENT_NOTICE_HALF_WIDTH: float = 330.0
 
+## When the bars show their name and percentage (UX-D7). ON_CHANGE: for
+## style.bar_labels_seconds after a bar moved by style.bar_labels_change. ALWAYS: the
+## "Mostrar valores de barras" option.
+enum BarLabelsMode { ON_CHANGE, ALWAYS }
+
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 const DANGER_IDS: Array[StringName] = [&"sleep", &"stress"]
@@ -80,6 +85,9 @@ var _notice_placements: int = 0
 var _layout_queued: bool = false
 var _layout_frame: int = -1
 var _values: Dictionary[StringName, float] = {}
+var _labelled_values: Dictionary[StringName, float] = {}   # value when the labels last showed
+var _labels_mode: BarLabelsMode = BarLabelsMode.ON_CHANGE
+var _labels_held: bool = false
 var _debuffs: Dictionary[StringName, float] = {}
 var _capacities: Dictionary[StringName, float] = {}
 var _ui_scale: float = 1.0
@@ -127,6 +135,7 @@ var _psychosis_lift: float = 0.0   # 0-1: how far psychosis holds the eyelids op
 func _init() -> void:
 	for bar_id in BAR_IDS:
 		_values[bar_id] = 0.0
+		_labelled_values[bar_id] = 0.0
 
 
 func _ready() -> void:
@@ -146,6 +155,7 @@ func _ready() -> void:
 	_employee_panel().closed.connect(employee_panel_closed.emit)
 	_event_chips().show_events(_events)
 	_apply_style()
+	_refresh_bar_labels_pin()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
 		if _debuffs.get(bar_id, 0.0) > 0.0:
@@ -173,9 +183,40 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 	var clamped: float = clampf(value, 0.0, 1.0)
 	_values[bar_id] = clamped
 	if not is_node_ready():
+		_labelled_values[bar_id] = clamped   # a value that was already there is no change
 		return
+	if absf(clamped - _labelled_values[bar_id]) >= style.bar_labels_change - 0.0001:
+		_labelled_values[bar_id] = clamped
+		_rows[bar_id].flash_labels(style.bar_labels_seconds)
 	_rows[bar_id].show_value(clamped, style.transition_duration)
 	_refresh_level(bar_id)
+
+
+## Chooses when the bars show their name and percentage: after a change of 10 points or
+## more ([constant BarLabelsMode.ON_CHANGE], the default) or always (the option
+## "Mostrar valores de barras"). Display only; the session passes the saved option.
+func set_bar_labels_mode(mode: BarLabelsMode) -> void:
+	_labels_mode = mode
+	_refresh_bar_labels_pin()
+
+
+func get_bar_labels_mode() -> BarLabelsMode:
+	return _labels_mode
+
+
+## The session holds the labels on while the inventory is open (the player's "show
+## details" moment) and releases them when it closes.
+func set_bar_labels_held(held: bool) -> void:
+	_labels_held = held
+	_refresh_bar_labels_pin()
+
+
+func _refresh_bar_labels_pin() -> void:
+	if not is_node_ready():
+		return
+	var pinned: bool = _labels_held or _labels_mode == BarLabelsMode.ALWAYS
+	for bar_id in BAR_IDS:
+		_rows[bar_id].set_labels_pinned(pinned)
 
 
 ## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
