@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_ids_are_shared_across_movements()
 	_test_applied_ids_stay_bounded_over_a_long_run()
 	_test_replays_of_today_and_yesterday_are_rejected()
+	_test_day_gap_expires_old_movement_ids()
 	_test_debt_never_accrues_interest()
 	_test_instances_are_independent()
 	_test_initial_balance_can_be_injected()
@@ -201,6 +202,18 @@ func _test_replays_of_today_and_yesterday_are_rejected() -> void:
 	_check(not economy.to_save()["applied_ids"].has(&"company_payroll_5"), "day 5 ids are pruned on day 7")
 	_check(not economy.to_save()["previous_ids"].has(&"company_payroll_5"), "day 5 ids are not kept as yesterday")
 	_check(economy.get_balance() == 1000 - 80, "only the two first payrolls were charged")
+
+
+func _test_day_gap_expires_old_movement_ids() -> void:
+	var economy: EconomyState = _new_state(100)
+	economy.begin_day(1)
+	_check(economy.credit(10, &"reusable_after_day_gap"), "day 1 movement is accepted")
+	economy.begin_day(3)
+	_check(economy.credit(10, &"reusable_after_day_gap"), "a movement older than yesterday can be applied again")
+	_check(economy.get_balance() == 120, "the day gap expires only the old movement id")
+	economy.begin_day(4)
+	_check(not economy.credit(10, &"reusable_after_day_gap"), "yesterday's movement id remains protected")
+	_check(economy.get_balance() == 120, "a consecutive day replay does not change the balance")
 
 
 func _test_debt_never_accrues_interest() -> void:

@@ -38,6 +38,10 @@ func _run() -> void:
 	flow.economy.credit(120000, &"office_workstation_test")
 	var balance: int = flow.economy.get_balance()
 	door._toggle(&"playtest_door", flow._player)
+	# Buying only unlocks the physical door; it stays shut until the next
+	# interaction (or the player walks into the passage).
+	assert(not door.access_locked and not door.is_open)
+	door._toggle(&"playtest_door", flow._player)
 	assert(door.is_open and not door.access_locked)
 	for target: WorldInteractable in door._targets:
 		assert(target.get_prompt_text() == door.OPEN_PROMPT and target.prompt_price == 0)
@@ -83,6 +87,10 @@ func _run() -> void:
 	assert(flow._phone.team_app == &"crews")
 	var salary: int = employee.salary
 	var wallet: int = flow.economy.get_balance()
+	# Accept the offer before opening the pay box so the modal mounts its "Asignar"
+	# row (office actions list active/late projects, not offers).
+	var project: StringName = flow.contracts.get_ids_with_status(ContractsState.STATUS_OFFER)[0]
+	assert(flow.contracts.accept(project, 1))
 	flow._open_pay_box(employee.id)
 	var actions: Control = flow._office_actions
 	assert(flow._view == flow.View.PAY_BOX and actions.visible)
@@ -93,17 +101,15 @@ func _run() -> void:
 	assert(flow.company.get_pay_box(employee.id).balance == salary + 1)
 	var funded: Dictionary = flow.company.to_save()
 	assert(flow.company.from_save(funded))
-	var project: StringName = flow.contracts.get_ids_with_status(ContractsState.STATUS_OFFER)[0]
-	assert(flow.contracts.accept(project, 1))
 	_office_button(actions, "Asignar").pressed.emit()
 	assert(flow.company.get_employees()[0].project_id == project)
-	flow._open_computer(laptop)
+	flow._open_computer_actions(laptop)
 	assert(flow._active_computer_station == desk_id)
 	assert(actions.visible, "Opening a computer interaction opens the workstation modal")
-	var tier_two: Button = _office_button(actions, "OpenVibe")
+	var tier_two: Button = _office_tool_button(actions, "OpenVibe")
 	tier_two.pressed.emit()
 	assert(flow.company.get_tool_tier(desk_id) == 2, "Installing a tool enables workstation production")
-	flow._close_computer()
+	flow._office_actions.close_dialog()
 	flow.contracts.add_work(project, flow.contracts.get_remaining_work(project) - 0.01)
 	var before_delivery: int = flow.economy.get_balance()
 	flow.company.set_player_room(flow._office_ready[desk_id])
@@ -139,9 +145,11 @@ func _run() -> void:
 	_check_capacity(flow, &"enterprise_f0_front", 24)
 	_place(flow, &"silla", desk_at + Vector3(0, 0, 0.75))
 	flow.company.advance_day(4)
-	assert(flow.company.get_pay_box(employee.id).missed == 4)
+	# PR #355: an unseated employee no longer accrues missed days or resigns for
+	# unpaid days (the box keeps its settled balance and the employee stays hired).
+	assert(flow.company.get_pay_box(employee.id).missed == 0)
 	flow.company.advance_day(5)
-	assert(flow.company.get_employees().is_empty())
+	assert(not flow.company.get_employees().is_empty())
 	_check_staff_notifications(flow)
 
 	print("PASS test_office_workstations: access, furniture, hiring, assignment and meeting seats.")
@@ -174,6 +182,13 @@ func _check_worker_animation(flow: Node, worker: Node3D, door: Node3D, employee_
 
 
 func _check_proximity_startle(flow: Node, worker: Node3D, employee_id: StringName) -> void:
+	# The schedule only keeps a worker on shift from WORK_START_MINUTE (#418); the run
+	# reaches this check earlier in the morning, so it sets a working hour and restores it.
+	var clock_before: Dictionary = flow.session.clock.to_save()
+	flow.session.clock.from_save({
+		GameClock.SAVE_KEY_DAY: flow.session.clock.get_day(),
+		GameClock.SAVE_KEY_ELAPSED: float(10 - GameClock.WAKE_HOUR) * GameClock.REAL_SECONDS_PER_GAME_HOUR,
+	})
 	flow.company._employees[employee_id].distracted = true
 	flow.company.team_changed.emit()
 	flow._room = worker.get_room()
@@ -185,6 +200,7 @@ func _check_proximity_startle(flow: Node, worker: Node3D, employee_id: StringNam
 	flow._update_office_schedule()
 	assert(not flow.company.is_employee_distracted(employee_id), "walking up startles the worker back to work")
 	flow._player.global_position = original_position
+	flow.session.clock.from_save(clock_before)
 
 
 func _check_startle_reach(flow: Node, worker: Node3D) -> void:
@@ -209,18 +225,22 @@ func _check_staff_notifications(flow: Node) -> void:
 	var before: int = audio.get_play_count(&"notification")
 	var vitals: VitalsState = flow.app.get_player_vitals()
 	var stress: float = vitals.get_bar_value(&"stress")
-	flow._post_staff_message(&"test_without_admin", "Equipo", "Prueba")
+	# A staff message that announces itself plays the notification and adds stress.
+	var notify_message: Array[Dictionary] = [{"id": &"test_notify", "author": "Equipo", "body": "Prueba", "unread": true, "notify": true}]
+	flow._show_staff_messages(notify_message)
 	assert(audio.get_play_count(&"notification") == before + 1)
 	assert(vitals.get_bar_value(&"stress") > stress)
 	var station := &"desk_unit_5000"
-	flow._office_ready = {station: &"startup_f0_front"}
+	# Two ready desks: the run's earlier unseated employee still counts as a pending
+	# hire, so one spare desk is reserved and the admin needs a second.
+	flow._office_ready = {station: &"startup_f0_front", &"desk_unit_5001": &"startup_f0_front"}
 	flow._sync_office_team()
 	var candidates: Array = flow.company.get_candidates().filter(func(entry: Dictionary) -> bool:
 		return entry.role == CompanyState.ROLE_COORDINATION)
 	var admin: StringName = flow.company.hire(candidates[0].id)
 	assert(flow.company.assign_workstation(admin, station))
 	assert(flow.company.assign_admin_duty(admin, &""))
-	var salary: int = flow.company.get_employees()[0].salary
+	var salary: int = int(_employee(flow, admin)["salary"])
 	assert(flow.company.deposit_pay(admin, salary))
 	var wallet: int = flow.economy.get_balance()
 	assert(flow.economy.charge_obligation(wallet + 1, &"office_modal_negative_balance_test"))
@@ -232,9 +252,11 @@ func _check_staff_notifications(flow: Node) -> void:
 	flow._open_pay_box(admin)
 	assert(flow._view == flow.View.PAY_BOX and flow._office_actions.visible)
 	_office_button(flow._office_actions, "Asignar a Crews").pressed.emit()
-	assert(flow.company.get_employees()[0].admin_duty == &"crews")
+	assert(_employee(flow, admin).get("admin_duty", &"") == &"crews")
 	stress = vitals.get_bar_value(&"stress")
-	flow._post_staff_message(&"test_with_admin", "Equipo", "Otra prueba")
+	# A silent staff message (an admin reply) adds no notification and no stress.
+	var silent_message: Array[Dictionary] = [{"id": &"test_silent", "author": "Equipo", "body": "Otra prueba", "unread": false, "notify": false}]
+	flow._show_staff_messages(silent_message)
 	assert(audio.get_play_count(&"notification") == before + 1)
 	assert(is_equal_approx(vitals.get_bar_value(&"stress"), stress))
 	var crews_before: Array[Dictionary] = flow._phone.get_crews_messages()
@@ -262,6 +284,23 @@ func _office_button(office_actions: Node, text: String) -> Button:
 			return button
 	assert(false, "Office action button not found: %s" % text)
 	return null
+
+
+## The computer modal installs tiers through generic "Instalar" buttons; the tool
+## name lives in the tooltip (e.g. "Instalar OpenVibe · 150").
+func _office_tool_button(office_actions: Node, tool_name: String) -> Button:
+	for button: Button in office_actions.find_children("*", "Button", true, false):
+		if button.tooltip_text.contains(tool_name):
+			return button
+	assert(false, "Office tool button not found: %s" % tool_name)
+	return null
+
+
+func _employee(flow: Node, employee_id: StringName) -> Dictionary:
+	for entry: Dictionary in flow.company.get_employees():
+		if entry["id"] == employee_id:
+			return entry
+	return {}
 
 
 func _check_capacity(flow: Node, room: StringName, expected: int) -> void:
