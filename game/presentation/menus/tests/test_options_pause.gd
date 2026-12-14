@@ -30,12 +30,20 @@ const GRAPHICS_INTENTS: Array[StringName] = [
 	&"msaa_change_requested",
 	&"shadow_distance_change_requested",
 	&"shadow_quality_change_requested",
+	&"render_scale_change_requested",
+	&"shadows_enabled_change_requested",
+	&"fps_cap_change_requested",
+	&"window_size_change_requested",
 ]
 const GRAPHICS_SETTERS: Array[StringName] = [
 	&"set_quality_preset",
 	&"set_msaa",
 	&"set_shadow_distance",
 	&"set_shadow_quality",
+	&"set_render_scale",
+	&"set_shadows_enabled",
+	&"set_fps_cap",
+	&"set_window_size",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -168,6 +176,10 @@ func _test_graphics() -> void:
 	await process_frame
 	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
 	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with MSAA 1 (2×)")
+	_check(is_equal_approx(options.get_render_scale(), 0.92), "the default render scale is 0.92")
+	_check(options.are_shadows_enabled(), "the default shadow toggle is enabled")
+	_check(options.get_fps_cap() == 0, "the default FPS cap is uncapped")
+	_check(options.get_window_size() == Vector2i(1920, 1080), "the default window size is 1920×1080")
 	options.get_node("%PresetEpic").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
 	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
@@ -175,6 +187,7 @@ func _test_graphics() -> void:
 	options.get_node("%PresetLow").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"low"]], "choosing Bajo emits one preset intent")
 	_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "Bajo moves the three knobs down")
+	_check(not options.are_shadows_enabled() and is_equal_approx(options.get_render_scale(), 0.67), "Bajo disables shadows and lowers render scale")
 	_events.clear()
 	options.get_node("%Msaa8x").button_pressed = true
 	_check(_events == [[&"msaa_change_requested", 3]] and options.get_msaa() == 3, "the MSAA control emits its level")
@@ -187,9 +200,32 @@ func _test_graphics() -> void:
 	options.get_node("%ShadowQualityHigh").button_pressed = true
 	_check(_events == [[&"shadow_quality_change_requested", 2]], "the shadow quality control emits its level")
 	_check(options.get_node("%ShadowQualityHigh").button_pressed, "the chosen shadow quality stays selected")
+	_check(options.are_shadows_enabled(), "raising shadow quality by hand re-enables shadows")
+	_events.clear()
+	var commits := [0]
+	options.preferences_commit_requested.connect(func() -> void: commits[0] += 1)
+	var settings_grid: Container = options.get_node("%SettingsGrid")
+	settings_grid.get_node("RenderScaleSlider").value = 0.75
+	_check(_events == [[&"render_scale_change_requested", 0.75]], "render scale emits its own preference intent")
+	_check(options.get_quality_preset() == PlayerPreferences.CUSTOM_PRESET, "changing render scale marks the preset custom")
+	settings_grid.get_node("RenderScaleSlider").drag_ended.emit(true)
+	_check(commits[0] == 1, "ending a slider drag requests one preference commit")
+	_events.clear()
+	settings_grid.get_node("FpsCapChoices/FpsCap1").button_pressed = true
+	_check(_events == [[&"fps_cap_change_requested", 60]], "the FPS selector emits the selected cap")
+	_check(options.get_fps_cap() == 60, "the FPS selector shows the selected cap")
+	_events.clear()
+	settings_grid.get_node("WindowSizeChoices/WindowSize1").button_pressed = true
+	_check(_events == [[&"window_size_change_requested", Vector2i(1600, 900)]], "the window-size selector emits the selected size")
+	_check(options.get_window_size() == Vector2i(1600, 900), "the window-size selector shows the selected size")
+	_events.clear()
+	options.get_node("%ShadowsEnabled").button_pressed = false
+	_check(_events == [[&"shadows_enabled_change_requested", false]], "the shadow toggle emits its state")
+	_check(not options.are_shadows_enabled(), "the shadow toggle shows disabled")
 	_events.clear()
 	options.set_quality_preset(&"medium")
 	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1 and is_equal_approx(options.get_shadow_distance(), 60.0), "set_quality_preset shows the preset knobs")
+	_check(options.are_shadows_enabled() and is_equal_approx(options.get_render_scale(), 0.92), "set_quality_preset restores shadow and render-scale values")
 	_check(_events.is_empty(), "set_quality_preset emits nothing")
 	options.set_msaa(9)
 	options.set_shadow_distance(-10.0)
@@ -247,7 +283,7 @@ func _test_keyboard() -> void:
 	var pages: Dictionary[StringName, Array] = {
 		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "BackButton"],
 		&"controls": ["MouseSensitivitySlider", "InvertY", "BackButton"],
-		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "BackButton"],
+		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "RenderScaleSlider", "FpsCap0", "FpsCap1", "FpsCap2", "FpsCap3", "WindowSize0", "WindowSize1", "WindowSize2", "Fullscreen", "Vsync", "ShadowsEnabled", "BackButton"],
 		&"accessibility": ["Subtitles", "ReduceMotion", "BackButton"],
 	}
 	for page: StringName in pages:
@@ -256,6 +292,12 @@ func _test_keyboard() -> void:
 		var visited := _walk_focus(options)
 		for expected: String in pages[page]:
 			_check(visited.has(expected), "the keyboard reaches %s on the %s page" % [expected, page])
+		if page == &"graphics":
+			var graphics_scroll: ScrollContainer = options.get_node("%GraphicsScroll")
+			var shadows_toggle: Button = options.get_node("%ShadowsEnabled")
+			shadows_toggle.grab_focus()
+			await process_frame
+			_check(graphics_scroll.scroll_vertical > 0 and graphics_scroll.get_global_rect().encloses(shadows_toggle.get_global_rect()), "the graphics page scrolls lower focused options into view")
 	_check(_events.is_empty(), "walking through the options emits nothing")
 	options.free()
 
@@ -263,7 +305,7 @@ func _test_keyboard() -> void:
 ## Tab through the visible controls of the current page once; returns the names seen.
 func _walk_focus(options: Control) -> Array[String]:
 	var visited: Array[String] = []
-	for i in 24:
+	for i in 64:
 		var focused: Control = root.gui_get_focus_owner()
 		if focused == null or visited.has(String(focused.name)):
 			break
@@ -483,7 +525,7 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 16, "the options keep the five on/off rows and the eleven graphics cells")
+	_check(toggles.size() == 24, "the options keep six on/off rows and eighteen graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat

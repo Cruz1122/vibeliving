@@ -29,6 +29,10 @@ func _initialize() -> void:
 	_test_reputation_is_the_average_esteem()
 	_test_rolls_are_deterministic_with_a_seed()
 	_test_repeated_rolls_on_same_day_produce_unique_ids()
+	_test_contact_threshold()
+	_test_delivered_count_per_client()
+	_test_outreach_answer_rolls_from_esteem()
+	_test_ledger_survives_a_reload()
 
 	if _failures == 0:
 		print("PASS test_offer_board")
@@ -235,6 +239,82 @@ func _test_repeated_rolls_on_same_day_produce_unique_ids() -> void:
 		_check(not seen.has(offer_id), "repeated roll on same day produces unique id: %s" % offer_id)
 		seen[offer_id] = true
 		_check(contracts.add_offer(offer), "every offer from repeated rolls registers cleanly: %s" % offer_id)
+
+
+## OQ-08: a contact has 50 esteem or more and at least one delivered contract.
+func _test_contact_threshold() -> void:
+	var relations: ClientRelations = _new_relations()
+	relations.register_client(CLIENT_A, 50.0)
+	relations.register_client(CLIENT_B, 49.0)
+	_check(relations.is_contact(CLIENT_A, 1), "50 esteem and one delivery make a contact")
+	_check(not relations.is_contact(CLIENT_A, 0), "no delivery, no contact")
+	_check(not relations.is_contact(CLIENT_B, 3), "49 esteem is below the contact threshold")
+	_check(not relations.is_contact(&"stranger", 5), "an unknown client is never a contact")
+
+
+func _test_delivered_count_per_client() -> void:
+	var contracts: ContractsState = ContractsStateScript.new()
+	var economy := _Wallet.new()
+	for index: int in 2:
+		var definition: Dictionary = _contract_def(StringName("delivered_%d" % index))
+		definition["client_id"] = CLIENT_A
+		contracts.add_offer(definition)
+		contracts.accept(definition["id"], 1)
+		contracts.add_work(definition["id"], 10.0)
+	contracts.deliver(&"delivered_0", economy)
+	_check(contracts.get_delivered_count(CLIENT_A) == 1, "one delivered contract counts once: %d" % contracts.get_delivered_count(CLIENT_A))
+	_check(contracts.get_delivered_count(CLIENT_B) == 0, "another client has no deliveries")
+	var restored: ContractsState = ContractsStateScript.new()
+	_check(restored.from_save(contracts.to_save()) and restored.get_delivered_count(CLIENT_A) == 1, "the count survives a save round trip")
+
+
+## OQ-08 outreach: the client answers with an offer or a decline rolled from its esteem,
+## once per client and day; a client off this board declines.
+func _test_outreach_answer_rolls_from_esteem() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 100.0), _client(CLIENT_B, 20.0)])
+	var offer: Dictionary = board.answer_outreach(CLIENT_A, 3, 1)
+	_check(not offer.is_empty() and offer["client_id"] == CLIENT_A, "a client at 100 esteem always answers with an offer")
+	_check(String(offer.get("id", "")).split(":").size() == 4, "the outreach offer id keeps the catalog id: %s" % offer.get("id", ""))
+	_check(board.answer_outreach(CLIENT_A, 3, 2).is_empty(), "a second outreach the same day is declined")
+	_check(not board.answer_outreach(CLIENT_A, 4, 1).is_empty(), "the next day the client can offer again")
+	var declines: int = 0
+	for seed: int in 40:
+		var low: OfferBoard = _new_board([_client(CLIENT_B, 20.0)])
+		declines += 1 if low.answer_outreach(CLIENT_B, 3, seed).is_empty() else 0
+	_check(declines > 20, "a client at 20 esteem mostly declines: %d of 40" % declines)
+	_check(board.answer_outreach(&"stranger", 3, 1).is_empty(), "a client off the board declines")
+	var contracts: ContractsState = ContractsStateScript.new()
+	_check(contracts.add_offer(offer), "the outreach offer registers as a normal offer")
+
+
+## A reload on the same day keeps the outreach cooldown and the offer indexes, so a new
+## board neither answers twice nor reuses a saved offer id. A save without the
+## section (v1.0.0) starts empty.
+func _test_ledger_survives_a_reload() -> void:
+	var ledger := OfferLedger.new()
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 100.0)])
+	board.use_ledger(ledger)
+	var first: Dictionary = board.answer_outreach(CLIENT_A, 5, 1)
+	var rolled: Array = _roll(board.roll_day(5, 0, 1))
+	var restored := OfferLedger.new()
+	_check(restored.from_save(ledger.to_save()), "the ledger round-trips")
+	var reloaded: OfferBoard = _new_board([_client(CLIENT_A, 100.0)])
+	reloaded.use_ledger(restored)
+	_check(reloaded.answer_outreach(CLIENT_A, 5, 1).is_empty(), "after a reload the client does not answer twice the same day")
+	var again: Array = _roll(reloaded.roll_day(5, 0, 1))
+	var seen: Dictionary = {first["id"]: true}
+	for id: StringName in rolled:
+		seen[id] = true
+	_check(not again.any(func(id: StringName) -> bool: return seen.has(id)), "offer ids after a reload never repeat saved ones: %s vs %s" % [again, seen.keys()])
+	_check(OfferLedger.new().to_save() == {"next_index": {}, "outreach": {}}, "a fresh ledger, what a v1.0.0 save keeps, is empty")
+	_check(not OfferLedger.new().from_save({}), "an empty ledger section is rejected like every save section")
+	_check(not OfferLedger.new().from_save({"next_index": {"5": 2}}), "malformed ledger data is rejected")
+
+
+class _Wallet:
+	extends RefCounted
+	func credit(_amount: int, _movement_id: StringName) -> bool:
+		return true
 
 
 func _check(condition: bool, label: String) -> void:

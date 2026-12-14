@@ -38,6 +38,14 @@ func _initialize() -> void:
 	_check(bounded_restore.from_save(bounded.to_save()), "event eviction keeps pending save valid")
 	_check(bounded.to_save()["pending"].is_empty(), "evicted events remove stale pending entries")
 	_check(crews.publish(&"e3", &"idle", {}, [], {}).is_empty(), "no active staff means no message")
+	# BAL-D7: routine updates are added without a notification; problems still notify.
+	var quiet = OfficeCrewsScript.new()
+	for kind: StringName in [&"start", &"progress", &"idle"]:
+		var routine_update: Array[Dictionary] = quiet.publish(StringName("q_%s" % kind), kind, {"id": &"d1"}, staff, {"title": "Web"})
+		_check(routine_update.size() == 1 and routine_update[0]["unread"] and not routine_update[0]["notify"], "a routine '%s' update is silent" % kind)
+	for kind: StringName in [&"blocked", &"late", &"delivered"]:
+		var loud: Array[Dictionary] = quiet.publish(StringName("l_%s" % kind), kind, {"id": &"d1"}, staff, {"title": "Web"})
+		_check(loud.size() == 1 and loud[0]["notify"], "a '%s' update notifies" % kind)
 	var pay_crews = OfficeCrewsScript.new()
 	var unpaid: Array[Dictionary] = [
 		{"id": &"employee_1", "display_name": "Ana", "salary": 150, "balance": 50, "deficit": 100, "day": 2, "missed_day": 0},
