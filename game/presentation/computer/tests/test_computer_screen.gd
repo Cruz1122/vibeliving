@@ -51,6 +51,7 @@ func _initialize() -> void:
 	await _test_playground_zone_rule()
 	await _test_playground_elucubration()
 	await _test_decoy_zone()
+	await _test_idempotent_setters()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -1368,6 +1369,49 @@ func _test_decoy_zone() -> void:
 	_check(_width(screen.get_decoy_zone()) > 0.0, "a NaN width is ignored")
 	screen.set_decoy_zone(0.0, 0.5)
 	_check(_width(screen.get_decoy_zone()) == 0.0, "width 0 removes the decoy")
+	screen.free()
+
+
+## T-227: unchanged set_elucubration_active / set_tool_level calls are no-ops and
+## gradient background textures are cached per tool level.
+func _test_idempotent_setters() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	_check(
+		screen._progress_look_tween == null or not screen._progress_look_tween.is_running(),
+		"ready with default elucubration=false runs no progress-look tween",
+	)
+	screen.set_elucubration_active(false)
+	_check(
+		screen._progress_look_tween == null or not screen._progress_look_tween.is_running(),
+		"repeating elucubration=false creates no tween",
+	)
+	screen.set_elucubration_active(true)
+	var first_tween: Tween = screen._progress_look_tween
+	_check(first_tween != null and first_tween.is_running(), "enabling elucubration starts a tween")
+	screen.set_elucubration_active(true)
+	_check(screen._progress_look_tween == first_tween, "repeating elucubration=true does not restart the tween")
+	await _transform_settled()
+	screen.set_elucubration_active(true)
+	_check(
+		screen._progress_look_tween == null or not screen._progress_look_tween.is_running(),
+		"repeating elucubration=true after settle starts no new tween",
+	)
+
+	var dock: Control = screen.get_node("%Dock")
+	var app: Control = screen.get_node("%ControlTowerApp")
+	screen.set_tool_level(2)
+	var dock_box: StyleBox = dock.get_theme_stylebox(&"panel")
+	var app_box: StyleBox = app.get_theme_stylebox(&"panel")
+	var grad_tex: Texture2D = (app_box as StyleBoxTexture).texture
+	screen.set_tool_level(2)
+	_check(dock.get_theme_stylebox(&"panel") == dock_box, "repeating set_tool_level(2) keeps the dock stylebox")
+	_check(app.get_theme_stylebox(&"panel") == app_box, "repeating set_tool_level(2) keeps the dashboard stylebox")
+	screen.set_tool_level(3)
+	screen.set_tool_level(2)
+	var reused_tex: Texture2D = (app.get_theme_stylebox(&"panel") as StyleBoxTexture).texture
+	_check(reused_tex == grad_tex, "switching away and back to level 2 reuses the cached gradient texture")
 	screen.free()
 
 
