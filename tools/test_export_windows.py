@@ -2,6 +2,7 @@
 """Unit tests for tools/export_windows.py validation and error-handling logic."""
 from __future__ import annotations
 
+import configparser
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import os
@@ -263,6 +264,46 @@ class ExportWindowsArtifactTests(unittest.TestCase):
                     sorted(zf.namelist()),
                     ["VibeLiving.console.exe", "VibeLiving.exe", "VibeLiving.pck"],
                 )
+
+    def test_release_packaging_drops_console_wrapper(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out_dir = root / "build" / "windows"
+            out_dir.mkdir(parents=True)
+            exe = out_dir / "VibeLiving.exe"
+            pck = out_dir / "VibeLiving.pck"
+            console = out_dir / "VibeLiving.console.exe"
+            exe.write_bytes(b"MZ\x90\x00" + b"\x00" * 32)
+            pck.write_bytes(b"GDPC" + b"\x00" * 32)
+            console.write_bytes(b"MZ\x90\x00" + b"\x00" * 16)
+
+            artifacts = export_windows._impl.release_artifacts(export_windows.verify_exported_artifacts(exe))
+            self.assertEqual(artifacts, [exe, pck])
+            zip_out = export_windows.package_zip_archive(
+                artifacts, Path("build/windows/VibeLiving-windows-x86_64.zip"), repo_root=root
+            )
+            with zipfile.ZipFile(zip_out, "r") as zf:
+                self.assertEqual(sorted(zf.namelist()), ["VibeLiving.exe", "VibeLiving.pck"])
+
+
+class WindowsPresetHardeningTests(unittest.TestCase):
+    def _options(self) -> dict[str, str]:
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read_string((export_windows.ROOT / "export_presets.cfg").read_text(encoding="utf-8"))
+        return {k: v.strip('"') for k, v in parser.items("preset.0.options")}
+
+    def test_release_console_wrapper_is_debug_only(self) -> None:
+        # Godot: 0 = none, 1 = debug only, 2 = debug and release.
+        self.assertEqual(self._options()["debug/export_console_wrapper"], "1")
+
+    def test_windows_metadata_is_filled(self) -> None:
+        options = self._options()
+        self.assertEqual(options["application/modify_resources"], "true")
+        self.assertEqual(options["application/file_version"], "1.1.0")
+        self.assertEqual(options["application/product_version"], "1.1.0")
+        icon = options["application/icon"]
+        self.assertTrue(icon.startswith("res://"))
+        self.assertTrue((export_windows.ROOT / icon.removeprefix("res://")).is_file())
 
 
 if __name__ == "__main__":
