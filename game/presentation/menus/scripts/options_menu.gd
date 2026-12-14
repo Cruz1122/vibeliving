@@ -4,7 +4,7 @@ extends Control
 ## intents; R1 applies and stores them (#153).
 ## Gráficos exposes the quality presets, MSAA, shadow distance/quality, the field of
 ## view, the interface scale, fullscreen and VSync. The accessibility toggle is
-## shown as «Animaciones» and keeps the reduce_motion state/signal for compatibility.
+## shown as «Reducir efectos visuales» and keeps the reduce_motion state/signal for compatibility.
 ## Pages (7/12 redesign, plain revision 8/12): the settings are laid out by
 ## blade_list.gd without any container of their own; captions, tracks and values share
 ## one content grid. The big animated header shows the open page («Sonido»…) and
@@ -35,8 +35,9 @@ signal fov_change_requested(degrees: float)
 signal ui_scale_change_requested(scale: float)
 ## The player turned the subtitles on or off.
 signal subtitles_change_requested(enabled: bool)
-## The player turned the «Animaciones» toggle on (true) or off (false). The signal
-## name is kept for compatibility: on = reduce_motion false, off = reduce_motion true.
+## The player turned the «Reducir efectos visuales» toggle. [param enabled] is the
+## reduce_motion state: true while the toggle reads «Sí» (effects reduced). The signal
+## name is kept for compatibility.
 signal reduce_motion_change_requested(enabled: bool)
 ## The player wants to invert the vertical look axis.
 signal invert_y_change_requested(enabled: bool)
@@ -127,7 +128,7 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 @export var default_msaa: int = 2
 ## Shadow quality until R1 calls set_shadow_quality.
 @export var default_shadow_quality: int = 1
-## Animations (reduce_motion false) until R1 calls set_reduce_motion.
+## Reduce visual effects (reduce_motion) until R1 calls set_reduce_motion.
 @export var default_reduce_motion: bool = false
 ## Draws the frosted backdrop and plays the entrance transition. The pause menu
 ## supplies both when it embeds these options.
@@ -451,12 +452,12 @@ func is_reduce_motion() -> bool:
 	return not _animations.button_pressed
 
 
-## Alias of set_reduce_motion(!enabled): true shows and allows animations.
+## Alias of set_reduce_motion(!enabled): true shows the visual effects (reduce_motion false).
 func set_animations(enabled: bool) -> void:
 	set_reduce_motion(not enabled)
 
 
-## True when the «Animaciones» toggle is on.
+## True while the visual effects are shown (the «Reducir efectos visuales» toggle reads «No»).
 func is_animations() -> bool:
 	return _animations.button_pressed
 
@@ -561,7 +562,7 @@ func _refresh_subtitles_text() -> void:
 
 
 func _refresh_animations_text() -> void:
-	_animations.text = "Animaciones: %s" % ("Sí" if _animations.button_pressed else "No")
+	_animations.text = "Reducir efectos visuales: %s" % ("Sí" if not _animations.button_pressed else "No")
 	_sync_row_title(_animations)
 
 
