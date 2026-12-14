@@ -124,6 +124,27 @@ Facts for actionable objectives (T-302):
   `daily_table` → shop_ntronix, `assign`/`fund` → pay_box, `daily` →
   meeting_table, m13 `buy_enterprise` → door_enterprise.
 
+## Mechanic briefings (T-512)
+
+- `briefing_steps: Array[Dictionary]` on a task: each step has `title`, `body`
+  and optional `target` (`dopamine`, `sleep`, `stress`, `rumination`,
+  `quick_access`, `reticle`). `SessionFlow` highlights the target's screen rect;
+  an empty or unknown target falls back to a centred reticle-sized rect.
+- `briefing_only` (default `false`): only the m03 `read_bars` task sets it.
+  Reading that briefing completes the task. For any other task, reading the
+  briefing marks it read and leaves the task's real progress untouched.
+- `MissionManager.pending_briefing() -> MissionTaskData`: the first unfinished
+  task of the active mission, or the one after it, whose briefing is unread;
+  `null` when none is due. The lookahead lets a briefing show before its task
+  becomes current without skipping the current one.
+- `MissionManager.acknowledge_briefing(task)`: increments the counter
+  `event:briefing_read:<mission>/<task>` in `MissionState.counters`, reports the
+  task's fact only when `briefing_only`, and saves. Counters already tolerate
+  unknown keys, so v1.0 saves load and show each briefing once.
+- Briefed tasks: m01 `inventory`, m04 `hit`, m06 `start`, m07
+  `meeting_chairs`, m09 `station` and `hire`, m10 `assign` and `daily`, m12
+  `project`, m13 `policy`.
+
 ## Progress and save
 
 - The tracker keeps all tasks of the active mission and removes each one after
