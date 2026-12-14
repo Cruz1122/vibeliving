@@ -188,6 +188,8 @@ func _notification(what: int) -> void:
 		_shown_frame = Engine.get_process_frames()
 		if _session_active:
 			_release_focus()
+		else:
+			_focus_project_picker(&"")
 
 
 func _input(event: InputEvent) -> void:
@@ -420,7 +422,8 @@ func clear_contract() -> void:
 ## Each dictionary uses {id, client, title, deadline, progress, late}. Picking a button
 ## only emits [signal project_selected]; the consumer owns which contract starts.
 func set_project_choices(projects: Array) -> void:
-	_project_choices.clear()
+	var previous := _project_choices
+	_project_choices = []
 	for raw: Variant in projects:
 		if not (raw is Dictionary):
 			continue
@@ -436,7 +439,9 @@ func set_project_choices(projects: Array) -> void:
 			"progress": clampf(float(entry.get("progress", 0.0)), 0.0, 1.0),
 			"late": bool(entry.get("late", false)),
 		})
-	if is_node_ready():
+	# The consumer re-pushes the list on every clock tick (T-524); an unchanged list
+	# must not rebuild the buttons and drop the focus the player is holding.
+	if is_node_ready() and _project_choices != previous:
 		_apply_project_choices()
 		_apply_session()
 
@@ -808,6 +813,7 @@ func _build_project_picker() -> void:
 func _apply_project_choices() -> void:
 	if _project_picker_host == null or _project_list == null:
 		return
+	var focused_id := _focused_project_id()
 	for child: Node in _project_list.get_children():
 		_project_list.remove_child(child)
 		child.queue_free()
@@ -818,12 +824,17 @@ func _apply_project_choices() -> void:
 	var normal := _picker_button_box(Palette.BACKGROUND, Palette.PANEL_BORDER)
 	var hover := _picker_button_box(Palette.PANEL_BORDER, Palette.ACCENT)
 	var pressed := _picker_button_box(Palette.BUTTON_PRESSED, Palette.ACCENT)
+	var focus := _picker_button_box(Palette.BACKGROUND, Palette.ACCENT)
+	focus.set_border_width_all(UiTokens.BORDER * 2)
 	for entry: Dictionary in _project_choices:
 		var button := Button.new()
 		var contract_id: StringName = entry["id"]
 		button.text = _project_choice_caption(entry)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.focus_mode = Control.FOCUS_NONE
+		# Focusable so ui_up/ui_down/ui_accept (keyboard and gamepad) work. Enter is
+		# safe here: no session runs while the picker is up, so `attempt` is inert.
+		button.focus_mode = Control.FOCUS_ALL
+		button.set_meta(&"contract_id", contract_id)
 		button.custom_minimum_size = Vector2(0, 56)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.add_theme_color_override(&"font_color", Palette.TEXT)
@@ -832,8 +843,37 @@ func _apply_project_choices() -> void:
 		button.add_theme_stylebox_override(&"normal", normal)
 		button.add_theme_stylebox_override(&"hover", hover)
 		button.add_theme_stylebox_override(&"pressed", pressed)
+		button.add_theme_stylebox_override(&"focus", focus)
 		button.pressed.connect(func() -> void: project_selected.emit(contract_id))
 		_project_list.add_child(button)
+	_focus_project_picker(focused_id)
+
+
+func _focused_project_id() -> StringName:
+	if _project_list == null or not is_inside_tree():
+		return &""
+	var owner_control := get_viewport().gui_get_focus_owner()
+	if owner_control != null and owner_control.get_parent() == _project_list and owner_control.has_meta(&"contract_id"):
+		return owner_control.get_meta(&"contract_id")
+	return &""
+
+
+## Puts the keyboard/gamepad focus on [param preferred_id]'s row, or the first row.
+func _focus_project_picker(preferred_id: StringName) -> void:
+	if _project_list == null or not is_project_picker_visible() or not is_visible_in_tree():
+		return
+	var first: Button
+	for child: Node in _project_list.get_children():
+		var button := child as Button
+		if button == null or button.is_queued_for_deletion():
+			continue
+		if first == null:
+			first = button
+		if preferred_id != &"" and button.get_meta(&"contract_id", &"") == preferred_id:
+			button.grab_focus()
+			return
+	if first != null:
+		first.grab_focus()
 
 
 func _picker_button_box(fill: Color, border: Color) -> StyleBoxFlat:

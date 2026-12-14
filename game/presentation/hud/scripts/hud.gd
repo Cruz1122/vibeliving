@@ -708,7 +708,7 @@ func get_event_notice_text() -> String:
 ## phone's team view), `salary` (lucas), `station_label`, `project_id` (`&""` = none),
 ## `project_label`, `projects` (Array of {id, label}: the active projects it can take),
 ## `bars` ({dopamine, sleep, stress, rumination}: 0.0-1.0 as in [method set_bar_value],
-## WEL-001), `experience` (0.0-1.0, EMP-011) and `quality_effect` (int, the change of the
+## WEL-001), `experience` (worked hours, EMP-011) and `quality_effect` (int, the change of the
 ## project's quality after its last workday, EMP-012). A new call is the domain's answer
 ## to a pending assign or fire request.
 func show_employee_panel(employee_id: StringName, state: Dictionary) -> void:

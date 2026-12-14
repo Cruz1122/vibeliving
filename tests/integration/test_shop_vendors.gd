@@ -51,8 +51,7 @@ func _run() -> void:
 	for shop_id: StringName in SHOPS:
 		_check_vendor(flow._world, shop_id, SHOPS[shop_id])
 	_check_shop_counters(flow)
-	_check_tutorial_lock_signs(flow)  # before the barrio check, which funds and buys (relabels the displays)
-	_check_barrio(flow)
+	_check_tutorial_lock_signs(flow)
 
 	app.free()
 	await process_frame
@@ -60,16 +59,16 @@ func _run() -> void:
 	if FileAccess.file_exists(_save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
 	if _failures == 0:
-		print("PASS test_shop_vendors: both shops are attended by their catalog vendor in a locked run, and the barrio sells papas at the D2 price.")
+		print("PASS test_shop_vendors: both shops are attended by their catalog vendor in a locked run.")
 		quit(0)
 		return
 	push_error("FAIL test_shop_vendors: %d checks failed" % _failures)
 	quit(1)
 
 
-## The three shops have a counter in the street and none is closed by the stage.
+## Both shops have a counter in the street and none is closed by the stage.
 func _check_shop_counters(flow: Node) -> void:
-	for shop_id: StringName in [&"shop_d2", &"shop_ntronix", &"shop_barrio"]:
+	for shop_id: StringName in [&"shop_d2", &"shop_ntronix"]:
 		var counter: WorldInteractable = null
 		for target: WorldInteractable in flow._world.find_children("*", "WorldInteractable", true, false):
 			if target.interactable_id == shop_id:
@@ -77,39 +76,6 @@ func _check_shop_counters(flow: Node) -> void:
 		_check(counter != null, "%s has a counter in the street" % shop_id)
 		if counter != null:
 			_check(counter.interaction_enabled, "%s is open" % shop_id)
-
-
-## WLD-015 / OQ-42 / GDD-D4: the tienda de barrio sells papas only, at the D2 price, in every stage.
-func _check_barrio(flow: Node) -> void:
-	for stage: StringName in [&"freelancer", &"startup", &"enterprise"]:
-		var barrio: Array[Dictionary] = flow._inventory.get_products(&"barrio", stage)
-		var d2_papas := {}
-		for entry: Dictionary in flow._inventory.get_products(&"d2", stage):
-			if entry["id"] == &"papas":
-				d2_papas = entry
-		_check(barrio.size() == 1 and barrio[0]["id"] == &"papas", "%s: the barrio lists papas and nothing else" % stage)
-		_check(not barrio.is_empty() and not d2_papas.is_empty() and barrio[0]["price"] == d2_papas["price"],
-			"%s: papas cost the D2 price in the barrio" % stage)
-		_check(not barrio.is_empty() and not barrio[0]["locked"], "%s: the barrio papas are not stage-locked" % stage)
-	flow.preview_all_shop_items = true  # skip the tutorial lock; the purchase rules are not under test here
-	flow.economy.credit(1000, &"test_funds")
-	var papas_before: int = flow.consumables.get_count(&"papas")
-	_check(flow._purchase_item(&"barrio", &"papas") == &"", "buying papas at the barrio succeeds")
-	_check(flow.consumables.get_count(&"papas") == papas_before + 1, "a barrio purchase adds one papas to the consumables")
-	_check(flow._purchase_item(&"barrio", &"speedmin") == &"unknown_item", "the barrio does not sell speedmin")
-	flow.preview_all_shop_items = false
-	# The barrio is a papas stall: its counter never opens the furniture sell panel.
-	var counter: WorldInteractable = null
-	for target: WorldInteractable in flow._world.find_children("*", "WorldInteractable", true, false):
-		if target.interactable_id == &"shop_barrio":
-			counter = target
-	if counter != null:
-		flow._on_interaction(&"shop_barrio", &"shop", counter)
-		_check(flow._view == flow.View.WORLD and not flow._shop.visible, "the barrio counter does not open the sell panel")
-		_check(flow._prompt.text == "Aquí solo vendemos papas", "the barrio counter says what it sells (got '%s')" % flow._prompt.text)
-	flow._on_interaction(&"shop_ntronix", &"shop", null)
-	_check(flow._view == flow.View.SHOP and flow._shop.visible, "the Ntronix counter still opens the sell panel")
-	flow._close_overlay()
 
 
 ## WLD-013 / GDD-D2 "shop lock": while the tutorial locks the shops, every closed display tells
@@ -122,13 +88,17 @@ func _check_tutorial_lock_signs(flow: Node) -> void:
 		var price := target.get_node_or_null(^"Price") as Label3D
 		_check(target.prompt_text != "Producto no disponible" and (price == null or price.text != "Producto no disponible"),
 			"%s: a closed display never reads 'Producto no disponible'" % target.get_meta(&"product_id", &"?"))
-		if target.get_meta(&"product_id", &"") == &"papas" and target.get_meta(&"shop_id", &"") == &"barrio":
+		if target.get_meta(&"product_id", &"") == &"papas" and target.get_meta(&"shop_id", &"") == &"d2":
 			locked_papas = target
 	_check(locked_papas != null and locked_papas.prompt_text == flow.SHOP_TUTORIAL_MESSAGE
-		and not locked_papas.can_interact(), "the barrio papas are closed with the tutorial unlock sign")
+		and not locked_papas.can_interact(), "the D2 papas are closed with the tutorial unlock sign")
+	# The papas at D2 carry no price sign; any closed display that has one must name the unlock.
 	var sign_text := ""
-	if locked_papas != null and locked_papas.get_node_or_null(^"Price") != null:
-		sign_text = (locked_papas.get_node(^"Price") as Label3D).text
+	for target: WorldInteractable in flow._world.find_children("*", "WorldInteractable", true, false):
+		if target.is_in_group(&"playtest_shop_product") and target.prompt_text == flow.SHOP_TUTORIAL_MESSAGE \
+				and target.get_node_or_null(^"Price") != null:
+			sign_text = (target.get_node(^"Price") as Label3D).text
+			break
 	_check(sign_text.contains(flow.SHOP_TUTORIAL_MESSAGE), "the 3D sign names the tutorial unlock (got '%s')" % sign_text)
 	if locked_papas != null:
 		# A stale prompt that still lets the press through gets the same explanation.

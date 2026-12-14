@@ -251,7 +251,7 @@ func _check_staff_notifications(flow: Node) -> void:
 	assert(flow.economy.credit(wallet + 1, &"office_modal_negative_balance_recovery"))
 	flow._open_pay_box(admin)
 	assert(flow._view == flow.View.PAY_BOX and flow._office_actions.visible)
-	_office_button(flow._office_actions, "Asignar a Crews").pressed.emit()
+	_office_button(flow._office_actions, "Asignar a Coordinación de equipo").pressed.emit()
 	assert(_employee(flow, admin).get("admin_duty", &"") == &"crews")
 	stress = vitals.get_bar_value(&"stress")
 	# A silent staff message (an admin reply) adds no notification and no stress.
