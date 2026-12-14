@@ -25,13 +25,24 @@ func _init() -> void:
 
 func _ready() -> void:
 	var host := get_parent() as Control
-	host.focus_entered.connect(queue_redraw)
-	host.focus_exited.connect(queue_redraw)
+	host.focus_entered.connect(_refresh)
+	host.focus_exited.connect(_refresh)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_refresh()
+
+
+## The ring only animates while its host is focused and on screen, so only that one
+## ring (never the dozens of idle ones) asks for frames.
+func _refresh() -> void:
+	set_process(is_shown())
+	queue_redraw()
 
 
 func _process(_delta: float) -> void:
-	if is_shown():
-		queue_redraw()
+	queue_redraw()
 
 
 ## True while the ring is drawn (tests).

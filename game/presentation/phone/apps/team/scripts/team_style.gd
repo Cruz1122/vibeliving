@@ -68,6 +68,16 @@ const AVATAR_COLORS: Array[Color] = [
 ]
 
 
+## Worked hours as shown to the player: "12 h" or "12.5 h"; [param hours] < 0 means unknown.
+static func hours_text(hours: float) -> String:
+	if hours < 0.0:
+		return DASH
+	var rounded: float = roundf(hours * 10.0) / 10.0
+	if is_equal_approx(rounded, roundf(rounded)):
+		return "%d h" % roundi(rounded)
+	return "%.1f h" % rounded
+
+
 static func text_or_dash(table: Dictionary, key: StringName) -> String:
 	if key == &"":
 		return DASH

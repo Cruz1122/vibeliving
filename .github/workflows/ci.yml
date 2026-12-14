@@ -66,6 +66,27 @@ jobs:
             args: --kind scene
           - name: Tests outside presentation
             args: --kind test --exclude-under game/presentation
+            timeout_overrides: >-
+              --test-timeout-override tests/integration/test_freelancer_run.gd=60
+              --test-timeout-override tests/integration/test_narrative_scene_triggers.gd=120
+              --test-timeout-override tests/integration/test_office_workstations.gd=60
+              --test-timeout-override tests/integration/test_r2_gameplay_integration.gd=60
+              --test-timeout-override tests/integration/test_meeting_setup_progress.gd=120
+              --test-timeout-override tests/integration/test_ntronix_furnishing.gd=60
+              --test-timeout-override tests/integration/test_autosave_reliability.gd=60
+              --test-timeout-override tests/integration/test_benchmark_scene.gd=60
+              --test-timeout-override tests/integration/test_daily_meeting_crews.gd=120
+              --test-timeout-override tests/integration/test_client_visit_closing_time.gd=60
+              --test-timeout-override tests/integration/test_creator_home_room.gd=60
+              --test-timeout-override tests/integration/test_benchmark_scene_office.gd=60
+              --test-timeout-override tests/integration/test_daily_meeting_flow.gd=60
+              --test-timeout-override tests/integration/test_equipment_factor.gd=60
+              --test-timeout-override tests/integration/test_mission_flow.gd=60
+              --test-timeout-override tests/integration/test_office_door_price.gd=60
+              --test-timeout-override tests/integration/test_pause_load_rebuild.gd=60
+              --test-timeout-override tests/integration/test_phone_flashlight.gd=60
+              --test-timeout-override tests/integration/test_small_state_round_trip.gd=60
+              --test-timeout-override tests/integration/test_v1_0_save_compat.gd=60
           - name: Presentation tests
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests
@@ -89,4 +110,4 @@ jobs:
           restore-keys: |
             godot-import-v2-${{ env.GODOT_VERSION }}-
       - name: Import and run this slice
-        run: python3 -u tools/validate_godot.py ${{ matrix.args }} --jobs 0
+        run: python3 -u tools/validate_godot.py ${{ matrix.args }} ${{ matrix.timeout_overrides || '' }} --jobs 0

@@ -53,6 +53,9 @@ func _run() -> void:
 	await _assert_passes_post(network)
 	await _assert_turns_back(network)
 	await _assert_rejoins(network)
+	await _assert_keeps_two_waypoints(network)
+	await _assert_sleeps_far_from_the_player(network)
+	await _assert_head_look_checks_range_first(network)
 	Engine.physics_ticks_per_second = shipped_ticks
 	Engine.time_scale = 1.0
 	if _failures.is_empty():
@@ -158,6 +161,7 @@ func _assert_roams(network: RefCounted) -> void:
 	var travelled := walker.global_position - origin
 	travelled.y = 0.0
 	_assert(travelled.length() > 5.0, "the walker leaves the spot and follows the street (%.2f m)" % travelled.length())
+	_assert(not walker.is_asleep(), "without a camera the walker never sleeps")
 	walker.free()
 
 
@@ -291,6 +295,90 @@ func _assert_rejoins(network: RefCounted) -> void:
 	var ended := _nearest_gap(points, walker.global_position)
 	_assert(ended < started - 0.8, "a walker off the path walks back to it (%.2f -> %.2f)" % [started, ended])
 	walker.free()
+
+
+## Walking the network for a long time never grows the waypoint list (A21-016).
+func _assert_keeps_two_waypoints(network: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var walker: CharacterBody3D = Pedestrian.new()
+	root.add_child(walker)
+	walker.begin_network(LOOK, network, &"pedestrian_3", "Nora Beltrán", rng, Vector2(-22.0, -6.55))
+	var arrivals := 0
+	var node: int = walker.get("_node")
+	var largest := 0
+	for _tick in 2400:
+		await physics_frame
+		var now: int = walker.get("_node")
+		if now != node:
+			arrivals += 1
+			node = now
+		largest = maxi(largest, (walker.get("_waypoints") as PackedVector3Array).size())
+	_assert(arrivals >= 4, "the walker reached several junctions (%d)" % arrivals)
+	_assert(largest <= 2, "the waypoint list keeps only the stretch being walked (largest %d)" % largest)
+	var waypoints: PackedVector3Array = walker.get("_waypoints")
+	_assert(int(walker.get("_cursor")) == waypoints.size() - 1, "the cursor points at the last waypoint")
+	walker.free()
+
+
+## A walker far from the camera, or with the player inside a building, does not simulate
+## (A21-007); it wakes when the player comes near or comes out.
+func _assert_sleeps_far_from_the_player(network: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var walker: CharacterBody3D = Pedestrian.new()
+	root.add_child(walker)
+	walker.begin_network(LOOK, network, &"pedestrian_2", "Andrés Melo", rng, Vector2(26.0, -6.55))
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.current = true
+	camera.global_position = walker.global_position + Vector3(8.0, 1.6, 0.0)
+	await _ticks(60)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "a walker near the camera is awake")
+	camera.global_position = walker.global_position + Vector3(120.0, 1.6, 0.0)
+	await _ticks(60)
+	_assert(walker.is_asleep(), "a walker far from the camera sleeps")
+	_assert(not walker.is_physics_processing(), "a sleeping walker has no physics processing")
+	_assert(walker.get_node("Avatar").process_mode == Node.PROCESS_MODE_DISABLED, "a sleeping walker stops its animation")
+	var asleep_at := walker.global_position
+	await _ticks(60)
+	_assert(walker.global_position.is_equal_approx(asleep_at), "a sleeping walker stays where it is")
+	camera.global_position = walker.global_position + Vector3(8.0, 1.6, 0.0)
+	await _ticks(60)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "the walker wakes when the camera comes back")
+	_assert(walker.get_node("Avatar").process_mode == Node.PROCESS_MODE_INHERIT, "the walker animates again")
+	var woke_at := walker.global_position
+	await _ticks(120)
+	_assert(not walker.global_position.is_equal_approx(woke_at), "the walker walks again after waking")
+	walker.set_player_indoors(true)
+	_assert(walker.is_asleep() and not walker.is_physics_processing(), "a walker sleeps while the player is inside a building")
+	walker.set_player_indoors(false)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "a walker wakes when the player comes out")
+	walker.free()
+	camera.free()
+
+
+## Far from the player an NPC's head look returns before it looks up any bone (A21-017).
+func _assert_head_look_checks_range_first(network: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var walker: CharacterBody3D = Pedestrian.new()
+	root.add_child(walker)
+	walker.begin_network(LOOK, network, &"pedestrian_4", "Camilo Restrepo", rng, Vector2(-6.55, 22.0))
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.current = true
+	camera.global_position = walker.global_position + Vector3(20.0, 1.6, 0.0)
+	await _ticks(30)
+	var head_look := walker.find_child("HeadLook", true, false)
+	_assert(head_look != null, "the NPC has a head look")
+	if head_look != null:
+		_assert(int(head_look.get("_head")) < 0, "a far NPC does no bone lookup")
+		camera.global_position = walker.global_position + Vector3(1.5, 1.6, 0.0)
+		await _ticks(30)
+		_assert(int(head_look.get("_head")) >= 0, "a near NPC looks its head bone up once")
+	walker.free()
+	camera.free()
 
 
 func _ticks(count: int) -> void:

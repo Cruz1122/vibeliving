@@ -12,6 +12,9 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const TitleIcon = preload("res://game/presentation/menus/scripts/title_icon.gd")
 ## Computer menu elements stay inside the panel. 0.7 keeps the title, tiles and buttons from spilling out.
 const ELEMENT_SCALE := 0.7
+## The one promise made about Operaciones. The pay box stays the player's rule (GDD-D1):
+## Operaciones only tops up what a box lacks, from company funds, at an Enterprise station.
+const OPERATIONS_DUTY_CAPTION := "Operaciones completa con fondos de la empresa lo que falte en las cajas de nómina, en Enterprise."
 const TITLE_TILES: Array[Color] = [
 	Color(0.435, 0.839, 0.722),
 	Color(0.639, 0.533, 0.937),
@@ -27,6 +30,8 @@ const QUALITIES: Array = [
 ]
 const TALK_OUTLINE := 6
 
+const MIN_TARGET_HEIGHT := 48.0
+
 signal action_requested(action: StringName, value: Variant)
 signal closed
 
@@ -36,6 +41,9 @@ var _panel: PanelContainer
 var _margin: MarginContainer
 var _layout: VBoxContainer
 var _scroll: ScrollContainer
+var _close_button: Button
+var _deposit_spin: SpinBox
+var _current_employee_key := ""
 var _wallet_balance := 0
 var _intro: Tween
 
@@ -78,19 +86,24 @@ func _ready() -> void:
 	_feedback.theme_type_variation = &"MutedLabel"
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer.add_child(_feedback)
-	var close_button: Button = JuicyButton.new()
-	close_button.text = "Cerrar"
-	close_button.secondary = true
-	close_button.custom_minimum_size.y = 64
-	close_button.add_theme_font_size_override("font_size", 24)
-	close_button.pressed.connect(close_dialog)
-	footer.add_child(close_button)
+	_close_button = JuicyButton.new()
+	_close_button.text = "Cerrar"
+	_close_button.secondary = true
+	_close_button.custom_minimum_size.y = 64
+	_close_button.add_theme_font_size_override("font_size", 24)
+	_close_button.pressed.connect(close_dialog)
+	footer.add_child(_close_button)
 	set_process_unhandled_key_input(true)
 
 
 func show_employee(employee: Dictionary, projects: Array[Dictionary], box_balance: int, wallet_balance: int) -> void:
+	var employee_key := str(employee.get("id", employee.get("display_name", "")))
+	var initial_deposit := mini(maxi(wallet_balance, 0), maxi(int(employee.get("salary", 0)), 0))
+	if visible and _current_employee_key == employee_key and is_instance_valid(_deposit_spin):
+		initial_deposit = clampi(int(_deposit_spin.value), 0, maxi(0, wallet_balance))
 	_wallet_balance = wallet_balance
 	_open()
+	_current_employee_key = employee_key
 	var view := _viewport_size()
 	var panel_w := minf(view.x - float(UiTokens.SPACE_6 * 2), 980.0)
 	_panel.clip_contents = false
@@ -116,36 +129,40 @@ func show_employee(employee: Dictionary, projects: Array[Dictionary], box_balanc
 	jobs.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	jobs.add_theme_constant_override("separation", UiTokens.SPACE_4)
 	columns.add_child(jobs)
-	_mount_jobs(jobs, employee, projects, box_balance, wallet_balance, inner_w)
+	_mount_jobs(jobs, employee, projects, box_balance, wallet_balance, inner_w, initial_deposit)
 	var need := columns.get_combined_minimum_size().y
 	var cap := view.y * 0.72
 	# Only the overflow scrolls. A short crew fits the panel, with no empty band.
 	_scroll.custom_minimum_size.y = cap if need > cap else 0.0
+	_focus_first_actionable.call_deferred()
 
 
-func show_computer(station_name: String, tool_entries: Array[Dictionary], reason: String = "", wallet_balance: int = 0, can_watch := false) -> void:
+func show_computer(station_name: String, tool_entries: Array[Dictionary], reason: String = "", wallet_balance: int = 0, can_watch := false, worker_name: String = "") -> void:
 	_wallet_balance = wallet_balance
 	_open()
+	_current_employee_key = ""
 	var view := _viewport_size()
-	# Use the screen, and stay inside it. The title is fitted to this width below.
-	var panel_w := view.x * 0.9 * ELEMENT_SCALE
-	var margin := 64.0 * ELEMENT_SCALE
-	var gap := 16.0 * ELEMENT_SCALE
-	var inner_w := panel_w - margin
-	# Tiles are smaller than their column so the float and the title sparks stay inside the panel.
-	var slot := (inner_w - gap * 3.0) / 4.0
-	var tile := minf(slot * 0.72, view.y * 0.28 * ELEMENT_SCALE)
-	tile = maxf(tile, 72.0)
+	# Size from available viewport width so 4 columns with readable copy and >=48 px targets fit inside.
+	var max_panel_w := maxf(view.x - float(UiTokens.SPACE_6 * 2), 640.0)
+	var panel_w := minf(max_panel_w, maxf(view.x * 0.78, 960.0))
+	var gap := float(UiTokens.SPACE_3)
+	var inner_w := panel_w - float(UiTokens.SPACE_5 * 2)
+	var count := maxi(tool_entries.size(), 1)
+	var slot := (inner_w - gap * float(count - 1)) / float(count)
+	var tile := clampf(minf(slot * 0.56, view.y * 0.2), 72.0, 148.0)
 	_panel.clip_contents = true
 	_panel.custom_minimum_size = Vector2(panel_w, 0)
 	_scroll.custom_minimum_size.y = 0
 	var spark_pad := 88.0 * ELEMENT_SCALE
 	var logo := _heading(station_name, maxf(inner_w - spark_pad * 2.0, inner_w * 0.5), true)
+	var enter_text := _watch_button_label(worker_name, reason) if can_watch else "¡VIVE CODEAR!"
 	# One entry. An occupied station opens the existing watch path; any other block only disables the button.
-	var enter := _action_button("¡VIVE CODEAR!", &"watch_work" if can_watch else &"vibecode", null, not reason.is_empty() and not can_watch, reason, true)
-	enter.custom_minimum_size.y = 108.0 * ELEMENT_SCALE
+	var enter := _action_button(enter_text, &"watch_work" if can_watch else &"vibecode", null, not reason.is_empty() and not can_watch, reason, true)
+	enter.custom_minimum_size.y = maxf(64.0, 108.0 * ELEMENT_SCALE)
 	enter.add_theme_font_size_override("font_size", int(48.0 * ELEMENT_SCALE))
 	_content.add_child(enter)
+	if not reason.is_empty():
+		set_feedback(reason)
 	var columns := HBoxContainer.new()
 	columns.name = "ToolColumns"
 	columns.add_theme_constant_override("separation", int(gap))
@@ -160,6 +177,7 @@ func show_computer(station_name: String, tool_entries: Array[Dictionary], reason
 	var need: float = _content.get_combined_minimum_size().y
 	_scroll.custom_minimum_size.y = minf(need, view.y * 0.78)
 	_play_intro(logo, icons)
+	_focus_first_actionable.call_deferred()
 
 
 func set_feedback(text: String) -> void:
@@ -177,6 +195,7 @@ func _open() -> void:
 	if _intro != null:
 		_intro.kill()
 		_intro = null
+	_deposit_spin = null
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -184,7 +203,27 @@ func _open() -> void:
 	_scroll.custom_minimum_size.y = 0
 	_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	visible = true
-	grab_focus()
+
+
+func _focus_first_actionable() -> void:
+	if not visible or not is_inside_tree():
+		return
+	for node: Node in _content.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button != null and button.visible and not button.disabled and button.focus_mode != Control.FOCUS_NONE:
+			button.grab_focus()
+			return
+	if is_instance_valid(_close_button) and _close_button.visible and not _close_button.disabled:
+		_close_button.grab_focus()
+
+
+func _watch_button_label(worker_name: String, reason: String) -> String:
+	var name_text := worker_name.strip_edges()
+	if name_text.is_empty():
+		var marker := reason.find(" está trabajando")
+		if marker > 0:
+			name_text = reason.left(marker).strip_edges()
+	return "Ver a %s trabajar" % name_text if not name_text.is_empty() else "Ver trabajar"
 
 
 func _heading(text: String, max_width: float, lively: bool) -> Control:
@@ -273,8 +312,8 @@ func _mount_worker(column: VBoxContainer, employee: Dictionary, title_width: flo
 		second = words[1]
 	_heading_in(column, first, title_width, true, second)
 	column.add_child(_talk_line("%s · %s" % [_role_name(str(employee.get("role", ""))), _status_name(str(employee.get("status", "")))], UiTokens.BODY))
-	column.add_child(_talk_line("Salario %d" % int(employee.get("salary", 0)), UiTokens.CAPTION))
-	if employee.has("hint"):
+	column.add_child(_talk_line("Salario: %s / día" % CurrencyFormat.format(int(employee.get("salary", 0))), UiTokens.CAPTION))
+	if employee.has("hint") and not str(employee["hint"]).is_empty():
 		column.add_child(_talk_line(str(employee["hint"]), UiTokens.CAPTION))
 	var attributes: Variant = employee.get("attributes", {})
 	if attributes is Dictionary:
@@ -300,8 +339,8 @@ func _mount_worker(column: VBoxContainer, employee: Dictionary, title_width: flo
 
 
 ## Right side: encargos as the hexagon answers from a conversation, then payroll.
-func _mount_jobs(column: VBoxContainer, employee: Dictionary, projects: Array[Dictionary], box_balance: int, wallet_balance: int, title_width: float) -> void:
-	_heading_in(column, "Proyectos", title_width, false)
+func _mount_jobs(column: VBoxContainer, employee: Dictionary, projects: Array[Dictionary], box_balance: int, wallet_balance: int, title_width: float, initial_deposit: int) -> void:
+	_heading_in(column, "Proyectos" if employee.get("role") == "development" else "Tareas", title_width, false)
 	if employee.get("role") == "development":
 		var current := str(employee.get("project_title", employee.get("project_id", "Sin asignar")))
 		column.add_child(_talk_line("Proyecto actual: %s" % current, UiTokens.CAPTION))
@@ -313,23 +352,28 @@ func _mount_jobs(column: VBoxContainer, employee: Dictionary, projects: Array[Di
 			column.add_child(_talk_option("%s · %s · Asignar" % [title, eta], &"assign_project", StringName(str(project.get("id", ""))), false, "%s · %s" % [title, eta]))
 		column.add_child(_talk_option("Desasignar proyecto", &"assign_project", &""))
 	else:
-		column.add_child(_talk_option("Asignar a Crews", &"assign_duty", &"crews"))
+		column.add_child(_talk_option("Asignar a Coordinación de equipo", &"assign_duty", &"crews"))
+		column.add_child(_talk_line("Coordina reuniones y avisos del equipo en Crews.", UiTokens.CAPTION))
 		if employee.get("operations_unlocked", false):
-			column.add_child(_talk_option("Asignar a Operations", &"assign_duty", &"operations"))
+			column.add_child(_talk_option("Asignar a Operaciones", &"assign_duty", &"operations"))
+			column.add_child(_talk_line(OPERATIONS_DUTY_CAPTION, UiTokens.CAPTION))
 		else:
-			column.add_child(_talk_line("Operations · requiere Enterprise", UiTokens.CAPTION))
+			column.add_child(_talk_line("Operaciones · requiere Enterprise (expande tu empresa para desbloquear).", UiTokens.CAPTION))
 		column.add_child(_talk_option("Sin tarea", &"assign_duty", &""))
 		column.add_child(_talk_line("Tarea actual: %s" % _duty_name(str(employee.get("admin_duty", ""))), UiTokens.CAPTION))
 	_heading_in(column, "Nómina", title_width, false)
-	column.add_child(_talk_line("Caja disponible: %d" % box_balance, UiTokens.CAPTION))
-	column.add_child(_talk_line("Cartera personal: %d" % wallet_balance, UiTokens.CAPTION))
+	column.add_child(_talk_line("Caja disponible: %s (paga el salario diario)" % CurrencyFormat.format(box_balance), UiTokens.CAPTION))
+	column.add_child(_talk_line("Cartera personal: %s" % CurrencyFormat.format(wallet_balance), UiTokens.CAPTION))
 	var deposit := SpinBox.new()
 	deposit.min_value = 0
 	deposit.max_value = maxi(0, wallet_balance)
 	deposit.step = 1
+	deposit.value = clampi(initial_deposit, 0, maxi(0, wallet_balance))
 	deposit.accessibility_name = "Cantidad para depositar de la cartera a la caja"
 	column.add_child(deposit)
-	var deposit_button := _juicy("Depositar", wallet_balance <= 0, false)
+	_deposit_spin = deposit
+	var deposit_button := _juicy("Depositar", int(deposit.value) <= 0, false)
+	deposit.value_changed.connect(func(v: float) -> void: deposit_button.disabled = int(v) <= 0)
 	deposit_button.pressed.connect(func() -> void: action_requested.emit(&"deposit", int(deposit.value)))
 	column.add_child(deposit_button)
 
@@ -452,7 +496,7 @@ func _tool_column(entry: Dictionary, tile: float) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.name = "ToolColumn"
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", UiTokens.SPACE_2)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var icon: Control = TitleIcon.new()
 	icon.name = "TitleIcon"
@@ -466,22 +510,53 @@ func _tool_column(entry: Dictionary, tile: float) -> VBoxContainer:
 	icon.custom_minimum_size = Vector2(tile, tile)
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(icon)
-	var tool_name := str(entry.get("name", "herramienta"))
+	var tool_name := str(entry.get("name", "Herramienta"))
+	var effect_text := str(entry.get("effect", ""))
+	var price := int(entry.get("price", 0))
+	var price_text := "%s / 5 días" % CurrencyFormat.format(price)
 	var installed: bool = entry.get("selected", false)
 	var available: bool = entry.get("available", true)
-	var state := "Disponible · %d" % int(entry.get("price", 0))
+	var state := "Disponible"
 	var button_text := "Instalar"
-	var tooltip := "Instalar %s · %d" % [tool_name, int(entry.get("price", 0))]
+	var tooltip := "Instalar %s · %s" % [tool_name, price_text]
 	if installed:
 		state = "Instalada · día %s" % str(entry.get("renewal_day", "—"))
 		button_text = "Instalada"
-		tooltip = "INSTALADA · renovación día %s" % str(entry.get("renewal_day", "—"))
+		tooltip = "INSTALADA · %s · renovación día %s" % [price_text, str(entry.get("renewal_day", "—"))]
 	elif not available:
 		state = str(entry.get("reason", "No disponible"))
 		button_text = "No disponible"
 		tooltip = state
 		icon.modulate = Color(0.45, 0.45, 0.48)
 		icon.reduce_motion = true
+	var name_label := Label.new()
+	name_label.name = "Name"
+	name_label.text = tool_name
+	name_label.theme_type_variation = &"BoldLabel"
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.custom_minimum_size = Vector2(tile, 0)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(name_label)
+	if not effect_text.is_empty():
+		var effect_label := Label.new()
+		effect_label.name = "Effect"
+		effect_label.text = effect_text
+		effect_label.theme_type_variation = &"CaptionLabel"
+		effect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		effect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		effect_label.custom_minimum_size = Vector2(tile, 0)
+		effect_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_child(effect_label)
+	var price_label := Label.new()
+	price_label.name = "Price"
+	price_label.text = price_text
+	price_label.theme_type_variation = &"CaptionLabel"
+	price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	price_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	price_label.custom_minimum_size = Vector2(tile, 0)
+	price_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(price_label)
 	var status := Label.new()
 	status.name = "State"
 	status.text = state
@@ -493,7 +568,7 @@ func _tool_column(entry: Dictionary, tile: float) -> VBoxContainer:
 	column.add_child(status)
 	var install := _action_button(button_text, &"install_tool", int(entry.get("tier", 0)), installed or not available, tooltip, false)
 	install.name = "Install"
-	install.custom_minimum_size = Vector2(tile, 56.0 * ELEMENT_SCALE)
+	install.custom_minimum_size = Vector2(tile, maxf(MIN_TARGET_HEIGHT, 56.0 * ELEMENT_SCALE))
 	install.clip_text = true
 	column.add_child(install)
 	return column
@@ -502,6 +577,7 @@ func _tool_column(entry: Dictionary, tile: float) -> VBoxContainer:
 func close_dialog() -> void:
 	if visible:
 		visible = false
+		_current_employee_key = ""
 		closed.emit()
 
 
@@ -520,4 +596,4 @@ func _status_name(status: String) -> String:
 
 
 func _duty_name(duty: String) -> String:
-	return {"crews": "Crews", "operations": "Operations", "meetings": "Reuniones", "": "Sin tarea"}.get(duty, duty)
+	return {"crews": "Coordinación de equipo", "operations": "Operaciones", "meetings": "Reuniones", "": "Sin tarea"}.get(duty, duty)
