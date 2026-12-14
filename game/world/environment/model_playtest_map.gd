@@ -2593,6 +2593,7 @@ func _batch_placed_furniture(model: Node3D) -> void:
 	StaticMeshBatcher.batch(model, {
 		"cell_size": FURNITURE_BATCH_CELL_SIZE,
 		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
+		"ignore_hidden_ancestors": true,
 		"excluded_names": [&"LeftHinge", &"RightHinge"],
 	})
 
