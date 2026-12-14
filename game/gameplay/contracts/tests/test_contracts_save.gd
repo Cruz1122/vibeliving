@@ -31,6 +31,7 @@ var _emissions: int = 0
 
 func _initialize() -> void:
 	_test_every_status_round_trips()
+	_test_a_negotiation_that_ended_round_trips()
 	_test_restored_contracts_never_pay_twice()
 	_test_contracts_restore_is_idempotent_and_detached()
 	_test_malformed_contract_sections_are_rejected()
@@ -118,6 +119,27 @@ func _test_every_status_round_trips() -> void:
 	_check(restored.get_deadline_day(LATE_ID) == 2, "the deadline comes back")
 	_check(var_to_bytes(restored.to_save()) == var_to_bytes(saved), "the restored section is byte-identical")
 	_check(_emissions == 0, "restoring emits no contract or esteem signal")
+
+
+## A negotiation has an accepted day and no deadline. Cancelling it or losing it
+## at the meeting must leave a record the loader still accepts, or the whole
+## contracts section is rejected on the next load.
+func _test_a_negotiation_that_ended_round_trips() -> void:
+	for ending: StringName in [&"cancelled", &"lost"]:
+		var contracts: ContractsState = ContractsStateScript.new({"sawing_unlock_day": 3})
+		contracts.add_offer(_definition(ACTIVE_ID, CLIENT_A))
+		contracts.add_offer(_definition(READY_ID, CLIENT_B))
+		contracts.schedule_offer(ACTIVE_ID, 2)
+		contracts.schedule_offer(READY_ID, 2)
+		var ended: bool = contracts.cancel(ACTIVE_ID) if ending == &"cancelled" else contracts.mark_lost(ACTIVE_ID)
+		_check(ended, "a negotiation is %s" % ending)
+		_check(contracts.get_status(ACTIVE_ID) == ending, "its status is %s" % ending)
+		var saved: Dictionary = contracts.to_save()
+		var restored: ContractsState = _watched_contracts()
+		_check(restored.from_save(saved), "a section holding a %s negotiation loads" % ending)
+		_check(restored.get_status(ACTIVE_ID) == ending, "the %s negotiation comes back %s" % [ending, ending])
+		_check(restored.get_status(READY_ID) == &"negotiation", "a pending negotiation next to it comes back")
+		_check(restored.to_save() == saved, "the restored section equals the saved one")
 
 
 func _test_restored_contracts_never_pay_twice() -> void:
