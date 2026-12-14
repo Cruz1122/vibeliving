@@ -47,12 +47,13 @@ Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done
 | `work_required` | `float` | yes | Positive. |
 | `agreed_price` | `int` | yes | Positive; paid on delivery. |
 | `deadline_days` | `int` | yes | At least 1. |
-| `quality_expected` | `float` | no | 0..100, defaults to `starting_quality`. |
+| `quality_expected` | `float` | no | 0..100, defaults to `default_quality_expected`. |
 | `client_esteem` | `float` | no | 0..100, defaults to `default_client_esteem`. |
 
 Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
-(default 80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
-`poor_quality_payout_ratio` (0.5), `quality_tolerance` (25), `esteem_reward` (8),
+(default 85), `default_quality_expected` (80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
+`poor_quality_payout_ratio` (0.5), `graded_payout_floor_ratio` (0.7),
+`quality_tolerance` (25), `esteem_reward` (8),
 `esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
 `esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
 
@@ -64,7 +65,7 @@ consumer can reach it through `get_clients()`.
 | Situation | Payout | Esteem |
 |---|---|---|
 | On time, quality >= expected | 100 % | +8 |
-| On time, quality up to 25 below expected | 100 % | -3 |
+| On time, quality up to 25 below expected | linear from 100 % (at expected) to 70 % (25 below) | -3 |
 | On time, quality more than 25 below expected | 50 % | -10 |
 | Late (with or without quality) | 60 % | -8 |
 | Cancelled after accepting | 0 | -12 |
