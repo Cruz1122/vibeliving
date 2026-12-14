@@ -104,6 +104,23 @@ const SCROLLTOK_RELEASE_SECONDS := 0.35
 
 enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX, MISSION_BRIEFING }
 
+const CLOCK_RUNS_IN_VIEW := {
+	View.TITLE: false,
+	View.CINEMATIC: false,
+	View.WORLD: true,
+	View.PHONE: true,
+	View.COMPUTER: true,
+	View.SHOP: true,
+	View.PAUSE: false,
+	View.CONSOLE_GESTURE: true,
+	View.WASTE_STATION: true,
+	View.MEETING: true,
+	View.INVENTORY: false,
+	View.OFFICE_ASSIGNMENT: false,
+	View.PAY_BOX: false,
+	View.MISSION_BRIEFING: false,
+}
+
 
 ## Work capacity and consumable factors. The buff and dopamine reach the session
 ## through StateModifiers in _sync_computer_zone(), so they never apply twice.
@@ -219,8 +236,6 @@ var _client_meeting_open := false
 var _npc_attention: Node
 var _npc_visits: Dictionary = {}
 var _npc_mouse_mode := Input.MOUSE_MODE_VISIBLE
-## The clock scale to restore after a conversation (0.0 while the panel is open).
-var _npc_time_scale := 1.0
 var _purchase_notice: Label
 var _purchase_notice_tween: Tween
 var _player: FpsController
@@ -241,11 +256,13 @@ var _daily_pending: DailyMeetings.DailyMeeting
 var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
 var _daily_seats: Array[Node3D] = []
 var _daily_wait := 0.0
+var _pause_resume_view := View.WORLD
 var _office_ready: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
 var _active_computer_station: StringName = &"computer"
 var _active_computer_unit := 0
+var _pending_employee_takeover_unit := -1
 var _office_actions: Control
 var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
@@ -667,9 +684,7 @@ func _process(delta: float) -> void:
 		var phone_tier := _active_phone_tier()
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
-	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
-	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] \
-			and not talking:
+	if CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
@@ -677,8 +692,7 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		session.flush_autosave()
-	# Losing window focus pauses the exploration, exactly like pressing pause.
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _view == View.WORLD:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_pause_game()
 
 
@@ -1577,6 +1591,8 @@ static func apply_vsync(vsync: bool, driver_name: String = "") -> void:
 
 
 func _set_view(view: View) -> void:
+	if _view == View.COMPUTER and view not in [View.COMPUTER, View.PAUSE]:
+		_pending_employee_takeover_unit = -1
 	if _view == View.PHONE and view != View.PHONE:
 		_set_scrolltok(false)
 	if view != View.WORLD and _is_furnishing():
@@ -1635,7 +1651,8 @@ func _set_view(view: View) -> void:
 	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
 	hud.set_quick_access_input_enabled(view == View.WORLD and not console_open)
 	if is_instance_valid(_player):
-		_player.set_input_enabled(view == View.WORLD and not console_open)
+		var dialogue_open := is_instance_valid(_npc_talk) and _npc_talk.visible
+		_player.set_input_enabled(view == View.WORLD and not console_open and not dialogue_open)
 	if is_instance_valid(_viewmodel):
 		if view == View.WORLD:
 			_sync_quick_viewmodel()
@@ -1649,7 +1666,7 @@ func _set_view(view: View) -> void:
 				hud.set_selected_quick_slot(&"")
 			_viewmodel.equip(&"hands")
 			_viewmodel.hide()
-	session.clock.set_process(view != View.MISSION_BRIEFING and (hud.visible or view == View.WASTE_STATION))
+	session.clock.set_process(CLOCK_RUNS_IN_VIEW.get(view, false))
 	_sync_mission_tracker_visibility()
 	view_changed.emit(view)
 
@@ -1681,7 +1698,11 @@ func _pending_mission_briefing() -> MissionTaskData:
 
 func _maybe_show_mission_briefing() -> void:
 	if _view != View.WORLD or _fade_running or (is_instance_valid(_debug_console) and _debug_console.is_open()) \
-			or (is_instance_valid(_npc_talk) and _npc_talk.visible):
+			or (is_instance_valid(_npc_talk) and _npc_talk.visible) \
+			or _is_furnishing() or (is_instance_valid(_player) and _player.is_holding()) or _use_held \
+			or is_instance_valid(_placing_station) or not _wheel_slot.is_empty() \
+			or _daily_pending != null or _sequence_active() \
+			or (is_instance_valid(_client_visits.visitor) and _client_visits.visitor.is_seated()):
 		return
 	var task := _pending_mission_briefing()
 	if task == null:
@@ -1715,6 +1736,8 @@ func _quit_game() -> void:
 
 
 func _pause_game() -> void:
+	if _view != View.PAUSE:
+		_pause_resume_view = _view
 	_pause.set_can_load_game(session.save_service.can_continue())
 	_pause.show_main()
 	_set_view(View.PAUSE)
@@ -1742,8 +1765,10 @@ func _load_game_from_pause() -> void:
 func _resume() -> void:
 	if _view != View.PAUSE:
 		return
+	var resume_view: View = _pause_resume_view if _pause_resume_view != View.PAUSE else View.WORLD
+	_pause_resume_view = View.WORLD
 	get_tree().paused = false
-	_set_view(View.WORLD)
+	_set_view(resume_view)
 
 
 func _open_phone() -> void:
@@ -2841,8 +2866,6 @@ func _open_npc_talk(target: Node) -> void:
 		return
 	var visit := int(_npc_visits.get(character_id, 0))
 	_npc_visits[character_id] = visit + 1
-	_npc_time_scale = session.clock.time_scale
-	session.clock.time_scale = 0.0
 	_npc_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if is_instance_valid(_player):
@@ -2946,7 +2969,6 @@ func _find_attention(target: Node) -> Node:
 
 func _on_npc_talk_dismissed() -> void:
 	_release_npc()
-	session.clock.time_scale = _npc_time_scale
 	var in_world := _view == View.WORLD
 	if is_instance_valid(_player):
 		_player.set_input_enabled(in_world)
@@ -4468,9 +4490,14 @@ func _on_day_changed(day: int) -> void:
 func _on_hour_changed(hour: int) -> void:
 	company.advance_hour(hour)
 	_run_office_operations()
-	if _view == View.COMPUTER and not _watching_employee and not _physical_doors.is_empty() \
-			and not _computer_worker(_active_computer_station).is_empty():
-		_open_computer(_active_computer_unit, true)
+	if _view == View.COMPUTER and not _watching_employee and not _physical_doors.is_empty():
+		var worker := _computer_worker(_active_computer_station)
+		if not worker.is_empty():
+			if _vibecoding.is_active():
+				_pending_employee_takeover_unit = _active_computer_unit
+				_flash_prompt("Empieza el turno de %s. Termina este intento para ceder el computador." % worker.display_name)
+			else:
+				_open_computer(_active_computer_unit, true)
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
@@ -4916,6 +4943,17 @@ func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_sync_computer_zone()
+	if _pending_employee_takeover_unit >= 0:
+		var unit := _pending_employee_takeover_unit
+		_pending_employee_takeover_unit = -1
+		_complete_employee_takeover.call_deferred(unit)
+
+
+func _complete_employee_takeover(unit: int) -> void:
+	if _view != View.COMPUTER or _watching_employee or unit != _active_computer_unit \
+			or _computer_worker(_active_computer_station).is_empty():
+		return
+	_open_computer(unit, true)
 
 
 ## Sends the current state modifiers to the session, then draws exactly what the
@@ -5089,8 +5127,13 @@ func _start_office_daily(unit: int) -> void:
 func _update_daily_gathering(delta: float) -> void:
 	if _daily_pending == null:
 		return
-	if _view != View.WORLD or _is_furnishing() or not is_instance_valid(_daily_table):
-		_release_daily_staff()
+	if not is_instance_valid(_daily_table):
+		_cancel_daily_gathering("La mesa ya no está disponible.")
+		return
+	if _is_furnishing():
+		_cancel_daily_gathering("El amueblado interrumpió la reunión.")
+		return
+	if _view != View.WORLD:
 		return
 	var seated := _daily_attendees().size()
 	_daily_wait -= delta
@@ -5101,8 +5144,7 @@ func _update_daily_gathering(delta: float) -> void:
 		_prompt.show()
 		return
 	if seated == 0:
-		_release_daily_staff()
-		_flash_prompt("Deja libre el paso a las sillas para que llegue el equipo")
+		_cancel_daily_gathering("No llegaron empleados. Deja libre el paso a las sillas.")
 		return
 	var meeting := _daily_pending
 	_daily_pending = null
@@ -5111,6 +5153,11 @@ func _update_daily_gathering(delta: float) -> void:
 	var also := daily_meetings.get_team_project_ids(session.clock.get_day())
 	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY, also):
 		_end_meeting()
+
+
+func _cancel_daily_gathering(reason: String) -> void:
+	_release_daily_staff()
+	_flash_prompt("Reunión diaria cancelada. %s" % reason)
 
 
 func _daily_attendees() -> Array[StringName]:

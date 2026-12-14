@@ -167,8 +167,6 @@ func _check_briefing_guards(flow: Node) -> void:
 	flow._placing_station = station
 	_check_briefing_blocked(flow, "placing a station")
 	flow._placing_station = null
-	station_parent.queue_free()
-	await process_frame
 
 	flow._wheel_slot = &"vaper"
 	_check_briefing_blocked(flow, "using the item wheel")
@@ -193,10 +191,12 @@ func _check_briefing_guards(flow: Node) -> void:
 	flow._maybe_show_mission_briefing()
 	_check(flow._view == flow.View.MISSION_BRIEFING, "an idle player can open a mission briefing")
 	_discard_briefing(flow)
+	flow._briefing_read = task
+	station_parent.queue_free()
+	await process_frame
 
 
 func _check_briefing_blocked(flow: Node, label: String) -> void:
-	flow._set_view(flow.View.WORLD)
 	flow._maybe_show_mission_briefing()
 	_check(flow._view == flow.View.WORLD, "mission briefing waits while %s" % label)
 	_discard_briefing(flow)

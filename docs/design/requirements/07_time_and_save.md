@@ -12,12 +12,12 @@ This file lists the requirements for the world clock, the workday, the day chang
 - Acceptance: With default settings and no acceleration, the clock completes one game day in the configured real time.
 - Resolution [OQ-33](16_resolved_questions.md#oq-33-length-of-the-game-day): 10 real minutes cover 08:00 to 04:00. One game hour is 30 real seconds. The player wakes at 08:00.
 
-### TIM-002 Time runs in every activity
+### TIM-002 Clock policy per view
 
 - Status: Confirmed
 - Source: §2.3.1, Tabla 19
-- Description: Time advances during exploration, at the computer, on the phone, in meetings, and in minigames. Only the explicit pause stops it.
-- Acceptance: The clock advances in each of the five contexts.
+- Description: The clock advances in World, Phone, Computer, Shop, Waste Station, Console Gesture, Meeting, and NPC dialogue. It stops in Title, Cinematic, Pause, Inventory, Office Assignment, Pay Box, and Mission Briefing.
+- Acceptance: The clock advances in every clock-running view and stops in every menu-like or cinematic view.
 
 ### TIM-003 Visible day cycle
 
@@ -67,8 +67,8 @@ This file lists the requirements for the world clock, the workday, the day chang
 
 - Status: Confirmed
 - Source: §2.3.1, Tabla 19, Tabla 30, Tabla 31
-- Description: The Esc key opens the pause menu and stops the clock. The proposal is that the pause also freezes the game states and the timers of the minigames.
-- Acceptance: A pause in the middle of a phrase of El Aserrador leaves the remaining time unchanged when the player resumes.
+- Description: The Esc key opens the pause menu and stops the clock. Losing window focus opens Pause in every view where the clock runs. Resume returns to the interrupted view and keeps movement disabled while NPC dialogue remains open.
+- Acceptance: A pause in the middle of a phrase of El Aserrador leaves the remaining time unchanged when the player resumes. Focus loss freezes every clock-running view and resume restores that view.
 
 ### TIM-010 Employees leave between 17:00 and 19:00
 
