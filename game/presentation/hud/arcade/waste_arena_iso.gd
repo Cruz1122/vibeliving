@@ -830,6 +830,7 @@ func _advance_enemies(delta: float) -> void:
 			if _enemy_kinds[i] != KIND_BOSS:
 				_enemy_active[i] = 0
 				_enemy_nodes[i].hide()
+				_level_kills += 1
 			health -= 1
 			_invincible = _grace
 			_hit_flash = 0.45

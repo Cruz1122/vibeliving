@@ -648,8 +648,9 @@ func _tick_projectiles(delta: float) -> void:
 			_deactivate_projectile(i)
 			continue
 		var dx: float = _player.x - _proj_pos[i].x
+		var dy: float = (_player.y + 0.95) - _proj_pos[i].y
 		var dz: float = _player.z - _proj_pos[i].z
-		if dx * dx + dz * dz < 0.36:
+		if dx * dx + dy * dy + dz * dz < 0.36:
 			_damage_player(_proj_damage[i])
 			_deactivate_projectile(i)
 
