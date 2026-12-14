@@ -21,6 +21,7 @@ func _run() -> void:
 	await _atender_starts_the_meeting()
 	await _failed_start_keeps_the_card_pending()
 	await _crews_attend_leaves_the_table_daily_open()
+	await _crews_result_is_filed_under_its_project()
 	await _hud_clock_follows_the_game_clock()
 	if _failures == 0:
 		print("PASS test_daily_meeting_crews")
@@ -75,6 +76,30 @@ func _crews_attend_leaves_the_table_daily_open() -> void:
 	_check(flow._team_meeting_pending(), "the table daily is still open for the other project")
 	_check(flow.daily_meetings.get_team_project_ids(flow.session.clock.get_day()) == ([PROJECT_B] as Array[StringName]),
 		"the table daily covers only the pending project")
+	app.queue_free()
+	await process_frame
+
+
+## The result message of a Crews daily carries its project, so two projects on
+## the same day never overwrite each other's message in Mensajes.
+func _crews_result_is_filed_under_its_project() -> void:
+	var app := await _startup_app([PROJECT_A, PROJECT_B])
+	var flow: Node = app.get_node(^"SessionFlow")
+	var day: int = flow.session.clock.get_day()
+	for project: StringName in [PROJECT_A, PROJECT_B]:
+		var meeting_id := _meeting_for(flow, project)
+		flow._phone._on_meeting_requested(meeting_id, &"attend")
+		await process_frame
+		_check(flow._meeting_contract == project, "the running Crews daily knows its project (%s)" % project)
+		flow._finish_negotiation(meeting_id, 0, 0)
+		await process_frame
+		_check(flow._meeting_contract == &"", "the project is released when the meeting ends")
+	var ids: Array[StringName] = []
+	for message: Dictionary in flow._phone.get_chat_messages():
+		ids.append(message["id"])
+	for project: StringName in [PROJECT_A, PROJECT_B]:
+		var expected := StringName("meeting_result:%s:%d" % [project, day])
+		_check(ids.has(expected), "Mensajes keeps one result per project: %s in %s" % [expected, ids])
 	app.queue_free()
 	await process_frame
 
