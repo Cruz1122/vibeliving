@@ -129,8 +129,8 @@ func _on_mute_requested(value: bool) -> void:
 	set_muted(value)  # The stub accepts every request.
 
 
-func _on_profile_submitted() -> void:
-	intent_received.emit("linkedout_profile_submitted()")
+func _on_profile_submitted(display_name := "", headline := "") -> void:
+	intent_received.emit("linkedout_profile_submitted(%s, %s)" % [display_name, headline])
 	profile_sent = true  # The stub accepts it; there is no reward (GCD).
 	_phone.set_linkedout_profile_sent(true)
 

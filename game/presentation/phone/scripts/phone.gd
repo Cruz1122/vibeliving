@@ -47,8 +47,9 @@ signal scrolltok_stop_requested()
 signal stopify_play_requested(track_index: int)
 ## The player pressed pause in Stopify.
 signal stopify_pause_requested()
-## The player sent the LinkedOut profile form (no fields: the profile is a gag).
-signal linkedout_profile_submitted()
+## The player sent the LinkedOut profile form with this name and headline. The
+## profile has no gameplay value; R1 only saves the text to show it again.
+signal linkedout_profile_submitted(display_name: String, headline: String)
 ## The player pressed "Aceptar" on a contract offer. The card stays pending until
 ## [method remove_contract_offer].
 signal contract_accept_requested(offer_id: StringName)
@@ -1144,6 +1145,18 @@ func set_status_time(text: String) -> void:
 	_refresh_status()
 
 
+## The name and headline the finished LinkedOut profile shows, as R1 restores
+## them from the save. Display only.
+func set_linkedout_profile_text(display_name: String, headline: String) -> void:
+	_linkedout_text = PackedStringArray([display_name, headline])
+	_sync_app()
+
+
+## [name, headline] of the LinkedOut profile; empty strings before it is sent.
+func get_linkedout_profile_text() -> PackedStringArray:
+	return _linkedout_text.duplicate()
+
+
 ## false: LinkedOut shows the "create profile" form. true: the finished profile
 ## and the (always empty) inbox.
 func set_linkedout_profile_sent(sent: bool) -> void:
@@ -1487,7 +1500,7 @@ func _close_current_app() -> void:
 
 func _on_profile_submitted(display_name: String, headline: String) -> void:
 	_linkedout_text = PackedStringArray([display_name, headline])
-	linkedout_profile_submitted.emit()
+	linkedout_profile_submitted.emit(display_name, headline)
 
 
 func _on_offer_requested(offer_id: StringName, accept: bool) -> void:

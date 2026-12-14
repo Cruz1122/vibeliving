@@ -3,7 +3,7 @@ extends Control
 ## (name and headline); once the domain confirms it, the finished profile and an
 ## inbox whose only message is the platform's own generic spam ("Melissa"):
 ## no client ever writes through LinkedOut (GCD). No reward logic, no game effect.
-## The phone forwards [signal profile_submitted] as `linkedout_profile_submitted()`
+## The phone forwards [signal profile_submitted] as `linkedout_profile_submitted(display_name, headline)`
 ## (contract presentation_phone.md, #12) and feeds the state with set_profile_sent.
 
 ## The player sent the form. Name and headline are for display only.

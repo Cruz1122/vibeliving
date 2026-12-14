@@ -69,6 +69,8 @@ All methods only change what is shown. They may be called before the node is in 
 | `get_contracts() -> Array[Dictionary]` | Tests | Projects shown, in arrival order (read-only copy). |
 | `set_muted(muted: bool) -> void` | R1 (from R2) | Shows the muted state (status bar icon, no notification banners while muted). |
 | `set_linkedout_profile_sent(sent: bool) -> void` | R1 (from R2) | `false`: the "create profile" form is shown. `true`: the finished profile and the empty inbox are shown. |
+| `set_linkedout_profile_text(display_name: String, headline: String) -> void` | R1 (from the save) | The name and headline the finished profile shows. R1 calls it on Continue, before `set_linkedout_profile_sent`. Display only. |
+| `get_linkedout_profile_text() -> PackedStringArray` | R1, tests | `[name, headline]` of the profile; empty strings before it is sent. |
 | `set_scrolltok_active(active: bool) -> void` | R1 (from R2) | Shows the feed as running or stopped. |
 | `set_stopify_tracks(titles: PackedStringArray) -> void` | R1 (from R5 content) | Song titles. The GCD defines 5 songs; the phone shows whatever count it receives. |
 | `set_stopify_state(track_index: int, playing: bool) -> void` | R1 | Current track (`-1` = none) and play/pause state. |
@@ -170,7 +172,7 @@ Every signal is emitted by the root node. Signals describe **what the player ask
 | `contract_cancel_requested(contract_id: StringName)` | The player presses "Cancelar" on an `active`, `ready` or `late` project **and confirms it**. | Same pending rule. |
 | `mute_requested(muted: bool)` | The player toggles "silenciar". | The icon changes only when `set_muted` arrives. |
 | `flashlight_change_requested(on: bool)` | The player toggles the Linterna app. | R1 turns the viewmodel flashlight on or off and mirrors the effective state with `set_flashlight_state`. |
-| `linkedout_profile_submitted()` | The player sends the LinkedOut profile form. | No profile fields are sent: the profile is a gag and has no gameplay value. |
+| `linkedout_profile_submitted(display_name: String, headline: String)` | The player sends the LinkedOut profile form. | The profile is a gag and has no gameplay value. R1 saves the name and headline only to show them again after a load (A16-018). Handlers should default both arguments, so older zero-argument emitters still work. |
 | `scrolltok_start_requested()` | The player starts scrolling in ScrollTok, or presses "Reintentar". With video clips the phone also emits it when ScrollTok opens. If R1 answers `set_scrolltok_active(false)` (outage, feed stopped), the video screen shows "ScrollTok no carga ahora. Prueba de nuevo." and the retry button instead of a black screen. | R2 applies any effect (GCD: quick gratification). |
 | `scrolltok_stop_requested()` | The player stops scrolling, leaves the app, or the phone is closed while the feed is active. | Emitted at most once per active session, before `phone_close_requested` when both apply. |
 | `stopify_play_requested(track_index: int)` | The player presses play on a song. | |
@@ -299,4 +301,5 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 | 2026-12-08 | Linterna app (`&"linterna"`): the phone is the only flashlight switch now. Adds `set_flashlight_state`, `is_flashlight_on` and the `flashlight_change_requested(on)` signal; the app scene lives in `apps/flashlight/`. | controls-remap | Pending R1, R5 |
 | 2026-12-13 | Late projects (T-101): the card offers "Entregar" on a `late` project whose `work_done` reaches `work_required`; `delivery_requested` can now come from that state. No method or signal changed. | T-101 | Pending R1, R2 |
 | 2026-12-13 | Tutorial contract lock (T-102): `set_contract_locked(contract_id, locked)`; locked offers and projects hide "Rechazar" / "Cancelar" and never emit reject or cancel; entries carry `locked`. No existing method or signal changed. | T-102 | Pending R1, R2 |
+| 2026-12-13 | LinkedOut text survives a load (T-145, A16-018): `linkedout_profile_submitted` carries `display_name` and `headline`; new `set_linkedout_profile_text` and `get_linkedout_profile_text`. | T-145 | Pending R1, R4 |
 | 2026-12-13 | App names move to `core_phone_app_catalog.gd` and are re-exported unchanged (T-300). `APP_IDS` and `APP_NAMES` keep the same values; the contract text uses "Mensajes" for the client app. | P-32 T-300 | Pending R1, R4 |
