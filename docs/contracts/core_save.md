@@ -152,6 +152,8 @@ None. `SaveService` knows no module, no clock and no menu. It refers to no Scene
    ```
 
    The connection is deferred, so the save runs at the end of the frame, after every listener has processed the day change (SAV-001), in whatever order the listeners were connected. A listener must therefore process its day change synchronously inside its `day_changed` handler. A session that is freed in the same frame as the `sleep()` does not save that day.
+
+   `GameSession.flush_autosave()` writes that queued save at once and returns `OK` when none is pending. Every exit that frees the session (back to title, quit, window close) calls it first, so a sleep followed by an immediate exit keeps the new day. The deferred connection then finds nothing pending and does not save twice.
 6. **Ending.** After the module that owns the ending reports the run as finished, `game/app/` calls `save_now()` once more. From then on the status is `FINISHED`.
 7. **Release.** Free the session. The service holds no file handle between calls.
 

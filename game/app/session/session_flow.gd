@@ -400,6 +400,8 @@ func _ready() -> void:
 	for id: StringName in providers:
 		session.save_service.register_provider(id, providers[id])
 	session.save_service.finished_source = func() -> bool: return _ending_complete
+	session.save_service.save_failed.connect(_on_save_failed)
+	_client_visits.visit_missed.connect(_on_visit_missed)
 	progression.ending_triggered.connect(_play_ending)
 	add_child(session)
 	session.clock.set_process(false)
@@ -422,7 +424,7 @@ func _ready() -> void:
 	_title.new_game_requested.connect(_prepare_new)
 	_title.continue_requested.connect(_prepare_continue)
 	_title.exit_transition_finished.connect(_begin_play)
-	_title.quit_requested.connect(get_tree().quit)
+	_title.quit_requested.connect(_quit_game)
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
 
@@ -430,7 +432,7 @@ func _ready() -> void:
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
 	_pause.load_game_requested.connect(_load_game_from_pause)
-	_pause.quit_requested.connect(get_tree().quit)
+	_pause.quit_requested.connect(_quit_game)
 	_pause.title_requested.connect(_back_to_title)
 	for menu: Control in [_title, _pause]:
 		menu.volume_change_requested.connect(_save_volume)
@@ -673,6 +675,8 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		session.flush_autosave()
 	# Losing window focus pauses the exploration, exactly like pressing pause.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _view == View.WORLD:
 		_pause_game()
@@ -1696,8 +1700,15 @@ func _maybe_show_mission_briefing() -> void:
 ## Pause → Título (concept B, 7/12): back to the title without saving; the day is
 ## lost, as the pause warns (the game only saves when sleeping).
 func _back_to_title() -> void:
+	# A sleep in this same frame has only queued its autosave; the reload frees it.
+	session.flush_autosave()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _quit_game() -> void:
+	session.flush_autosave()
+	get_tree().quit()
 
 
 func _pause_game() -> void:
@@ -2369,6 +2380,32 @@ func _advance_client_visit() -> void:
 		_listen_for_client()
 	elif change == "leave" and not _client_meeting_open:
 		_send_client_away()
+
+
+## The sleep fade covers the HUD, so a notice raised by a day change waits for it.
+## clock.sleep() emits the day change before _begin_sleep marks the fade as running,
+## so wait one frame before looking at the flag.
+func _announce_after_fade(text: String) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	while _fade_running and is_inside_tree():
+		await get_tree().process_frame
+	if is_inside_tree():
+		_flash_prompt(text)
+
+
+func _on_save_failed(_error: Error) -> void:
+	_announce_after_fade("No se pudo guardar la partida. Revisa el espacio del disco.")
+
+
+func _on_visit_missed(project: StringName, client_name: String) -> void:
+	_phone.add_chat_message(
+		StringName("visit_missed:%s:%d" % [project, session.clock.get_day()]),
+		client_name,
+		"Fui a la reunión y no pude hablar contigo. Se cancela el encargo."
+	)
+	_announce_after_fade("%s se cansó de esperar. Se perdió el encargo." % client_name)
 
 
 func _client_name_of(project: StringName) -> String:
