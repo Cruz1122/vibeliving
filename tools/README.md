@@ -23,6 +23,10 @@ The report gives the physical window, UI canvas, and effective 3D render size (`
 
 Run [B1–B5](../docs/qa/performance.md#b1b5-commands) three times for acceptance. B1 and B2 cover the office and street on GTX 1650 high. B3 and B4 cover those views on UHD 630 auto. B5 uses the startup time from B1 and B3. The office p95 targets are **16.7 ms** on GTX 1650 and **33.3 ms** on UHD 630. Float the window on tiling compositors and use an idle machine.
 
+Run the full set with `python3 tools/perf_matrix.py --set acceptance --runs 3 --out /tmp/vl-after`. Compare two result directories with `python3 tools/perf_matrix.py --diff /tmp/vl-before /tmp/vl-after`.
+
+Use [the A/B runner](../docs/qa/performance.md#attribute-frame-cost-with-interleaved-conditions) to compare reversible conditions with adjacent baseline blocks. Each run includes a `noop` control.
+
 ## 2. Reproducible Windows Desktop export (`#60`)
 
 The root [`export_presets.cfg`](../export_presets.cfg) defines a single reproducible preset:
