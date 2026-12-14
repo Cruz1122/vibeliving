@@ -2322,7 +2322,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
 		&"shop_barrio":
-			_open_shop(&"barrio", "Tienda de barrio")
+			# A papas stall: it buys nothing back, so no sell panel. The papas are bought on display.
+			_flash_prompt("Aquí solo vendemos papas")
 		&"shop_product":
 			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
