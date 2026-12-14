@@ -287,7 +287,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
-| 2026-12-14 | Crews stress charged once (BAL-D7, T-409): `notification_posted` is now emitted while the notified app is open too (the banner stays suppressed); a muted phone still posts nothing. Office routine updates (`start`, `progress`, `idle`) arrive with `notify = false`. | _this PR_ | Pending R1, R2 |
+| 2026-12-14 | Crews stress charged once (BAL-D7, T-409): `notification_posted` is now emitted while the notified app is open too (the banner stays suppressed); a muted phone still posts nothing. Office routine updates (`start`, `progress`, `idle`) arrive with `notify = false`. R1 announces at most one notification per batch of staff messages (an event with its replies, or up to 50 follow-ups from `OfficeCrews.advance()`), so a batch charges stress once. | _this PR_ | Pending R1, R2 |
 | 2026-12-03 | Style review (#178): one font family (Fredoka, from the theme) and one focus look in every app; the yellow / white 4 px focus of Crews, Stopify, ScrollTok and the team cards becomes the 2 px theme ring. Look only: no signal, method or export changed. | _this PR_ | Pending R5 |
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |

@@ -33,6 +33,8 @@ func _run() -> void:
 	phone.open_app(&"crews")
 	_check(is_equal_approx(_stress_after(flow, true), step), "with Crews open it still adds the delta once")
 	_check(is_zero_approx(_stress_after(flow, false)), "a routine (quiet) staff update adds no stress")
+	_check(is_equal_approx(_stress_after(flow, true, 50), step), "a batch of 50 follow-ups notifies and charges once")
+	_check(_unread_probes(phone) >= 50, "the whole batch still arrives unread")
 	phone.set_muted(true)
 	_check(is_zero_approx(_stress_after(flow, true)), "a muted phone adds no notification stress")
 
@@ -42,16 +44,24 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## Stress change from one new staff message that does or does not [param notify].
-func _stress_after(flow: Node, notify: bool) -> float:
+## Stress change from [param count] new staff messages, shown as one batch, that do or
+## do not [param notify].
+func _stress_after(flow: Node, notify: bool, count := 1) -> float:
 	var vitals = flow.app.get_player_vitals()
 	vitals.set_bar_value(&"stress", 0.2)
 	var before: float = vitals.get_bar_value(&"stress")
-	_serial += 1
-	var messages: Array[Dictionary] = [{"id": StringName("stress_probe_%d" % _serial), "sender": "Equipo",
-		"author": "Ana", "body": "Avance", "unread": true, "notify": notify, "seq": _serial}]
+	var messages: Array[Dictionary] = []
+	for _index in count:
+		_serial += 1
+		messages.append({"id": StringName("stress_probe_%d" % _serial), "sender": "Equipo",
+			"author": "Ana", "body": "Avance", "unread": true, "notify": notify, "seq": _serial})
 	flow._show_staff_messages(messages)
 	return vitals.get_bar_value(&"stress") - before
+
+
+func _unread_probes(phone: Control) -> int:
+	return phone.get_crews_messages().filter(func(message: Dictionary) -> bool:
+		return String(message["id"]).begins_with("stress_probe_") and message["unread"]).size()
 
 
 func _check(condition: bool, message: String) -> void:
