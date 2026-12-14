@@ -8,6 +8,7 @@ const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
 
 const OPEN_PROMPT := "Abrir o cerrar puerta"
+const BLOCKED_PROMPT := "Sal del marco para cerrar"
 
 var is_open := false
 var access_locked := false:
@@ -139,8 +140,13 @@ func _mount_leaf(leaf: Node3D, bounds: AABB) -> void:
 
 func _sync_prompts() -> void:
 	var locked := access_locked and not locked_prompt.is_empty()
+	var prompt := OPEN_PROMPT
+	if locked:
+		prompt = locked_prompt
+	elif is_open and _is_player_in_passage():
+		prompt = BLOCKED_PROMPT
 	for target in _targets:
-		target.prompt_text = locked_prompt if locked else OPEN_PROMPT
+		target.prompt_text = prompt
 		target.prompt_price = locked_price if locked else 0
 
 
@@ -156,9 +162,8 @@ func _add_box(parent: Node3D, bounds: AABB) -> void:
 func _toggle(_id: StringName, _player: Node) -> void:
 	if access_locked:
 		access_requested.emit()
-	if access_locked:
 		return
-	if not is_open or _players.is_empty():
+	if not is_open or not _is_player_in_passage():
 		_set_open(not is_open)
 
 
@@ -169,18 +174,33 @@ func open_for_staff() -> bool:
 	return _progress >= 0.9
 
 
+## Only the player blocks a hinged door. Employees, clients and pedestrians walk through the
+## passage as CharacterBody3D too, and they must never keep a door open (T-325, A20-010).
 func _entered(body: Node3D) -> void:
-	if body is CharacterBody3D:
+	if body is not CharacterBody3D or not body.is_in_group(WorldInteractable.PLAYER_GROUP):
+		return
+	if not _players.has(body):
 		_players.append(body)
-		if _automatic:
-			_set_open(true)
+	if _automatic:
+		_set_open(true)
+	_sync_prompts()
 
 
 func _exited(body: Node3D) -> void:
-	if body is CharacterBody3D:
-		_players.erase(body)
-		if _automatic and _players.is_empty():
-			_set_open(false)
+	if body is not CharacterBody3D or not _players.has(body):
+		return
+	_players.erase(body)
+	if _automatic and _players.is_empty():
+		_set_open(false)
+	_sync_prompts()
+
+
+func _is_player_in_passage() -> bool:
+	for index in range(_players.size() - 1, -1, -1):
+		if is_instance_valid(_players[index]):
+			return true
+		_players.remove_at(index)
+	return false
 
 
 func _set_open(value: bool) -> void:
@@ -193,6 +213,7 @@ func _set_open(value: bool) -> void:
 	_motion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_motion.tween_method(_apply, _progress, target, (0.65 if _automatic else 0.9) * absf(target - _progress))
 	motion_started.emit(value, to_global(_sound_center))
+	_sync_prompts()
 
 
 func _apply(progress: float) -> void:

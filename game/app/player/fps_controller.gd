@@ -124,6 +124,7 @@ var _hold_duration := 0.0
 
 
 func _ready() -> void:
+	add_to_group(WorldInteractable.PLAYER_GROUP)
 	_interaction_ray.add_exception(self)
 	_interaction_ray.collide_with_areas = true
 	_interaction_ray.collide_with_bodies = true

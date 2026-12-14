@@ -31,7 +31,7 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 |---|---|---|---|---|---|
 | `interactable_id` | `StringName` | R3 (configured per prop scene) | **Required** (non-empty) | `&""` | Stable semantic identifier of the world object (e.g., `&"computer"`, `&"phone"`, `&"bed"`, `&"door"`). |
 | `interaction_kind` | `StringName` | R3 (configured per prop scene) | Optional | `&"default"` | Optional interaction category tag (e.g., `&"workstation"`, `&"device"`, `&"sleep"`, `&"portal"`). |
-| `prompt_text` | `String` | R3 / R5 (provisional label) | Optional | `""` | Provisional human-readable action prompt displayed by R4's HUD when focused (e.g., `"Use computer"`, `"Sleep"`). Falls back to `String(interactable_id)` if empty. |
+| `prompt_text` | `String` | R3 / R5 (provisional label) | Optional | `""` | Provisional human-readable action prompt displayed by R4's HUD when focused (e.g., `"Usar el computador"`, `"Dormir"`). It never falls back to `interactable_id`: an empty prompt hides the HUD prompt and logs one warning per id, so a snake_case id never reaches the player (T-325, A04-013). Silent hold targets (furniture storage) rely on the hold bar and stay empty on purpose. |
 | `prompt_price` | `int` | R3 / R1 | Optional | `0` | Optional price in lukas shown after the prompt text with the money icon; `0` shows none. |
 | `interaction_enabled` | `bool` | R3 (initial) / R1 (runtime toggle) | Optional | `true` | Whether the object can currently be focused and activated by the interaction raycast. |
 | `interaction_max_distance` (metadata) | `float` (`get_meta(&"interaction_max_distance")`) | R1 (`game/app/`) | Optional | `0.0` (uses `interaction_distance`) | Per-target reach override in meters (e.g., `8.0` for meeting tables and seated meeting clients). Only targets declaring this metadata receive extended reach; every other target uses `FpsController.interaction_distance`. |
@@ -41,8 +41,14 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | Method signature | Caller | Description |
 |---|---|---|
 | `can_interact() -> bool` | `FpsController` (R1) | Returns `true` when `interaction_enabled == true` and `not interactable_id.is_empty()`. |
-| `get_prompt_text() -> String` | `FpsController` (R1) | Returns `prompt_text` if non-empty, otherwise `String(interactable_id)`. |
+| `get_prompt_text() -> String` | `FpsController` (R1) | Returns `prompt_text` if non-empty; otherwise returns `""` and warns once per `interactable_id`. The raw id is never a prompt. |
 | `request_interaction(interactor: Node = null) -> bool` | `FpsController` (R1) or isolated test runner | Validates `can_interact()`. If valid, emits `interaction_requested(interactable_id, interactor)` and returns `true`; otherwise returns `false` without emitting. |
+
+### 2.1 Telling the player apart from NPCs
+
+`WorldInteractable.PLAYER_GROUP` (`&"player"`) is the group the first-person body joins on `_ready`. Employees, clients and pedestrians are `CharacterBody3D` too, so a world prop that reacts to the body itself must test the group, never the class: a door counts only the player's body in its passage (T-325, A20-010), and an NPC walking through never opens, closes or blocks it.
+
+Hinged doors keep their two prompts in `game/world/environment/model_playtest_door.gd`: `"Abrir o cerrar puerta"` normally, `"Sal del marco para cerrar"` while the door is open and the player stands in its passage, so a door that refuses to close says why. A locked door shows its purchase prompt instead of both.
 
 ### 3. First-person controller inputs (`FpsController` in `game/app/player/fps_controller.gd`)
 
@@ -148,6 +154,7 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | `WorldInteractable` has an empty `interactable_id` (`&""`) | `push_warning()` on `_ready()` and `can_interact()` returns `false`; `request_interaction()` returns `false` and emits no signal. | `FpsController` ignores the object as non-interactable; R3 test scene catches the missing ID during verification. |
 | `request_interaction()` called while `interaction_enabled == false` | Returns `false` without emitting `interaction_requested`. | `FpsController` does not emit `interaction_triggered`. |
 | Raycast hits non-interactable geometry or a disabled interactable | Re-casts up to `MAX_INTERACTION_RECASTS` (`3`) times with temporary exceptions to find an enabled `WorldInteractable` within reach behind it; if none is found, clears focus and emits `interactable_unfocused(previous_id)`. | R4 HUD updates to the resolved target or hides the prompt. |
+| `WorldInteractable` has no `prompt_text` | `get_prompt_text()` returns `""` and logs one warning per `interactable_id`; the raw id is never shown. | R4 HUD hides the prompt; a silent hold target still shows its hold bar. |
 | Headless execution in CI (`--headless`) | `FpsController` and `WorldInteractable` initialize, process simulated calls (`request_interaction`), and exit cleanly without requiring a physical mouse device or window focus. | Automated smoke and isolated scene tests pass in CI. |
 
 ## Acceptance tests
@@ -173,6 +180,7 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 |---|---|---|---|
 | 2026-11-16 | Initial contract proposal for FPS controller and generic 3D world interaction (`#32`). | TBD (branch `docs/32-fps-controller-and-interaction-contract`) | Pending `@juanDiegoR63` (R3), `@GuzGuz0208` (R4) |
 | 2026-12-13 | Align contract with shipped API (`approved` status, `0.001` mouse sensitivity, run/jump/use_item, sit/bed/look/FOV APIs, bounded ray re-cast, per-target `interaction_max_distance`, and `clear_interaction_exceptions`). | `fix/t-119-interaction-ray-reach` | R1 (`@Cruz1122`) |
+| 2026-12-13 | A missing `prompt_text` no longer falls back to the id (warns once per id and hides the prompt); adds `PLAYER_GROUP` and the blocked-door prompt rule. | P-32 T-325 | Pending R3, R4 |
 
 ## Hold interactions
 
