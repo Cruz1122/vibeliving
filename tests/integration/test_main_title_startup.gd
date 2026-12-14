@@ -145,12 +145,17 @@ func _test_shop_product_feedback(flow: Node) -> void:
 			ntronix_target = target
 		var price: int = int(target.get_meta(&"product_price", 0))
 		var shortfall := maxi(price - starting_balance, 0)
-		var expected := "Te faltan %d lucas para este producto" % shortfall
+		var expected := "Te faltan %s para este producto" % CurrencyFormat.format(shortfall)
+		_check(CurrencyFormat.format(1250) == "1,25 palos" and CurrencyFormat.format(250) == "250 lucas",
+			"the shared helper spells lucas and palos (literal pin)")
+		_check(expected.ends_with(" lucas para este producto") or expected.ends_with(" luca para este producto")
+				or expected.ends_with(" palos para este producto") or expected.ends_with(" palo para este producto"),
+			"the shortfall text is spelled with the UX-D2 currency words (got '%s')" % expected)
 		var price_label := target.get_node_or_null(^"Price") as Label3D
 		_check(target.prompt_text == expected and target.prompt_price == 0,
 			"%s shows the exact shortfall instead of a generic prompt" % shop_id)
 		if price_label != null:
-			_check(price_label.text.contains("Te faltan %d lucas" % shortfall)
+			_check(price_label.text.contains("Te faltan %s" % CurrencyFormat.format(shortfall))
 					and price_label.modulate.is_equal_approx(PURCHASE_ERROR_COLOR),
 				"%s marks the unaffordable display price in red" % shop_id)
 		flow._on_focus(target.interactable_id, target.interaction_kind, target.prompt_text)

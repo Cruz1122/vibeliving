@@ -29,7 +29,7 @@ const CATALOG: Dictionary[StringName, Array] = {
 var balance: int = 200
 var stage: StringName = &"freelancer"
 var _assets: Array[Dictionary] = [
-	{"asset_id": &"asset_200", "display_name": "Lámpara", "bought_for": 200, "description": "Comprada por 200 lukas."},
+	{"asset_id": &"asset_200", "display_name": "Lámpara", "bought_for": 200, "description": "Comprada por 200 lucas."},
 ]
 var _bought: int = 0
 
