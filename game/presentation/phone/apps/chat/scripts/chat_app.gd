@@ -38,6 +38,8 @@ signal reply_requested(message_id: StringName, option_index: int)
 ## The player pressed "Entregar" on a ready project, or confirmed "Cancelar" (#135).
 signal delivery_requested(contract_id: StringName)
 signal cancel_requested(contract_id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done.
+signal recovery_requested(contract_id: StringName)
 ## Team view intents (#138), forwarded as they come from the view.
 signal hire_requested(candidate_id: StringName)
 signal assign_requested(employee_id: StringName, project_id: StringName)
@@ -1231,6 +1233,7 @@ func _build_contracts_view() -> void:
 	_contracts_view.reject_requested.connect(func(id: StringName) -> void: offer_reject_requested.emit(id))
 	_contracts_view.delivery_requested.connect(func(id: StringName) -> void: delivery_requested.emit(id))
 	_contracts_view.cancel_requested.connect(func(id: StringName) -> void: cancel_requested.emit(id))
+	_contracts_view.recovery_requested.connect(func(id: StringName) -> void: recovery_requested.emit(id))
 
 
 ## The team view, hosted like the contracts view (#138).
@@ -1570,7 +1573,7 @@ func _project_row(project: Dictionary) -> Button:
 	meta.add_theme_constant_override(&"v_separation", UiTokens.SPACE_1)
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(meta)
-	var deadline := _label("Entrega: %s" % project["deadline"], UiTokens.CAPTION, _t["muted"], false)
+	var deadline := _label(ContractCard.date_text(project["state"], project["deadline"]), UiTokens.CAPTION, _t["muted"], false)
 	deadline.name = "Deadline"
 	deadline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meta.add_child(deadline)

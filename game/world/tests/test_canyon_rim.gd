@@ -38,6 +38,8 @@ func _run() -> void:
 	_check_determinism(rim)
 	_check_mesa_layers(rim)
 	_check_forest_and_grass(rim)
+	_check_hill_tree_colliders(rim)
+	await _check_kill_plane(rim, map)
 	await _check_ring_rays(rim)
 	await _check_walker(rim)
 	map.queue_free()
@@ -366,6 +368,54 @@ func _check_walker(rim: Node3D) -> void:
 		_assert(max_overrun <= 1.0, "push and jump at octant %d cannot cross the cliff (%.2f m beyond the local toe)" % [point, max_overrun])
 		_assert(max_climb < 5.0, "push and jump at octant %d cannot climb the rock face (%.2f m above the apron)" % [point, max_climb])
 	walker.queue_free()
+	await process_frame
+
+
+## Every hill tree the rim draws has a trunk collider (A20-013); ridge-summit trees do not.
+func _check_hill_tree_colliders(rim: Node3D) -> void:
+	var drawn := 0
+	for site: Vector3 in rim.call("get_hill_tree_sites"):
+		if CanyonRim.is_drawn_hill_site(site):
+			drawn += 1
+	var body := rim.get_node_or_null("HillTreeCollision") as StaticBody3D
+	var colliders := body.get_child_count() if body != null else 0
+	_assert(drawn > 0 and colliders == drawn,
+		"every drawn hill tree has one collider (%d colliders, %d trees)" % [colliders, drawn])
+	if body != null:
+		_assert(body.collision_layer == 1, "hill tree trunks block the player on layer 1")
+
+
+## Only the player is recovered, and always to the Spawn of the world that mounts the rim,
+## even when another Spawn marker comes first in the tree (A20-015).
+func _check_kill_plane(rim: Node3D, map: Node) -> void:
+	var decoy := Node3D.new()
+	decoy.name = "DecoyWorld"
+	var decoy_spawn := Marker3D.new()
+	decoy_spawn.name = "Spawn"
+	decoy_spawn.position = Vector3(500.0, 0.0, 500.0)
+	decoy_spawn.add_to_group(&"world_spawn")
+	decoy.add_child(decoy_spawn)
+	root.add_child(decoy)
+	root.move_child(decoy, 0)
+	var spawn := map.get_node("Spawn") as Node3D
+	var fallen := Vector3(0.0, -20.0, 0.0)
+	var npc := CharacterBody3D.new()
+	root.add_child(npc)
+	npc.global_position = fallen
+	rim.call("_on_kill_plane_body_entered", npc)
+	_assert(npc.global_position.is_equal_approx(fallen), "a fallen visitor is left where it is")
+	var player := CharacterBody3D.new()
+	player.add_to_group(WorldInteractable.PLAYER_GROUP)
+	root.add_child(player)
+	player.global_position = fallen
+	player.velocity = Vector3.DOWN * 30.0
+	rim.call("_on_kill_plane_body_entered", player)
+	_assert(player.global_position.is_equal_approx(spawn.global_position),
+		"a fallen player returns to the current world's Spawn (got %s)" % player.global_position)
+	_assert(player.velocity.is_zero_approx(), "a recovered player stops falling")
+	npc.queue_free()
+	player.queue_free()
+	decoy.queue_free()
 	await process_frame
 
 
