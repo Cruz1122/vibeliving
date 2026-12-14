@@ -15,6 +15,8 @@ const OfficeLayout = preload("res://game/app/session/office_layout.gd")
 const OfficeWorker = preload("res://game/app/session/office_worker.gd")
 const OfficeScrolltok = preload("res://game/app/session/office_scrolltok.gd")
 const OFFICE_ASSIGN_HOLD := 0.65
+## Shown whenever a Crews action is refused because the connectivity event is on.
+const CREWS_DOWN_TEXT := "Crews no responde ahora. Vuelve a intentarlo en un rato."
 ## Horizontal metres at which a distracted employee notices the boss (EMP-016).
 const OFFICE_STARTLE_RADIUS := 3.0
 ## Busts reused by the desk nameplate and the employee menu. Index follows employee_N.
@@ -221,6 +223,13 @@ var _company_doors: Dictionary[StringName, Node3D] = {}
 var _station_slots: Dictionary[StringName, WorldInteractable] = {}
 var _physical_doors: Dictionary = {}
 var _office_layout: Dictionary = {}
+## Last MeetingFurniture.assess() verdict for the venue in [member _meeting_setup_place].
+## The mission chain reads it every frame; furniture changes clear it.
+var _meeting_setup_cache: Dictionary = {}
+var _meeting_setup_place: StringName = &""
+## Banner text per office while its team meeting waits for chairs; rebuilt when
+## the layout, the team, the daily agenda or the clock minute changes.
+var _office_banner: Dictionary[StringName, String] = {}
 var _daily_table: Node3D
 var _daily_pending: DailyMeetings.DailyMeeting
 var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
@@ -261,7 +270,6 @@ var _product_descriptions: Dictionary[StringName, String] = {}
 var _furniture_placement: Node3D
 var _furniture_hint: Label
 var _placed_furniture: Dictionary[int, Node3D] = {}
-var _meeting_setup_chair_units: Dictionary[int, bool] = {}
 var _phone_viewport: SubViewport
 var _tv_viewport: SubViewport
 var _tv_surface: MeshInstance3D
@@ -2109,33 +2117,9 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 		elif product == &"wastestation":
 			_sync_waste_console()
 		_refresh_office_layout()
-		_report_meeting_setup_placement(unit, product)
 	_cancel_furnishing()
 	_refresh_quick_inventory()
 	_sync_quick_viewmodel()
-
-
-func _report_meeting_setup_placement(unit: int, product: StringName) -> void:
-	if not is_instance_valid(_mission_manager) or _mission_manager.get_completed_missions().has(&"m07_home_showroom"):
-		return
-	var model: Node3D = _placed_furniture.get(unit)
-	if not is_instance_valid(model):
-		return
-	if product in [&"silla", &"silla_gaming"]:
-		if _meeting_setup_chair_units.has(unit):
-			return
-		for table_unit: int in _placed_furniture:
-			if _inventory.item_product(table_unit) not in [&"mesa_reuniones", &"escritorio"]:
-				continue
-			if OfficeLayout.is_meeting_chair_near(_placed_furniture[table_unit], _world, model):
-				var event := &"event:meeting_first_chair_placed" \
-					if _meeting_setup_chair_units.is_empty() else &"event:meeting_second_chair_placed"
-				_meeting_setup_chair_units[unit] = true
-				_mission_manager.report(event)
-				return
-	elif product in [&"mesa_reuniones", &"escritorio"] \
-			and OfficeLayout.has_two_nearby_chairs(model, _world, _chair_nodes()):
-		_mission_manager.report(&"event:meeting_table_placed")
 
 
 func _on_hold_progress(_id: StringName, progress: float) -> void:
@@ -2685,7 +2669,11 @@ func _open_client_visit(target: Node) -> void:
 	if _view != View.WORLD or _is_furnishing() or not is_instance_valid(_client_visits.visitor):
 		return
 	var visitor := _client_visits.visitor
-	if target.get_parent() != visitor or visitor.is_leaving():
+	if target.get_parent() != visitor:
+		return
+	var blocked := _visit_block_reason()
+	if not blocked.is_empty():
+		_flash_prompt(blocked)
 		return
 	if not visitor.is_seated():
 		if visitor.gave_up_seat():
@@ -2696,8 +2684,6 @@ func _open_client_visit(target: Node) -> void:
 	var project := _client_visits.contract_id
 	var scope_request := _client_visits.scope_request_id
 	if scope_request != &"":
-		if not _crews_available():
-			return
 		_meeting_contract = project
 		_active_scope_request_id = scope_request
 		_client_meeting_open = _begin_sawing_meeting(
@@ -2710,7 +2696,8 @@ func _open_client_visit(target: Node) -> void:
 		return
 	var booked := appointments.get_state(project) == Appointments.STATE_SCHEDULED
 	if booked:
-		if appointments.get_day(project) != session.clock.get_day() or not appointments.begin(project):
+		if not appointments.begin(project):
+			_flash_prompt("La reunión con %s no se pudo empezar. Inténtalo de nuevo." % _client_visits.display_name)
 			return
 	else:
 		for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_pending_meetings():
@@ -2725,6 +2712,27 @@ func _open_client_visit(target: Node) -> void:
 	if not _client_meeting_open:
 		appointments.retry(project)
 		_end_meeting()
+		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
+
+
+## Why the client's meeting cannot start now, or "" when it can. The visit
+## prompt and the refusal prompt both read it so they never disagree.
+func _visit_block_reason() -> String:
+	var visitor := _client_visits.visitor
+	if not is_instance_valid(visitor):
+		return ""
+	var client := _client_visits.display_name
+	if visitor.is_leaving():
+		return "%s ya se va." % client
+	if not visitor.is_seated():
+		return "" if visitor.gave_up_seat() else "%s todavía va a su silla." % client
+	if _client_visits.scope_request_id != &"":
+		return "" if _crews_available() else CREWS_DOWN_TEXT
+	var project := _client_visits.contract_id
+	if appointments.get_state(project) == Appointments.STATE_SCHEDULED \
+			and appointments.get_day(project) != session.clock.get_day():
+		return "La reunión con %s es el día %d." % [client, appointments.get_day(project)]
+	return ""
 
 
 func _sync_visit_prompt() -> void:
@@ -2737,7 +2745,8 @@ func _sync_visit_prompt() -> void:
 	if visitor.is_leaving():
 		talk.prompt_text = "Ya me voy."
 	elif visitor.is_seated():
-		talk.prompt_text = "Empezar a aserrar"
+		var blocked := _visit_block_reason()
+		talk.prompt_text = blocked if not blocked.is_empty() else "Empezar a aserrar"
 	elif visitor.gave_up_seat():
 		talk.prompt_text = "Ofrecer una silla a %s" % _client_visits.display_name
 	else:
@@ -3800,7 +3809,9 @@ func _mount_physical_offices() -> void:
 
 
 func _refresh_office_layout() -> void:
+	_meeting_setup_cache.clear()
 	if _physical_doors.is_empty():
+		_sync_office_banner()
 		return
 	_office_layout = OfficeLayout.scan(_world, _placed_furniture, _inventory)
 	for unit: int in _office_layout.desks:
@@ -3845,6 +3856,7 @@ func _enterprise_furniture_missing() -> String:
 
 
 func _sync_office_team() -> void:
+	_sync_office_banner()
 	company.sync_workstations(_office_ready)
 	var employees := company.get_employees()
 	for employee: StringName in _pay_messages.keys():
@@ -4226,10 +4238,9 @@ func _focused_office_desk() -> int:
 func _update_office_hold(delta: float) -> void:
 	if is_instance_valid(_office_status):
 		var office := StringName(String(_room).get_slice("_", 0))
-		_office_status.visible = _view == View.WORLD and office in [&"startup", &"enterprise"] \
-			and get_daily_seat_count(office) < 2
+		_office_status.visible = _view == View.WORLD and _office_banner.has(office)
 		if _office_status.visible:
-			_office_status.text = "Reunión diaria · Mesa de Ntronix y una silla por empleado (mín. 2)"
+			_office_status.text = _office_banner[office]
 	if _office_hold_unit == 0:
 		return
 	if _view != View.WORLD or _focused_office_desk() != _office_hold_unit or _player.is_holding():
@@ -4525,6 +4536,7 @@ func _refresh_clock() -> void:
 	if minute == _last_clock_minute:
 		return
 	_last_clock_minute = minute
+	_sync_office_banner()
 	hud.set_day(clock.get_day())
 	hud.set_time(clock.get_hour(), clock.get_minute())
 	hud.set_day_locked(clock.is_locked())
@@ -4540,14 +4552,6 @@ func _reserved_chairs() -> Dictionary:
 	return _office_layout.get("reserved_chairs", {})
 
 
-func _chair_nodes() -> Dictionary:
-	var chairs := {}
-	for other: int in _placed_furniture:
-		if _inventory.item_product(other) in [&"silla", &"silla_gaming"]:
-			chairs[other] = _placed_furniture[other]
-	return chairs
-
-
 ## Public for the mission chain: whether the current venue can host a meeting.
 func is_meeting_ready() -> bool:
 	return _meeting_pair_ready()
@@ -4557,13 +4561,25 @@ func _meeting_pair_ready() -> bool:
 	return bool(_meeting_setup()["ready"])
 
 
+## Chairs that serve the best meeting table of the current venue (0 to 2+),
+## from the same verdict as [method is_meeting_ready] and contract acceptance.
+func get_meeting_chair_count() -> int:
+	return int(_meeting_setup()["chairs"])
+
+
 ## The shared meeting-furniture verdict for the venue the next meeting uses.
-func _meeting_setup() -> Dictionary:
+## Reuses the last verdict until furniture changes; [param fresh] forces a new
+## one for decisions that must not trust it, such as accepting a contract.
+func _meeting_setup(fresh := false) -> Dictionary:
 	if not is_instance_valid(_world):
 		return {"ready": false, "tables": 0, "chairs": 0, "reason": &"no_table", "line": "", "hint": ""}
-	return MeetingFurniture.assess(
-		_world, _placed_furniture, _inventory, _current_meeting_place(), 2, false, _reserved_chairs()
-	)
+	var place := _current_meeting_place()
+	if fresh or _meeting_setup_cache.is_empty() or _meeting_setup_place != place:
+		_meeting_setup_place = place
+		_meeting_setup_cache = MeetingFurniture.assess(
+			_world, _placed_furniture, _inventory, place, 2, false, _reserved_chairs()
+		)
+	return _meeting_setup_cache
 
 
 func _accept_contract(id: StringName) -> void:
@@ -4578,7 +4594,7 @@ func _accept_contract(id: StringName) -> void:
 		else:
 			_refresh_contract(id, contracts.get_status(id))
 		return
-	var setup := _meeting_setup()
+	var setup := _meeting_setup(true)
 	if not bool(setup["ready"]):
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
 		_flash_prompt("%s Así no aceptas." % String(setup["hint"]))
@@ -4911,15 +4927,42 @@ func _on_event_ended(event_id: StringName) -> void:
 		_open_computer(unit)
 
 
+## Chairs that serve the best meeting table of [param stage]'s office. Read from
+## the layout scan, so it changes only when the furniture does.
 func get_daily_seat_count(stage: StringName) -> int:
-	var most := 0
-	var tables: Dictionary = _office_layout.get("daily_chairs", {})
-	for unit: int in tables:
-		var table: Node3D = _placed_furniture[unit]
-		var room: StringName = _world.office_room_at(table.global_position + Vector3.UP * 0.18)
-		if String(room).begins_with(String(stage) + "_"):
-			most = maxi(most, tables[unit].size())
-	return most
+	return int(_office_layout.get("seats_by_office", {}).get(stage, 0))
+
+
+## True while an office team meeting can still be held today: in the 09:00 to
+## 13:00 window, from Startup on, and not yet attended. Unlike
+## [method DailyMeetings.team_meeting] it creates nothing, so it is safe to poll.
+func _team_meeting_pending() -> bool:
+	var clock := session.clock
+	var hour := clock.get_hour()
+	if progression.get_stage() == CompanyProgression.STAGE_FREELANCER \
+			or hour < DailyMeetings.OPEN_HOUR or hour >= DailyMeetings.DUE_HOUR:
+		return false
+	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_meetings():
+		if meeting.get_day() == clock.get_day() and meeting.get_state() == DailyMeetings.STATE_ATTENDED:
+			return false
+	return true
+
+
+## The office banner only shows when a team meeting is pending, the company has
+## staff and the table is not yet served by two chairs facing it.
+func _sync_office_banner() -> void:
+	_office_banner.clear()
+	if company == null or daily_meetings == null or not _team_meeting_pending() \
+			or company.get_employees().is_empty():
+		return
+	for office: StringName in [&"startup", &"enterprise"]:
+		var seats := get_daily_seat_count(office)
+		if seats < 2:
+			_office_banner[office] = "Reunión diaria · Sillas junto a la mesa: %d/2" % seats
+		elif office == &"enterprise":
+			var missing := _enterprise_furniture_missing()
+			if not missing.is_empty():
+				_office_banner[office] = "Reunión diaria · %s" % missing
 
 
 func _start_office_daily(unit: int) -> void:
@@ -4941,7 +4984,10 @@ func _start_office_daily(unit: int) -> void:
 		return
 	var seats: Array = _office_layout.get("daily_chairs", {}).get(unit, [])
 	if seats.size() < 2:
-		_flash_prompt("Coloca dos sillas como mínimo junto a esta mesa. Usa una por empleado.")
+		var setup: Dictionary = MeetingFurniture.assess(
+			_world, _placed_furniture, _inventory, StringName(office), 2, false, _reserved_chairs())
+		var hint := String(setup["hint"])
+		_flash_prompt(hint if not hint.is_empty() else "Coloca dos sillas mirando esta mesa.")
 		return
 	var clock := session.clock
 	var hour := clock.get_hour()
@@ -5046,6 +5092,7 @@ func _sync_daily_meetings() -> void:
 
 
 func _on_daily_meeting_changed(meeting_id: StringName, state: StringName) -> void:
+	_sync_office_banner()
 	if _has_phone_daily_meeting(meeting_id):
 		_phone.set_daily_meeting_state(meeting_id, state)
 	if state in [DailyMeetings.STATE_SKIPPED, DailyMeetings.STATE_EXPIRED, DailyMeetings.STATE_DELEGATED]:
@@ -5093,15 +5140,18 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
 		_sync_daily_meeting_state(meeting_id)
+		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Termina lo que estás haciendo primero.")
 		return
 	var meeting := daily_meetings.get_meeting(meeting_id)
 	if meeting == null or not daily_meetings.attend(meeting_id):
 		_sync_daily_meeting_state(meeting_id)
+		_flash_prompt("Esa reunión ya no está disponible.")
 		return
 	if _view == View.PHONE:
 		_close_overlay()
 	if not _begin_sawing_meeting(meeting_id, meeting.get_project_id(), AserradorRules.CONTEXT_DAILY):
 		_end_meeting()
+		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
 
 
 func _on_meeting_skip_requested(meeting_id: StringName) -> void:
@@ -5109,6 +5159,7 @@ func _on_meeting_skip_requested(meeting_id: StringName) -> void:
 		return
 	if not _crews_available() or not daily_meetings.skip(meeting_id):
 		_sync_daily_meeting_state(meeting_id)
+		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Esa reunión ya no se puede saltar.")
 
 
 func _on_meeting_delegate_requested(meeting_id: StringName) -> void:
@@ -5116,10 +5167,15 @@ func _on_meeting_delegate_requested(meeting_id: StringName) -> void:
 		return
 	if not _crews_available():
 		_sync_daily_meeting_state(meeting_id)
+		_flash_prompt(CREWS_DOWN_TEXT)
 		return
 	var coordinator := policies.get_coordination_employee()
-	if coordinator == &"" or daily_meetings.delegate(meeting_id, coordinator, session.clock.get_day()) == null:
+	if coordinator == &"":
 		_sync_daily_meeting_state(meeting_id)
+		_flash_prompt("Necesitas un coordinador para delegar la reunión.")
+	elif daily_meetings.delegate(meeting_id, coordinator, session.clock.get_day()) == null:
+		_sync_daily_meeting_state(meeting_id)
+		_flash_prompt("No se pudo delegar esa reunión.")
 
 
 func _on_scope_change_requested(
@@ -5189,16 +5245,24 @@ func _sync_change_request_state(request_id: StringName) -> void:
 func _on_change_accept_requested(request_id: StringName) -> void:
 	if not _crews_available() or not scope_changes.accept(request_id):
 		_sync_change_request_state(request_id)
+		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Ese cambio ya no se puede aceptar.")
 
 
 func _on_change_negotiate_requested(request_id: StringName) -> void:
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING] or not scope_changes.begin_negotiation(request_id):
 		_sync_change_request_state(request_id)
+		if not _crews_available():
+			_flash_prompt(CREWS_DOWN_TEXT)
+		elif _view in [View.CINEMATIC, View.MEETING]:
+			_flash_prompt("Termina lo que estás haciendo primero.")
+		else:
+			_flash_prompt("Ese cambio ya no se puede negociar.")
 
 
 func _on_change_reject_requested(request_id: StringName) -> void:
 	if not _crews_available() or not scope_changes.reject(request_id):
 		_sync_change_request_state(request_id)
+		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Ese cambio ya no se puede rechazar.")
 
 
 func _on_policy_value_requested(policy_id: StringName, value: int) -> void:

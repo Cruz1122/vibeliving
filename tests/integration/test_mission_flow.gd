@@ -52,10 +52,12 @@ func _run() -> void:
 	if table_units.size() == 1 and chair_units.size() >= 2:
 		flow._confirm_furniture(table_units[0], Transform3D(Basis.IDENTITY,
 			house.to_global(Vector3(0.0, 0.115, 1.35))))
+		# Chairs count only when they look at the table (X-D3). The model front is +Z,
+		# and the house is turned half a circle, so they sit at larger house-local Z.
 		flow._confirm_furniture(chair_units[0], Transform3D(Basis.IDENTITY,
-			house.to_global(Vector3(-1.3, 0.115, 1.35))))
+			house.to_global(Vector3(-0.7, 0.115, 2.4))))
 		flow._confirm_furniture(chair_units[1], Transform3D(Basis.IDENTITY,
-			house.to_global(Vector3(1.3, 0.115, 1.35))))
+			house.to_global(Vector3(0.7, 0.115, 2.4))))
 	_check(flow._meeting_pair_ready(), "the test fixture provides the meeting table and seats")
 
 	var run_row: MissionTaskRow = tracker.get_task_row(&"run")
@@ -88,7 +90,7 @@ func _run() -> void:
 	manager.report(&"event:interact", 1.0)
 	await create_timer(1.4).timeout
 	_check(manager.get_current_mission().id == &"m02_phone_unemployment", "M01 advances to M02 after its hold")
-	_check(tracker.get_title_text() == "El teléfono del desempleo", "M02 appears in the tracker")
+	_check(tracker.get_title_text() == "El celular del desempleo", "M02 appears in the tracker")
 	_check(tracker.get_model_preview().visible, "M02 shows its phone model")
 	var preview: MissionModelPreview = tracker.get_model_preview()
 	_check(preview.get_viewport_node() != null and preview.get_viewport_node().transparent_bg,
