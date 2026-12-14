@@ -2351,6 +2351,10 @@ func _advance_client_visit() -> void:
 				and not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) and not _sequence_active():
 			_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
 			return
+		# A visitor sent off at closing time stays off: the appointment or request is still
+		# pending, and spawning again would only bring a client that never leaves.
+		if clock.get_hour_float() >= float(ClientVisits.LEAVE_HOUR):
+			return
 		var upcoming := appointments.due(day, Appointments.HOUR)
 		if not upcoming.is_empty() and (clock.get_hour_float() >= float(Appointments.HOUR) - 0.5 \
 				or clock.get_hour() < GameClock.WAKE_HOUR):
@@ -2365,6 +2369,11 @@ func _advance_client_visit() -> void:
 		_listen_for_client()
 	elif change == "leave" and not _client_meeting_open:
 		_send_client_away()
+
+
+func _client_name_of(project: StringName) -> String:
+	var profile := _content.get_client(contracts.get_client_id(project))
+	return "El cliente" if profile == null else profile.display_name
 
 
 func _spawn_negotiation_visitor(project: StringName, scope_request: StringName = &"") -> void:
@@ -4377,9 +4386,10 @@ func _on_day_changed(day: int) -> void:
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
-	_client_visits.on_day(day)
+	_client_visits.on_day(day, _world)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
+		_client_visits.report_missed(lost_id, _client_name_of(lost_id))
 		contracts.mark_lost(lost_id)
 		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_before(day)

@@ -2,6 +2,11 @@ extends RefCounted
 ## Manages one physical client visit, including the timed debug visits.
 
 const Visitor := preload("res://game/world/characters/client_visitor.gd")
+
+## An appointment ended without its meeting. Emitted once the appointment is already lost
+## and before its contract is marked lost.
+signal visit_missed(contract_id: StringName, client_name: String)
+
 const ARRIVE_HOUR := 9
 const LEAVE_HOUR := 13
 const SIDEWALK_Y := 0.32
@@ -30,6 +35,8 @@ var visitor: Visitor
 var _present_day: int = 0
 var _paced := false
 var _departing := false
+## The visitor was already present while the visit window was open.
+var _open_seen := false
 
 
 static func place_for_stage(stage: StringName) -> StringName:
@@ -82,9 +89,22 @@ func is_scheduled() -> bool:
 	return day > 0 and not contract_id.is_empty()
 
 
-func on_day(current_day: int) -> void:
-	if is_scheduled() and current_day > day:
-		clear()
+## A visitor still present when the day changes walks out through the door and
+## the schedule clears once they are gone. A second day change frees a visitor
+## who never got out.
+func on_day(current_day: int, world: Node = null) -> void:
+	if not is_scheduled() or current_day <= day:
+		return
+	if not _departing and world != null and is_instance_valid(visitor) \
+			and begin_exit(exit_goals(world, visitor.exit_anchor())):
+		return
+	clear()
+
+
+## Tells the player that the client of [param project] came for nothing. The
+## session calls it for each appointment that [method Appointments.lose_expired] returned.
+func report_missed(project: StringName, client_name: String) -> void:
+	visit_missed.emit(project, client_name)
 
 
 ## Leaves early enough that a normal walk reaches the door at 09:00.
@@ -95,7 +115,9 @@ func tick(world: Node, current_day: int, hour_float: float) -> String:
 	if _departing:
 		return ""
 	if _present_day == current_day:
-		if hour_float >= float(LEAVE_HOUR) and _paced and is_instance_valid(visitor):
+		if hour_float < float(LEAVE_HOUR):
+			_open_seen = true
+		elif is_instance_valid(visitor) and (_paced or _open_seen):
 			return "leave"
 		return ""
 	if hour_float < float(GameClock.WAKE_HOUR) or hour_float >= float(LEAVE_HOUR):
@@ -116,8 +138,10 @@ func spawn(
 	paced: bool = true,
 	route: PackedVector3Array = PackedVector3Array(),
 ) -> bool:
+	if world == null:
+		return false
 	var path := route if not route.is_empty() else _planned_route(world)
-	if world == null or path.size() < 2:
+	if path.size() < 2:
 		return false
 	dismiss()
 	var body := Visitor.new()
@@ -130,6 +154,7 @@ func spawn(
 	visitor = body
 	_present_day = day
 	_paced = paced
+	_open_seen = false
 	return true
 
 
@@ -167,6 +192,7 @@ func dismiss() -> void:
 	visitor = null
 	_present_day = 0
 	_paced = false
+	_open_seen = false
 
 
 ## Walks the client out of the building and along the sidewalk, then frees them.
