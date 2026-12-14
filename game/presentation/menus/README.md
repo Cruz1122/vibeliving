@@ -83,7 +83,7 @@ El paso de animación se limita a 1/30 s: el fotograma largo de la construcción
 | Tipo | Firma | Cuándo |
 |---|---|---|
 | Señal | `resume_requested()` | «Reanudar», `pause`, `ui_cancel` o `ui_back` (con las opciones cerradas). |
-| Señal | `load_game_requested()` | «Cargar partida», solo cuando R1 indica que existe una partida cargable. R1 restaura el guardado y reanuda el juego. |
+| Señal | `load_game_requested()` | «Cargar partida», solo cuando R1 indica que existe una partida cargable. R1 recarga la escena y continúa desde el guardado por la misma ruta que «Continuar» del título, que reconstruye muebles, estaciones y jugador. |
 | Señal | `quit_requested()` | «Salir». R1 decide si vuelve al título. El aviso (`QUIT_WARNING`, `# PROVISIONAL (R5: copy)`) está en pantalla desde que se abre la pausa y se resalta al seleccionar «Salir». |
 | Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)`, `invert_y_change_requested(enabled)`, `fullscreen_change_requested(enabled)`, `vsync_change_requested(enabled)` | Reenviadas desde las opciones incluidas. Las cuatro señales de gráficos se conectan directamente al nodo `OptionsMenu` incluido. |
 | Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_invert_y(enabled)`, `set_fullscreen(enabled)`, `set_vsync(enabled)`, `set_reduce_motion(enabled)` | Muestran el estado sin emitir. `set_reduce_motion` además apaga las animaciones de la pausa y de las opciones. Los setters de gráficos viven en el `OptionsMenu` incluido. |
