@@ -123,7 +123,7 @@ Team decision of 2026-12-01: the client app is called **Mensajes** on screen (ic
 Comments of 2026-12-02 (R5, the organization above stays):
 - **Answers at any moment.** A client's answer, offer or request can arrive at any time after the outreach (minutes of game time later, several in a row or interleaved). The view never assumes an immediate reply; nothing waits on screen.
 - **No visible waiting state.** No "Enviando…", "Esperando…" or "esperando respuesta" in Mensajes: a chosen reply option leaves at once, the outreach only shows the player's message in the thread ("Ofrecer servicios" stays disabled while the client has not answered), and an accepted or rejected offer card in the chat keeps "Aceptar" / "Rechazar" disabled until `remove_contract_offer`.
-- **Redactar** lists only the clients from `show_client` you have no conversation with (no messages, offers or projects). Clients you already talk to are reached with "Ofrecer servicios" in their chat.
+- **Redactar** lists every client from `show_client` (GDD-D8 / OQ-08, T-511: R1 lists only contacts, who always worked with you, so the 2026-12-02 rule that hid clients with a conversation is superseded). The same client is also reached with "Ofrecer servicios" in its chat. With no client listed, Redactar and the "Prueba en Redactar" hint are hidden.
 - **Solicitudes** lists only clients who wrote first with no earlier conversation; a request from a client you already talk to joins its chat in Chats.
 - **No "Contratos" item** in the Chats list; nested projects still open their card in the contracts view.
 - **Unread chats** show only the unread counter: no preview text, no "Oferta" tag, nothing of what arrived, so the player has to open each conversation. Once read, the preview and the tag come back.
@@ -136,7 +136,7 @@ Comments of 2026-12-02 (R5, the organization above stays):
 | `add_client_reply(message_id: StringName, client_id: StringName, body: String, unread: bool = true) -> void` | R1 (from R2) | The client's answer, in its thread. **Ends the wait** of an outreach. Any later `show_contract_offer` for that client shows the usual offer card in the thread (the "popup"). Any client message (`add_chat_message`, not `from_player`) or offer for that client also ends the wait. |
 | `add_message_request(message_id: StringName, client_id: StringName, body: String, unread: bool = true) -> void` | R1 (from R2) | A client writes first asking for a project. The thread lives in Solicitudes until the player writes to that client or has a project with them; where Solicitudes is hidden it shows in Chats. Counts as unread and notifies ("Solicitud · …"). |
 | `get_clients() -> Array[Dictionary]` | Tests | `{id, name, relationship, worked_before, pending, status_text, relationship_text}` in arrival order. |
-| `get_message_sections() -> Array[StringName]` | Tests | Visible sections in tab order: `&"compose"`, `&"chats"`, `&"requests"`. An unknown stage counts as Freelancer. |
+| `get_message_sections() -> Array[StringName]` | Tests | Visible sections in tab order: `&"compose"`, `&"chats"`, `&"requests"`. `&"compose"` needs its stage and at least one client from `show_client`. An unknown stage counts as Freelancer. |
 | `open_messages(section: StringName = &"chats") -> void` | R1, tests | Opens Mensajes on a section (a hidden one opens Chats). |
 | `relationship_text(relationship: int) -> String` | Tests | The text shown for a relationship value. |
 
@@ -285,6 +285,7 @@ Navigation inside the phone (home, open app, back) emits **no** signals: it is p
 
 | Date | Change | PR | Approver |
 |---|---|---|---|
+| 2026-12-14 | Redactar for OQ-08 contacts (GDD-D8, T-511): Redactar is hidden while no client is listed, and lists every listed client, conversation or not. R1 lists contacts (50 esteem + one delivered contract) and answers `outreach_requested` with an offer or a decline in the thread. No method or signal changed. | _this PR_ | Pending R1, R2, R5 |
 | 2026-12-03 | Style review (#178): one font family (Fredoka, from the theme) and one focus look in every app; the yellow / white 4 px focus of Crews, Stopify, ScrollTok and the team cards becomes the 2 px theme ring. Look only: no signal, method or export changed. | _this PR_ | Pending R5 |
 | 2026-11-17 | Initial proposal (#12). | #85 | R1 |
 | 2026-11-24 | Team decision: new app `chateo` for client conversations with offers inside them; Crews only for team messages. Adds `add_chat_message`, `set_chat_message_read`, `remove_chat_message`, `get_chat_unread_count`, `chat_message_opened`; `show_contract_offer` now places the card in the client's Chateo conversation. | _this PR_ | Pending R1, R2, R5 |
