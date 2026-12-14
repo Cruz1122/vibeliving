@@ -63,6 +63,7 @@ func _initialize() -> void:
 	await _test_navigation()
 	await _test_combat_keys_secret_and_exit()
 	await _test_game_over_and_restart()
+	await _test_hud_getters_and_zero_vector_projectile()
 	await _test_step_allocations()
 	if _game != null and is_instance_valid(_game.get_parent()):
 		_game.get_parent().free()
@@ -303,6 +304,36 @@ func _test_game_over_and_restart() -> void:
 	_check(not _game.is_started(), "stop() leaves the game stopped")
 	_game.start(_camera)
 	_check(_game.is_started() and not _game.is_game_over(), "start() resumes after game over")
+
+
+func _test_hud_getters_and_zero_vector_projectile() -> void:
+	_game.restart()
+	var hud_source := FileAccess.get_file_as_string("res://game/presentation/hud/arcade/waste_doom_hud.gd")
+	_check(not hud_source.contains("game._"), "waste_doom_hud.gd reads only public getters, not game._*")
+	_check(_game.has_method("get_damage_flash") and _game.has_method("get_bob")
+		and _game.has_method("get_hit_marker") and _game.has_method("get_message")
+		and _game.has_method("get_message_timer"),
+		"waste_doom_game.gd exposes HUD state getters")
+	# Place enemy 0 so projectile origin == player target bit-for-bit (0.95 + 1.05 == 1.05 + 0.95).
+	for i in _game._proj_active.size():
+		_game._deactivate_projectile(i)
+	_game._player = Vector3(0.0, 1.05, 0.0)
+	_game._enemy_pos[0] = Vector3(0.0, 0.95, 0.0)
+	_game._tick_enemy_attack(0, 0.0, 0.0)
+	var proj_idx := -1
+	for i in _game._proj_active.size():
+		if _game._proj_active[i]:
+			proj_idx = i
+			break
+	_check(proj_idx >= 0, "zero-distance enemy attack still spawns a projectile")
+	if proj_idx >= 0:
+		var vel: Vector3 = _game._proj_vel[proj_idx]
+		var pos_before: Vector3 = _game._proj_pos[proj_idx]
+		_check(vel.length_squared() > 1.0, "zero-distance projectile gets a non-zero fallback velocity (%s)" % vel)
+		_game._tick_projectiles(0.05)
+		var pos_after: Vector3 = _game._proj_pos[proj_idx]
+		_check(pos_after.distance_to(pos_before) > 0.1,
+			"zero-distance projectile moves instead of stalling (%s -> %s)" % [pos_before, pos_after])
 
 
 func _test_step_allocations() -> void:

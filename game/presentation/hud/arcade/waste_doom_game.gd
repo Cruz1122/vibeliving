@@ -494,6 +494,26 @@ func is_exit_active() -> bool:
 	return _exit_active
 
 
+func get_damage_flash() -> float:
+	return _damage_flash
+
+
+func get_bob() -> float:
+	return _bob
+
+
+func get_hit_marker() -> float:
+	return _hit_marker
+
+
+func get_message() -> String:
+	return _message
+
+
+func get_message_timer() -> float:
+	return _message_timer
+
+
 ## Turns the first-person view. The screen calls this from mouse motion.
 func turn(amount: float) -> void:
 	_yaw += amount
@@ -606,8 +626,10 @@ func _tick_enemy_attack(index: int, dx: float, dz: float) -> void:
 	var shots := 3 if kind == BOSS else 1
 	var target := _player + Vector3(0, 0.95, 0)
 	var origin := _enemy_pos[index] + Vector3(0, 1.05, 0)
+	var delta_pos := target - origin
+	var base_dir := delta_pos.normalized() if delta_pos.length_squared() > 0.0001 else Vector3.DOWN
 	for shot in shots:
-		var dir := (target - origin).normalized()
+		var dir := base_dir
 		if shots > 1:
 			dir = dir.rotated(Vector3.UP, (shot - 1) * 0.16)
 		_spawn_projectile(origin, dir * (7.0 if kind == BOSS else 6.0), ENEMY_DAMAGE[kind])

@@ -126,7 +126,7 @@ func start(camera: Camera3D) -> void:
 
 func stop() -> void:
 	_sound.stop()
-	if visible and is_instance_valid(_camera):
+	if is_instance_valid(_camera):
 		_camera.environment = null
 	hide()
 

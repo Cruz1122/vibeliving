@@ -78,7 +78,6 @@ const POWER_DETAILS: Array[String] = [
 	"La hoja crece un buen trecho",
 	"Impulso más largo y seguido",
 ]
-const OFFER_COUNT := 3
 const RELIC_PICKUP := 0.95
 const RELIC_ARM := 0.45
 const UPGRADES := 6
@@ -153,17 +152,14 @@ var _dash_gap := DASH_COOLDOWN
 var _dash_seconds := DASH_SECONDS
 var _dash_boost := DASH_BOOST
 var _grace := GRACE_BASE
-var _choosing := false
 var _relic_active := false
 var _relic_arm := 0.0
 var _offer_closes_run := false
-var _offer_count := 0
-var _offers := PackedInt32Array()
+var _dropped_upgrade := 0
+var _dropped_relic := 0
 var _deck := PackedInt32Array()
-var _offer_relics := PackedInt32Array()
 var _relic_deck := PackedInt32Array()
 var _relic_origin := Vector3.ZERO
-var _relic_offsets := PackedVector3Array()
 var _relics: Array[Node3D] = []
 var _relic_forms: Array[Node3D] = []
 var _relic_materials: Array[StandardMaterial3D] = []
@@ -266,18 +262,12 @@ func _ready() -> void:
 	_build_hero()
 	_build_pools()
 	_build_banner()
-	_offers.resize(OFFER_COUNT)
 	_deck.resize(UPGRADES)
 	for i in UPGRADES:
 		_deck[i] = i
-	_offer_relics.resize(OFFER_COUNT)
 	_relic_deck.resize(RELIC_COUNT)
 	for i in RELIC_COUNT:
 		_relic_deck[i] = i
-	_relic_offsets.resize(OFFER_COUNT)
-	_relic_offsets[0] = Vector3(-1.7, 0.0, 0.35)
-	_relic_offsets[1] = Vector3(0.0, 0.0, -1.15)
-	_relic_offsets[2] = Vector3(1.7, 0.0, 0.35)
 	_build_relics()
 	_sound.volume_db = -11.0
 	add_child(_sound)
@@ -304,11 +294,11 @@ func start(camera: Camera3D) -> void:
 	_dash_seconds = DASH_SECONDS
 	_dash_boost = DASH_BOOST
 	_grace = GRACE_BASE
-	_choosing = false
 	_relic_active = false
 	_relic_arm = 0.0
 	_offer_closes_run = false
-	_offer_count = 0
+	_dropped_upgrade = 0
+	_dropped_relic = 0
 	_damage = 1
 	_fire_cooldown = BASE_FIRE_COOLDOWN
 	_move_speed = BASE_MOVE_SPEED
@@ -399,7 +389,7 @@ func step(delta: float, direction: Vector2) -> void:
 
 
 func jump() -> void:
-	if _victory or not result.is_empty() or _choosing or _dash_cooldown > 0.0:
+	if _victory or not result.is_empty() or _dash_cooldown > 0.0:
 		return
 	_dash_timer = _dash_seconds
 	_dash_cooldown = _dash_gap
@@ -408,7 +398,7 @@ func jump() -> void:
 
 ## Click/melee swing toward the nearest foe (or current facing). Random slash style.
 func attack() -> void:
-	if _victory or not result.is_empty() or _choosing:
+	if _victory or not result.is_empty():
 		return
 	if _attack_timer > 0.0 or _swing_timer > 0.0:
 		return
@@ -503,33 +493,8 @@ func is_boss_active() -> bool:
 	return _boss_index >= 0 and _enemy_active[_boss_index] == 1
 
 
-func is_choosing() -> bool:
-	return _choosing
-
-
-func get_offer_count() -> int:
-	return _offer_count if _choosing else 0
-
-
-func get_offer_name(index: int) -> String:
-	if index < 0 or index >= get_offer_count():
-		return ""
-	return RELIC_NAMES[_offer_relics[index]]
-
-
-func get_offer_detail(index: int) -> String:
-	if index < 0 or index >= get_offer_count():
-		return ""
-	return POWER_DETAILS[_offers[index]]
-
-
-## Picks up the relic on the floor. The upgrade was already rolled with the drop.
-func choose_upgrade(index: int) -> bool:
-	if not _relic_active or index != 0:
-		return false
-	_relic_arm = 0.0
-	_collect_relic()
-	return true
+func is_relic_active() -> bool:
+	return _relic_active
 
 
 func is_victory() -> bool:
@@ -906,36 +871,23 @@ func _drop_relic() -> void:
 	_show_banner("RECOGE LA RELIQUIA", 0.0)
 
 
-func _roll_relics() -> void:
+func _roll_drop() -> void:
 	for i in range(RELIC_COUNT - 1, 0, -1):
 		var swap := _rng.randi_range(0, i)
 		var held := _relic_deck[i]
 		_relic_deck[i] = _relic_deck[swap]
 		_relic_deck[swap] = held
-	for i in OFFER_COUNT:
-		_offer_relics[i] = _relic_deck[i]
-
-
-func _roll_drop() -> void:
-	_roll_relics()
+	_dropped_relic = _relic_deck[0]
 	for i in range(UPGRADES - 1, 0, -1):
 		var swap := _rng.randi_range(0, i)
 		var held := _deck[i]
 		_deck[i] = _deck[swap]
 		_deck[swap] = held
-	_offers[0] = _deck[0]
+	_dropped_upgrade = _deck[0]
 	for i in UPGRADES:
 		if not _upgrade_capped(_deck[i]):
-			_offers[0] = _deck[i]
+			_dropped_upgrade = _deck[i]
 			break
-	_offer_count = 1
-
-
-func _offer_has(id: int) -> bool:
-	for i in _offer_count:
-		if _offers[i] == id:
-			return true
-	return false
 
 
 func _upgrade_capped(id: int) -> bool:
@@ -1032,11 +984,9 @@ func _show_dropped_relic() -> void:
 	relic.position = at
 	relic.rotation.y = 0.0
 	relic.show()
-	var form := _offer_relics[0]
+	var form := _dropped_relic
 	for shape in RELIC_COUNT:
 		_relic_forms[shape].visible = shape == form
-	for slot in range(1, OFFER_COUNT):
-		_relics[slot].hide()
 
 
 func _tick_relic(delta: float) -> void:
@@ -1055,14 +1005,13 @@ func _tick_relic(delta: float) -> void:
 
 
 func _collect_relic() -> void:
-	var relic_name := RELIC_NAMES[_offer_relics[0]]
-	_apply_upgrade(_offers[0])
+	var relic_name := RELIC_NAMES[_dropped_relic]
+	_apply_upgrade(_dropped_upgrade)
 	_power_ups += 1
 	_relic_active = false
-	_offer_count = 0
 	_hide_relics()
 	_play(CLEAR)
-	var grant := "Te tocó: %s\n%s" % [_last_power_up, POWER_DETAILS[_offers[0]]]
+	var grant := "Te tocó: %s\n%s" % [_last_power_up, POWER_DETAILS[_dropped_upgrade]]
 	if _offer_closes_run:
 		_offer_closes_run = false
 		_victory = true
@@ -1087,19 +1036,18 @@ func _build_relics() -> void:
 	var plinth_mat := _glow_material(Color("d7c4a2"), 0.25)
 	for form in RELIC_COUNT:
 		_relic_materials.append(_glow_material(RELIC_COLORS[form], 1.5))
-	for slot in OFFER_COUNT:
-		var root := Node3D.new()
-		root.name = "Relic%d" % slot
-		root.visible = false
-		add_child(root)
-		_part(root, _cyl_mesh(0.22, 0.34, 0.18), Vector3(0.0, -0.42, 0.0), plinth_mat)
-		_relics.append(root)
-		for form in RELIC_COUNT:
-			var shape := Node3D.new()
-			shape.visible = false
-			root.add_child(shape)
-			_dress_relic(shape, form)
-			_relic_forms.append(shape)
+	var root := Node3D.new()
+	root.name = "Relic0"
+	root.visible = false
+	add_child(root)
+	_part(root, _cyl_mesh(0.22, 0.34, 0.18), Vector3(0.0, -0.42, 0.0), plinth_mat)
+	_relics.append(root)
+	for form in RELIC_COUNT:
+		var shape := Node3D.new()
+		shape.visible = false
+		root.add_child(shape)
+		_dress_relic(shape, form)
+		_relic_forms.append(shape)
 
 
 func _dress_relic(shape: Node3D, form: int) -> void:

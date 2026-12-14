@@ -29,20 +29,24 @@ func _draw() -> void:
 	var s := minf(size.x / base.x, size.y / base.y)
 	var offset := (size - base * s) * 0.5
 	# Full-screen feedback stays outside the virtual 960x540 frame.
-	if game._damage_flash > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.62, 0.04, 0.02, 0.34 * game._damage_flash))
+	var damage_flash: float = game.get_damage_flash()
+	if damage_flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.62, 0.04, 0.02, 0.34 * damage_flash))
 	draw_set_transform(offset, 0.0, Vector2(s, s))
-	var modal: bool = game._credits or game._game_over or game._victory
+	var credits_visible: bool = game.is_credits_visible()
+	var game_over: bool = game.is_game_over()
+	var victory: bool = game.is_victory()
+	var modal: bool = credits_visible or game_over or victory
 	if not modal:
 		_draw_top()
 		_draw_crosshair()
 		_draw_status_bar()
 		_draw_messages()
-	if game._game_over:
+	if game_over:
 		_draw_game_over()
-	elif game._victory:
+	elif victory:
 		_draw_victory()
-	if game._credits:
+	if credits_visible:
 		_draw_credits()
 
 
@@ -104,7 +108,7 @@ func _panel(rect: Rect2) -> void:
 
 func _draw_face(center: Vector2) -> void:
 	var hp: float = clampf(game.get_health() / 100.0, 0.0, 1.0)
-	var pain: float = maxf(1.0 - hp, game._damage_flash)
+	var pain: float = maxf(1.0 - hp, game.get_damage_flash())
 	var skin := Color("c58a63").lerp(Color("8b4b45"), pain * 0.7)
 	var shadow := skin.darkened(0.28)
 	var eye_white := Color("f4efe2")
@@ -128,7 +132,7 @@ func _draw_face(center: Vector2) -> void:
 			draw_line(eye + Vector2(-4, -3), eye + Vector2(4, 3), Color("3a2224"), 1.6)
 			draw_line(eye + Vector2(-4, 3), eye + Vector2(4, -3), Color("3a2224"), 1.6)
 	else:
-		var look := Vector2(clampf(sin(game._bob * 0.25) * 2.2, -2.0, 2.0), 0.0)
+		var look := Vector2(clampf(sin(game.get_bob() * 0.25) * 2.2, -2.0, 2.0), 0.0)
 		for side in [-1.0, 1.0]:
 			var eye := center + Vector2(side * 8, -9)
 			draw_rect(Rect2(eye + Vector2(-5, -3), Vector2(10, 6)), eye_white)
@@ -181,15 +185,16 @@ func _keycard(at: Vector2, label: String, color: Color, owned: bool) -> void:
 
 func _draw_crosshair() -> void:
 	var center := Vector2(480, 262)
-	if game._credits or game._game_over or game._victory:
+	if game.is_credits_visible() or game.is_game_over() or game.is_victory():
 		return
 	draw_rect(Rect2(center + Vector2(-7, -1), Vector2(5, 2)), Color(1, 1, 1, 0.8))
 	draw_rect(Rect2(center + Vector2(2, -1), Vector2(5, 2)), Color(1, 1, 1, 0.8))
 	draw_rect(Rect2(center + Vector2(-1, -7), Vector2(2, 5)), Color(1, 1, 1, 0.8))
 	draw_rect(Rect2(center + Vector2(-1, 2), Vector2(2, 5)), Color(1, 1, 1, 0.8))
 	draw_rect(Rect2(center + Vector2(-1, -1), Vector2(2, 2)), GOLD)
-	if game._hit_marker > 0.0:
-		var c := Color(1.0, 0.3, 0.2, game._hit_marker * 4.0)
+	var hit_marker: float = game.get_hit_marker()
+	if hit_marker > 0.0:
+		var c := Color(1.0, 0.3, 0.2, hit_marker * 4.0)
 		draw_line(center + Vector2(-9, -9), center + Vector2(-4, -4), c, 2.0)
 		draw_line(center + Vector2(9, -9), center + Vector2(4, -4), c, 2.0)
 		draw_line(center + Vector2(-9, 9), center + Vector2(-4, 4), c, 2.0)
@@ -197,14 +202,16 @@ func _draw_crosshair() -> void:
 
 
 func _draw_messages() -> void:
-	if game._message_timer <= 0.0 or game._message.is_empty():
+	var message_timer: float = game.get_message_timer()
+	var message: String = game.get_message()
+	if message_timer <= 0.0 or message.is_empty():
 		return
-	var alpha := clampf(game._message_timer, 0.0, 1.0)
+	var alpha := clampf(message_timer, 0.0, 1.0)
 	var width := 520.0
 	var rect := Rect2(220, 92, width, 34)
 	draw_rect(rect, Color(0.03, 0.02, 0.04, 0.72 * alpha))
 	draw_rect(Rect2(rect.position.x, rect.position.y, 4, rect.size.y), Color(0.94, 0.3, 0.2, alpha))
-	draw_string(ThemeDB.fallback_font, Vector2(236, 115), game._message,
+	draw_string(ThemeDB.fallback_font, Vector2(236, 115), message,
 		HORIZONTAL_ALIGNMENT_LEFT, width - 28, 15, Color(0.98, 0.94, 0.84, alpha))
 
 
