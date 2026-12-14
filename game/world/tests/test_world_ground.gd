@@ -61,7 +61,11 @@ func _run() -> void:
 	var slab := (map.get_node("PlaytestGround") as StaticBody3D).get_rid()
 	_check_no_holes(space, slab)
 	_check_rim_seam(space, slab, canyon)
-	_check_trees(space, trees)
+	var trunks: Array[RID] = []
+	var trunk_body := canyon.get_node_or_null(^"HillTreeCollision") as StaticBody3D if canyon != null else null
+	if trunk_body != null:
+		trunks.append(trunk_body.get_rid())
+	_check_trees(space, trees, trunks)
 	_check_rim_bounds(space)
 	if _failures.is_empty():
 		print("[test_world_ground] PASS: mountains are solid and closed, roads and trees sit on the ground, hills meet the canyon rim, the rim bounds the player.")
@@ -229,12 +233,14 @@ func _check_rim_seam(space: PhysicsDirectSpaceState3D, slab: RID, canyon: Canyon
 	_check(bad == 0, "%d rim-edge samples are not flush with the meadow; last: %s" % [bad, worst])
 
 
-func _check_trees(space: PhysicsDirectSpaceState3D, sites: PackedVector3Array) -> void:
+## [param trunks] holds the tree colliders themselves, which stand on the sites being measured.
+func _check_trees(space: PhysicsDirectSpaceState3D, sites: PackedVector3Array, trunks: Array[RID]) -> void:
 	_check(sites.size() >= 50, "the hillside still has its trees (%d sites)" % sites.size())
 	var bad := 0
 	var worst := ""
 	for site in sites:
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(site.x, RAY_TOP, site.z), Vector3(site.x, RAY_BOTTOM, site.z)))
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(site.x, RAY_TOP, site.z), Vector3(site.x, RAY_BOTTOM, site.z), 0xFFFFFFFF, trunks))
 		if hit.is_empty():
 			bad += 1
 			worst = "no ground at (%.1f, %.1f)" % [site.x, site.z]
