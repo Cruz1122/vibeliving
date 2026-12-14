@@ -62,6 +62,7 @@ func _initialize() -> void:
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
 	_test_resignation_keeps_work_and_frees_station()
+	_test_pay_box_resignation_newest_one_per_day()
 	_test_fire_frees_station_and_stops_salary()
 	_test_assignment_needs_an_active_project()
 	_test_legacy_admin_roles_migrate()
@@ -778,6 +779,55 @@ func _test_resignation_keeps_work_and_frees_station() -> void:
 	_check(_contracts.get_work_done(PROJECT) == done, "the resignation keeps the work done")
 	_check(_station(company, &"desk_2")["free"], "the resignation frees the station")
 	_check(company.get_employees().size() == 1, "the first hire stays")
+
+
+## Physical-office pay boxes (GDD-D1, ECO-014, OQ-04): when multiple seated
+## employees stay unpaid across day changes, only the most recently hired unpaid
+## employee resigns per day, keeping project work and freeing their station.
+func _test_pay_box_resignation_newest_one_per_day() -> void:
+	_check(CompanyState.PAY_BOX_WARNING_HOUR == 9, "pay-box warning fires at 09:00")
+	_check(CompanyState.MAX_PAY_BOX_RESIGNATIONS_PER_DAY == 1, "at most 1 unpaid employee resigns per day")
+	var company: CompanyState = _new_company(100000)
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"startup_f0_front")
+	company.add_station(&"desk_unit_1", &"startup_f0_front")
+	company.sync_workstations({
+		&"desk_unit_0": &"startup_f0_front",
+		&"desk_unit_1": &"startup_f0_front",
+	})
+	var candidates: Array[Dictionary] = company.get_candidates()
+	var emp_1: StringName = company.hire(candidates[0]["id"])
+	var emp_2: StringName = company.hire(candidates[1]["id"])
+	_check(company.assign_workstation(emp_1, &"desk_unit_0"), "first hire seated")
+	_check(company.assign_workstation(emp_2, &"desk_unit_1"), "second hire seated")
+	_check(company.change_tool(&"desk_unit_0", 1) and company.change_tool(&"desk_unit_1", 1), "tools active")
+	# Both start unpaid on day 1; query lists both in hire order.
+	var unpaid_day1: Array[Dictionary] = company.get_unpaid_pay_boxes()
+	_check(unpaid_day1.size() == 2 and unpaid_day1[0]["id"] == emp_1 and unpaid_day1[1]["id"] == emp_2,
+		"get_unpaid_pay_boxes lists seated unpaid employees in hire order, got %s" % [unpaid_day1])
+	# Deposit 1 luca (less than salary) into newest employee's box to verify refund on resignation.
+	_check(company.deposit_pay(emp_2, 1), "partial deposit accepted")
+	var balance_before_resign: int = _economy.get_balance()
+
+	# Unpaid day 1 (day change 1 -> 2): both marked missed, nobody resigns yet.
+	company.advance_day(2)
+	_check(_resigned.is_empty(), "first unpaid day change keeps both employees")
+	_check(company.get_pay_box(emp_1)["missed"] == 2 and company.get_pay_box(emp_2)["missed"] == 2,
+		"both boxes record missed day 2")
+
+	# Unpaid day 2 (day change 2 -> 3): only the newest unpaid employee resigns.
+	company.advance_day(3)
+	_check(_resigned == [emp_2], "second unpaid day change resigns only newest unpaid (%s), got %s" % [emp_2, _resigned])
+	_check(company.get_employees().size() == 1 and company.get_employees()[0]["id"] == emp_1,
+		"older unpaid employee stays after day 2")
+	_check(_station(company, &"desk_unit_1")["free"], "resigned employee's station is free")
+	_check(_economy.get_balance() == balance_before_resign + 1, "partial pay-box balance is refunded")
+
+	# Unpaid day 3 (day change 3 -> 4): the remaining unpaid employee resigns.
+	company.advance_day(4)
+	_check(_resigned == [emp_2, emp_1], "third unpaid day change resigns the remaining unpaid employee, got %s" % [_resigned])
+	_check(company.get_employees().is_empty(), "no employees left after third unpaid day")
+	_check(_station(company, &"desk_unit_0")["free"], "remaining station is free")
 
 
 func _test_fire_frees_station_and_stops_salary() -> void:

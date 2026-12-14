@@ -99,6 +99,8 @@ const DOPAMINE_DISTRACTION_TERM: float = 0.3
 const DOPAMINE_LOW_THRESHOLD: float = 0.25
 
 const RESIGN_AFTER_NEGATIVE_DAYS: int = 2
+const PAY_BOX_WARNING_HOUR: int = 9
+const MAX_PAY_BOX_RESIGNATIONS_PER_DAY: int = 1
 
 const STATUS_WORKING: StringName = &"working"
 const STATUS_DISTRACTED: StringName = &"distracted"
@@ -500,18 +502,50 @@ func _pay_from_box(id: StringName, employee: EmployeeState) -> bool:
 	return box.paid == _day
 
 
+## Seated employees at ready stations whose pay box has not covered today's
+## salary, in hire order. Used at 09:00 to post Crews payroll warnings (GDD-D1).
+func get_unpaid_pay_boxes() -> Array[Dictionary]:
+	if not _physical_offices:
+		return []
+	var unpaid: Array[Dictionary] = []
+	for id: StringName in _employees:
+		var employee: EmployeeState = _employees[id]
+		if employee.station_id == NONE or not _station_is_ready(employee.station_id):
+			continue
+		var box := _box(id)
+		if box.paid == _day:
+			continue
+		unpaid.append({
+			"id": id,
+			"display_name": employee.display_name,
+			"salary": employee.salary,
+			"balance": box.balance,
+			"deficit": maxi(0, employee.salary - box.balance),
+			"day": _day,
+			"missed_day": box.missed,
+		})
+	return unpaid
+
+
 func _settle_pay_boxes() -> void:
+	var overdue: Array[StringName] = []
 	for id: StringName in _employees.keys():
 		var employee: EmployeeState = _employees[id]
 		if employee.station_id == NONE or _pay_from_box(id, employee):
 			continue
 		var box := _box(id)
 		if box.missed > 0 and box.missed < _day:
-			fire(id)
-			employee_resigned.emit(id)
+			overdue.append(id)
 		elif box.missed == 0:
 			box.missed = _day
 			_pay_boxes[id] = box
+	# GDD-D1 / ECO-014 / OQ-04: when pay boxes stay unpaid at a day change,
+	# only the most recently hired unpaid employee resigns, one per day.
+	var resignations: int = mini(overdue.size(), MAX_PAY_BOX_RESIGNATIONS_PER_DAY)
+	for _i in resignations:
+		var newest: StringName = overdue.pop_back()
+		fire(newest)
+		employee_resigned.emit(newest)
 
 
 # --- Staff (#119, #166) ---

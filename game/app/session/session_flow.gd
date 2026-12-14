@@ -268,6 +268,8 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
+var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -4533,6 +4535,10 @@ func _on_hour_changed(hour: int) -> void:
 				_flash_prompt("Empieza el turno de %s. Termina este intento para ceder el computador." % worker.display_name)
 			else:
 				_open_computer(_active_computer_unit, true)
+	if not _physical_doors.is_empty():
+		if hour == CompanyState.PAY_BOX_WARNING_HOUR:
+			_payroll_warning_pending_day = session.clock.get_day()
+		_flush_payroll_warnings()
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
@@ -5147,8 +5153,20 @@ func _shift_bar(bar_id: StringName, points: float) -> void:
 	app.get_player_vitals().adjust_bar_value(bar_id, points / 100.0)
 
 
+func _flush_payroll_warnings() -> void:
+	if _physical_doors.is_empty() or _payroll_warning_pending_day != session.clock.get_day():
+		return
+	if not _crews_available():
+		return
+	_payroll_warning_pending_day = 0
+	_show_staff_messages(_office_crews.publish_payroll_warnings(
+		session.clock.get_day(), company.get_unpaid_pay_boxes()))
+
+
 func _on_event_ended(event_id: StringName) -> void:
 	hud.show_event_ended(event_id)
+	if event_id == UnexpectedEvents.EVENT_CONNECTIVITY:
+		_flush_payroll_warnings()
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
 		_vibecoding.finish()
