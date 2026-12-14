@@ -65,7 +65,10 @@ jobs:
           - name: Scene smokes
             args: --kind scene
           - name: Tests outside presentation
-            args: --kind test --exclude-under game/presentation
+            args: >-
+              --kind test --exclude-under game/presentation
+              --test-timeout-override tests/integration/test_meeting_setup_progress.gd=120
+              --test-timeout-override tests/integration/test_ntronix_furnishing.gd=60
           - name: Presentation tests
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests

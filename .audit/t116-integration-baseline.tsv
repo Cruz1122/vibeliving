@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-14T18:09:46Z	runner	Added per-test timeout overrides and regression coverage; CI assigns 120 seconds to meeting setup and 60 seconds to Ntronix furnishing	Prior single runs took 62.32 seconds and about 31 seconds; a global timeout increase would affect every test	tools/validate_godot.py; tests/integration/test_validate_godot.py; .github/workflows/ci.yml	22 validator unit tests and structure validation passed
