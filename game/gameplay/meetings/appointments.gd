@@ -68,6 +68,16 @@ func schedule_recovery(contract_id: StringName, day: int) -> int:
 	return day
 
 
+## Drops an appointment that is still scheduled so its slot can be booked again.
+## A running or finished meeting stays on record.
+func cancel(contract_id: StringName) -> bool:
+	if get_state(contract_id) != STATE_SCHEDULED:
+		return false
+	_items.erase(contract_id)
+	_order.erase(contract_id)
+	return true
+
+
 func get_day(contract_id: StringName) -> int:
 	var item: Dictionary = _items.get(contract_id, {})
 	return int(item.get("day", -1))

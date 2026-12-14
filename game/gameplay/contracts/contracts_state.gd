@@ -65,6 +65,7 @@ const SAVE_RECORD_TYPES: Dictionary[String, int] = {
 	"agreed_price": TYPE_INT,
 	"deadline_days": TYPE_INT,
 	"deadline_day": TYPE_INT,
+	"deadline_hour": TYPE_INT,
 	"accepted_day": TYPE_INT,
 	"quality": TYPE_FLOAT,
 	"quality_expected": TYPE_FLOAT,
@@ -79,7 +80,12 @@ const QUALITY_MAX: float = 100.0
 ## A contract always keeps a positive price and a positive work requirement.
 const PRICE_MIN: int = 1
 const WORK_REQUIRED_MIN: float = 0.1
-const HOURS_PER_DAY: float = 24.0
+## Game hours are counted from 08:00 of day 1, so day D starts at hour
+## (D - 1) * 24. The workday a deadline day ends with is 04:00 of that day, 20
+## hours after it starts; a v1.0.0 deadline (a day only) means exactly that hour.
+const HOURS_PER_DAY: int = 24
+const DAY_START_HOUR: int = 8
+const WORKDAY_HOURS: int = 20
 
 const DEFAULT_CONFIG: Dictionary = {
 	"sawing_unlock_day": 3,
@@ -173,7 +179,7 @@ func accept(contract_id: StringName, current_day: int) -> bool:
 	if record.is_empty() or current_day < 0:
 		return false
 	record["accepted_day"] = current_day
-	record["deadline_day"] = current_day + int(record["deadline_days"])
+	_set_deadline_days(record, int(record["deadline_days"]))
 	_set_status(contract_id, record, STATUS_ACTIVE)
 	if current_day >= int(_config["sawing_unlock_day"]):
 		meeting_requested.emit(contract_id)
@@ -188,6 +194,7 @@ func schedule_offer(contract_id: StringName, current_day: int) -> bool:
 		return false
 	record["accepted_day"] = current_day
 	record["deadline_day"] = -1
+	record["deadline_hour"] = -1
 	_set_status(contract_id, record, STATUS_NEGOTIATION)
 	return true
 
@@ -199,7 +206,7 @@ func open_project(contract_id: StringName, day: int) -> bool:
 	if record.is_empty() or day < 1:
 		return false
 	record["accepted_day"] = day
-	record["deadline_day"] = day + int(record["deadline_days"])
+	_set_deadline_days(record, int(record["deadline_days"]))
 	_set_status(contract_id, record, STATUS_ACTIVE)
 	return true
 
@@ -243,11 +250,9 @@ func apply_quality_delta(contract_id: StringName, delta: float) -> bool:
 ## (units) or `&"quality"` (points). Active, ready and late contracts accept the
 ## change; every other status rejects it. Price never drops below
 ## [constant PRICE_MIN], work required never below the work already done, quality
-## is clamped to 0..100 and a deadline always keeps at least one day.
-##
-## The contract tracks days, so a deadline change is applied in whole days: a
-## positive or negative partial day moves the deadline one day in that direction.
-## This is the provisional granularity of the current contract record.
+## is clamped to 0..100 and a deadline always keeps at least one day from the
+## acceptance. A deadline change moves the deadline by exactly that many game
+## hours (rounded to the hour).
 ## Returns false for an unknown contract, an unknown condition or a non-finite
 ## delta.
 func apply_negotiated_change(contract_id: StringName, condition: StringName, delta: float) -> bool:
@@ -265,14 +270,14 @@ func apply_negotiated_change(contract_id: StringName, condition: StringName, del
 			conditions_changed.emit(contract_id)
 			return true
 		&"deadline":
-			var days: int = _hours_to_days(delta)
-			if days == 0:
+			var hours: int = roundi(delta)
+			if hours == 0:
 				return true
-			var deadline_days: int = maxi(1, int(record["deadline_days"]) + days)
-			if deadline_days == int(record["deadline_days"]):
+			var minimum: int = _deadline_hour_for(int(record["accepted_day"]), 1)
+			var deadline_hour: int = maxi(minimum, int(record["deadline_hour"]) + hours)
+			if deadline_hour == int(record["deadline_hour"]):
 				return true
-			record["deadline_days"] = deadline_days
-			record["deadline_day"] = int(record["accepted_day"]) + deadline_days
+			_set_deadline_hour(record, deadline_hour)
 			conditions_changed.emit(contract_id)
 			return true
 		&"work_units":
@@ -355,21 +360,22 @@ func deliver_recovered(contract_id: StringName, economy: Object, outcome: String
 	)
 
 
-## Marks every active or ready contract whose deadline already passed as late.
-## Returns how many contracts changed. The deadline day itself is still on time.
+## Marks every active or ready contract whose deadline already passed as late,
+## judging from the start of [param current_day]. Returns how many contracts
+## changed. The deadline day itself is still on time.
 func advance_day(current_day: int) -> int:
 	if current_day < 0:
 		return 0
-	var flipped: int = 0
-	for contract_id: StringName in _contracts:
-		var record: Dictionary = _contracts[contract_id]
-		var status: StringName = record["status"]
-		if status != STATUS_ACTIVE and status != STATUS_READY:
-			continue
-		if current_day > int(record["deadline_day"]):
-			_set_status(contract_id, record, STATUS_LATE)
-			flipped += 1
-	return flipped
+	return _flip_late((current_day - 1) * HOURS_PER_DAY)
+
+
+## Marks every active or ready contract whose deadline hour the clock has passed
+## as late. [param hour] is the clock hour (0-23) of [param day]. A contract is
+## still on time at its deadline hour itself. Returns how many contracts changed.
+func advance_hour(day: int, hour: int) -> int:
+	if day < 0 or hour < 0 or hour >= HOURS_PER_DAY:
+		return 0
+	return _flip_late(_hour_of(day, hour))
 
 
 ## Closes an offer with the decline esteem delta (free by default, BUG-D3).
@@ -385,7 +391,8 @@ func decline_offer(contract_id: StringName) -> bool:
 
 
 ## Cancels an active, ready or late contract with the cancellation esteem penalty.
-## An offer is declined instead, through [method decline_offer].
+## A contract still in negotiation has no work to lose: it is cancelled free of
+## charge. An offer is declined instead, through [method decline_offer].
 func cancel(contract_id: StringName) -> bool:
 	var record: Dictionary = _record(contract_id)
 	if record.is_empty():
@@ -393,6 +400,13 @@ func cancel(contract_id: StringName) -> bool:
 	var status: StringName = record["status"]
 	if status == STATUS_OFFER:
 		return decline_offer(contract_id)
+	if status == STATUS_NEGOTIATION:
+		# Back to the shape of a cancelled offer: no acceptance, no deadline.
+		record["accepted_day"] = -1
+		record["deadline_day"] = -1
+		record["deadline_hour"] = -1
+		_set_status(contract_id, record, STATUS_CANCELLED)
+		return true
 	if status not in [STATUS_ACTIVE, STATUS_READY, STATUS_LATE]:
 		return false
 	_set_status(contract_id, record, STATUS_CANCELLED)
@@ -489,6 +503,19 @@ func get_deadline_day(contract_id: StringName) -> int:
 	return -1 if record.is_empty() else int(record["deadline_day"])
 
 
+## Absolute game hour the contract is due, or -1 while it has no deadline.
+func get_deadline_hour(contract_id: StringName) -> int:
+	var record: Dictionary = _record(contract_id)
+	return -1 if record.is_empty() else int(record["deadline_hour"])
+
+
+## Game hours from [param hour] of [param day] until the deadline; negative once
+## it passed, and 0 for a contract with no deadline.
+func get_hours_until_deadline(contract_id: StringName, day: int, hour: int) -> int:
+	var deadline_hour: int = get_deadline_hour(contract_id)
+	return 0 if deadline_hour < 0 else deadline_hour - _hour_of(day, hour)
+
+
 ## Returns a detached copy of the contract record, or an empty dictionary.
 func get_contract(contract_id: StringName) -> Dictionary:
 	var record: Dictionary = _record(contract_id)
@@ -535,16 +562,30 @@ func from_save(data: Dictionary) -> bool:
 	var saved: Dictionary = data[SAVE_KEY_CONTRACTS]
 	var contracts: Dictionary[StringName, Dictionary] = {}
 	for contract_id: Variant in saved:
-		var problem: String = _saved_record_problem(contract_id, saved[contract_id])
+		var candidate: Variant = _with_deadline_hour(saved[contract_id])
+		var problem: String = _saved_record_problem(contract_id, candidate)
 		if not problem.is_empty():
 			return _reject_save("contract '%s': %s" % [contract_id, problem])
-		var record: Dictionary = saved[contract_id].duplicate(true)
+		var record: Dictionary = candidate.duplicate(true)
 		# Saves from before the reopen rule can hold a ready record with work left.
 		if record["status"] == STATUS_READY and record["work_done"] < record["work_required"]:
 			record["status"] = STATUS_ACTIVE
 		contracts[contract_id] = record
 	_contracts = contracts
 	return true
+
+
+## v1.0.0 saved the deadline as a day only. Returns [param record] with the
+## deadline hour of the end of that workday added when it lacks the field; any
+## other shape is returned untouched for validation to judge.
+func _with_deadline_hour(record: Variant) -> Variant:
+	if typeof(record) != TYPE_DICTIONARY or record.has("deadline_hour") \
+			or typeof(record.get("deadline_day")) != TYPE_INT:
+		return record
+	var upgraded: Dictionary = record.duplicate(true)
+	var day: int = upgraded["deadline_day"]
+	upgraded["deadline_hour"] = -1 if day == -1 else _deadline_hour_for(0, day)
+	return upgraded
 
 
 ## Why [param record] cannot be restored under [param contract_id], or "".
@@ -568,6 +609,10 @@ func _saved_record_problem(contract_id: Variant, record: Variant) -> String:
 	for field: String in ["quality", "quality_expected", "client_esteem"]:
 		if record[field] < QUALITY_MIN or record[field] > QUALITY_MAX:
 			return "field '%s' must be within [0, 100]" % field
+	var saved_hour: int = record["deadline_hour"]
+	if (saved_hour == -1) != (record["deadline_day"] == -1) \
+			or (saved_hour != -1 and (saved_hour < 0 or _day_of_hour(saved_hour) != record["deadline_day"])):
+		return "the deadline hour and the deadline day do not agree"
 	var status: StringName = record["status"]
 	if status == STATUS_NEGOTIATION:
 		if int(record["accepted_day"]) < 1 or int(record["deadline_day"]) != -1:
@@ -576,6 +621,9 @@ func _saved_record_problem(contract_id: Variant, record: Variant) -> String:
 	if status != STATUS_OFFER and status != STATUS_CANCELLED and not status in ACCEPTED_STATUSES:
 		return "unknown status '%s'" % status
 	var accepted_day: int = record["accepted_day"]
+	# A negotiation lost at its meeting never got a deadline. v1.0.0 saved it so.
+	if status == STATUS_LOST and accepted_day >= 1 and record["deadline_day"] == -1:
+		return ""
 	if accepted_day == -1:
 		if record["deadline_day"] != -1 or status in ACCEPTED_STATUSES:
 			return "status '%s' needs an accepted day and a deadline" % status
@@ -643,14 +691,45 @@ func _esteem_delta_for(record: Dictionary, was_late: bool) -> float:
 	return float(_config["esteem_major_penalty"])
 
 
-## Whole days covered by [param hours], rounded away from zero. Provisional
-## until the contract record stores the deadline hour.
-func _hours_to_days(hours: float) -> int:
-	if hours > 0.0:
-		return ceili(hours / HOURS_PER_DAY)
-	if hours < 0.0:
-		return floori(hours / HOURS_PER_DAY)
-	return 0
+## Absolute game hour at [param hour] (0-23 clock) of [param day].
+func _hour_of(day: int, hour: int) -> int:
+	return (day - 1) * HOURS_PER_DAY + posmod(hour - DAY_START_HOUR, HOURS_PER_DAY)
+
+
+## Day an absolute game hour falls on.
+@warning_ignore("integer_division")
+func _day_of_hour(hour: int) -> int:
+	return hour / HOURS_PER_DAY + 1
+
+
+## Deadline hour of a contract accepted on [param accepted_day] that lasts
+## [param days] days: the end of the workday of day accepted + days.
+func _deadline_hour_for(accepted_day: int, days: int) -> int:
+	return (accepted_day + days - 1) * HOURS_PER_DAY + WORKDAY_HOURS
+
+
+func _set_deadline_days(record: Dictionary, days: int) -> void:
+	_set_deadline_hour(record, _deadline_hour_for(int(record["accepted_day"]), days))
+
+
+## Keeps the hour, the day it falls on and the days from the acceptance in step.
+func _set_deadline_hour(record: Dictionary, deadline_hour: int) -> void:
+	record["deadline_hour"] = deadline_hour
+	record["deadline_day"] = _day_of_hour(deadline_hour)
+	record["deadline_days"] = int(record["deadline_day"]) - int(record["accepted_day"])
+
+
+func _flip_late(now_hour: int) -> int:
+	var flipped: int = 0
+	for contract_id: StringName in _contracts:
+		var record: Dictionary = _contracts[contract_id]
+		var status: StringName = record["status"]
+		if status != STATUS_ACTIVE and status != STATUS_READY:
+			continue
+		if now_hour > int(record["deadline_hour"]):
+			_set_status(contract_id, record, STATUS_LATE)
+			flipped += 1
+	return flipped
 
 
 func _record(contract_id: StringName) -> Dictionary:
@@ -708,6 +787,7 @@ func _build_record(definition: Dictionary) -> Dictionary:
 		"agreed_price": int(definition["agreed_price"]),
 		"deadline_days": int(definition["deadline_days"]),
 		"deadline_day": -1,
+		"deadline_hour": -1,
 		"accepted_day": -1,
 		"quality": float(_config["starting_quality"]),
 		"quality_expected": quality_expected,

@@ -30,8 +30,11 @@ func _initialize() -> void:
 	_test_work_caps_and_ready_state()
 	_test_full_work_with_low_quality()
 	_test_deadline_marks_late()
+	_test_deadline_changes_move_by_whole_hours()
+	_test_late_flips_on_the_deadline_hour()
 	_test_late_delivery_is_allowed()
 	_test_late_contract_can_be_cancelled()
+	_test_negotiation_can_be_cancelled_for_free()
 	_test_late_contract_is_workable_and_pays_the_late_ratio()
 	_test_delivery_needs_the_work_done()
 	_test_meeting_only_after_sawing_unlock()
@@ -39,6 +42,7 @@ func _initialize() -> void:
 	_test_cancel_and_lost_states()
 	_test_declining_an_offer_is_free()
 	_test_new_contract_starts_with_a_margin_over_the_expected_quality()
+	_test_offer_carries_its_expected_quality()
 	_test_payout_is_linear_inside_the_tolerance_band()
 	_test_tool_one_at_ninety_percent_accuracy_pays_the_full_price()
 	_test_contract_view_exposes_the_collaborator_api()
@@ -185,6 +189,52 @@ func _test_late_delivery_is_allowed() -> void:
 	_check(contracts.get_status(INTRO_ID) == ContractsStateScript.STATUS_DELIVERED, "the late contract ends delivered")
 
 
+## The deadline is stored as an absolute game hour (days start at 08:00, so a
+## 2-day project accepted on day 1 ends at 04:00 of day 3 = hour 68) and a
+## negotiated change moves it by exactly that many hours (T-523, A24-008).
+func _test_deadline_changes_move_by_whole_hours() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_regular_definition())
+	contracts.accept(REGULAR_ID, 1)
+	_check(contracts.get_deadline_hour(REGULAR_ID) == 68, "a 2-day deadline accepted on day 1 ends at hour 68")
+	_check(contracts.get_deadline_day(REGULAR_ID) == 3, "and that hour falls on day 3")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"deadline", 12.0), "+12 hours is accepted")
+	_check(contracts.get_deadline_hour(REGULAR_ID) == 80, "+12 hours moves the deadline exactly 12 hours")
+	_check(contracts.get_deadline_day(REGULAR_ID) == 4, "the deadline day follows the hour (16:00 of day 4)")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"deadline", -12.0), "-12 hours is accepted")
+	_check(contracts.get_deadline_hour(REGULAR_ID) == 68, "-12 hours moves it back")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"deadline", 1.0), "+1 hour is accepted")
+	_check(contracts.get_deadline_hour(REGULAR_ID) == 69, "a single hour is not rounded up to a day")
+	_check(contracts.apply_negotiated_change(REGULAR_ID, &"deadline", -1000.0), "a huge cut is accepted")
+	_check(contracts.get_deadline_hour(REGULAR_ID) == 44, "a deadline keeps at least one day from the acceptance")
+	_check(contracts.get_deadline_day(REGULAR_ID) == 2, "the shortest deadline ends on the day after the acceptance")
+	_check(contracts.get_contract(REGULAR_ID)["deadline_days"] == 1, "deadline_days follows the day")
+
+
+## A project turns late once the clock passes its deadline hour, not at the next
+## day change (T-523).
+func _test_late_flips_on_the_deadline_hour() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_regular_definition())
+	contracts.accept(REGULAR_ID, 1)
+	contracts.apply_negotiated_change(REGULAR_ID, &"deadline", 12.0)
+	_check(contracts.advance_hour(4, 16) == 0, "the deadline hour itself is still on time")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_ACTIVE, "so the project stays active")
+	_check(contracts.advance_hour(4, 17) == 1, "one hour later the project flips")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LATE, "to late")
+	_check(contracts.advance_hour(4, 18) == 0, "a late project is not flipped twice")
+
+	var whole_days: ContractsState = _new_state()
+	whole_days.add_offer(_regular_definition())
+	whole_days.accept(REGULAR_ID, 1)
+	_check(whole_days.advance_hour(3, 4) == 0, "a day-granular deadline is on time until 04:00 of its day")
+	_check(whole_days.advance_hour(3, 5) == 1, "and late once the day is over")
+	var by_day: ContractsState = _new_state()
+	by_day.add_offer(_regular_definition())
+	by_day.accept(REGULAR_ID, 1)
+	_check(by_day.advance_day(3) == 0 and by_day.advance_day(4) == 1, "the day change still flips a day-granular deadline")
+
+
 func _test_late_contract_can_be_cancelled() -> void:
 	var contracts: ContractsState = _new_state()
 	var economy: EconomyState = EconomyStateScript.new()
@@ -201,6 +251,18 @@ func _test_late_contract_can_be_cancelled() -> void:
 	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "cancelling a late contract sets cancelled")
 	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem - 12.0),
 		"cancelling a late contract applies the cancellation penalty")
+
+
+## A scheduled negotiation has not started work: cancelling it costs no esteem.
+func _test_negotiation_can_be_cancelled_for_free() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_regular_definition())
+	var esteem: float = contracts.get_client_esteem(REGULAR_ID)
+	_check(contracts.schedule_offer(REGULAR_ID, 1), "the offer waits for its meeting")
+	_check(contracts.cancel(REGULAR_ID), "a contract in negotiation can be cancelled")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "cancelling a negotiation sets cancelled")
+	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem), "cancelling a negotiation costs no esteem")
+	_check(not contracts.cancel(REGULAR_ID), "a cancelled negotiation cannot be cancelled again")
 
 
 func _test_late_contract_is_workable_and_pays_the_late_ratio() -> void:
@@ -337,6 +399,18 @@ func _test_new_contract_starts_with_a_margin_over_the_expected_quality() -> void
 
 	_check(contracts.get_quality(REGULAR_ID) == 85.0, "quality starts at 85")
 	_check(contracts.get_quality_expected(REGULAR_ID) == 80.0, "an offer without a figure expects 80")
+
+
+## CON-001: the quality a client expects comes from the offer, inside [0, 100].
+func _test_offer_carries_its_expected_quality() -> void:
+	var contracts: ContractsState = _new_state()
+	var definition: Dictionary = _regular_definition()
+	definition["quality_expected"] = 70.0
+	contracts.add_offer(definition)
+	_check(contracts.get_quality_expected(REGULAR_ID) == 70.0, "an offer expecting 70 builds a record expecting 70")
+	var too_high: Dictionary = _regular_definition(&"too_high")
+	too_high["quality_expected"] = 101.0
+	_check(not contracts.add_offer(too_high), "an expected quality above 100 is refused")
 
 
 ## On-time payout: 100 % at or above the expected quality, a linear share from
