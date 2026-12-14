@@ -1,0 +1,91 @@
+extends SceneTree
+## Headless checks for NightEmissive (ART-012): shop sign and window materials light up at
+## night and go dark by day, following the street lamps' night weight, and the component
+## writes to the materials only when that weight changes.
+##
+## Run with:
+##   godot --headless --path . -s res://game/world/visuals/tests/test_night_emissive.gd
+
+const StreetLampBank: GDScript = preload("res://game/world/visuals/street_lamp_bank.gd")
+
+var _failures: Array[String] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var facade := Node3D.new()
+	root.add_child(facade)
+	var glass_source := _material("Vidrio ahumado azul")
+	var sign_source := _material("Marcos y logotipo · Blanco")
+	var wall_source := _material("Mortero claro")
+	var glass := _mesh(facade, "Vidrios de fachada", glass_source)
+	var side_glass := _mesh(facade, "Vidrios laterales", glass_source)
+	var logo := _mesh(facade, "Entrada principal · Perfil", sign_source)
+	var wall := _mesh(facade, "Muros", wall_source)
+
+	var component := NightEmissive.new()
+	facade.add_child(component)
+	component.bind(facade)
+
+	component.apply_hour(22.0)
+	_assert(_emission(glass) and _emission(side_glass), "facade windows emit at 22:00")
+	_assert(_emission(logo), "the sign material emits at 22:00")
+	_assert(not _emission(wall), "a wall material never emits")
+	_assert(not glass_source.emission_enabled and not sign_source.emission_enabled, "the imported materials are never mutated")
+	_assert(glass.get_active_material(0) == side_glass.get_active_material(0), "windows of one facade share one material")
+	_assert(is_equal_approx(component.get_weight(), StreetLampBank.night_weight(22.0)), "the weight is the street lamps' night weight")
+
+	component.apply_hour(12.0)
+	_assert(not _emission(glass) and not _emission(logo), "windows and sign are dark at 12:00")
+	_assert(component.get_weight() == 0.0, "the weight is 0 at noon")
+
+	component.apply_hour(18.01)
+	_assert(_emission(glass), "windows start to glow as the 18:00 switch fades in")
+
+	var writes: int = component.get_write_count()
+	component.apply_hour(22.0)
+	var after_change: int = component.get_write_count()
+	_assert(after_change == writes + 1, "a changed weight writes once")
+	for _i in 5:
+		component.apply_hour(22.0)
+		component.apply_hour(23.5)
+	_assert(component.get_write_count() == after_change, "an unchanged weight writes nothing")
+	component.apply_hour(12.0)
+	_assert(component.get_write_count() == after_change + 1, "going dark writes once")
+
+	if _failures.is_empty():
+		print("PASS test_night_emissive")
+		quit(0)
+		return
+	for failure in _failures:
+		printerr("FAIL: %s" % failure)
+	quit(1)
+
+
+func _material(material_name: String) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.resource_name = material_name
+	material.albedo_color = Color(0.3, 0.4, 0.6)
+	return material
+
+
+func _mesh(parent: Node3D, mesh_name: String, material: Material) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	mesh.name = mesh_name
+	mesh.mesh = BoxMesh.new()
+	mesh.mesh.surface_set_material(0, material)
+	parent.add_child(mesh)
+	return mesh
+
+
+func _emission(mesh: MeshInstance3D) -> bool:
+	var material := mesh.get_active_material(0) as StandardMaterial3D
+	return material != null and material.emission_enabled and material.emission_energy_multiplier > 0.0
+
+
+func _assert(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

@@ -15,6 +15,7 @@ const Attention := preload("res://game/world/characters/npc_attention.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 const NeighborhoodShop := preload("res://game/world/environment/neighborhood_shop.gd")
+const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
@@ -260,6 +261,7 @@ func _ready() -> void:
 	_remove($Parking)
 	_parking(roundabout)
 	_neighborhood_shop()
+	_light_facades_at_night()
 	var reset := Marker3D.new()
 	reset.name = "PlayerReset"
 	reset.position = Vector3(0, 0.48, 0)
@@ -1406,6 +1408,15 @@ func _parking(roundabout: Node3D) -> void:
 		var label := String(mesh.name)
 		if label.begins_with("Plataforma") or label.begins_with("Entrada ensanchada") or label.begins_with("Bordillo") or label.begins_with("Cerramiento"):
 			mesh.create_trimesh_collision()
+
+
+## Shop signs and facade windows glow after dusk (ART-012), on the street lamps' schedule.
+func _light_facades_at_night() -> void:
+	for site: Node3D in [$D2, $Ntronix, $House, $StartupOffice, $EnterpriseOffice]:
+		var glow := NightEmissiveScript.new() as Node
+		glow.name = "NightEmissive"
+		site.add_child(glow)
+		glow.call(&"bind", site)
 
 
 ## The tienda de barrio: a counter that opens the shop and papas on display at the D2 price.
