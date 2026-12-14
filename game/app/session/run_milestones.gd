@@ -101,7 +101,8 @@ func from_save(data: Dictionary) -> bool:
 	var profile: Variant = data.get(KEY_PROFILE)
 	if not (profile is bool):
 		return false
-	var help_ids: Variant = _unique_ids(data.get(KEY_HELP), ANY_ID)
+	# Legacy key: optional, and older or hand-edited saves may hold String ids.
+	var help_ids: Variant = _unique_ids(_strings_as_names(data.get(KEY_HELP, ANY_ID)), ANY_ID)
 	# Absent in sections saved before #154.
 	var scenes: Variant = _unique_ids(data.get(KEY_SCENES, ANY_ID), RECORDED_SCENES)
 	var look: Variant = data.get(KEY_LOOK, {})
@@ -144,6 +145,17 @@ static func _is_d2_stock(value: Variant) -> bool:
 			return false
 		seen[unit] = true
 	return true
+
+
+## [param value] with every String element turned into a StringName. Other
+## values pass through for [method _unique_ids] to judge.
+static func _strings_as_names(value: Variant) -> Variant:
+	if not (value is Array):
+		return value
+	var converted: Array = []
+	for id: Variant in value:
+		converted.append(StringName(id) if id is String else id)
+	return converted
 
 
 ## The ids in [param value] as a typed array, or null when it is not an array of

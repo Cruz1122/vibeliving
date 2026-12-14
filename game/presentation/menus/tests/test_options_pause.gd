@@ -87,7 +87,7 @@ func _test_settings() -> void:
 	options.open_page(&"accessibility")
 	await process_frame
 	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
-	_check(_visible_text(options).contains("animaciones"), "the accessibility page exposes «Animaciones»")
+	_check(_visible_text(options).contains("reducir efectos visuales"), "the accessibility page exposes «Reducir efectos visuales»")
 	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
 		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
 	_check(_events.is_empty(), "opening the options and changing page emits nothing")

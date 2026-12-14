@@ -31,12 +31,12 @@ const CROSSHAIR_FOCUSED_COLOR: Color = Color(0.25, 1.0, 0.45, 1.0)
 const CROSSHAIR_TRIGGERED_COLOR: Color = Color(1.0, 0.85, 0.2, 1.0)
 
 const HEADER_TITLE: String = "FpsController test (debug overlay, not the HUD)"
-const HEADER_CONTROLS: String = "WASD move | mouse/arrows look | RMB interact | Esc release mouse, click capture | P toggle input | [ / ] sensitivity"
+const HEADER_CONTROLS: String = "WASD move | mouse/arrows look | E interact | Esc release mouse, click capture | P toggle input | [ / ] sensitivity"
 const INTENTS_DIVIDER: String = "--- intents ---"
 const LOG_PREFIX: String = "[fps_controller_test] "
 
 const FOCUS_TEXT_TEMPLATE: String = "%s [%s] \"%s\""
-const PROMPT_TEXT_TEMPLATE: String = "[Clic derecho] %s (%s)"
+const PROMPT_TEXT_TEMPLATE: String = "[E] %s (%s)"
 const RAY_NO_HIT_TEMPLATE: String = "no hit (reach %.1f m)"
 const RAY_INTERACTABLE_HIT_TEMPLATE: String = "hit %s (WorldInteractable: %s) @ %.2f m / %.1f m"
 const RAY_GEOMETRY_HIT_TEMPLATE: String = "hit %s (non-interactable) @ %.2f m / %.1f m"

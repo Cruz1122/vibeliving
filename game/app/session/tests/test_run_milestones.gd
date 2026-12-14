@@ -42,6 +42,14 @@ func _initialize() -> void:
 	_check(legacy.profile_name.is_empty() and legacy.profile_headline.is_empty(), "a legacy section has no LinkedOut text")
 	_check(legacy.d2_stock.is_empty(), "a legacy section keeps full D2 shelves")
 
+	var without_help := RunMilestones.new()
+	_check(without_help.from_save({"profile_submitted": true}), "a section without completed_help loads")
+	_check(without_help.profile_submitted and without_help.completed_help.is_empty(), "missing legacy help ids default to empty")
+	var string_help := RunMilestones.new()
+	_check(string_help.from_save({"profile_submitted": false, "completed_help": ["step_02_linkedout_crews"]}), "String help ids load")
+	_check(string_help.completed_help == helps, "String help ids become StringNames")
+	_check(not string_help.from_save({}), "an empty section is still rejected")
+
 	var bad_sections: Array[Dictionary] = [
 		{"completed_help": helps},
 		{"profile_submitted": true, "completed_help": helps, "completed_scenes": [&"S04", &"S04"]},
@@ -49,6 +57,8 @@ func _initialize() -> void:
 		{"profile_submitted": true, "completed_help": helps, "completed_scenes": ["S04"]},
 		{"profile_submitted": true, "completed_help": helps, "completed_scenes": &"S04"},
 		{"profile_submitted": true, "completed_help": [&"tip", &"tip"]},
+		{"profile_submitted": true, "completed_help": ["tip", &"tip"]},
+		{"profile_submitted": true, "completed_help": [""]},
 		{"profile_submitted": true, "completed_help": helps, "profile_name": 7},
 		{"profile_submitted": true, "completed_help": helps, "profile_headline": &"x"},
 		{"profile_submitted": true, "completed_help": helps, "d2_stock": []},

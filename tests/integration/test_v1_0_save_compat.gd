@@ -29,11 +29,42 @@ func _run() -> void:
 		_check_run(app.get_node("SessionFlow"))
 		var hud: Control = app.presentation_mount.get_node("Hud")
 		_check(hud.get_day() == 3 and hud.get_balance() == 13970, "Continue refreshes the HUD")
-	app.free()
-	DirAccess.remove_absolute(path)
+		await _check_next_save(app, path)
+	else:
+		app.free()
+	for suffix: String in ["", SaveService.BACKUP_SUFFIX, SaveService.CORRUPT_SUFFIX]:
+		DirAccess.remove_absolute(path + suffix)
 	if _failures == 0:
 		print("PASS test_v1_0_save_compat")
 	quit(0 if _failures == 0 else 1)
+
+
+## R-P05-5: this build saves over the v1.0.0 file and reloads the newest day.
+## The v1.0.0 file rotates into the backup; it is never archived as damaged.
+func _check_next_save(app: AppRoot, path: String) -> void:
+	var fixture_text := FileAccess.get_file_as_string(FIXTURE)
+	var flow: Node = app.get_node("SessionFlow")
+	flow.session.clock.sleep()
+	await process_frame
+	await process_frame
+	app.free()
+	_check(FileAccess.get_file_as_string(path + SaveService.BACKUP_SUFFIX) == fixture_text, "the v1.0.0 save becomes the backup")
+	_check(not FileAccess.file_exists(path + SaveService.CORRUPT_SUFFIX), "the v1.0.0 save is not archived")
+
+	var reloaded := MAIN.instantiate() as AppRoot
+	reloaded.save_path = path
+	root.add_child(reloaded)
+	var title: Control = reloaded.presentation_mount.get_node("TitleMenu")
+	_check(title.get_save_status() == &"READY", "the title offers Continue for the day 4 save")
+	title.continue_requested.emit()
+	if title.get_save_status() == &"READY":
+		title.exit_transition_finished.emit()
+		var reloaded_flow: Node = reloaded.get_node("SessionFlow")
+		_check(reloaded_flow.session.clock.get_day() == 4, "the newest day survives the reload")
+		_check(reloaded_flow.session.save_service.get_checkpoint_source() == &"primary", "day 4 is the primary")
+	else:
+		_check(false, "every provider accepts the day 4 save")
+	reloaded.free()
 
 
 func _check_run(flow: Node) -> void:

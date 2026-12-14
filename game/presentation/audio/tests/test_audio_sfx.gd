@@ -249,7 +249,7 @@ func _test_bindings() -> void:
 	_check(director.get_play_count(&"hit") == 1, "computer hit -> hit (once, even bound twice)")
 	computer.feedback_cue_requested.emit(&"miss")
 	_check(director.get_play_count(&"miss") == 1, "computer miss -> miss")
-	computer.attempt_requested.emit(0.5)
+	computer.attempt_requested.emit(0.5, VibecodingSession.NO_CROSSING)
 	_check(director.get_play_count(&"button_press") == 1, "attempt -> button")
 
 	sawing.word_resolved.emit(&"m1", 0, true)
