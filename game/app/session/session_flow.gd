@@ -4361,6 +4361,8 @@ func _advance_office_work(whole_minutes := false) -> void:
 
 
 func _on_day_changed(day: int) -> void:
+	# First, so the day's charges below are recorded under the new day.
+	economy.begin_day(day)
 	_phone.set_day(day)
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
