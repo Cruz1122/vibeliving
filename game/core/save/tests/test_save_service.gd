@@ -687,6 +687,7 @@ func _test_interrupted_save_keeps_the_previous_save() -> void:
 	clock.state = {}
 	_check(service.get_status() == SaveService.Status.READY, "the backup stands in for a missing save")
 	_check(service.load_game() == OK and clock.state == {"day": 3}, "the backup loads the previous save")
+	_check(service.get_checkpoint_source() == &"backup", "a missing primary reports the backup source")
 
 	clock.state = {"day": 5}
 	_check(service.save_now() == OK, "saving works again from the backup")
@@ -713,10 +714,13 @@ func _test_unusable_primary_keeps_the_backup() -> void:
 		_check(service.save_now() == OK, "day 4 is saved")
 		_write_text(service.save_path, failures[label])
 		_check(service.get_status() == SaveService.Status.READY, "%s: backup enables Continue" % label)
+		_check(service.get_checkpoint_source() == &"backup", "%s: the title can announce recovery" % label)
 		_check(service.load_game() == OK and clock.state == {"day": 3}, "%s: day 3 loads" % label)
+		_check(service.get_checkpoint_source() == &"backup", "%s: loading reports backup" % label)
 		_check(FileAccess.get_file_as_string(service.save_path) == failures[label], "load leaves the primary intact")
 		clock.state = {"day": 5}
 		_check(service.save_now() == OK, "%s: day 5 saves" % label)
+		_check(service.get_checkpoint_source() == &"primary", "%s: day 5 is the primary" % label)
 		var backup: String = service.save_path + SaveService.BACKUP_SUFFIX
 		_check(FileAccess.get_file_as_string(backup) == previous, "%s: rotation preserves day 3" % label)
 		var archived: String = service.save_path + ".corrupt"
@@ -767,6 +771,10 @@ func _test_backup_is_always_the_previous_save() -> void:
 	_check(FileAccess.get_file_as_string(backup_path) == day_3_text, "the damaged file did not replace the backup")
 	clock.state = {}
 	_check(service.load_game() == OK and clock.state == {"day": 5}, "day 5 loads")
+	_write_text(service.save_path, "damaged again")
+	_check(service.save_now() == OK, "a second damaged primary can be replaced")
+	_check(FileAccess.get_file_as_string(service.save_path + ".corrupt") == "damaged", "the first archive survives")
+	_check(FileAccess.get_file_as_string(service.save_path + ".corrupt.1") == "damaged again", "the second archive survives")
 	service.free()
 
 
