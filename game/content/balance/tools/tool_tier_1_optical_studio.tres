@@ -9,6 +9,7 @@ tier = 1
 display_name = "Optical Studio con Copassanger"
 price_per_5_days = 80
 work_factor = 1.0
+zone_factor = 1.0
 min_stage = &"freelancer"
 is_contingency = false
 is_provisional = false

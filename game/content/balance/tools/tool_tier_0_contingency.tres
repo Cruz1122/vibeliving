@@ -9,6 +9,7 @@ tier = 0
 display_name = "Modo contingencia"
 price_per_5_days = 0
 work_factor = 0.5
+zone_factor = 1.0
 min_stage = &"always"
 is_contingency = true
 is_provisional = true

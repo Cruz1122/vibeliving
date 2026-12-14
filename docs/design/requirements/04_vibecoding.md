@@ -151,6 +151,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.2, Tabla 14
 - Description: A higher tool level gives more progress per hit, a more favorable hit zone, and faster generation of the product. These are the only approved mechanical differences. The exact figures are set in tests.
 - Acceptance: For each step up in tool level, the configured values for progress per hit, zone tolerance, and generation speed are equal or better.
+- Resolution [GDD-D2 `zone_factor`, 2026-12-13]: Zone tolerance is `ToolTierData.zone_factor`, a multiplier of the zone width, PROVISIONAL until R5 signs it: contingency 1.0, I 1.0, II 1.1, III 1.2, IV 1.3. It multiplies the ramped zone before the wellbeing rows and never exceeds the bar.
 
 ### VIB-020 Four dashboard styles with one structure
 
