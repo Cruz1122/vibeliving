@@ -591,7 +591,22 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	if employee == null or not employee.is_development() or employee.project_id != project_id \
 			or not _employee_can_work(employee) or not _can_produce(employee):
 		return -1.0
-	var remaining: float = _contracts.get_remaining_work(project_id)
+	return _estimate_hours(employee_id, employee, _contracts.get_remaining_work(project_id))
+
+
+## Hours a developer who is not assigned yet would need for [param work_units],
+## at the rate it has now, or -1.0 when it cannot produce (unknown or
+## non-development employee, cannot work, no paid tool). Policies use it to judge
+## an offer before it is accepted.
+func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null or not employee.is_development() or not _employee_can_work(employee) \
+			or not _stations.has(employee.station_id) or not _has_paid_tool(employee.station_id):
+		return -1.0
+	return _estimate_hours(employee_id, employee, work_units)
+
+
+func _estimate_hours(employee_id: StringName, employee: EmployeeState, remaining: float) -> float:
 	if remaining <= 0.0:
 		return 0.0
 	var tier: int = get_tool_tier(employee.station_id)

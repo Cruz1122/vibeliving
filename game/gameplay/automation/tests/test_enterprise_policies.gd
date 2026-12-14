@@ -37,6 +37,8 @@ func _initialize() -> void:
 	_test_operations_records_the_reserve_before_it_is_consumed()
 	_test_policy_rejected_offers_leave_the_board()
 	_test_decision_log_is_bounded()
+	_test_min_profit_subtracts_the_estimated_staff_cost()
+	_test_viable_deadline_needs_the_estimate_to_fit()
 	_test_policy_filters()
 	_test_reserve_and_assignment_share_one_eligible_list()
 	_test_missing_role_does_not_run()
@@ -134,9 +136,11 @@ func _policy_company(
 	}
 
 
+## The default price leaves a profit above 500 after the staff cost of 100 work
+## units (4 workdays of a 150-lucas junior), so a min-profit policy of 500 takes it.
 func _add_offer(
 	contract_id: StringName,
-	price: int = 1000,
+	price: int = 2000,
 	deadline_days: int = 5,
 	work: float = 100.0
 ) -> bool:
@@ -195,7 +199,7 @@ func _test_policies_take_and_assign_offers() -> void:
 	var decisions_seen: Array[Dictionary] = []
 	policies.decision_made.connect(func(decision: Dictionary) -> void: decisions_seen.append(decision))
 	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true), "min profit is enabled")
-	_check(_add_offer(GOOD, 1000), "the profitable offer is registered")
+	_check(_add_offer(GOOD, 2000), "the profitable offer is registered")
 	_check(_add_offer(BAD, 100), "the unprofitable offer is registered")
 
 	var decisions: Array[Dictionary] = policies.run_day(1)
@@ -403,9 +407,51 @@ func _test_policy_rejected_offers_leave_the_board() -> void:
 	var busy_policies: EnterprisePolicies = busy["policies"]
 	busy_policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true)
 	busy["company"].fire(busy["developer"])
-	_add_offer(GOOD, 1000)
+	_add_offer(GOOD, 2000)
 	busy_policies.run_day(1)
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "a capacity rejection leaves the offer open")
+
+
+func _test_min_profit_subtracts_the_estimated_staff_cost() -> void:
+	var setup: Dictionary = _policy_company()
+	var company: CompanyState = setup["company"]
+	var policies: EnterprisePolicies = setup["policies"]
+	var salary: int = int(_employee(company, setup["developer"])["salary"])
+	var hours: float = company.estimate_offer_hours(setup["developer"], 1000.0)
+	_check(hours > 0.0, "setup: the free developer can estimate a project")
+	var days: int = ceili(hours / EnterprisePolicies.STAFF_DAY_HOURS)
+	var cost: int = days * salary
+	_check(cost > 0, "setup: the staff cost of the project is positive")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true)
+	var margin_ok: Dictionary = {"id": &"m1", "agreed_price": cost + 500, "deadline_days": 30, "work_required": 1000.0}
+	var margin_low: Dictionary = {"id": &"m2", "agreed_price": cost + 499, "deadline_days": 30, "work_required": 1000.0}
+	_check(policies.matches_policies(margin_ok), "price minus staff cost at the threshold matches")
+	_check(not policies.matches_policies(margin_low), "a high price with a low margin is rejected")
+	var cheap_work: Dictionary = {"id": &"m3", "agreed_price": cost + 499, "deadline_days": 30, "work_required": 10.0}
+	_check(policies.matches_policies(cheap_work), "the same price on a small project leaves the margin")
+
+
+func _test_viable_deadline_needs_the_estimate_to_fit() -> void:
+	var setup: Dictionary = _policy_company()
+	var company: CompanyState = setup["company"]
+	var policies: EnterprisePolicies = setup["policies"]
+	var hours: float = company.estimate_offer_hours(setup["developer"], 5000.0)
+	var days: int = ceili(hours / EnterprisePolicies.STAFF_DAY_HOURS)
+	_check(days >= 3, "setup: the large project needs several workdays")
+	policies.set_policy(EnterprisePolicies.POLICY_VIABLE_DEADLINE, 1, true)
+	var tight: Dictionary = {"id": &"d1", "agreed_price": 90000, "deadline_days": days - 1, "work_required": 5000.0}
+	var fits: Dictionary = {"id": &"d2", "agreed_price": 100, "deadline_days": days, "work_required": 5000.0}
+	_check(not policies.matches_policies(tight), "a high-price offer that cannot be finished in time is rejected")
+	_check(policies.matches_policies(fits), "an offer whose estimate fits the deadline matches")
+	policies.set_policy(EnterprisePolicies.POLICY_VIABLE_DEADLINE, 5, true)
+	_check(not policies.matches_policies({"id": &"d3", "agreed_price": 100, "deadline_days": 4, "work_required": 10.0}),
+		"the value is still the shortest deadline in days")
+
+	var none: Dictionary = _policy_company()
+	none["company"].fire(none["developer"])
+	none["policies"].set_policy(EnterprisePolicies.POLICY_VIABLE_DEADLINE, 1, true)
+	_check(none["policies"].matches_policies(tight),
+		"without a free developer there is no estimate, so capacity decides, not the policy")
 
 
 func _test_decision_log_is_bounded() -> void:
@@ -429,7 +475,7 @@ func _test_missing_role_does_not_run() -> void:
 	company.advance_hour(9)
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
 	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true), "min profit is enabled")
-	_check(_add_offer(GOOD, 1000), "the offer is registered")
+	_check(_add_offer(GOOD, 2000), "the offer is registered")
 
 	_check(policies.run_day(1).is_empty(), "without acquisition the policy does not run")
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "the offer stays open")
@@ -458,7 +504,7 @@ func _test_stressed_employee_makes_wrong_decisions() -> void:
 	for index in 5:
 		var offer_id: StringName = StringName("stressed_%d" % index)
 		offer_ids.append(offer_id)
-		_check(_add_offer(offer_id, 1000), "offer %d is registered" % index)
+		_check(_add_offer(offer_id, 2000), "offer %d is registered" % index)
 
 	company.set_player_room(HALL)
 	company.advance_hour(10)
@@ -495,7 +541,7 @@ func _test_manual_intervention() -> void:
 	var developer: StringName = setup["developer"]
 	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true), "min profit is enabled")
 
-	_check(_add_offer(GOOD, 1000), "the offer is registered")
+	_check(_add_offer(GOOD, 2000), "the offer is registered")
 	_check(policies.cancel_manually(GOOD), "the player rejects the offer manually")
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_CANCELLED, "the offer is cancelled")
 	_check(policies.run_day(1).is_empty(), "the policy cannot take a cancelled offer")

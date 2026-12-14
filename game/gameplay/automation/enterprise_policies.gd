@@ -39,6 +39,9 @@ const STRESS_ERROR_PER_POINT: float = 0.004
 const STRESS_THRESHOLD: float = 50.0
 const DISTRACTED_ERROR_CHANCE: float = 0.10
 const MAX_ERROR_CHANCE: float = 0.50
+## Hours of one paid workday used to turn the estimated hours into salary days.
+## The shortest workday is 09:00 to 17:00 (OQ-34), so the estimate is cautious.
+const STAFF_DAY_HOURS: float = 8.0
 ## Decisions kept for the UI log; older ones are dropped.
 const MAX_DECISIONS: int = 50
 const UNKNOWN_DIFFICULTY: int = -1
@@ -149,7 +152,12 @@ func has_active_policies() -> bool:
 
 
 ## True when at least one policy is enabled and the offer satisfies every active
-## one. With no active policy the automation takes nothing, so this returns false.
+## one. `min_profit` compares the price minus the estimated salary cost of the
+## project (the days the best free developer needs, times its salary) with the
+## value; `viable_deadline` keeps the value as the shortest deadline in days and
+## also needs the estimated days to fit the offer's deadline. Without an eligible
+## developer there is no estimate, so these two do not fail the offer: the lack
+## of capacity does (AUT-002). With no active policy the automation takes nothing, so this returns false.
 ## `station_reserve` keeps that many free developers unassigned. While
 ## `max_difficulty` is enabled an offer of unknown difficulty is deferred.
 func matches_policies(offer: Dictionary) -> bool:
@@ -161,10 +169,13 @@ func matches_policies(offer: Dictionary) -> bool:
 		var value: int = int(_policies[policy_id]["value"])
 		match policy_id:
 			POLICY_MIN_PROFIT:
-				if _offer_price(offer) < value:
+				if _offer_price(offer) - _staff_cost(offer) < value:
 					return false
 			POLICY_VIABLE_DEADLINE:
 				if _offer_deadline(offer) < value:
+					return false
+				var days: int = _staff_days(offer)
+				if days > _offer_deadline(offer):
 					return false
 			POLICY_MAX_DIFFICULTY:
 				var difficulty: int = _offer_difficulty(offer)
@@ -435,6 +446,34 @@ func _offer_price(offer: Dictionary) -> int:
 
 func _offer_deadline(offer: Dictionary) -> int:
 	return int(offer.get("deadline_days", -1))
+
+
+## Salary days the best free developer needs for [param offer], or 0 when there is
+## no estimate (no eligible developer, no work figure, cannot produce).
+func _staff_days(offer: Dictionary) -> int:
+	var estimate: Dictionary = _staff_estimate(offer)
+	return int(estimate.get("days", 0))
+
+
+## Salary paid for those days, or 0 when there is no estimate.
+func _staff_cost(offer: Dictionary) -> int:
+	var estimate: Dictionary = _staff_estimate(offer)
+	return int(estimate.get("days", 0)) * int(estimate.get("salary", 0))
+
+
+func _staff_estimate(offer: Dictionary) -> Dictionary:
+	var work: float = float(offer.get("work_required", 0.0))
+	var developer: StringName = _pick_developer(false)
+	if work <= 0.0 or developer == EMPTY_ID:
+		return {}
+	var hours: float = _company.estimate_offer_hours(developer, work)
+	if hours < 0.0:
+		return {}
+	var salary: int = 0
+	for employee: Dictionary in _company.get_employees():
+		if employee["id"] == developer:
+			salary = int(employee["salary"])
+	return {"days": ceili(hours / STAFF_DAY_HOURS), "salary": salary}
 
 
 ## The offer's own difficulty, else the catalog's, else [constant UNKNOWN_DIFFICULTY].

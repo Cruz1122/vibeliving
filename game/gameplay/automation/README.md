@@ -42,8 +42,8 @@ The four provisional policies of the phone contract (`presentation_phone.md`,
 
 | Id | Unit | Range | Rule |
 |---|---|---|---|
-| `min_profit` | lucas | 0-20,000 step 500 | `agreed_price` (or `base_price`) at least the value. |
-| `viable_deadline` | days | 1-10 | `deadline_days` at least the value. |
+| `min_profit` | lucas | 0-20,000 step 500 | `agreed_price` (or `base_price`) minus the estimated staff cost at least the value. |
+| `viable_deadline` | days | 1-10 | `deadline_days` at least the value, and the estimated workdays fit `deadline_days`. |
 | `max_difficulty` | tier | 1-5 | `difficulty` at most the value. Unknown difficulty is deferred while the filter is on. |
 | `station_reserve` | employees | 0-10 | Keep that many free developers unassigned. |
 
@@ -123,7 +123,16 @@ and `reason`. `reason` is one of `&"assigned"`, `&"policy_rejected"`,
 7. Operations does not wait for a negotiation meeting: no offer field exempts an
    offer from it (the old `requires_meeting` guard had no writer and was
    removed). The player path through the meeting is unchanged.
-8. A decision records the policy match checked before the acceptance, not a
+8. **Estimate (AUT-002).** The staff cost and the viability come from
+   `CompanyState.estimate_offer_hours(developer, work_required)` for the best
+   free eligible developer (the one an assignment would pick). Hours become
+   salary days by `ceil(hours / STAFF_DAY_HOURS)` (8 h, the shortest workday),
+   and the cost is days times that developer's daily salary. An offer without
+   `work_required`, or with no eligible developer, has no estimate: cost 0 and
+   always viable, so lack of capacity is decided by `no_free_developer` and not
+   by the policy. The estimate uses the developer's current state (tool, stress,
+   distraction), so the same offer can match in the morning and not at night.
+9. A decision records the policy match checked before the acceptance, not a
    re-evaluation after the assignment consumed a free developer.
 
 ## Wiring for `game/app/` (#124)
