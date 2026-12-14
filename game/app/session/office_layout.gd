@@ -105,20 +105,6 @@ static func _desk_chair_distance(desk: Node3D, bounds: AABB, chair: Node3D) -> f
 	return edge.distance_to(Vector2(point.x, point.z))
 
 
-## Whether [param chair] serves [param furniture] as a meeting table. Delegates to
-## the shared rule in [MeetingFurniture].
-static func is_meeting_chair_near(furniture: Node3D, world: Node3D, chair: Node3D) -> bool:
-	return MeetingFurniture.chair_serves_table(world, furniture, chair)
-
-
-static func has_two_nearby_chairs(furniture: Node3D, world: Node3D, chairs: Dictionary) -> bool:
-	var found := 0
-	for unit: int in chairs:
-		if is_meeting_chair_near(furniture, world, chairs[unit]):
-			found += 1
-	return found >= 2
-
-
 ## Turns a laptop so its local +Z front looks at the chair.
 static func face_chair(computer: Node3D, chair: Node3D) -> void:
 	if not is_instance_valid(computer) or not is_instance_valid(chair):

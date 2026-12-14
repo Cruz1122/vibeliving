@@ -78,11 +78,19 @@ func _initialize() -> void:
 		"the tutorial sleep task waits for the bed action")
 	_check(_task_fact(chain, &"m07_home_showroom", &"sleep_before_meeting") == &"event:meeting_prep_sleep",
 		"the booked meeting sleep task waits for the bed action")
-	_check(_task_fact(chain, &"m07_home_showroom", &"chair_one") == &"event:meeting_first_chair_placed"
-		and _task_fact(chain, &"m07_home_showroom", &"chair_two") == &"event:meeting_second_chair_placed",
-		"each chair task advances when a different chair is moved beside the table")
-	_check(_task_fact(chain, &"m07_home_showroom", &"table") == &"event:meeting_table_placed",
-		"the table task advances when it is placed beside both chairs")
+	_check(_task_fact(chain, &"m07_home_showroom", &"meeting_chairs") == &"state:meeting_chairs"
+		and _task_target(chain, &"m07_home_showroom", &"meeting_chairs") == 2.0,
+		"the chair task counts chairs that serve the best table, out of two")
+	_check(_task_fact(chain, &"m07_home_showroom", &"meeting_ready") == &"state:meeting_ready",
+		"the setup task waits for the shared meeting-ready predicate")
+	_check(_task_keys(chain, &"m07_home_showroom", &"meeting_chairs") == [&"interact", &"use_item"],
+		"the chair task shows the pick up and place keys")
+	for gone: StringName in [&"chair_one", &"chair_two", &"table"]:
+		_check(_task_fact(chain, &"m07_home_showroom", gone) == &"",
+			"the v1.0 task id %s is retired so latched v1.0 progress cannot complete the new goals" % gone)
+	_check(not _task_text(chain, &"m07_home_showroom", &"meeting_chairs").contains("(")
+		and _task_text(chain, &"m07_home_showroom", &"meeting_chairs").contains("sillas"),
+		"the chair copy names the furniture and leaves the counter to the tracker")
 	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"start") == &"event:meeting_started",
 		"sitting down starts the client meeting")
 	_check(_task_fact(chain, &"m06_boss_does_not_love_you", &"win") == &"event:meeting_won",
@@ -105,6 +113,26 @@ func _task_fact(chain: MissionChainData, mission_id: StringName, task_id: String
 			if task.id == task_id:
 				return task.fact
 	return &""
+
+
+func _task_target(chain: MissionChainData, mission_id: StringName, task_id: StringName) -> float:
+	for mission: MissionData in chain.missions:
+		if mission.id != mission_id:
+			continue
+		for task: MissionTaskData in mission.tasks:
+			if task.id == task_id:
+				return task.target
+	return 0.0
+
+
+func _task_text(chain: MissionChainData, mission_id: StringName, task_id: StringName) -> String:
+	for mission: MissionData in chain.missions:
+		if mission.id != mission_id:
+			continue
+		for task: MissionTaskData in mission.tasks:
+			if task.id == task_id:
+				return task.text
+	return ""
 
 
 func _task_facts(chain: MissionChainData, mission_id: StringName) -> Array[StringName]:

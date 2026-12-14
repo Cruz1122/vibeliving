@@ -212,27 +212,20 @@ title = "Consumismo básico"
 model_id = &"speedmin"
 tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_bars"), SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_open_inventory"), SubResource("task_m03_basic_consumerism_assign"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
 
-[sub_resource type="Resource" id="task_m07_home_showroom_chair"]
+[sub_resource type="Resource" id="task_m07_home_showroom_meeting_chairs"]
 script = ExtResource("3_task")
-id = &"chair_one"
-text = "Mueve una silla junto a la mesa"
-fact = &"event:meeting_first_chair_placed"
-target = 1.0
+id = &"meeting_chairs"
+text = "Junta dos sillas mirando a la mesa de reuniones o al escritorio. Mantén para recoger y coloca con"
+key_actions = Array[StringName]([&"interact", &"use_item"])
+fact = &"state:meeting_chairs"
+target = 2.0
 model_id = &"office_chair"
 
-[sub_resource type="Resource" id="task_m07_home_showroom_chair_two"]
+[sub_resource type="Resource" id="task_m07_home_showroom_meeting_ready"]
 script = ExtResource("3_task")
-id = &"chair_two"
-text = "Mueve la otra silla junto a la mesa"
-fact = &"event:meeting_second_chair_placed"
-target = 1.0
-model_id = &"office_chair"
-
-[sub_resource type="Resource" id="task_m07_home_showroom_table"]
-script = ExtResource("3_task")
-id = &"table"
-text = "Mueve la mesa o el escritorio junto a las dos sillas"
-fact = &"event:meeting_table_placed"
+id = &"meeting_ready"
+text = "Deja lista la mesa: dos sillas mirando la mesa"
+fact = &"state:meeting_ready"
 target = 1.0
 model_id = &"oval_conference_table"
 
@@ -258,7 +251,7 @@ script = ExtResource("2_mission")
 id = &"m07_home_showroom"
 title = "Tu casa, ahora con clientes"
 model_id = &"office_chair"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_chair"), SubResource("task_m07_home_showroom_chair_two"), SubResource("task_m07_home_showroom_table"), SubResource("task_m07_home_showroom_offer"), SubResource("task_m07_home_showroom_sleep")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m07_home_showroom_meeting_chairs"), SubResource("task_m07_home_showroom_meeting_ready"), SubResource("task_m07_home_showroom_offer"), SubResource("task_m07_home_showroom_sleep")])
 
 [sub_resource type="Resource" id="task_m06_boss_does_not_love_you_meeting"]
 script = ExtResource("3_task")

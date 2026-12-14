@@ -221,6 +221,10 @@ var _company_doors: Dictionary[StringName, Node3D] = {}
 var _station_slots: Dictionary[StringName, WorldInteractable] = {}
 var _physical_doors: Dictionary = {}
 var _office_layout: Dictionary = {}
+## Last MeetingFurniture.assess() verdict for the venue in [member _meeting_setup_place].
+## The mission chain reads it every frame; furniture changes clear it.
+var _meeting_setup_cache: Dictionary = {}
+var _meeting_setup_place: StringName = &""
 var _daily_table: Node3D
 var _daily_pending: DailyMeetings.DailyMeeting
 var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
@@ -261,7 +265,6 @@ var _product_descriptions: Dictionary[StringName, String] = {}
 var _furniture_placement: Node3D
 var _furniture_hint: Label
 var _placed_furniture: Dictionary[int, Node3D] = {}
-var _meeting_setup_chair_units: Dictionary[int, bool] = {}
 var _phone_viewport: SubViewport
 var _tv_viewport: SubViewport
 var _tv_surface: MeshInstance3D
@@ -2107,33 +2110,9 @@ func _confirm_furniture(unit: int, pose: Transform3D, wall_mounted := false) -> 
 		elif product == &"wastestation":
 			_sync_waste_console()
 		_refresh_office_layout()
-		_report_meeting_setup_placement(unit, product)
 	_cancel_furnishing()
 	_refresh_quick_inventory()
 	_sync_quick_viewmodel()
-
-
-func _report_meeting_setup_placement(unit: int, product: StringName) -> void:
-	if not is_instance_valid(_mission_manager) or _mission_manager.get_completed_missions().has(&"m07_home_showroom"):
-		return
-	var model: Node3D = _placed_furniture.get(unit)
-	if not is_instance_valid(model):
-		return
-	if product in [&"silla", &"silla_gaming"]:
-		if _meeting_setup_chair_units.has(unit):
-			return
-		for table_unit: int in _placed_furniture:
-			if _inventory.item_product(table_unit) not in [&"mesa_reuniones", &"escritorio"]:
-				continue
-			if OfficeLayout.is_meeting_chair_near(_placed_furniture[table_unit], _world, model):
-				var event := &"event:meeting_first_chair_placed" \
-					if _meeting_setup_chair_units.is_empty() else &"event:meeting_second_chair_placed"
-				_meeting_setup_chair_units[unit] = true
-				_mission_manager.report(event)
-				return
-	elif product in [&"mesa_reuniones", &"escritorio"] \
-			and OfficeLayout.has_two_nearby_chairs(model, _world, _chair_nodes()):
-		_mission_manager.report(&"event:meeting_table_placed")
 
 
 func _on_hold_progress(_id: StringName, progress: float) -> void:
@@ -3798,6 +3777,7 @@ func _mount_physical_offices() -> void:
 
 
 func _refresh_office_layout() -> void:
+	_meeting_setup_cache.clear()
 	if _physical_doors.is_empty():
 		return
 	_office_layout = OfficeLayout.scan(_world, _placed_furniture, _inventory)
@@ -4537,14 +4517,6 @@ func _reserved_chairs() -> Dictionary:
 	return _office_layout.get("reserved_chairs", {})
 
 
-func _chair_nodes() -> Dictionary:
-	var chairs := {}
-	for other: int in _placed_furniture:
-		if _inventory.item_product(other) in [&"silla", &"silla_gaming"]:
-			chairs[other] = _placed_furniture[other]
-	return chairs
-
-
 ## Public for the mission chain: whether the current venue can host a meeting.
 func is_meeting_ready() -> bool:
 	return _meeting_pair_ready()
@@ -4554,13 +4526,25 @@ func _meeting_pair_ready() -> bool:
 	return bool(_meeting_setup()["ready"])
 
 
+## Chairs that serve the best meeting table of the current venue (0 to 2+),
+## from the same verdict as [method is_meeting_ready] and contract acceptance.
+func get_meeting_chair_count() -> int:
+	return int(_meeting_setup()["chairs"])
+
+
 ## The shared meeting-furniture verdict for the venue the next meeting uses.
-func _meeting_setup() -> Dictionary:
+## Reuses the last verdict until furniture changes; [param fresh] forces a new
+## one for decisions that must not trust it, such as accepting a contract.
+func _meeting_setup(fresh := false) -> Dictionary:
 	if not is_instance_valid(_world):
 		return {"ready": false, "tables": 0, "chairs": 0, "reason": &"no_table", "line": "", "hint": ""}
-	return MeetingFurniture.assess(
-		_world, _placed_furniture, _inventory, _current_meeting_place(), 2, false, _reserved_chairs()
-	)
+	var place := _current_meeting_place()
+	if fresh or _meeting_setup_cache.is_empty() or _meeting_setup_place != place:
+		_meeting_setup_place = place
+		_meeting_setup_cache = MeetingFurniture.assess(
+			_world, _placed_furniture, _inventory, place, 2, false, _reserved_chairs()
+		)
+	return _meeting_setup_cache
 
 
 func _accept_contract(id: StringName) -> void:
@@ -4575,7 +4559,7 @@ func _accept_contract(id: StringName) -> void:
 		else:
 			_refresh_contract(id, contracts.get_status(id))
 		return
-	var setup := _meeting_setup()
+	var setup := _meeting_setup(true)
 	if not bool(setup["ready"]):
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
 		_flash_prompt("%s Así no aceptas." % String(setup["hint"]))
