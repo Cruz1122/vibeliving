@@ -77,6 +77,16 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    order. A station pass 1 cannot pay drops to contingency. With 2,240 lucas
    and 5 level IV stations due, 2 keep level IV, 3 drop to level I, and the
    balance ends at 0.
+   **Physical offices** bill through `OfficeBilling` (set with
+   `use_office_billing`). Same cadence and rules: every licence lasts 5 days
+   from the purchase or renewal; level I is paid with `try_purchase`, never into
+   debt, and a station that cannot pay it falls to contingency until the player
+   buys a tool again; a premium the balance cannot cover keeps level I. Only
+   licences mapped to a current station renew; the licence of a removed
+   station is dropped when its prepaid term ends. The offices charge no rent
+   (X-D1): buying one costs only its promotion fee. A v1.0.0 section still
+   loads (its `rent_stage` and `rent_day` are ignored, a due day up to 4 days
+   ahead is kept) and the new save does not write them.
 2. **Prices and stages** come from `game/content/balance/tools/`: 80, 150,
    300 and 1,000 lucas. Levels I and II from Freelancer, III from Startup, IV
    from Enterprise.
