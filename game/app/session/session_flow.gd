@@ -249,6 +249,8 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
+var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
 var _office_status: Label
 var _office_hold_unit := 0
@@ -3875,6 +3877,7 @@ func _mount_physical_offices() -> void:
 	add_child(_office_video)
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
+	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
 	_phone.chat_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
@@ -4493,6 +4496,10 @@ func _on_hour_changed(hour: int) -> void:
 	if _view == View.COMPUTER and not _watching_employee and not _physical_doors.is_empty() \
 			and not _computer_worker(_active_computer_station).is_empty():
 		_open_computer(_active_computer_unit, true)
+	if not _physical_doors.is_empty():
+		if hour == CompanyState.PAY_BOX_WARNING_HOUR:
+			_payroll_warning_pending_day = session.clock.get_day()
+		_flush_payroll_warnings()
 	if not _physical_doors.is_empty() and hour in [9, 12, 15, 17]:
 		_send_staff_update(hour)
 	daily_meetings.advance_hour(session.clock.get_day(), hour)
@@ -4531,6 +4538,13 @@ func _sync_deadline_hours(hour: int) -> void:
 		_phone.set_contract_hours_left(id, float(contracts.get_hours_until_deadline(id, day, hour)))
 
 
+func _on_employee_resigned(employee_id: StringName) -> void:
+	var info: Dictionary = company.get_last_resignation(employee_id)
+	if info.is_empty():
+		return
+	_show_staff_messages(_office_crews.publish_resignation_notice(info))
+
+
 func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
 	var balance_before := economy.get_balance()
 	if not contracts.deliver(project, economy):
@@ -4548,8 +4562,6 @@ func _on_staff_project_finished(project: StringName, employee: StringName) -> vo
 func _send_staff_update(hour: int) -> void:
 	if not _crews_available():
 		return
-	if hour == CompanyState.PAY_BOX_WARNING_HOUR:
-		_show_staff_messages(_office_crews.publish_payroll_warnings(session.clock.get_day(), company.get_unpaid_pay_boxes()))
 	var staff := _active_crews_staff()
 	_show_staff_messages(_office_crews.advance(staff))
 	var active: Array[Dictionary] = []
@@ -5085,8 +5097,20 @@ func _shift_bar(bar_id: StringName, points: float) -> void:
 	app.get_player_vitals().adjust_bar_value(bar_id, points / 100.0)
 
 
+func _flush_payroll_warnings() -> void:
+	if _physical_doors.is_empty() or _payroll_warning_pending_day != session.clock.get_day():
+		return
+	if not _crews_available():
+		return
+	_payroll_warning_pending_day = 0
+	_show_staff_messages(_office_crews.publish_payroll_warnings(
+		session.clock.get_day(), company.get_unpaid_pay_boxes()))
+
+
 func _on_event_ended(event_id: StringName) -> void:
 	hud.show_event_ended(event_id)
+	if event_id == UnexpectedEvents.EVENT_CONNECTIVITY:
+		_flush_payroll_warnings()
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
 		_vibecoding.finish()

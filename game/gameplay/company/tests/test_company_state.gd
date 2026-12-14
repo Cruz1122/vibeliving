@@ -68,6 +68,7 @@ func _initialize() -> void:
 	_test_resignation_keeps_work_and_frees_station()
 	_test_pay_box_resignation_newest_one_per_day()
 	_test_stress_resignation_at_day_change()
+	_test_stress_resignation_deterministic_and_combined()
 	_test_fire_frees_station_and_stops_salary()
 	_test_assignment_needs_an_active_project()
 	_test_legacy_admin_roles_migrate()
@@ -1017,6 +1018,8 @@ func _test_stress_resignation_at_day_change() -> void:
 			{"stress": 0.84, "roll": 0.0, "expect_resign": false, "label": "stress 84 stays"},
 			{"stress": 0.85, "roll": 0.6, "expect_resign": false, "label": "stress 85 with roll 0.6 stays"},
 			{"stress": 0.85, "roll": 0.4, "expect_resign": true, "label": "stress 85 with roll 0.4 resigns"},
+			{"stress": 0.92, "roll": 0.99, "expect_resign": false, "label": "stress 92 with roll 0.99 stays"},
+			{"stress": 0.92, "roll": 0.4, "expect_resign": true, "label": "stress 92 with roll 0.4 resigns"},
 			{"stress": 1.00, "roll": 0.99, "expect_resign": true, "label": "stress 100 always resigns"},
 		]
 		for case_data: Dictionary in cases:
@@ -1060,6 +1063,112 @@ func _test_stress_resignation_at_day_change() -> void:
 			else:
 				_check(_resigned.is_empty(), "%s (%s): stayed, resigned=%s" % [mode, case_data["label"], _resigned])
 				_check(company.get_employees().size() == 1, "%s (%s): employee remains" % [mode, case_data["label"]])
+
+
+## T-509 review fixes:
+## 1. 85..99 stress resignation is deterministic across save/load per (run_seed, day, employee_id).
+## 2. Multiple stressed employees all resign in one day change (independent of 1/day pay-box cap).
+## 3. Pay-box resignation + stress resignation can happen on the same day with distinct reasons.
+func _test_stress_resignation_deterministic_and_combined() -> void:
+	# Find one run_seed that resigns and one that stays at stress 90 on day 2.
+	var resign_seed: int = -1
+	var stay_seed: int = -1
+	for candidate_seed in range(1, 50):
+		var probe: CompanyState = _staffed_company(1)
+		probe.set_run_seed(candidate_seed)
+		var saved_probe: Dictionary = probe.to_save()
+		saved_probe["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.90
+		_check(probe.from_save(saved_probe), "probe load")
+		_resigned.clear()
+		probe.advance_day(2)
+		if _resigned == [&"employee_1"] and resign_seed == -1:
+			resign_seed = candidate_seed
+		elif _resigned.is_empty() and stay_seed == -1:
+			stay_seed = candidate_seed
+		if resign_seed != -1 and stay_seed != -1:
+			break
+	_check(resign_seed != -1 and stay_seed != -1,
+		"seeded stress roll produces both resign (%d) and stay (%d) outcomes across seeds" % [resign_seed, stay_seed])
+
+	# Reloading the saved 08:00 state produces the exact same outcome (never rerolls).
+	for check_seed: int in [resign_seed, stay_seed]:
+		var expect_resign: bool = check_seed == resign_seed
+		var original: CompanyState = _staffed_company(1)
+		original.set_run_seed(check_seed)
+		var saved: Dictionary = original.to_save()
+		saved["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.90
+		for attempt in 3:
+			var reloaded: CompanyState = _new_company(100000)
+			_check(reloaded.from_save(saved), "reload %d succeeds" % attempt)
+			_check(reloaded.get_run_seed() == check_seed, "run_seed preserved across reload")
+			_resigned.clear()
+			reloaded.advance_day(2)
+			_check((_resigned == [&"employee_1"]) == expect_resign,
+				"seed %d reload %d keeps deterministic outcome (expect_resign=%s, got=%s)" % [
+					check_seed, attempt, expect_resign, _resigned,
+				])
+
+	# v1.0.0 save without run_seed loads with NO_RUN_SEED and stays deterministic across reloads.
+	var legacy_src: CompanyState = _staffed_company(1)
+	var legacy_save: Dictionary = legacy_src.to_save()
+	legacy_save.erase("run_seed")
+	legacy_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.90
+	var first_legacy_outcome: Array[StringName] = []
+	for attempt in 2:
+		var loaded: CompanyState = _new_company(100000)
+		loaded.set_run_seed(999)
+		_check(loaded.from_save(legacy_save), "v1.0.0 save without run_seed loads")
+		_check(loaded.get_run_seed() == CompanyState.NO_RUN_SEED, "missing run_seed defaults to NO_RUN_SEED")
+		_resigned.clear()
+		loaded.advance_day(2)
+		if attempt == 0:
+			first_legacy_outcome = _resigned.duplicate()
+		else:
+			_check(_resigned == first_legacy_outcome, "legacy save without run_seed stays deterministic across reloads")
+
+	# Two employees at stress 100 on the same day both resign (emission count == 2).
+	var pair: CompanyState = _staffed_company(1)
+	pair.add_station(&"desk_2", OFFICE)
+	pair.change_tool(&"desk_2", 1)
+	var second: StringName = pair.hire(pair.get_candidates()[0]["id"])
+	var pair_save: Dictionary = pair.to_save()
+	pair_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 1.0
+	pair_save["employees"][second]["vitals"]["bars"][&"stress"] = 1.0
+	_check(pair.from_save(pair_save), "setup: both employees at stress 100")
+	_resigned.clear()
+	pair.advance_day(2)
+	_check(_resigned.size() == 2 and _resigned.has(&"employee_1") and _resigned.has(second),
+		"two employees at stress 100 both resign on the same day, got %s" % [_resigned])
+
+	# Combined: 1 overdue pay-box resignation + 1 stress resignation on the same day
+	# (stress resignations are independent of MAX_PAY_BOX_RESIGNATIONS_PER_DAY = 1).
+	var combined: CompanyState = _new_company(100000)
+	combined.use_physical_offices()
+	combined.add_station(&"desk_unit_0", &"startup_f0_front")
+	combined.add_station(&"desk_unit_1", &"startup_f0_front")
+	combined.sync_workstations({
+		&"desk_unit_0": &"startup_f0_front",
+		&"desk_unit_1": &"startup_f0_front",
+	})
+	var cands: Array[Dictionary] = combined.get_candidates()
+	var paid_stressed: StringName = combined.hire(cands[0]["id"])
+	var unpaid_calm: StringName = combined.hire(cands[1]["id"])
+	_check(combined.assign_workstation(paid_stressed, &"desk_unit_0"), "setup: stressed emp seated")
+	_check(combined.assign_workstation(unpaid_calm, &"desk_unit_1"), "setup: unpaid emp seated")
+	_check(combined.deposit_pay(paid_stressed, int(_employee(combined, paid_stressed)["salary"]) * 3),
+		"setup: stressed emp pay box funded")
+	combined.advance_day(2)
+	var comb_save: Dictionary = combined.to_save()
+	comb_save["employees"][paid_stressed]["vitals"]["bars"][&"stress"] = 1.0
+	_check(combined.from_save(comb_save), "setup: paid employee set to stress 100")
+	_resigned.clear()
+	combined.advance_day(3)
+	_check(_resigned.size() == 2 and _resigned.has(unpaid_calm) and _resigned.has(paid_stressed),
+		"overdue pay-box resignation and stress resignation both occur on day 3, got %s" % [_resigned])
+	_check(combined.get_last_resignation(unpaid_calm).get("reason") == CompanyState.RESIGN_REASON_UNPAID,
+		"pay-box resignation records reason 'unpaid'")
+	_check(combined.get_last_resignation(paid_stressed).get("reason") == CompanyState.RESIGN_REASON_STRESS,
+		"stress resignation records reason 'stress'")
 
 
 func _test_fire_frees_station_and_stops_salary() -> void:
