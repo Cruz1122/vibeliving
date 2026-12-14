@@ -2,7 +2,12 @@ extends RefCounted
 
 const INTRO: ContractData = preload("res://game/content/contracts/freelancer/intro_contract.tres")
 const CHARACTERS: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
-const LAPTOP: ComputerTierData = preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
+const COMPUTERS: Array[ComputerTierData] = [
+	preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres"),
+	preload("res://game/content/balance/computers/computer_tier_2_desktop.tres"),
+	preload("res://game/content/balance/computers/computer_tier_3_workstation.tres"),
+	preload("res://game/content/balance/computers/computer_tier_4_high_end_tower.tres"),
+]
 const STREAK: StreakConfigData = preload("res://game/content/balance/leisure/streak_config.tres")
 const PHRASES: AserradorPhraseBankData = preload("res://game/content/aserrador/aserrador_phrases.tres")
 const VOCABULARY: DifficultyVocabularyTableData = preload("res://game/content/aserrador/difficulty_vocabulary_table.tres")
@@ -114,9 +119,12 @@ static func _in_band(phrase: AserradorPhraseData, band: DifficultyVocabularyTier
 func vibecoding_config() -> Dictionary:
 	var factors: Dictionary[StringName, float] = {}
 	var zone_factors: Dictionary[StringName, float] = {}
+	var team_factors: Dictionary[int, float] = {}
 	for tool: ToolTierData in TOOLS:
 		factors[StringName(str(tool.tier))] = tool.work_factor
 		zone_factors[StringName(str(tool.tier))] = tool.zone_factor
+	for computer: ComputerTierData in COMPUTERS:
+		team_factors[computer.tier] = computer.equipment_factor
 	# OQ-18, OQ-26 and OQ-52. Values still provisional in the GDD catalog.
 	# The sweep starts at the approved 2 s and shortens on every hit; the zone
 	# narrows on every hit. Both ramps are session-long and clamp at their floor
@@ -134,7 +142,7 @@ func vibecoding_config() -> Dictionary:
 		"tool_factors": factors,
 		# VIB-019: a higher tool tier widens the zone (PROVISIONAL, R5).
 		"zone_factors": zone_factors,
-		"team_factors": {1: LAPTOP.equipment_factor},
+		"team_factors": team_factors,
 		# 19_state_modifiers.md, section 4. Stress and sleep zone penalties live
 		# in StateModifiers.
 		"zone_jump_distance": 0.25,

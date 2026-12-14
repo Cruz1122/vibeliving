@@ -240,6 +240,7 @@ var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
 var _daily_seats: Array[Node3D] = []
 var _daily_wait := 0.0
 var _office_ready: Dictionary = {}
+var _office_station_computers: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
 var _active_computer_station: StringName = &"computer"
@@ -364,7 +365,7 @@ func _ready() -> void:
 	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
-	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
+	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules, economy)
 	daily_meetings = DailyMeetings.new(contracts, company, SessionContent.PHRASES)
 	appointments = Appointments.new()
 	daily_meetings.meetings_generated.connect(_on_daily_meetings_generated)
@@ -415,6 +416,7 @@ func _ready() -> void:
 	economy.balance_changed.connect(hud.set_balance)
 	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
+	contracts.contract_status_changed.connect(_release_recovery_booking)
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
@@ -478,6 +480,7 @@ func _ready() -> void:
 	_phone.contract_reject_requested.connect(_reject_contract)
 	_phone.contract_cancel_requested.connect(_cancel_contract)
 	_phone.delivery_requested.connect(_deliver_contract)
+	_phone.recovery_requested.connect(_on_recover_requested)
 	_phone.set_contract_locked(ContractsState.INTRO_CONTRACT_ID, true)
 	_phone.scrolltok_start_requested.connect(_set_scrolltok.bind(true))
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
@@ -534,6 +537,11 @@ func _ready() -> void:
 	_mission_manager.mission_finished.connect(_on_shop_tutorial_mission_finished)
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
+	_preferences.resolve_quality_preset({
+		"type": RenderingServer.get_video_adapter_type(),
+		"name": RenderingServer.get_video_adapter_name(),
+		"vendor": RenderingServer.get_video_adapter_vendor(),
+	})
 	_apply_preferences()
 	# Benchmarks and tools run the game from a script and own the window: do not
 	# undo the mode/VSync they set before mounting the scene.
@@ -1496,11 +1504,13 @@ func _apply_graphics_preferences() -> void:
 		int(_preferences.read(&"msaa")),
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
-		float(_preferences.read(&"render_scale")))
-	# Spot shadows are an extra depth pass, so only the presets with shadow
-	# splits (medium and up) get them on the phone flashlight.
+		float(_preferences.read(&"render_scale")),
+		bool(_preferences.read(&"shadows_enabled")))
+	# The flashlight spot shadow is an extra depth pass; only high shadow quality
+	# may enable it, and the player's global shadow toggle still applies.
 	if is_instance_valid(_viewmodel):
-		_viewmodel.set_flashlight_shadows(int(_preferences.read(&"shadow_quality")) >= 1)
+		_viewmodel.set_flashlight_shadows(
+			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
 	var sky_quality := _sky_quality_for_preset(StringName(_preferences.read(&"quality_preset")))
 	if sky_quality >= 0 and is_instance_valid(_day_night_cycle) \
 			and _day_night_cycle.has_method(&"set_sky_quality"):
@@ -2787,8 +2797,10 @@ func _open_client_visit(target: Node) -> void:
 				_client_meeting_open = _view == View.MEETING
 				return
 	_meeting_contract = project
+	var recovery := appointments.get_context(project) == Appointments.CONTEXT_RECOVERY
 	_client_meeting_open = _begin_sawing_meeting(
-		StringName("negotiation:%s" % project), project, AserradorRules.CONTEXT_ACQUISITION
+		StringName("recovery:%s" % project) if recovery else StringName("negotiation:%s" % project),
+		project, AserradorRules.CONTEXT_RECOVERY if recovery else AserradorRules.CONTEXT_ACQUISITION
 	)
 	if not _client_meeting_open:
 		appointments.retry(project)
@@ -3905,11 +3917,14 @@ func _refresh_office_layout() -> void:
 		if is_instance_valid(computer) and is_instance_valid(chair):
 			OfficeLayout.face_chair(computer, chair)
 	_office_ready = {}
+	_office_station_computers = {}
 	for unit: int in _office_layout.desks:
 		var desk: Dictionary = _office_layout.desks[unit]
 		var stage := StringName(String(desk.room).get_slice("_", 0))
 		if desk.missing.is_empty() and progression.has_reached(stage):
-			_office_ready[_office_station_id(unit)] = desk.room
+			var station_id := _office_station_id(unit)
+			_office_ready[station_id] = desk.room
+			_office_station_computers[station_id] = _inventory.item_product(int(desk.computer))
 	var billing_mapping: Dictionary = {&"computer": OfficeBilling.PERSONAL_UNIT}
 	for station: StringName in _office_ready:
 		var unit := String(station).trim_prefix("desk_unit_").to_int()
@@ -3939,7 +3954,7 @@ func _enterprise_furniture_missing() -> String:
 
 func _sync_office_team() -> void:
 	_sync_office_banner()
-	company.sync_workstations(_office_ready)
+	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
@@ -4455,7 +4470,9 @@ func _on_day_changed(day: int) -> void:
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
 		_client_visits.report_missed(lost_id, _client_name_of(lost_id))
-		contracts.mark_lost(lost_id)
+		# A missed recovery meeting leaves the project late; the player can ask again.
+		if appointments.get_context(lost_id) != Appointments.CONTEXT_RECOVERY:
+			contracts.mark_lost(lost_id)
 		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
@@ -4719,6 +4736,19 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			var tone := "Quedó." if result == AserradorRules.RESULT_PERFECT else "Pasó raspando, pero quedó."
 			body = "%s El proyecto arranca hoy. Tienes hasta el día %d. Ábrelo en el computador." % [tone, until]
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
+	elif mode == AserradorRules.CONTEXT_RECOVERY:
+		if not aserrador_meeting.was_recovery_settled():
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			flash = "%s: la recuperación no se pudo registrar." % client
+		elif result == AserradorRules.RESULT_PERFECT:
+			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
+			flash = "%s: recuperación perfecta, cobras como a tiempo." % client
+		elif result == AserradorRules.RESULT_PARTIAL:
+			body = "Se salvó a medias: cobras el precio completo, pero perdiste 8 de confianza."
+			flash = "%s: cobro completo, -8 de confianza." % client
+		else:
+			body = "No se pudo salvar: el contrato se pierde y perdiste 15 de confianza."
+			flash = "%s: se perdió el contrato." % client
 	elif result == AserradorRules.RESULT_FAILED:
 		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
 		flash = "La reunión no salió."
@@ -4761,13 +4791,66 @@ func _reject_contract(id: StringName) -> void:
 
 func _cancel_contract(id: StringName) -> void:
 	if id != ContractsState.INTRO_CONTRACT_ID:
-		contracts.cancel(id)
+		var negotiating := contracts.get_status(id) == ContractsState.STATUS_NEGOTIATION
+		if negotiating and appointments.get_state(id) == Appointments.STATE_IN_PROGRESS:
+			_flash_prompt("Estás en plena reunión. Termínala primero.")
+		elif contracts.cancel(id) and negotiating:
+			_drop_booked_meeting(id)
 	_phone.set_contract_state(id, contracts.get_status(id))
+
+
+## A cancelled negotiation takes its appointment, and its visitor if one is
+## already on the way, with it.
+func _drop_booked_meeting(id: StringName) -> void:
+	appointments.cancel(id)
+	if _client_visits.contract_id != id:
+		return
+	if is_instance_valid(_client_visits.visitor):
+		_send_client_away()
+	else:
+		_client_visits.clear()
+
+
+## A recovery meeting that was booked but not held belongs to a late project. If the
+## project is delivered or cancelled another way first, the booking goes with it.
+func _release_recovery_booking(id: StringName, status: StringName) -> void:
+	if status != ContractsState.STATUS_LATE \
+			and appointments.get_context(id) == Appointments.CONTEXT_RECOVERY \
+			and appointments.get_state(id) == Appointments.STATE_SCHEDULED:
+		_drop_booked_meeting(id)
 
 
 func _deliver_contract(id: StringName) -> void:
 	contracts.deliver(id, economy)
 	_phone.set_contract_state(id, contracts.get_status(id))
+
+
+## The player chose to try to save a late project (CON-021): book the recovery
+## meeting and tell them the risk of each outcome. The contract stays late until
+## the meeting resolves it to delivered or lost.
+func _on_recover_requested(id: StringName) -> void:
+	if not _crews_available() \
+			or contracts.get_status(id) != ContractsState.STATUS_LATE \
+			or contracts.get_remaining_work(id) > 0.0:
+		_phone.set_contract_state(id, contracts.get_status(id))
+		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Para recuperar un atraso, termina el trabajo primero.")
+		return
+	if appointments.get_state(id) == Appointments.STATE_SCHEDULED \
+			and appointments.get_context(id) == Appointments.CONTEXT_RECOVERY:
+		_phone.set_contract_state(id, contracts.get_status(id))
+		_flash_prompt("Ya pediste la reunión de recuperación.")
+		return
+	var when := appointments.schedule_recovery(id, session.clock.get_day() + 1)
+	_phone.set_contract_state(id, contracts.get_status(id))
+	if when < 1:
+		return
+	var data := _content.get_contract(id)
+	var client := "El cliente" if data == null else _content.client_name(data.client_id)
+	_phone.add_chat_message(
+		StringName("recovery_booked:%s" % id), client,
+		"Intentemos salvarlo. Ganas la reunión y cobras el precio completo; sale a medias y cobras completo pero pierdes 8 de confianza; fracasa y se pierde el contrato y 15 de confianza. Nos vemos el día %d a las 9." % when
+	)
+	_flash_prompt("Reunión de recuperación el día %d a las 9." % when)
 
 
 func _refresh_contract(id: StringName, state: StringName) -> void:
@@ -4888,6 +4971,11 @@ func _project_progress(id: StringName) -> float:
 	return contracts.get_work_done(id) / total if total > 0.0 else 0.0
 
 
+func _active_computer_tier() -> int:
+	var product: StringName = _inventory.item_product(_active_computer_unit) if _active_computer_unit > 0 else &""
+	return CompanyState.computer_tier_for_product(product)
+
+
 func _open_computer(unit := 0, watch_only := false) -> void:
 	_active_computer_unit = unit
 	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
@@ -4918,7 +5006,7 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 		_current_project = active[0]
 		var data := _content.get_contract(_current_project)
 		_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
+		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
 			_sync_computer_zone()
 			_refresh_computer()
 			_computer.set_session_active(true)
@@ -4938,10 +5026,6 @@ func _on_attempt_requested(indicator_position: float, crossing_index: int) -> vo
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
-	if hit and not _physical_doors.is_empty():
-		var tier := _office_billing.get_tool_tier(_active_computer_station, company.get_tool_tier(_active_computer_station))
-		if not events.is_ai_outage_active() and tier > CompanyState.BASE_TIER:
-			contracts.apply_quality_delta(_current_project, 0.08 * float(tier - CompanyState.BASE_TIER))
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_sync_computer_zone()
