@@ -23,6 +23,7 @@ func _run() -> void:
 	await _test_choices_change_the_preview()
 	await _test_name_and_hair_color()
 	await _test_signals()
+	await _test_confirm_is_one_shot_per_frame()
 	await _test_focus()
 	await _test_wardrobe_mode()
 	await _test_home_room(false)
@@ -346,6 +347,23 @@ func _tap_action(action: StringName) -> void:
 	release.action = action
 	release.pressed = false
 	root.push_input(release)
+	await process_frame
+
+
+## Enter and a click on the start button in the same frame must not start the game twice.
+func _test_confirm_is_one_shot_per_frame() -> void:
+	var creator := _make()
+	creator.set_reduce_motion(true)
+	await process_frame
+	var confirmed: Array[Dictionary] = []
+	creator.look_confirmed.connect(func(look: Dictionary) -> void: confirmed.append(look))
+	creator.confirm()
+	creator.confirm()
+	_check(confirmed.size() == 1, "confirming twice in one frame emits once (%d)" % confirmed.size())
+	await process_frame
+	creator.confirm()
+	_check(confirmed.size() == 2, "a confirmation in a later frame is accepted again")
+	creator.queue_free()
 	await process_frame
 
 
