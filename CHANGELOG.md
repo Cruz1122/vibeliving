@@ -26,19 +26,12 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Perf tooling: interleaved A/B runs and an acceptance matrix. ([#332](https://github.com/Cruz1122/vibeliving/pull/332))
 
 ### Changed
-- Consumable prices scale with the company stage. ([#369](https://github.com/Cruz1122/vibeliving/pull/369))
-- Contracts start at quality 100 and the payout is graded inside the tolerance. ([#365](https://github.com/Cruz1122/vibeliving/pull/365), [#422](https://github.com/Cruz1122/vibeliving/pull/422))
 - Declining an offer is free; the tutorial contract is locked against reject and cancel. ([#345](https://github.com/Cruz1122/vibeliving/pull/345), [#343](https://github.com/Cruz1122/vibeliving/pull/343))
-- Office licences are billed every 5 days, without debt or rent. ([#353](https://github.com/Cruz1122/vibeliving/pull/353))
-- Using a single level scale; the hidden high-dependency factor, the undocumented per-hour AI tier quality bonus and the per-hit tier bonus were removed. ([#404](https://github.com/Cruz1122/vibeliving/pull/404), [#405](https://github.com/Cruz1122/vibeliving/pull/405), [#406](https://github.com/Cruz1122/vibeliving/pull/406))
-- Employee workday starts at 09:00 in both office modes; unpaid pay boxes warn at 09:00 and the newest one resigns per day; departures follow the OQ-34 discipline thresholds. ([#418](https://github.com/Cruz1122/vibeliving/pull/418), [#416](https://github.com/Cruz1122/vibeliving/pull/416), [#419](https://github.com/Cruz1122/vibeliving/pull/419))
 - Player-facing glossary is unified and authored content is linted; the currency is spelled "lucas" everywhere, the dollar badge is gone from shop prices, and right-click interact copy was dropped. ([#347](https://github.com/Cruz1122/vibeliving/pull/347), [#411](https://github.com/Cruz1122/vibeliving/pull/411), [#373](https://github.com/Cruz1122/vibeliving/pull/373))
 - Destructive pause menu actions now ask for confirmation. ([#398](https://github.com/Cruz1122/vibeliving/pull/398))
 - Contract lifecycle messages state the truth and the next step; refused office and meeting actions, failed saves, missed visits and blocked doors are now explained. ([#401](https://github.com/Cruz1122/vibeliving/pull/401), [#350](https://github.com/Cruz1122/vibeliving/pull/350), [#372](https://github.com/Cruz1122/vibeliving/pull/372), [#362](https://github.com/Cruz1122/vibeliving/pull/362))
 - Dialogue shows how to leave and consumes only valid number keys; the tutorial shop lock explains a refused purchase. ([#363](https://github.com/Cruz1122/vibeliving/pull/363), [#414](https://github.com/Cruz1122/vibeliving/pull/414))
 - Meetings: the daily starts from Crews and covers every project; a failed gathering records nothing. ([#367](https://github.com/Cruz1122/vibeliving/pull/367))
-- The office daily boost is granted only after a won meeting. ([#375](https://github.com/Cruz1122/vibeliving/pull/375))
-- A lost scope negotiation costs 1 esteem. ([#379](https://github.com/Cruz1122/vibeliving/pull/379))
 - Daily quality is settled per project, keeping room-entry distraction; events change staff work and quality on absence, requirements change and AI outage. ([#381](https://github.com/Cruz1122/vibeliving/pull/381), [#387](https://github.com/Cruz1122/vibeliving/pull/387))
 - Hour events end at the day change and their roll is seeded from the run seed and day. ([#385](https://github.com/Cruz1122/vibeliving/pull/385))
 - Automation operations require an enabled policy, defer unknown difficulty and decline rejected offers. ([#384](https://github.com/Cruz1122/vibeliving/pull/384))
@@ -61,6 +54,15 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Menus honor loading fade and completion timing; view actions persist across transitions. ([#396](https://github.com/Cruz1122/vibeliving/pull/396), [#409](https://github.com/Cruz1122/vibeliving/pull/409))
 - Shop sell panel mounts from the shop counters; invalid shop items warn once, catalog configure is guarded, NPC option overflow is flagged and finished fades are released. ([#410](https://github.com/Cruz1122/vibeliving/pull/410), [#417](https://github.com/Cruz1122/vibeliving/pull/417))
 - Perf benchmark uses deterministic gameplay views. ([#322](https://github.com/Cruz1122/vibeliving/pull/322))
+
+### Balance
+- Consumable prices scale with the company stage. ([#369](https://github.com/Cruz1122/vibeliving/pull/369))
+- Contracts start at quality 100 and the payout is graded inside the tolerance. ([#365](https://github.com/Cruz1122/vibeliving/pull/365), [#422](https://github.com/Cruz1122/vibeliving/pull/422))
+- Office licences are billed every 5 days, without debt or rent. ([#353](https://github.com/Cruz1122/vibeliving/pull/353))
+- Employee output uses a single level scale; the hidden high-dependency factor, the undocumented per-hour AI tier quality bonus and the per-hit tier bonus were removed. ([#404](https://github.com/Cruz1122/vibeliving/pull/404), [#405](https://github.com/Cruz1122/vibeliving/pull/405), [#406](https://github.com/Cruz1122/vibeliving/pull/406))
+- Employee workday starts at 09:00 in both office modes; unpaid pay boxes warn at 09:00 and the newest one resigns per day; departures follow the OQ-34 discipline thresholds. ([#418](https://github.com/Cruz1122/vibeliving/pull/418), [#416](https://github.com/Cruz1122/vibeliving/pull/416), [#419](https://github.com/Cruz1122/vibeliving/pull/419))
+- The office daily boost is granted only after a won meeting. ([#375](https://github.com/Cruz1122/vibeliving/pull/375))
+- A lost scope negotiation costs 1 esteem. ([#379](https://github.com/Cruz1122/vibeliving/pull/379))
 
 ### Performance
 - Arcade: no idle HUD refits, 2D enemy allocations or Doom menu redraws; the TV catalog blur renders once and stops idle reduce-motion redraws. ([#333](https://github.com/Cruz1122/vibeliving/pull/333), [#368](https://github.com/Cruz1122/vibeliving/pull/368))
