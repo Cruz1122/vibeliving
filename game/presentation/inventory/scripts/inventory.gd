@@ -468,6 +468,7 @@ func _build_details() -> Control:
 	_big_preview = ItemPreview.new()
 	_big_preview.name = "BigPreview"
 	_big_preview.resolution = 192
+	_big_preview.spinning = true  # The one preview that turns: the selected item.
 	_big_shape.add_child(_big_preview)
 	_detail_name = Label.new()
 	_detail_name.name = "Name"

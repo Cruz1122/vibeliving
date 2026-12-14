@@ -394,13 +394,16 @@ func _test_previews() -> void:
 	_check(viewports.size() == 3, "only slots with a model render (%d viewports)" % viewports.size())
 	for node in viewports:
 		var viewport: SubViewport = node
-		_check(viewport.own_world_3d and viewport.transparent_bg and viewport.render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "each preview has its own world and renders only while visible")
+		_check(viewport.own_world_3d and viewport.transparent_bg, "each preview has its own world")
 		_check(viewport.size.x <= 192, "previews are small (%s)" % viewport.size)
-	var preview: Control = inv.get_slot(0).get_preview()
+	var grid_preview: Control = inv.get_slot(0).get_preview()
+	var preview: Control = inv.get_detail_preview()
 	var start: float = preview.get_spin()
 	await create_timer(0.3).timeout
 	var turned: float = preview.get_spin() - start
-	_check(turned > 0.0 and turned < 0.3, "the model turns slowly (%.3f rad in 0.3 s)" % turned)
+	_check(turned > 0.0 and turned < 0.3, "the selected item's model turns slowly (%.3f rad in 0.3 s)" % turned)
+	_check(is_zero_approx(grid_preview.get_spin()), "grid previews are drawn once and stay still (A18-010)")
+	_check(grid_preview.get_viewport_node().render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED], "a grid preview is not re-rendered every frame")
 	inv.set_reduce_motion(true)
 	var still: float = preview.get_spin()
 	await create_timer(0.2).timeout

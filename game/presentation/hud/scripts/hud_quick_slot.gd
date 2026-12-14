@@ -45,6 +45,8 @@ const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.
 const DEFAULT_RESOLUTION: int = 96
 const DEFAULT_SPIN: float = 0.6
+## Most turn steps (and re-renders) per second of the selected slot's preview.
+const SPIN_HZ: float = 12.0
 ## Framing of the preview, the same for any model whatever its scale or origin: its
 ## bounds are centered on the spin pivot and scaled to a bounding sphere of radius 1;
 ## the orthographic camera frames that sphere with a margin, so it never clips while
@@ -93,6 +95,7 @@ var _spin: Node3D = null
 var _camera: Camera3D = null
 var _fit: Node3D = null
 var _model_bounds: AABB = AABB()
+var _spin_debt: float = 0.0
 var _tint_override: Color = Color(0, 0, 0, 0)
 ## Scale of the model inside the figure, around its center. The quick bar keeps
 ## 1.0; the item wheel enlarges its options a little without changing any slot size.
@@ -114,13 +117,16 @@ func _ready() -> void:
 		_build_preview(_model)
 	_grow = SELECTED_SCALE if _selected else 1.0
 	_refresh()
+	_update_processing()
 
 
 func apply_style(style: HudStyle) -> void:
 	_style = style
 	_shape.reduce_motion = style.reduce_motion
+	_shape.motion_source = style
 	if _viewport != null:
 		_viewport.size = Vector2i.ONE * _resolution()
+		_request_render()
 
 
 func set_number(number: int) -> void:
@@ -154,6 +160,7 @@ func set_selected(selected: bool) -> void:
 	if selected == _selected:
 		return
 	_selected = selected
+	_update_processing()
 	var target: float = SELECTED_SCALE if selected else 1.0
 	if _grow_tween != null:
 		_grow_tween.kill()
@@ -266,6 +273,7 @@ func set_preview(model: Resource) -> void:
 	else:
 		_build_preview(model)
 	_refresh()
+	_update_processing()
 
 
 func has_preview() -> bool:
@@ -292,12 +300,42 @@ func get_preview_model_center() -> Vector3:
 	return _model_bounds.get_center()
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_update_processing()
+
+
+## True while the slot has something to animate: only the selected slot with a model
+## turns its preview (A12-003); the other slots were drawn once when their model was set.
+func is_animating() -> bool:
+	return _spin != null and _selected and is_visible_in_tree()
+
+
+func _update_processing() -> void:
+	var animating: bool = is_animating()
+	if not animating:
+		_spin_debt = 0.0
+	set_process(animating)
+
+
 func _process(delta: float) -> void:
-	if _style != null:
-		_shape.reduce_motion = _style.reduce_motion
-	if _spin == null or (_style != null and _style.reduce_motion):
+	# reduce_motion is read every frame so the options can toggle it live.
+	if not is_animating() or (_style != null and _style.reduce_motion):
+		_spin_debt = 0.0
 		return
-	_spin.rotate_y(delta * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
+	_spin_debt += delta
+	if _spin_debt < 1.0 / SPIN_HZ:
+		return
+	_spin.rotate_y(_spin_debt * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
+	_spin_debt = 0.0
+	_request_render()
+
+
+## Draws the preview once more (the viewport goes back to UPDATE_DISABLED by itself).
+func _request_render() -> void:
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _build_preview(model: Resource) -> void:
@@ -306,7 +344,7 @@ func _build_preview(model: Resource) -> void:
 		_viewport.name = "PreviewViewport"
 		_viewport.own_world_3d = true
 		_viewport.transparent_bg = true
-		_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_viewport.size = Vector2i.ONE * _resolution()
 		add_child(_viewport)
 		_spin = Node3D.new()
@@ -350,6 +388,7 @@ func _build_preview(model: Resource) -> void:
 	_fit.add_child(node)
 	_frame(node, stand_flat)
 	_spin.rotation = Vector3.ZERO
+	_request_render()
 
 
 ## Centers [param node] on the spin pivot, optionally stands a flat Papas model upright,

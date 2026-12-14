@@ -233,11 +233,14 @@ func _cylinder_mesh(radius: float, height: float) -> CylinderMesh:
 func _test_spin_and_reduce_motion() -> void:
 	var hud: Control = await _make_hud()
 	hud.set_slot_preview(&"phone", BoxMesh.new())
+	hud.set_slot_preview(&"vaper", BoxMesh.new())
+	hud.set_selected_quick_slot(&"phone")
 	var slot: Node = _slot(hud, &"phone")
 	var start: float = slot.get_preview_spin()
 	await create_timer(0.3).timeout
 	var turned: float = slot.get_preview_spin() - start
-	_check(turned > 0.0, "the model spins")
+	_check(turned > 0.0, "the selected model spins")
+	_check(is_zero_approx(_slot(hud, &"vaper").get_preview_spin()), "a slot that is not selected stays still (A12-003)")
 	_check(turned < 0.3 * 1.5, "the model spins slowly (%.3f rad in 0.3 s)" % turned)
 	hud.style.reduce_motion = true
 	await process_frame
@@ -252,9 +255,14 @@ func _test_hidden_quick_access_stops_rendering() -> void:
 	hud.set_slot_preview(&"vaper", CylinderMesh.new())
 	await process_frame
 	var viewport: SubViewport = hud.find_children("*", "SubViewport", true, false)[0]
-	_check(viewport.render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "the preview only renders while its slot is visible")
+	_check(viewport.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED], "an unselected preview is drawn once, not every frame")
+	hud.set_selected_quick_slot(&"vaper")
+	var slot: Node = _slot(hud, &"vaper")
 	hud.set_quick_access_visible(false)
 	_check(not (viewport.get_parent() as Control).is_visible_in_tree(), "hiding the quick access hides the preview's slot")
+	var hidden_spin: float = slot.get_preview_spin()
+	await create_timer(0.3).timeout
+	_check(is_equal_approx(slot.get_preview_spin(), hidden_spin), "a hidden quick access does not turn its preview")
 	hud.free()
 
 

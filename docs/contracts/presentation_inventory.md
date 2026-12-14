@@ -64,7 +64,7 @@ Methods may be called before the node is in the tree; the state is shown on `_re
 ## Look and performance
 
 - Palette only (`palette.gd`): grid slots are glass hexagons (`hud_quick_shape.gd`) tinted like the hotbar; empty slots faint and neutral; the selected slot gets the strong glass and grows to 112 %, like the HUD selection. The panel and the plates are translucent glass with a faint light rim; labels without a plate get the HUD balance's dark outline. There is no drag hint text under «Acceso rápido». The hotbar uses the HUD glass figures (`hud_quick_shape.gd`): the slot holding the selected item is the circle and grows to 120 %, the others take the heptagon, hexagon, pentagon or rhombus of their distance to it (all neutral hexagons when none is marked), morphing when it changes; the glass is tinted with the item's `color` (optional item field), else its model's main material, else its icon; empty slots are neutral.
-- Each slot with a model renders it in its own small `SubViewport` (96 px in the grid, 80 px in the hotbar, 192 px in the details), with its own 3D world, camera and lights, updated only while visible: the HUD `set_slot_preview` technique (same framing for any scale or origin, furniture keeps its authored orientation, Papas is stood upright, linear light). Slots without a model have no `SubViewport`; a closed (hidden) inventory renders nothing.
+- Each slot with a model renders it in its own small `SubViewport` (96 px in the grid, 80 px in the hotbar, 192 px in the details), with its own 3D world, camera and lights, drawn once when the model changes; only the details preview of the selected item turns, re-rendering at most 12 times per second and only while visible: the HUD `set_slot_preview` technique (same framing for any scale or origin, furniture keeps its authored orientation, Papas is stood upright, linear light). Slots without a model have no `SubViewport`; a closed (hidden) inventory does not turn or re-render anything.
 - The screen keeps one size whatever the description (three lines, then an ellipsis) and fits centered at 1920x1080, 2520x1080 and 1920x1200.
 
 ## Integration (R1)
@@ -82,7 +82,7 @@ inventory.close_requested.connect(func() -> void: inventory.visible = false)
 
 ## Tests
 
-`game/presentation/inventory/tests/test_inventory.gd` covers items and empty slots, invalid entries, count badge, selection (including explicit empty selection across refreshes), details, enabled actions, the four signals, drag and drop (including real drag preview), keys `1`-`4`, `F`, `G`, `Tab` and `Esc`, right click to clear hotbar slots, empty-selection hotbar hint, focus navigation and the ring, the name tip, the previews (only occupied slots render, slow turn, reduce motion), many items, layout at three sizes and the playground. `theme/tests/test_one_style.gd` also walks the playground.
+`game/presentation/inventory/tests/test_inventory.gd` covers items and empty slots, invalid entries, count badge, selection (including explicit empty selection across refreshes), details, enabled actions, the four signals, drag and drop (including real drag preview), keys `1`-`4`, `F`, `G`, `Tab` and `Esc`, right click to clear hotbar slots, empty-selection hotbar hint, focus navigation and the ring, the name tip, the previews (only occupied slots render, grid previews stay still, the details preview turns slowly, reduce motion), many items, layout at three sizes and the playground. `theme/tests/test_one_style.gd` also walks the playground.
 
 ## Change log
 

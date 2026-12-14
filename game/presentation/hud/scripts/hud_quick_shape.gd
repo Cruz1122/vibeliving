@@ -55,6 +55,9 @@ var border_width: float = 2.0:
 ## +1 or -1: neighbouring slots turn in opposite directions.
 var spin_direction: float = 1.0
 var reduce_motion: bool = false
+## Style whose reduce_motion is read every frame here, so the options can toggle it live
+## without the slot that owns this figure having to run its own _process.
+var motion_source: HudStyle = null
 ## Maps the figure onto the whole control instead of the inscribed circle, so a wide
 ## button keeps this same hexagon with long sides. The home button leaves it off.
 var elongate: bool = false:
@@ -86,6 +89,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if motion_source != null:
+		reduce_motion = motion_source.reduce_motion
 	if reduce_motion or not is_visible_in_tree():
 		return
 	spin_angle = wrapf(spin_angle + delta * spin_direction * TAU / SPIN_PERIOD, 0.0, TAU)
