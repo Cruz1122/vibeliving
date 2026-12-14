@@ -358,6 +358,10 @@ func set_contract(contract_id: StringName, client_name: String, title: String, d
 	if contract_id == &"":
 		clear_contract()
 		return
+	# Work and quality belong to one contract. The first contract keeps what the
+	# owner set before it (the screen may be fed before it is ready).
+	if _contract_id != &"" and contract_id != _contract_id:
+		_reset_values()
 	_contract_id = contract_id
 	_client_name = client_name
 	_contract_title = title
@@ -372,6 +376,9 @@ func set_contract(contract_id: StringName, client_name: String, title: String, d
 func clear_contract() -> void:
 	_contract_id = &""
 	_client_name = ""
+	_contract_title = ""
+	_deadline_label = ""
+	_reset_values()
 	_session_active = false
 	_stop_reason = ""
 	if is_node_ready():
@@ -379,6 +386,11 @@ func clear_contract() -> void:
 		_apply_contract()
 		_apply_values()
 		_apply_session()
+
+
+func _reset_values() -> void:
+	_progress = 0.0
+	_quality = -1.0
 
 
 func get_contract_id() -> StringName:
@@ -425,7 +437,7 @@ func _is_enter(event: InputEvent) -> bool:
 	return event.is_action_pressed(&"attempt")
 
 
-## Right click (interact) or Escape. The left click stays free for the interface.
+## The interact key (E) or Escape. The left click stays free for the interface.
 func _is_leave(event: InputEvent) -> bool:
 	if InputMap.has_action(&"interact") and event.is_action_pressed(&"interact"):
 		return true
