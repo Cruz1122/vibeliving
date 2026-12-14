@@ -132,7 +132,8 @@ func _run() -> void:
 	var table_at := enterprise.to_global(Vector3(0.0, 0.12, 1.35))
 	_place(flow, &"mesa_reuniones", table_at)
 	assert(flow._enterprise_furniture_missing().contains("silla"))
-	_place(flow, &"silla", table_at + Vector3(0, 0, 0.95))
+	# A chair counts only when it looks at the table (X-D3): the model front is +Z.
+	_place(flow, &"silla", table_at + Vector3(0, 0, 0.95), PI)
 	assert(flow._enterprise_furniture_missing().is_empty())
 	_check_capacity(flow, &"enterprise_f0_front", 24)
 	_place(flow, &"silla", desk_at + Vector3(0, 0, 0.75))
@@ -242,10 +243,10 @@ func _check_staff_notifications(flow: Node) -> void:
 	assert(flow._phone.get_crews_messages().size() == crews_before.size(), "Reload does not duplicate Crews messages")
 
 
-func _place(flow: Node, product: StringName, origin: Vector3) -> int:
+func _place(flow: Node, product: StringName, origin: Vector3, yaw := 0.0) -> int:
 	assert(flow._inventory.grant(product) == 1)
 	var unit: int = flow._inventory.available_units(product).back()
-	flow._confirm_furniture(unit, Transform3D(Basis.IDENTITY, origin))
+	flow._confirm_furniture(unit, Transform3D(Basis(Vector3.UP, yaw), origin))
 	assert(flow._placed_furniture.has(unit))
 	return unit
 

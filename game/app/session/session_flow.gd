@@ -2398,10 +2398,12 @@ func _on_client_reached_door() -> void:
 	if _send_client_to_seat():
 		return
 	_client_visits.visitor.abandon_seat()
-	var line := String(_visit_setup()["line"])
+	var setup := _visit_setup()
+	var line := String(setup["line"])
+	var hint := String(setup["hint"])
 	if line.is_empty():
 		line = "Deja libre una silla y el paso hasta ella."
-	_flash_prompt(line)
+	_flash_prompt(hint if not hint.is_empty() else line)
 	_audio.speak(_client_visits.display_name, line)
 
 
@@ -2462,7 +2464,7 @@ func _send_client_to_seat() -> bool:
 		return false
 	var routes := MeetingFurniture.seat_routes(
 		_world, _placed_furniture, _inventory, _client_visits.place, visitor.global_position,
-		_player.get_seated_furniture()
+		_player.get_seated_furniture(), _reserved_chairs()
 	)
 	for route: Dictionary in routes:
 		var chair: Node3D = route["chair"]
@@ -2511,7 +2513,7 @@ func _stand_near_client() -> void:
 func _visit_setup() -> Dictionary:
 	var feminine: bool = String(_client_visits.look.get("sex", "")) == "female"
 	return MeetingFurniture.assess(
-		_world, _placed_furniture, _inventory, _client_visits.place, 2, feminine
+		_world, _placed_furniture, _inventory, _client_visits.place, 2, feminine, _reserved_chairs()
 	)
 
 
@@ -2539,7 +2541,8 @@ func _furnish_meeting(place: StringName) -> Dictionary:
 	if building == null:
 		return {"ok": false, "output": "No está el edificio de %s." % where}
 	_raise_meeting_tables(place)
-	var ready: Dictionary = MeetingFurniture.assess(_world, _placed_furniture, _inventory, place, 2, false)
+	var ready: Dictionary = MeetingFurniture.assess(
+		_world, _placed_furniture, _inventory, place, 2, false, _reserved_chairs())
 	if bool(ready["ready"]):
 		return {"ok": true, "output": "Ya hay mesa y sillas para la reunión en %s." % where}
 	var anchor := _meeting_anchor(building, place)
@@ -2574,7 +2577,7 @@ func _furnish_meeting(place: StringName) -> Dictionary:
 		var chair_yaw := atan2(toward.x, toward.z)
 		if _place_meeting_piece(&"silla", Transform3D(Basis(Vector3.UP, chair_yaw), at)) == null:
 			return {"ok": false, "output": "No se pudo colocar una silla en %s." % where}
-	ready = MeetingFurniture.assess(_world, _placed_furniture, _inventory, place, 2, false)
+	ready = MeetingFurniture.assess(_world, _placed_furniture, _inventory, place, 2, false, _reserved_chairs())
 	if not bool(ready["ready"]):
 		return {"ok": false, "output": "La mesa quedó en %s, pero las sillas no cuentan para la reunión." % where}
 	return {"ok": true, "output": "Mesa y dos sillas colocadas en %s." % where}
@@ -4529,6 +4532,11 @@ func _current_meeting_place() -> StringName:
 	return ClientVisits.place_for_stage(progression.get_stage())
 
 
+## Desk chairs that complete workstations hold; they are never meeting seats.
+func _reserved_chairs() -> Dictionary:
+	return _office_layout.get("reserved_chairs", {})
+
+
 func _chair_nodes() -> Dictionary:
 	var chairs := {}
 	for other: int in _placed_furniture:
@@ -4543,9 +4551,16 @@ func is_meeting_ready() -> bool:
 
 
 func _meeting_pair_ready() -> bool:
-	return is_instance_valid(_world) and bool(MeetingFurniture.assess(
-		_world, _placed_furniture, _inventory, _current_meeting_place(), 2, false
-	)["ready"])
+	return bool(_meeting_setup()["ready"])
+
+
+## The shared meeting-furniture verdict for the venue the next meeting uses.
+func _meeting_setup() -> Dictionary:
+	if not is_instance_valid(_world):
+		return {"ready": false, "tables": 0, "chairs": 0, "reason": &"no_table", "line": "", "hint": ""}
+	return MeetingFurniture.assess(
+		_world, _placed_furniture, _inventory, _current_meeting_place(), 2, false, _reserved_chairs()
+	)
 
 
 func _accept_contract(id: StringName) -> void:
@@ -4560,9 +4575,10 @@ func _accept_contract(id: StringName) -> void:
 		else:
 			_refresh_contract(id, contracts.get_status(id))
 		return
-	if not _meeting_pair_ready():
+	var setup := _meeting_setup()
+	if not bool(setup["ready"]):
 		_refresh_contract(id, ContractsState.STATUS_OFFER)
-		_flash_prompt("Pon la mesa, o el escritorio, y dos sillas cerca. Así no aceptas.")
+		_flash_prompt("%s Así no aceptas." % String(setup["hint"]))
 		return
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
