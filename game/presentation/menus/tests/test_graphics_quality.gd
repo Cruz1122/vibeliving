@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_apply_preset()
 	_test_apply_individual_settings()
 	_test_persistence()
+	_test_graphics_option_persistence()
 	_remove(_path)
 	if _failures == 0:
 		print("test_graphics_quality: all checks passed")
@@ -158,6 +159,29 @@ func _test_persistence() -> void:
 	low.write(&"shadow_quality", 1)
 	var raised_shadows := PlayerPreferences.new(_path)
 	_check(raised_shadows.read(&"shadows_enabled"), "raising shadow quality by hand turns shadows back on")
+
+
+func _test_graphics_option_persistence() -> void:
+	var path := _path + "_options"
+	_remove(path)
+	var prefs := CountingPreferences.new(path)
+	_check(prefs.write_preset(&"medium"), "a preset can be set before customizing graphics options")
+	prefs.save_count = 0
+	_check(prefs.set_graphics_value(&"render_scale", 0.75), "render scale accepts a custom value")
+	_check(prefs.set_graphics_value(&"shadows_enabled", false), "shadow enablement accepts a custom value")
+	_check(prefs.set_graphics_value(&"fps_cap", 60), "FPS cap accepts a custom value")
+	_check(prefs.set_graphics_value(&"window_size", Vector2i(1600, 900)), "window size accepts a custom value")
+	_check(prefs.read(&"quality_preset") == PlayerPreferences.CUSTOM_PRESET, "a manual graphics option marks the preset custom")
+	_check(prefs.save_count == 0, "custom graphics options wait for a commit before saving")
+	_check(prefs.flush(), "the graphics commit saves pending options")
+	_check(prefs.save_count == 1, "one graphics commit writes settings.cfg once")
+	var reloaded := PlayerPreferences.new(path)
+	_check(is_equal_approx(float(reloaded.read(&"render_scale")), 0.75), "render scale survives save/reload")
+	_check(not reloaded.read(&"shadows_enabled"), "shadow enablement survives save/reload")
+	_check(reloaded.read(&"fps_cap") == 60, "FPS cap survives save/reload")
+	_check(reloaded.read(&"window_size") == Vector2i(1600, 900), "window size survives save/reload")
+	_check(reloaded.read(&"quality_preset") == PlayerPreferences.CUSTOM_PRESET, "the custom preset survives save/reload")
+	_remove(path)
 
 
 func _remove(path: String) -> void:
