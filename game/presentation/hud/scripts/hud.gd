@@ -436,15 +436,16 @@ func set_time(hour: int, minute: int = 0) -> void:
 
 
 ## The first time shown (a load) is never a crossing, and neither is a jump to the next
-## morning, so the cue plays once per night and never on a replay.
+## morning or a jump of more than an hour (a load into the same HUD), so the cue plays
+## once per night and never on a replay. The clock ticks at most an hour at a time.
 func _cue_day_end(minutes: int) -> void:
 	var cue_at: int = style.day_end_cue_hour * 60
 	var previous: int = _clock_minutes
 	_clock_minutes = minutes
-	if previous < 0 or previous >= cue_at or minutes < cue_at or minutes >= cue_at + 60:
+	if previous < 0 or previous >= cue_at or minutes < cue_at or minutes >= cue_at + 60 or minutes - previous > 60:
 		return
 	_event_notice().show_notice(DAY_END_CUE_KIND, style.day_end_cue_title, style.day_end_cue_body.format({"key": LockNotice.interact_key_text()}),
-		"", false, style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max)
+		"", false, style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max, true)
 	_queue_layout()
 
 
