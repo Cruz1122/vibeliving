@@ -125,20 +125,23 @@ class HeadLook extends SkeletonModifier3D:
 	var attention: Node
 	var yaw := 0.0
 	var pitch := 0.0
+	var _head := -1
 
 	func _process_modification_with_delta(delta: float) -> void:
 		var skeleton := get_skeleton()
 		var body := attention.get_parent() as Node3D if is_instance_valid(attention) else null
 		if skeleton == null or body == null:
 			return
-		var head := skeleton.find_bone("head")
 		var eye := _eye()
-		var frame := body.global_transform.orthonormalized()
-		# Cheap test first: far NPCs already at neutral do no bone work.
+		# Cheap test first, before any bone or basis work: far NPCs already at neutral stop here.
 		var near := eye.is_finite() \
-			and eye.distance_squared_to(frame.origin + frame.basis.y * HEAD_HEIGHT) < RADIUS * RADIUS
+			and eye.distance_squared_to(body.global_position + Vector3.UP * HEAD_HEIGHT) < RADIUS * RADIUS
 		if not near and yaw == 0.0 and pitch == 0.0:
 			return
+		if _head < 0:
+			_head = skeleton.find_bone("head")
+		var head := _head
+		var frame := body.global_transform.orthonormalized()
 		var head_pose := skeleton.get_bone_global_pose(head)
 		var goal := Vector2.ZERO
 		if near:

@@ -19,6 +19,12 @@ const ARRIVE := 0.08
 const STUCK_SECONDS := 0.8
 ## Farther than this from the current stretch, the walker walks back to the path.
 const OFF_PATH := 1.2
+## Beyond this distance from the camera (or while the player is inside a building) the
+## walker sleeps: no physics probes and no animation. It wakes WAKE_MARGIN closer.
+const ACTIVE_DISTANCE := 45.0
+const WAKE_MARGIN := 5.0
+## Seconds between the distance checks of a sleeping or awake walker.
+const WATCH_INTERVAL := 0.25
 
 var _avatar: Node3D
 var _route: PackedVector3Array
@@ -33,6 +39,9 @@ var _cursor := 1
 var _stuck := 0.0
 var _reversals := 0
 var _conversation_animation_overridden := false
+var _attention: Node
+var _asleep := false
+var _player_indoors := false
 ## Which side of a lamp the walker is using to get past it.
 var _pass_side := 1
 
@@ -87,6 +96,13 @@ func _resolve_start(start_at: Variant) -> int:
 
 
 func _body() -> void:
+	add_to_group(&"street_pedestrians")
+	var watch := Timer.new()
+	watch.name = "WatchTimer"
+	watch.wait_time = WATCH_INTERVAL
+	watch.timeout.connect(_refresh_sleep)
+	add_child(watch)
+	watch.start()
 	collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	collision_mask = CollisionLayers.STATIC_WORLD
 	safe_margin = 0.01
@@ -117,6 +133,7 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 	var attention := Attention.new()
 	attention.name = "Attention"
 	add_child(attention)
+	_attention = attention
 
 
 func hold_for_conversation(focus: Vector3) -> void:
@@ -133,8 +150,42 @@ func release_conversation() -> void:
 
 
 func _in_conversation() -> bool:
-	var attention := get_node_or_null(^"Attention")
-	return attention != null and bool(attention.call(&"is_holding"))
+	return is_instance_valid(_attention) and bool(_attention.call(&"is_holding"))
+
+
+## True while the walker is not simulated (far from the camera, or the player is inside).
+func is_asleep() -> bool:
+	return _asleep
+
+
+## The map tells the walkers when the player goes inside a building or comes out: the
+## street is not visible from there, so they stop walking.
+func set_player_indoors(indoors: bool) -> void:
+	_player_indoors = indoors
+	_refresh_sleep()
+
+
+func _refresh_sleep() -> void:
+	var sleep := _should_sleep()
+	if sleep == _asleep:
+		return
+	_asleep = sleep
+	set_physics_process(not sleep)
+	if _avatar != null:
+		# Disabling the avatar also pauses its animation and the NPC head look under it.
+		_avatar.process_mode = Node.PROCESS_MODE_DISABLED if sleep else Node.PROCESS_MODE_INHERIT
+
+
+func _should_sleep() -> bool:
+	if _in_conversation():
+		return false
+	if _player_indoors:
+		return true
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return false  # Nothing to judge by: keep walking.
+	var limit := ACTIVE_DISTANCE - (WAKE_MARGIN if _asleep else 0.0)
+	return camera.global_position.distance_squared_to(global_position) > limit * limit
 
 
 func _physics_process(delta: float) -> void:
@@ -194,10 +245,10 @@ func _walk_network(delta: float) -> void:
 	if blocked:
 		_pass_around(destination, delta)
 	_plant(_waypoints[_cursor - 1], destination)
-	# Beside a lamp the line back to the waypoint still crosses the post, but the
-	# street ahead is free. A wall blocks that direction too, so they turn back.
-	var along := global_position + _segment_forward()
-	if _forward_open(destination) or _forward_open(along):
+	# The probes below only run after a blocked step (A21-007). Beside a lamp the line
+	# back to the waypoint still crosses the post, but the street ahead is free. A wall
+	# blocks that direction too, so they turn back.
+	if not blocked or _forward_open(destination) or _forward_open(global_position + _segment_forward()):
 		_stuck = 0.0
 	else:
 		_stuck += delta
@@ -214,8 +265,7 @@ func _arrive_network() -> void:
 	_from = _node
 	_node = nxt
 	var points: PackedVector3Array = _network.get(&"points")
-	_waypoints.append(points[nxt])
-	_cursor += 1
+	_push_waypoint(points[nxt])
 	_stuck = 0.0
 	_reversals = 0
 	_pause_for_turn()
@@ -230,8 +280,7 @@ func _reverse_network() -> void:
 	_from = _node
 	_node = back
 	var points: PackedVector3Array = _network.get(&"points")
-	_waypoints.append(points[back])
-	_cursor = _waypoints.size() - 1
+	_push_waypoint(points[back])
 	_stuck = 0.0
 	_pause_for_turn()
 
@@ -244,11 +293,19 @@ func _take_another_street() -> void:
 	var nxt: int = _network.call(&"next_index", stand, _node, _rng)
 	_from = stand
 	_node = nxt
-	_waypoints.append(points[nxt])
-	_cursor = _waypoints.size() - 1
+	_push_waypoint(points[nxt])
 	_stuck = 0.0
 	_reversals = 0
 	_pause_for_turn()
+
+
+## Makes [param point] the next waypoint. Only the stretch being walked (the last two
+## waypoints) is kept, so the list does not grow for the whole session (A21-016).
+func _push_waypoint(point: Vector3) -> void:
+	_waypoints.append(point)
+	if _waypoints.size() > 2:
+		_waypoints = _waypoints.slice(_waypoints.size() - 2)
+	_cursor = _waypoints.size() - 1
 
 
 ## Walk back to the nearest stretch of the network.

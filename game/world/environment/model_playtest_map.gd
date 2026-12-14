@@ -220,6 +220,7 @@ var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
 var _room_buildings: Dictionary[StringName, StringName] = {}
 var _interior_culling_ready := false
+var _viewer_indoors := false
 var _cull_viewer: Node3D = null
 var _cull_elapsed := 0.0
 var _last_cull_pos := Vector3(INF, INF, INF)
@@ -475,6 +476,11 @@ func _viewer_is_inside_room(room: Area3D, viewer_pos: Vector3) -> bool:
 func _apply_interior_culling(viewer_pos: Vector3) -> void:
 	_last_cull_pos = viewer_pos
 	var occupied := _occupied_building(viewer_pos)
+	var indoors := occupied != &""
+	if indoors != _viewer_indoors:
+		# The street cannot be seen from inside: its walkers sleep until the player comes out.
+		_viewer_indoors = indoors
+		get_tree().call_group(&"street_pedestrians", &"set_player_indoors", indoors)
 	for building_id: StringName in _interiors:
 		var entry: InteriorEntry = _interiors[building_id]
 		var want := building_id == occupied
