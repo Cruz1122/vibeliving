@@ -49,7 +49,8 @@ UnexpectedEvents.new(
 
 | Member | Returns | Notes |
 |---|---|---|
-| `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. Ages day-based events and rolls at most one new event. |
+| `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. Ends every hour-based event that still has hours, ages day-based events and rolls at most one new event. With a run seed the RNG is reseeded from it and the day before the roll. |
+| `set_run_seed(run_seed: int) -> void` / `get_run_seed() -> int` | | The seed of this run (`NO_SEED` = -1 until set). A new game sets a random one; a load restores the saved one. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. One call is one elapsed game hour. |
 | `is_configured() -> bool` | valid config | An invalid config never rolls or starts. |
 | `get_first_day() -> int` | day | First day whose change can roll. |
@@ -86,13 +87,20 @@ Start and end are always announced. The signals carry no detail; the HUD reads
 
 1. **Roll.** From `first_day`, each day change rolls once with `randf()`. The
    chance is 15 % in Freelancer and 20 % from Startup. The same day replayed
-   never rolls twice, and days before `first_day` never roll.
+   never rolls twice, and days before `first_day` never roll. With a run
+   seed the RNG is reseeded with `run_seed * 1000003 + day` before the roll, so
+   the same run and day give the same event after a reload while two runs
+   differ. The session sets a random run seed for a new game; it is saved in the
+   section. Without a run seed the injected RNG is used as is (tests).
 2. **One start per roll.** After a successful chance, one id is picked from the
    events whose target exists: absence needs an employee, requirements need an
    active project. The other two always qualify.
 3. **Durations.** Hour events count `advance_hour()` calls, not wall-clock time.
    Day events count `advance_day()` calls. Both end on the tick that reaches
-   zero, after which `event_ended` fires once.
+   zero, after which `event_ended` fires once. An hour event never carries into
+   the next day: `advance_day` ends every event that still has hours left
+   (an AI outage left at 22:00 ends when the player sleeps), emitting
+   `event_ended` once for each.
 4. **AI outage.** `get_station_work_factor()` returns the contingency factor of
    `CompanyState` (tier 0) while the event is active, whatever the station's
    tool tier. The factor comes from `game/content/balance/tools/`, never from a
@@ -148,7 +156,10 @@ events.event_ended.connect(hud.show_event_ended)
 ## Save section (#207)
 
 `UnexpectedEvents` is a `SaveService` provider (`docs/contracts/core_save.md`).
-`to_save()` returns `{"last_day": int, "active": Array[Dictionary]}`. Each
+`to_save()` returns `{"last_day": int, "active": Array[Dictionary], "run_seed": int}`.
+`run_seed` is optional on load: a v1.0.0 section without it restores the fixed
+`LEGACY_RUN_SEED` (0), so such a save rolls the same events on every load. A
+`run_seed` that is not an int, or below -1, rejects the section. Each
 active event keeps its `id`, `remaining_hours`, `remaining_days`, `target`,
 `detail`, `start_day` and `start_hour`; its effect values come back from the
 config by id. The restored `last_day` keeps the saved day from rolling again.

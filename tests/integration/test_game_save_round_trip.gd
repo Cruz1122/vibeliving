@@ -252,7 +252,7 @@ func _play_one_day(world: GameWorld) -> void:
 
 	world.daily_meetings.set_stage(DailyMeetings.STAGE_ENTERPRISE)
 	world.daily_meetings.advance_hour(1, 9)
-	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "ai_outage unexpected event triggers on day 1")
+	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "ai_outage unexpected event triggers on day 1 and ends over the night")
 	_check(world.consumables.add(&"speedmin", 2) == 2, "speedmin units are stocked in consumables inventory")
 	_check(world.consumables.use(&"speedmin"), "speedmin consumable is activated")
 	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 250, true), "min_profit policy is configured")
@@ -261,9 +261,17 @@ func _play_one_day(world: GameWorld) -> void:
 	# Sleeping processes day 2 synchronously and then saves it deferred. The
 	# balance snapshot must already include payroll, and the day must be 2.
 	_saved_events = 0
+	var ended_over_the_night: Array[StringName] = []
+	world.events.event_ended.connect(func(event_id: StringName) -> void: ended_over_the_night.append(event_id))
 	world.session.clock.sleep()
 	_check(world.day_changes == 1, "sleeping processes the day change once")
 	_check(world.session.clock.get_day() == 2, "sleeping wakes on day 2")
+	# T-136: an hour event never carries into the next day.
+	_check(ended_over_the_night == [UnexpectedEvents.EVENT_AI_OUTAGE], "the day-1 outage ended once over the night")
+	_check(not world.events.is_ai_outage_active(), "the day-1 outage is not active on day 2")
+	# The save is deferred, so an event started now is part of it: a real round
+	# trip of an active event and its hours left.
+	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "an outage starts on day 2")
 
 
 func _test_round_trip_and_no_replay() -> void:
@@ -327,7 +335,7 @@ func _test_round_trip_and_no_replay() -> void:
 	_check(loaded.session.clock.get_day() == 2 and loaded.session.clock.get_hour() == 8, "the clock comes back at day 2, 08:00")
 	_check(loaded.progression.to_save()[CompanyProgression.KEY_ENTERPRISE_DAY] == saved_enterprise_day, "the first Enterprise day does not change on load")
 	_check(not loaded.progression.is_ending_triggered(), "the load does not fire the ending")
-	_check(loaded.events.is_ai_outage_active() and loaded.events.get_remaining_hours(UnexpectedEvents.EVENT_AI_OUTAGE) == 2, "active unexpected event and hours left come back")
+	_check(loaded.events.is_ai_outage_active() and loaded.events.get_remaining_hours(UnexpectedEvents.EVENT_AI_OUTAGE) == 2, "the day-2 unexpected event and its hours left come back")
 	_check(loaded.aserrador_rules.is_aserrador_unlocked(), "El Aserrador unlock state comes back")
 	_check(loaded.daily_meetings.get_stage() == DailyMeetings.STAGE_ENTERPRISE and loaded.daily_meetings.get_meetings().size() == 1, "daily meetings stage and board come back")
 	_check(loaded.scope_changes.get_pending_requests().size() == 1, "pending scope change requests come back")
