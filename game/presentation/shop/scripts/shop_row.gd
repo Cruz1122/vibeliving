@@ -36,9 +36,21 @@ func _ready() -> void:
 	_set_highlighted(false)
 
 
-## Amount formatted with CurrencyFormat ("200 lukas", "9 palos").
+## Amount formatted with CurrencyFormat ("200 lucas", "9 palos").
 static func format_currency(amount: int) -> String:
 	return CurrencyFormat.format(amount)
+
+
+## Key cap of [param action]: the first keyboard binding in the InputMap, or "E" when there
+## is none. The shop label and the sell rows share it, so both follow a rebinding.
+static func key_text_of(action: StringName) -> String:
+	if InputMap.has_action(action):
+		for event in InputMap.action_get_events(action):
+			if event is InputEventKey:
+				var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+				if code != KEY_NONE:
+					return OS.get_keycode_string(code)
+	return "E"
 
 
 ## Paints the row. An empty [param tag], [param effect] or [param lock_text] is hidden.

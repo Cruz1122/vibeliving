@@ -31,7 +31,7 @@ func _draw() -> void:
 	draw_arc(center, 17.0, -PI / 2.0, -PI / 2.0 + TAU * _hold_progress, 48, Color.WHITE, 3.0, true)
 
 
-## Shows [param price] (lukas, 0 for none) with the money icon while [member text] is
+## Shows [param price] (lucas, 0 for none) with the money icon while [member text] is
 ## [param for_text].
 func set_price(for_text: String, price: int) -> void:
 	_price_text = for_text

@@ -41,7 +41,7 @@ func _initialize() -> void:
 	_test_invalid_transitions_are_rejected()
 	_test_cancel_and_lost_states()
 	_test_declining_an_offer_is_free()
-	_test_new_contract_starts_with_a_margin_over_the_expected_quality()
+	_test_new_contract_starts_at_full_quality()
 	_test_offer_carries_its_expected_quality()
 	_test_payout_is_linear_inside_the_tolerance_band()
 	_test_tool_one_at_ninety_percent_accuracy_pays_the_full_price()
@@ -389,15 +389,15 @@ func _test_declining_an_offer_is_free() -> void:
 	_check(is_equal_approx(contracts.get_client_esteem(INTRO_ID), intro_esteem - 12.0), "cancelling an accepted contract keeps the -12 penalty")
 
 
-## A contract is created with the default config (BAL-D8): quality starts at 85
-## while the client still expects 80, so a few misses do not cost money.
-func _test_new_contract_starts_with_a_margin_over_the_expected_quality() -> void:
+## A contract is created with the default config: quality starts at 100 (OQ-52,
+## amended in 1.1 over BAL-D8's 85) and only misses or decisions lower it.
+func _test_new_contract_starts_at_full_quality() -> void:
 	var contracts: ContractsState = ContractsStateScript.new({"sawing_unlock_day": 3})
 	var definition: Dictionary = _regular_definition()
 	definition.erase("quality_expected")
 	contracts.add_offer(definition)
 
-	_check(contracts.get_quality(REGULAR_ID) == 85.0, "quality starts at 85")
+	_check(contracts.get_quality(REGULAR_ID) == 100.0, "quality starts at 100 (OQ-52 amended in 1.1)")
 	_check(contracts.get_quality_expected(REGULAR_ID) == 80.0, "an offer without a figure expects 80")
 
 

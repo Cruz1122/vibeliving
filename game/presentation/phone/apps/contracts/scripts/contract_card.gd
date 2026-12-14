@@ -49,6 +49,9 @@ const STATE_COLORS: Dictionary[StringName, Color] = {
 	&"ready": Palette.BUTTON, &"late": Palette.PANEL_BORDER,
 }
 const FINISHED_COLOR := Palette.PANEL
+## Next step shown under a project in negotiation: its date is the acquisition meeting,
+## not the delivery (T-308). Display only; the domain decides what happens.
+const NEGOTIATION_NEXT_STEP := "Siguiente: la reunión con el cliente. Si ese día duermes sin hacerla, se pierde."
 ## Thin light border of the focused button (shared palette of 2/12).
 const FOCUS_BORDER := 2
 
@@ -70,6 +73,7 @@ var _payment: Label
 var _near_chip: PanelContainer
 var _policy_chip: PanelContainer
 var _fields: Dictionary[StringName, Label] = {}
+var _next_step: Label
 var _actions_row: HBoxContainer
 var _confirm_box: VBoxContainer
 var _recover_box: VBoxContainer
@@ -96,7 +100,7 @@ func show_entry(kind: StringName, entry: Dictionary) -> void:
 	_client.text = entry["client"]
 	_summary.text = entry["summary"]
 	_payment.text = "Pago %s" % CurrencyFormat.format(int(entry["payment"]))
-	_fields[&"deadline"].text = "Entrega: %s" % entry["deadline"]
+	_fields[&"deadline"].text = date_text(entry.get("state", &""), entry["deadline"])
 	_fields[&"work"].text = "Trabajo: %s" % _work_text()
 	_fields[&"quality"].text = "Calidad esperada: %s" % _number(&"expected_quality")
 	_fields[&"difficulty"].text = "Dificultad: %s" % _number(&"difficulty")
@@ -104,12 +108,18 @@ func show_entry(kind: StringName, entry: Dictionary) -> void:
 	_state_label.text = STATE_TEXT.get(state, String(state))
 	_state_box.bg_color = STATE_COLORS.get(state, FINISHED_COLOR)
 	_near_chip.visible = entry.get("near", false)
+	_next_step.visible = state == &"negotiation"
 	_policy_chip.visible = _kind == OFFER and entry.get("policy_match", false)
 	if not _allows(&"cancel"):
 		_confirming = false
 	if not _allows(&"recover"):
 		_recover_confirming = false
 	_refresh_actions()
+
+
+## The date line of an entry: the meeting time while in negotiation, else the delivery.
+static func date_text(state: StringName, date: String) -> String:
+	return ("Reunión: %s" if state == &"negotiation" else "Entrega: %s") % date
 
 
 func get_id() -> StringName:
@@ -334,6 +344,10 @@ func _build() -> void:
 		label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		grid.add_child(label)
 		_fields[field] = label
+	_next_step = _wrapped(NEGOTIATION_NEXT_STEP, UiTokens.CAPTION, Palette.TEXT, false)
+	_next_step.name = "NextStep"
+	_next_step.hide()
+	box.add_child(_next_step)
 
 	_actions_row = HBoxContainer.new()
 	_actions_row.name = "Actions"

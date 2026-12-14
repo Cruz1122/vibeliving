@@ -55,7 +55,7 @@ Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done
 | `client_esteem` | `float` | no | 0..100, defaults to `default_client_esteem`. |
 
 Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
-(default 85), `default_quality_expected` (80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
+(default 100), `default_quality_expected` (80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
 `poor_quality_payout_ratio` (0.5), `graded_payout_floor_ratio` (0.7),
 `quality_tolerance` (25), `esteem_reward` (8),
 `esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
