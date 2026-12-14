@@ -454,8 +454,10 @@ func _ready() -> void:
 	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.contract_status_changed.connect(_release_recovery_booking)
+	contracts.contract_status_changed.connect(func(_id: StringName, _status: StringName) -> void: _refresh_project_picker())
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
+	contracts.work_added.connect(func(_id: StringName, _applied: float, _remaining: float) -> void: _refresh_project_picker())
 	contracts.delivered.connect(_on_delivered)
 	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
@@ -541,6 +543,7 @@ func _ready() -> void:
 	_computer = _mount(COMPUTER)
 	_computer.attempt_requested.connect(_on_attempt_requested)
 	_computer.computer_close_requested.connect(_close_computer)
+	_computer.project_selected.connect(_on_computer_project_selected)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
 	_shop.sale_requested.connect(_sell_item)
@@ -4809,6 +4812,7 @@ func _on_day_changed(day: int) -> void:
 	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
+	_refresh_project_picker()
 
 
 func _on_hour_changed(hour: int) -> void:
@@ -4837,6 +4841,7 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+	_refresh_project_picker()
 
 
 func _run_office_operations() -> void:
@@ -5392,7 +5397,7 @@ func _active_computer_tier() -> int:
 	return CompanyState.computer_tier_for_product(product)
 
 
-func _open_computer(unit := 0, watch_only := false) -> void:
+func _open_computer(unit := 0, watch_only := false, preferred_project: StringName = &"") -> void:
 	_active_computer_unit = unit
 	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
 		_flash_prompt("No se encontró una estación para este computador")
@@ -5407,25 +5412,97 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 	_computer.set_tool_level(maxi(tool - 1, 0))
 	if _watching_employee:
 		_vibecoding.finish()
+		_computer.set_project_choices([])
 		_current_project = worker.project_id
 		_computer.set_contract(_current_project, _content.client_name(contracts.get_client_id(_current_project)), _project_title(_current_project), _deadline(_current_project))
 		_refresh_computer()
 		_computer.set_session_active(false, "%s está trabajando · Solo lectura" % worker.display_name)
 		return
-	# Active projects first, then late ones that still need work (X-D2).
-	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
-	active.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE).filter(contracts.needs_development))
-	if active.is_empty():
+	var workable := _workable_projects()
+	if workable.is_empty():
+		_computer.set_project_choices([])
 		_computer.clear_contract()
 		_computer.set_session_active(false, "Acepta una oferta desde el celular")
+	elif preferred_project != &"" and preferred_project in workable:
+		_computer.set_project_choices([])
+		_start_computer_project(preferred_project, tool)
+	elif workable.size() == 1:
+		_computer.set_project_choices([])
+		_start_computer_project(workable[0], tool)
 	else:
-		_current_project = active[0]
-		var data := _content.get_contract(_current_project)
-		_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
-			_sync_computer_zone()
-			_refresh_computer()
-			_computer.set_session_active(true)
+		_vibecoding.finish()
+		_current_project = &""
+		_computer.clear_contract()
+		_computer.set_project_choices(_computer_project_choices(workable))
+		_computer.set_session_active(false, "Elige un proyecto para empezar")
+
+
+# Active projects first, then late ones that still need work (X-D2, T-524).
+func _workable_projects() -> Array[StringName]:
+	var ids := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	ids.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE).filter(contracts.needs_development))
+	return ids
+
+
+func _computer_project_choices(ids: Array[StringName]) -> Array[Dictionary]:
+	var choices: Array[Dictionary] = []
+	for id: StringName in ids:
+		var data := _content.get_contract(id)
+		var client_id := data.client_id if data != null else contracts.get_client_id(id)
+		choices.append({
+			"id": id,
+			"client": _content.client_name(client_id),
+			"title": data.title if data != null else _project_title(id),
+			"deadline": _deadline(id),
+			"progress": _project_progress(id),
+			"late": contracts.get_status(id) == ContractsState.STATUS_LATE,
+		})
+	return choices
+
+
+func _start_computer_project(project_id: StringName, tool: int) -> void:
+	_current_project = project_id
+	var data := _content.get_contract(_current_project)
+	var client_id := data.client_id if data != null else contracts.get_client_id(_current_project)
+	var title := data.title if data != null else _project_title(_current_project)
+	_computer.set_contract(_current_project, _content.client_name(client_id), title, _deadline(_current_project))
+	if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
+		_sync_computer_zone()
+		_refresh_computer()
+		_computer.set_session_active(true)
+
+
+## Keeps the picker honest while it is open (T-524): a project that ended, went late
+## or lost its work since the picker was built must not stay as a row. One survivor
+## starts, as it does when the station opens; none leaves the "accept an offer" hint.
+func _refresh_project_picker() -> void:
+	if _view != View.COMPUTER or _watching_employee or not _computer.is_project_picker_visible():
+		return
+	var workable := _workable_projects()
+	var previous_ids: Array[StringName] = []
+	for entry: Dictionary in _computer.get_project_choices():
+		previous_ids.append(entry["id"])
+	if workable.size() < previous_ids.size():
+		_flash_prompt("Un proyecto de la lista ya no está disponible")
+	if workable.is_empty():
+		_computer.set_project_choices([])
+		_computer.clear_contract()
+		_computer.set_session_active(false, "Acepta una oferta desde el celular")
+	elif workable.size() == 1:
+		_computer.set_project_choices([])
+		_start_computer_project(workable[0], _effective_tool(_active_computer_station))
+	else:
+		_computer.set_project_choices(_computer_project_choices(workable))
+
+
+func _on_computer_project_selected(project_id: StringName) -> void:
+	if _view != View.COMPUTER or _watching_employee:
+		return
+	if project_id not in _workable_projects():
+		_flash_prompt("Ese proyecto ya no está disponible")
+		_refresh_project_picker()
+		return
+	_start_computer_project(project_id, _effective_tool(_active_computer_station))
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
@@ -5488,6 +5565,7 @@ func _on_work_finished(reason: StringName) -> void:
 func _close_computer() -> void:
 	_watching_employee = false
 	_vibecoding.finish()
+	_computer.set_project_choices([])
 	if is_instance_valid(_office_actions):
 		_office_actions.hide()
 	if _view == View.COMPUTER:
@@ -5505,8 +5583,9 @@ func _on_event_started(event_id: StringName) -> void:
 		_set_scrolltok(false)
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
+		var project := _current_project
 		_vibecoding.finish()
-		_open_computer(unit)
+		_open_computer(unit, false, project)
 
 
 ## A Crews notification stresses the player even with the phone put away; a muted
@@ -5542,8 +5621,9 @@ func _on_event_ended(event_id: StringName) -> void:
 		_flush_payroll_warnings()
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
+		var project := _current_project
 		_vibecoding.finish()
-		_open_computer(unit)
+		_open_computer(unit, false, project)
 
 
 ## Chairs that serve the best meeting table of [param stage]'s office. Read from

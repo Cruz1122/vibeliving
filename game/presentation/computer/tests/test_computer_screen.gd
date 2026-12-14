@@ -52,6 +52,7 @@ func _initialize() -> void:
 	await _test_playground_elucubration()
 	await _test_decoy_zone()
 	await _test_idempotent_setters()
+	await _test_project_choice()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -1413,6 +1414,102 @@ func _test_idempotent_setters() -> void:
 	var reused_tex: Texture2D = (app.get_theme_stylebox(&"panel") as StyleBoxTexture).texture
 	_check(reused_tex == grad_tex, "switching away and back to level 2 reuses the cached gradient texture")
 	screen.free()
+
+
+## T-524 (VIB-001): when more than one workable project exists, the screen lists
+## them and emits project_selected without mutating state by itself.
+func _test_project_choice() -> void:
+	var early: Control = _make()
+	var choices: Array[Dictionary] = [
+		{"id": &"p1", "client": "Chispazo", "title": "Portal ventas", "deadline": "Día 4", "progress": 0.25, "late": false},
+		{"id": &"p2", "client": "Ntronix", "title": "Panel stock", "deadline": "Día 2", "progress": 0.6, "late": true},
+	]
+	early.set_project_choices(choices)
+	root.add_child(early)
+	await process_frame
+	_check(early.is_project_picker_visible(), "two projects set before ready show the picker")
+	_check(early.get_project_choices().size() == 2, "both project choices are retained before ready")
+	early.free()
+
+	var screen: Control = _make()
+	root.add_child(screen)
+	await process_frame
+	screen.size = SCREEN
+	_check(not screen.is_project_picker_visible(), "empty project list hides the picker")
+	screen.set_project_choices([choices[0]])
+	_check(not screen.is_project_picker_visible(), "a single project hides the picker")
+
+	screen.set_project_choices(choices)
+	await process_frame
+	_check(screen.is_project_picker_visible(), "two projects show the picker")
+	var list: Node = screen.get_node("%ProjectList")
+	var buttons: Array[Button] = []
+	for child: Node in list.get_children():
+		if child is Button:
+			buttons.append(child as Button)
+	_check(buttons.size() == 2, "picker renders one button per project, got %d" % buttons.size())
+	if buttons.size() == 2:
+		_check(buttons[0].text.contains("Chispazo") and buttons[0].text.contains("Portal ventas"), "first button names the first project")
+		_check(buttons[1].text.contains("Ntronix") and buttons[1].text.contains("Panel stock") and buttons[1].text.contains("Atrasado"), "second button names the late project")
+		# T-524 review: the first version used FOCUS_NONE, which left keyboard and gamepad players stuck.
+		_check(buttons[0].focus_mode == Control.FOCUS_ALL and buttons[1].focus_mode == Control.FOCUS_ALL, "picker buttons are focusable")
+		_check(buttons[0].has_focus(), "the first picker row holds the focus when the picker shows")
+		var action_pick: Array[StringName] = []
+		screen.project_selected.connect(func(id: StringName) -> void: action_pick.append(id))
+		_press_action(&"ui_down")
+		await process_frame
+		_check(buttons[1].has_focus(), "ui_down moves the focus to the next row")
+		_press_action(&"ui_accept")
+		await process_frame
+		_check(action_pick == [&"p2"], "ui_accept on the focused row emits its id, got %s" % [action_pick])
+		screen.set_project_choices(choices)
+		await process_frame
+		var same_buttons: Array[Button] = []
+		for child: Node in list.get_children():
+			if child is Button:
+				same_buttons.append(child as Button)
+		_check(same_buttons == buttons, "an unchanged project list keeps its rows (no churn on clock ticks)")
+		var changed: Array[Dictionary] = [choices[0].duplicate(), choices[1].duplicate()]
+		changed[0]["progress"] = 0.5
+		screen.set_project_choices(changed)
+		await process_frame
+		var refreshed: Array[Button] = []
+		for child: Node in list.get_children():
+			if child is Button:
+				refreshed.append(child as Button)
+		_check(refreshed.size() == 2 and refreshed[1].has_focus(), "a refreshed list keeps the focused project focused")
+	var off: Array = _off_palette(screen.get_node("%Monitor"))
+	_check(off.is_empty(), "picker uses only palette colors, off: %s" % [off])
+	var monitor_rect: Rect2 = screen.get_node("%Monitor").get_global_rect()
+	_check(monitor_rect.grow(0.5).encloses(screen.get_node("%ProjectPicker").get_global_rect()), "picker sits inside the monitor")
+
+	var picked: Array[StringName] = []
+	screen.project_selected.connect(func(id: StringName) -> void: picked.append(id))
+	buttons.clear()
+	for child: Node in list.get_children():
+		if child is Button:
+			buttons.append(child as Button)
+	if buttons.size() == 2:
+		buttons[1].pressed.emit()
+	_check(picked == [&"p2"], "clicking the second project emits its id, got %s" % [picked])
+	_check(screen.get_contract_id() == &"" and not screen.is_session_running(), "picking is an intent: screen changes no contract or session")
+
+	screen.set_contract(&"p2", "Ntronix", "Panel stock", "Día 2")
+	screen.set_zone(0.2)
+	screen.set_session_active(true)
+	_check(not screen.is_project_picker_visible(), "setting the chosen contract hides the picker")
+	_check(screen.is_session_running() and screen.get_contract_id() == &"p2", "session runs on the selected project")
+	screen.clear_contract()
+	_check(screen.get_project_choices().is_empty() and not screen.is_project_picker_visible(), "clearing the contract clears stale choices")
+	screen.free()
+
+
+func _press_action(action: StringName) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = pressed
+		root.push_input(event)
 
 
 func _session() -> Control:
