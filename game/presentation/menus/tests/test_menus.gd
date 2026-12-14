@@ -152,6 +152,7 @@ func _test_pause() -> void:
 	var resume_button: Button = pause.get_node("%ResumeButton")
 	_check(resume_button.has_focus(), "Reanudar has keyboard focus")
 	var load_button: Button = pause.get_node("%LoadGameButton")
+	var confirm: Control = pause.get_node("Confirm")
 	_check(not load_button.is_visible_in_tree(), "Cargar partida is hidden without a loadable save")
 	pause.set_can_load_game(true)
 	_check(load_button.is_visible_in_tree(), "Cargar partida appears when a saved game can load")
@@ -161,7 +162,9 @@ func _test_pause() -> void:
 	await process_frame
 	_check(load_button.has_focus(), "keyboard navigation reaches Cargar partida")
 	load_button.pressed.emit()
-	_check(loads[0] == 1, "Cargar partida emits load_game_requested")
+	_check(confirm.is_open() and loads[0] == 0, "Cargar partida asks before emitting load_game_requested")
+	confirm.get_node("%AcceptButton").pressed.emit()
+	_check(loads[0] == 1, "confirming Cargar partida emits load_game_requested")
 	pause.set_can_load_game(false)
 	load_button.pressed.emit()
 	_check(not load_button.is_visible_in_tree() and loads[0] == 1, "a hidden Cargar partida action cannot emit")
@@ -171,7 +174,9 @@ func _test_pause() -> void:
 	await process_frame
 	_check(resumes[0] == 2, "ui_cancel emits resume_requested")
 	pause.get_node("%QuitButton").pressed.emit()
-	_check(quits[0] == 1, "Salir emits quit_requested")
+	_check(confirm.is_open() and quits[0] == 0, "Salir asks before emitting quit_requested")
+	confirm.get_node("%AcceptButton").pressed.emit()
+	_check(quits[0] == 1, "confirming Salir emits quit_requested")
 
 	pause.get_node("%OptionsButton").pressed.emit()
 	_check(pause.is_options_open(), "Opciones opens the embedded options")

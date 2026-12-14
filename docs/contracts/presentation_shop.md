@@ -83,7 +83,9 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 | `hold_seconds` | `0.8` | `# PROVISIONAL (R5: tiempo de mantener para vender)`. A row is held with the left mouse button, Enter (`ui_accept`) or the `interact` action (E by default). |
 | `list_max_height`, `list_min_height` | `360`, `140` px | `# PROVISIONAL (R5)`. |
 
-### Catalog (`shop_catalog.tscn`) — retired
+### Catalog (`shop_catalog.tscn`) — retired, no longer mounted
+
+**v1.1 (T-507):** `session_flow.gd` no longer mounts the catalog. The counters of D2 and Ntronix open `sell_panel.tscn` (see "Sell panel" below); purchases stay physical. The scene and its test stay only until the catalog is deleted.
 
 **Retired by the user's decision of 5/12: the shops (D2, Ntronix) have no purchase menu; every purchase is physical.** Created by R1 in #249; the scene and its API stay unchanged so `game/app/session/session_flow.gd` and `main.tscn` keep working: `configure(id, display_name, products)`, `set_products(products)`, `set_assets(assets, balance)`, `show_purchase_result(id, result)`, `show_sale_result(id, result)` and the signals `purchase_requested`, `sale_requested`, `close_requested`.
 
@@ -146,7 +148,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 4. **Release:** hiding the scene cancels a hold without emitting.
 
 **Sell panel**
-1. **Creation:** R1 instantiates `sell_panel.tscn` once, hidden.
+1. **Creation:** R1 instantiates `sell_panel.tscn` once, hidden. It is live again since T-507: the D2 and Ntronix counters (`shop_d2`, `shop_ntronix`) open it, `sale_requested` goes to `_sell_item`, and Esc is consumed by the panel (`_input`) and closes only the panel, never the pause menu.
 2. **Use:** `configure_shop` → `set_assets` → `set_balance` → `show()` (from a counter or wherever R1 decides). On each intent: R2 decides → R1 refreshes the state → `show_sale_result`.
 3. **Release:** hide on `close_requested`. Hiding cancels a hold; showing focuses the first asset.
 
@@ -193,3 +195,4 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 | 2026-12-03 | `shop_catalog.tscn` (created by R1 in #249) documented here; R4 fixes its layout: the label moves from the center of the description to a reserved slot under it, the card moves right of the HUD bars and the full-screen backdrop goes away. No API change. | — | Pending R1 |
 | 2026-12-05 | User decision of 5/12: no purchase menu in the shops. `shop_catalog.tscn` is retired: same API, `configure()` shows a notice and emits `close_requested` after 2.5 s; the list, description, "Vender" and "Volver" go away. Physical purchase pending in R1 (`_open_shop`) and R3 (store interiors). | — | Pending R1, R3 |
 | 2026-12-14 | T-323 (UX-D2): the currency is spelled "lucas"/"luca" everywhere; the "$" badge is gone from `shop.tscn` (`%PromptCurrency` removed); the sell rows derive the key cap from the `interact` binding (new export `interact_action` on `sell_panel.tscn`); prose says "Mantén E", never "Clic derecho". | — | Pending R1, R5 |
+| 2026-12-14 | T-507: the sell panel is mounted again from the shop counters (the retired catalog is no longer mounted); the counter prompt reads "Vender en {tienda}". No API change. | — | Pending R1 |
