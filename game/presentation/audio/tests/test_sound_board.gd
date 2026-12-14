@@ -12,7 +12,11 @@ func _check(ok: bool, what: String) -> void:
 		push_error("FAIL: " + what)
 
 
-func _init() -> void:
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
 	var files := SoundBoard.scan_audio_files("res://game/")
 	var entries := SoundBoard.build_entries()
 	var paths := {}
@@ -48,6 +52,13 @@ func _init() -> void:
 	board.set_filter(0)
 	var usage: PackedStringArray = board.find_usage(entries.size() - 1)
 	_check(usage.size() > 0, "it finds where a file is used")
+	# The line above depends on which file sorts last; the first cue is always defined in the catalog.
+	var first_usage: PackedStringArray = board.find_usage(0)
+	var in_catalog := false
+	for place in first_usage:
+		in_catalog = in_catalog or place.begins_with("game/presentation/audio/scripts/audio_catalog.gd:")
+	_check(in_catalog, "it points at the catalog that defines a cue (%s)" % [first_usage])
+	_check(board.find_usage(-1).is_empty() and board.find_usage(entries.size()).is_empty(), "an index out of range has no usage")
 	board.set_verdict(0, before)
 	board.set_note(0, "")
 	board.free()
