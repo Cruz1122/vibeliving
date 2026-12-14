@@ -41,7 +41,7 @@ Add `game/core/physics/collision_layers.gd` with these bit values:
 - `SUN_OCCLUSION` has mask value 2.
 - `CHARACTERS` has mask value 4.
 
-Character bodies keep `STATIC_WORLD` and add `CHARACTERS`. Their collision masks stay on `STATIC_WORLD`. Room and door passage areas query `CHARACTERS` only. Wall shell bodies use `STATIC_WORLD` and `SUN_OCCLUSION` on one collision body. Existing box shapes stay box shapes. Imported wall meshes use one concave shape with backface collision enabled.
+Character bodies keep `STATIC_WORLD` and add `CHARACTERS`. Their collision masks stay on `STATIC_WORLD`. Room and door passage areas query `CHARACTERS` only. Wall shell bodies use `STATIC_WORLD` and `SUN_OCCLUSION` on one collision body. Existing box shapes stay box shapes. Imported wall meshes use one concave shape with backface collision disabled, preserving the previous one-sided collision behavior.
 
 The script is not an autoload. `app/` and `world/` preload it where needed.
 
@@ -49,13 +49,15 @@ The script is not an autoload. `app/` and `world/` preload it where needed.
 
 - Room and door areas no longer test static walls.
 - Character-to-world and character-to-character collisions keep their existing layer 1 behavior.
+- Every `CharacterBody3D` that should trigger room or door passage areas must include `CHARACTERS` in its collision layer.
 - Sun occlusion and physical wall collision use one body per wall mesh.
 - The layer bits are shared code and stay independent of game state.
 
 ## Risks and follow-up
 
 - A future change to the physics layer layout must update the constants and collision tests together.
-- The T-128 room and door test fixtures must assign the `CHARACTERS` bit to their synthetic `CharacterBody3D` nodes when that branch is integrated.
+- Future room and door test fixtures must assign `STATIC_WORLD | CHARACTERS` to synthetic character bodies.
+- Two-sided shell collision stays out until a headless walk covers every map door and staircase.
 
 ## Rollback
 

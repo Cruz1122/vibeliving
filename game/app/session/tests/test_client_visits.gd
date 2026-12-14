@@ -127,6 +127,19 @@ func _visitor_route_reaches_door_passage(world: Node) -> void:
 		"the visitor route approaches the startup door from outside")
 	_check(route[route.size() - 1].distance_to(inside) < 0.05,
 		"the visitor route carries the client through the startup door passage")
+	var visitor_visit := _visits(&"startup")
+	_check(visitor_visit.spawn(world, true, route.slice(route.size() - 2)),
+		"a visitor starts the final approach to the startup door")
+	if is_instance_valid(visitor_visit.visitor):
+		var visitor := visitor_visit.visitor
+		var reached_door := false
+		visitor.reached_door.connect(func() -> void: reached_door = true)
+		for _frame in 600:
+			if reached_door:
+				break
+			await physics_frame
+		_check(reached_door, "the visiting client reaches the inside of the startup doorway")
+	visitor_visit.clear()
 
 
 func _present_visitor_walks_out_at_day_change(world: Node) -> void:

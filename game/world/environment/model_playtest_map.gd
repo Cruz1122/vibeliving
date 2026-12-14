@@ -1315,7 +1315,7 @@ func _share_wall_collision(mesh: MeshInstance3D) -> void:
 		existing.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
 		for shape_node in existing.get_children():
 			if shape_node is CollisionShape3D and shape_node.shape is ConcavePolygonShape3D:
-				(shape_node.shape as ConcavePolygonShape3D).backface_collision = true
+				(shape_node.shape as ConcavePolygonShape3D).backface_collision = false
 		return
 	var body := StaticBody3D.new()
 	body.name = "ShellCollision"
@@ -1323,7 +1323,7 @@ func _share_wall_collision(mesh: MeshInstance3D) -> void:
 	body.collision_mask = 0
 	var collision := CollisionShape3D.new()
 	var surface := mesh.mesh.create_trimesh_shape()
-	surface.backface_collision = true
+	surface.backface_collision = false
 	collision.shape = surface
 	body.add_child(collision)
 	mesh.add_child(body)
