@@ -37,6 +37,17 @@ var _paced := false
 var _departing := false
 ## The visitor was already present while the visit window was open.
 var _open_seen := false
+var _route_world_id := 0
+var _route_building: Node3D
+var _route_door: Node3D
+var _route_door_id := 0
+var _route_cache_building: Node3D
+var _route_cache_door: Node3D
+var _route_building_transform := Transform3D.IDENTITY
+var _route_door_transform := Transform3D.IDENTITY
+var _cached_route := PackedVector3Array()
+var _depart_hour := INF
+var _route_cache_valid := false
 
 
 static func place_for_stage(stage: StringName) -> StringName:
@@ -122,11 +133,8 @@ func tick(world: Node, current_day: int, hour_float: float) -> String:
 		return ""
 	if hour_float < float(GameClock.WAKE_HOUR) or hour_float >= float(LEAVE_HOUR):
 		return ""
-	var route := _planned_route(world)
-	if route.size() < 2:
-		return ""
-	var depart := float(ARRIVE_HOUR) - _walk_hours(_length(route))
-	if hour_float < depart:
+	var route := _scheduled_route(world)
+	if route.size() < 2 or hour_float < _depart_hour:
 		return ""
 	if not spawn(world, true, route):
 		return ""
@@ -143,14 +151,15 @@ func spawn(
 	var path := route if not route.is_empty() else _planned_route(world)
 	if path.size() < 2:
 		return false
-	dismiss()
+	var entrance := _cached_entrance_door(_building(world))
+	var doorway := _passage_point(entrance)
+	_remove_visitor()
 	var body := Visitor.new()
 	body.name = "ClientVisitor"
 	world.add_child(body)
 	body.walk_to(look, path, client_id, contract_id)
-	var entrance := _entrance_door(_building(world))
-	if entrance != null:
-		body.expect_door(entrance, _passage_point(entrance))
+	if is_instance_valid(entrance):
+		body.expect_door(entrance, doorway)
 	visitor = body
 	_present_day = day
 	_paced = paced
@@ -163,13 +172,50 @@ func _planned_route(world: Node) -> PackedVector3Array:
 		var building := _building(world)
 		if building == null:
 			return PackedVector3Array()
-		return _playtest_path(building)
+		return _playtest_path(building, _cached_entrance_door(building))
 	var door := _entrance(world)
 	if not door.is_finite():
 		return PackedVector3Array()
 	var route := _street_route(world, _street_start(door), door)
 	route.append(door - _building(world).global_basis.z * 0.8)
 	return route
+
+
+func _scheduled_route(world: Node) -> PackedVector3Array:
+	var building := _building(world)
+	if building == null:
+		return PackedVector3Array()
+	var entrance := _cached_entrance_door(building)
+	var building_transform := building.global_transform
+	var door_transform := entrance.global_transform if is_instance_valid(entrance) else Transform3D.IDENTITY
+	var world_id := world.get_instance_id()
+	if not _route_cache_valid or world_id != _route_world_id \
+			or _route_cache_building != building or _route_cache_door != entrance \
+			or building_transform != _route_building_transform \
+			or door_transform != _route_door_transform:
+		_cached_route = _planned_route(world)
+		_depart_hour = float(ARRIVE_HOUR) - _walk_hours(_length(_cached_route)) \
+			if _cached_route.size() >= 2 else INF
+		_route_world_id = world_id
+		_route_cache_building = building
+		_route_cache_door = entrance
+		_route_building_transform = building_transform
+		_route_door_transform = door_transform
+		_route_cache_valid = true
+	return _cached_route
+
+
+func _cached_entrance_door(building: Node3D) -> Node3D:
+	if building == null:
+		return null
+	if not is_instance_valid(_route_building) or _route_building != building:
+		_route_building = building
+		_route_door = _entrance_door(building)
+		_route_door_id = _route_door.get_instance_id() if is_instance_valid(_route_door) else 0
+	elif _route_door_id != 0 and (not is_instance_valid(_route_door) or not building.is_ancestor_of(_route_door)):
+		_route_door = _entrance_door(building)
+		_route_door_id = _route_door.get_instance_id() if is_instance_valid(_route_door) else 0
+	return _route_door if is_instance_valid(_route_door) else null
 
 
 func _length(route: PackedVector3Array) -> float:
@@ -186,6 +232,11 @@ func _walk_hours(length: float) -> float:
 
 
 func dismiss() -> void:
+	_remove_visitor()
+	_reset_route_cache()
+
+
+func _remove_visitor() -> void:
 	_departing = false
 	if is_instance_valid(visitor):
 		visitor.queue_free()
@@ -193,6 +244,20 @@ func dismiss() -> void:
 	_present_day = 0
 	_paced = false
 	_open_seen = false
+
+
+func _reset_route_cache() -> void:
+	_route_world_id = 0
+	_route_building = null
+	_route_door = null
+	_route_door_id = 0
+	_route_cache_building = null
+	_route_cache_door = null
+	_route_building_transform = Transform3D.IDENTITY
+	_route_door_transform = Transform3D.IDENTITY
+	_cached_route = PackedVector3Array()
+	_depart_hour = INF
+	_route_cache_valid = false
 
 
 ## Walks the client out of the building and along the sidewalk, then frees them.
@@ -225,7 +290,7 @@ func exit_goals(world: Node, from: Vector3) -> PackedVector3Array:
 		var building := _building(world)
 		if building == null:
 			return PackedVector3Array([from + Vector3(8.0, 0.0, 0.0)])
-		return _playtest_exit(from, building)
+		return _playtest_exit(from, building, _cached_entrance_door(building))
 	var door := _entrance(world)
 	if not door.is_finite():
 		return PackedVector3Array([from + Vector3(8.0, 0.0, 0.0)])
@@ -284,8 +349,8 @@ func _sidewalk_route(start: Vector3, door: Vector3) -> PackedVector3Array:
 ## Sidewalk between the lamps, then across the lot and through the front door.
 ## She leaves the andén before lining up with the doorway: the lamp sits on that
 ## line at x = ±21, and a turn across the curb drops her on the carriageway.
-func _playtest_path(building: Node3D) -> PackedVector3Array:
-	var passage := _passage_point(_entrance_door(building))
+func _playtest_path(building: Node3D, entrance: Node3D) -> PackedVector3Array:
+	var passage := _passage_point(entrance)
 	if not passage.is_finite():
 		var stand := _playtest_stand(building)
 		var spawn_x := SIDEWALK_SPAWN_X if stand.x >= 0.0 else -SIDEWALK_SPAWN_X
@@ -338,8 +403,8 @@ func _passage_point(door: Node3D) -> Vector3:
 
 
 ## Out through the front door, then a short walk along the sidewalk.
-func _playtest_exit(from: Vector3, building: Node3D) -> PackedVector3Array:
-	var passage := _passage_point(_entrance_door(building))
+func _playtest_exit(from: Vector3, building: Node3D, entrance: Node3D) -> PackedVector3Array:
+	var passage := _passage_point(entrance)
 	var outward := building.global_basis.z
 	outward.y = 0.0
 	if outward.length_squared() < 0.0001:
@@ -407,6 +472,7 @@ func _building(world: Node) -> Node3D:
 
 
 func _clear() -> void:
+	_reset_route_cache()
 	day = 0
 	contract_id = &""
 	client_id = &""
