@@ -197,7 +197,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: §2.3
 - Question: What triggers a change request, how often, and what does a rejection cost?
-- Resolution: A project gets at most one change request. Each day change gives a 25 % chance while the project is between 30 % and 80 % of progress. The request arrives through Crews. It adds 20 % to the required work. The player can negotiate it in a normal meeting: a win adds 25 % to the price and a loss adds nothing. The player can also reject it, which keeps the conditions and gives esteem -3. The introduction contract and the days before El Aserrador unlocks have no change requests.
+- Resolution: A project gets at most one change request. Each day change gives a 25 % chance while the project is between 30 % and 80 % of progress. The request arrives through Crews. It adds 20 % to the required work. The player can negotiate it in a normal meeting: a win adds 25 % to the price and a loss adds nothing but lowers esteem by 1. The player can also reject it, which keeps the conditions and gives esteem -3. The introduction contract and the days before El Aserrador unlocks have no change requests.
 - Reason: One request per project keeps the event meaningful with a catalog of 30. The meeting reuses the phrase of the GDD about extra features at an extra price.
 - Affects: CON-015
 

@@ -28,6 +28,7 @@ provisional employee rates, experience and quality values (#166).
 
 | Member | Returns | Notes |
 |---|---|---|
+| `use_event_effects(ai_outage, employee_absent)` | | Callables from the events module (`EventEffects` wires them). An outage works every station at the contingency factor with no tool quality bonus; an absent employee adds no work, is idle and cannot take a project, but is still paid. |
 | `add_player_station(station_id, room_id) -> bool` | `true` when placed | The player's station: level I, first renewal 5 days later (day 6 in a new game), never free for a hire. |
 | `add_station(station_id, room_id) -> bool` | `true` when placed | A bought and placed staff station. No tool (contingency) until `change_tool`. |
 | `change_tool(station_id, tier: int) -> bool` | `true` when bought | `tier` 1 to 4 is level I to IV. Charges the full price and restarts the 5 days. Rejects the current tier and tiers locked by the stage. |
@@ -122,8 +123,9 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
 6. **Distraction.** Each unobserved working hour rolls
    `0.2 + 0.6 × (ScrollTok dependence − discipline)`, plus `0.3` while dopamine
    is below 25. The player walking within a few horizontal metres on the same
-   floor ends it (EMP-015, EMP-016). Entering the room alone is not enough, and
-   a boss on another floor never triggers it.
+   floor ends it (EMP-015, EMP-016). Entering the room alone is not enough: the
+   employee stays distracted, at the distracted output factor, until
+   `startle_employee` runs at proximity. A boss on another floor never triggers it.
 7. **Resignation.** From the second day in a row that ends with a negative
    balance, the last hire resigns, one per day. The project keeps its work and
    the station is free.
@@ -135,9 +137,15 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    worked hour (OQ-39).
 9. **Experience (#166).** Grows by `experience_per_hour` for each hour actually
    worked. An idle or unassigned employee gains none (EMP-011).
-10. **Daily quality (#166).** At the day close each assigned employee changes
-    its project once: −2 after a day with more than half the shift distracted or
-    with stress at 70 or more; +1 for a calm senior; otherwise 0 (OQ-38).
+10. **Daily quality (#166).** At the day close each employee's step is judged
+    once for the whole day: −2 after a day with more than half the shift
+    distracted or with stress at 70 or more; +1 for a calm senior; otherwise 0
+    (OQ-38). The step is split across the projects the employee worked on that
+    day, in proportion to the hours on each, so reassigning or unassigning
+    mid-day neither moves the effect to the new project nor erases it. A project
+    with no hours takes nothing. `EmployeeState.project_hours` holds the split;
+    it is saved as an optional `project_hours` field and a v1.0.0 record
+    without it assigns the saved shift to the assigned project.
     A late contract rejects the delta because `ContractsState` only changes
     quality on active or ready contracts.
 
@@ -165,9 +173,11 @@ Call `company.add_station(id, room)` once a bought station is placed (#128,
 ## Limitations
 
 - Computers per station are not modeled: the equipment factor is 1.0.
-- A late contract receives no work because `ContractsState.add_work` only
-  accepts active contracts; its assigned employees still get the late-project
-  stress and the day-close quality delta is rejected by the contract state.
+- A late contract still receives work (`ContractsState.add_work` accepts
+  active and late contracts, X-D2) so it can be delivered; its assigned
+  employees get the late-project stress (+3 an hour). The day-close quality
+  delta and the tier bonus are rejected by the contract state for late
+  contracts.
 - Stress resignation (EMP-017) is not implemented yet: the bars feed
   automation and daily quality, not resignations.
 - Coordination and acquisition reuse the two intermediate presets; no new

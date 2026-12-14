@@ -46,9 +46,9 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 
 ### 2.1 Telling the player apart from NPCs
 
-`WorldInteractable.PLAYER_GROUP` (`&"player"`) is the group the first-person body joins on `_ready`. Employees, clients and pedestrians are `CharacterBody3D` too, so a world prop that reacts to the body itself must test the group, never the class: a door counts only the player's body in its passage (T-325, A20-010), and an NPC walking through never opens, closes or blocks it.
+`WorldInteractable.PLAYER_GROUP` (`&"player"`) is the group the first-person body joins on `_ready`. Employees, clients and pedestrians are `CharacterBody3D` too, so a world prop that reacts to the body itself must test the group, never the class: a door counts only the player's body in its passage (T-325, A20-010), and an NPC walking through never opens, closes or blocks it. The same group test applies to office room volumes (`player_entered_room` / `player_left_room`), the canyon kill plane (only the player returns to the mounting world's `Spawn`) and a hinged leaf's sweep (T-128).
 
-Hinged doors keep their two prompts in `game/world/environment/model_playtest_door.gd`: `"Abrir o cerrar puerta"` normally, `"Sal del marco para cerrar"` while the door is open and the player stands in its passage, so a door that refuses to close says why. A locked door shows its purchase prompt instead of both.
+Hinged doors keep their two prompts in `game/world/environment/model_playtest_door.gd`: `"Abrir o cerrar puerta"` normally, `"Sal del marco para cerrar"` while the door is open and the player stands in its passage, so a door that refuses to close says why. A locked door shows its purchase prompt instead of both. A hinged door never starts swinging through the player: while the player stands in a leaf's sweep it refuses to move, and `"Apártate de la puerta"` shows for 1.5 s. A door that `open_for_staff()` opened closes again `STAFF_CLOSE_DELAY` (1.5 s) after the last call, once the player is out of the passage and the sweep; a door the player opened stays as the player left it.
 
 ### 3. First-person controller inputs (`FpsController` in `game/app/player/fps_controller.gd`)
 
@@ -181,6 +181,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | 2026-11-16 | Initial contract proposal for FPS controller and generic 3D world interaction (`#32`). | TBD (branch `docs/32-fps-controller-and-interaction-contract`) | Pending `@juanDiegoR63` (R3), `@GuzGuz0208` (R4) |
 | 2026-12-13 | Align contract with shipped API (`approved` status, `0.001` mouse sensitivity, run/jump/use_item, sit/bed/look/FOV APIs, bounded ray re-cast, per-target `interaction_max_distance`, and `clear_interaction_exceptions`). | `fix/t-119-interaction-ray-reach` | R1 (`@Cruz1122`) |
 | 2026-12-13 | A missing `prompt_text` no longer falls back to the id (warns once per id and hides the prompt); adds `PLAYER_GROUP` and the blocked-door prompt rule. | P-32 T-325 | Pending R3, R4 |
+| 2026-12-14 | Rooms, the kill plane and the hinged-door sweep test `PLAYER_GROUP`; staff-opened doors close again; adds the sweep refusal prompt. | P-16 T-128 | Pending R3 |
 
 ## Hold interactions
 

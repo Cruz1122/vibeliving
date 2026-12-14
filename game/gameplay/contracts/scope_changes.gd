@@ -13,7 +13,8 @@ extends RefCounted
 ## Answers:
 ## - Accept: +20 % work required on that project.
 ## - Negotiate: the app runs a normal meeting and reports its result with
-##   [method resolve_negotiation]. A win adds +25 % price; a loss changes nothing.
+##   [method resolve_negotiation]. A win adds +25 % price; a loss lowers the
+##   client's esteem by 1 (BAL-D8).
 ## - Reject: the conditions stay as they are and the client loses 3 esteem.
 ##
 ## Every answer is applied once and only to its project.
@@ -43,6 +44,9 @@ const FINAL_STATES: Array[StringName] = [STATE_ACCEPTED, STATE_REJECTED]
 const WORK_PERCENT: int = 20
 const PRICE_PERCENT: int = 25
 const ESTEEM_COST: int = 3
+## Esteem a lost negotiation costs (BAL-D8): small, so negotiating is not free
+## but still cheaper than a plain reject.
+const LOSS_ESTEEM_COST: float = 1.0
 
 ## Contract data marks exactly one introduction contract. R1 may override this
 ## list with the catalog's id when it assembles the module.
@@ -52,6 +56,7 @@ const DEFAULT_CONFIG: Dictionary = {
 	"min_progress": 0.30,
 	"max_progress": 0.80,
 	"intro_contract_ids": DEFAULT_INTRO_CONTRACT_IDS,
+	"loss_esteem_cost": LOSS_ESTEEM_COST,
 }
 const WARNING_PREFIX: String = "ScopeChanges"
 const EMPTY_ID: StringName = &""
@@ -95,6 +100,7 @@ func _init(contracts: ContractsState, config: Dictionary = {}, roll: Callable = 
 	else:
 		_roll = _roll_with_rng
 	_is_configured = _parse_intro_ids() and _validate_config()
+	_contracts.contract_status_changed.connect(_on_contract_status_changed)
 
 
 ## True when the injected config passed validation.
@@ -192,8 +198,8 @@ func begin_negotiation(request_id: StringName) -> bool:
 
 ## Resolves a negotiating request. A won meeting applies the scope change
 ## (+20 % work) and adds +25 % price (OQ-12); a lost meeting changes no
-## condition and rejects it. A lost negotiation is not a player rejection, so
-## it costs no esteem.
+## condition, rejects it and lowers the client's esteem by the configured loss
+## cost (BAL-D8), smaller than a plain reject.
 func resolve_negotiation(request_id: StringName, won: bool) -> bool:
 	var request: ScopeChangeRequest = _requests.get(request_id)
 	if request == null or request.get_state() != STATE_NEGOTIATING:
@@ -212,7 +218,21 @@ func resolve_negotiation(request_id: StringName, won: bool) -> bool:
 			return false
 		_answer(request, STATE_ACCEPTED)
 	else:
+		var client_id: StringName = request.get_client_id()
+		if client_id != EMPTY_ID:
+			_contracts.get_clients().adjust_esteem(client_id, -float(_config["loss_esteem_cost"]))
 		_answer(request, STATE_REJECTED)
+	return true
+
+
+## Returns a negotiating request to pending. The visitor left without a meeting,
+## so the player can accept, negotiate or reject it again. Returns false for an
+## unknown request or one that is not negotiating.
+func cancel_negotiation(request_id: StringName) -> bool:
+	var request: ScopeChangeRequest = _requests.get(request_id)
+	if request == null or request.get_state() != STATE_NEGOTIATING:
+		return false
+	request._set_state(STATE_PENDING)
 	return true
 
 
@@ -320,6 +340,22 @@ func _require_pending(request_id: StringName) -> ScopeChangeRequest:
 func _answer(request: ScopeChangeRequest, state: StringName) -> void:
 	request._set_state(state)
 	request_answered.emit(request.get_id(), state)
+
+
+## A project that ended (delivered, lost or cancelled) withdraws its still-open
+## requests: the client no longer wants a change on a finished project. Closing
+## costs no esteem, unlike an explicit reject.
+func _on_contract_status_changed(contract_id: StringName, status: StringName) -> void:
+	if status != ContractsState.STATUS_DELIVERED \
+			and status != ContractsState.STATUS_LOST \
+			and status != ContractsState.STATUS_CANCELLED:
+		return
+	for request_id: StringName in _order:
+		var request: ScopeChangeRequest = _requests[request_id]
+		if request.get_contract_id() != contract_id:
+			continue
+		if request.get_state() == STATE_PENDING or request.get_state() == STATE_NEGOTIATING:
+			_answer(request, STATE_REJECTED)
 
 
 func _roll_with_rng(chance: float) -> bool:

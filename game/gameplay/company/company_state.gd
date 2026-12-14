@@ -134,6 +134,11 @@ var _pay_boxes: Dictionary = {}
 var _deposit_serial := 0
 var _ready_workstations: Dictionary = {}
 var _daily_boost_until: Dictionary[StringName, float] = {}
+## `func() -> bool`: an AI outage is active (every station works at the
+## contingency factor). Injected by the events wiring; empty means never.
+var _ai_outage: Callable = Callable()
+## `func(employee_id: StringName) -> bool`: the employee is absent today.
+var _employee_absent: Callable = Callable()
 const OFFICE_LIMITS := {&"startup": 10, &"enterprise": 25}
 ## Employee id -> EmployeeState, in hire order.
 var _employees: Dictionary[StringName, EmployeeState] = {}
@@ -217,6 +222,15 @@ func change_tool(station_id: StringName, tier: int) -> bool:
 func get_tool_tier(station_id: StringName) -> int:
 	var legacy_tier: int = _stations.get(station_id, {}).get("tier", -1)
 	return int(_billing.call("get_tool_tier", station_id, legacy_tier)) if _billing != null else legacy_tier
+
+
+## Connects the unexpected events to staff work. During an AI outage every
+## station works at the contingency factor and earns no tool quality bonus; an
+## absent employee adds no work, is idle and cannot take a project, but is still
+## paid. Passing invalid callables removes the effects.
+func use_event_effects(ai_outage: Callable, employee_absent: Callable) -> void:
+	_ai_outage = ai_outage
+	_employee_absent = employee_absent
 
 
 func use_office_billing(billing: Object) -> void:
@@ -315,6 +329,8 @@ func _office_stage(station_id: StringName) -> StringName:
 
 
 func _employee_can_work(employee: EmployeeState) -> bool:
+	if _employee_absent.is_valid() and _employee_absent.call(_employee_id(employee)):
+		return false
 	if not _physical_offices:
 		return true
 	var room: String = _ready_workstations.get(employee.station_id, "")
@@ -489,6 +505,8 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 		return _warn("unknown employee '%s'" % employee_id)
 	if project_id != NONE and not employee.is_development():
 		return _warn("employee '%s' has a non-development role" % employee_id)
+	if project_id != NONE and _employee_absent.is_valid() and _employee_absent.call(employee_id):
+		return _warn("employee '%s' is absent today" % employee_id)
 	if project_id != NONE and not _contracts.needs_development(project_id):
 		return _warn("project '%s' has no pending development" % project_id)
 	employee.project_id = project_id
@@ -598,10 +616,10 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	if tier < CONTINGENCY_TIER or tier >= TOOL_TIERS.size():
 		return -1.0
 	var state_factor: float = FACTOR_UNOBSERVED
-	if _is_observed(employee):
-		state_factor = FACTOR_OBSERVED
-	elif employee.distracted:
+	if employee.distracted:
 		state_factor = FACTOR_DISTRACTED
+	elif _is_observed(employee):
+		state_factor = FACTOR_OBSERVED
 	elif employee.scrolltok >= 0.8:
 		state_factor = FACTOR_HIGH_DEPENDENCY
 	var rate: float = employee.work_units_per_hour * TOOL_TIERS[tier].work_factor \
@@ -727,9 +745,8 @@ func set_distraction_roll(roll: Callable) -> void:
 
 ## Processes `GameClock.hour_changed(hour)`: the hour that ends at [param hour]
 ## elapsed. Each employee inside the workday, with a tool at the station and an
-## active project, adds that hour's work to the project (EMP-009). Late
-## projects add stress but cannot receive work because [ContractsState] only
-## accepts work on active contracts.
+## active or late project, adds that hour's work to the project (EMP-009); a late
+## project also adds the late-project stress.
 func advance_hour(hour: int) -> void:
 	if hour < 0 or hour >= HOURS_PER_DAY:
 		_warn("hour must be 0 to 23, got %d" % hour)
@@ -947,14 +964,15 @@ func _resolve_resignation() -> void:
 	employee_resigned.emit(employee_id)
 
 
-## One quality step per assigned employee at the day close (OQ-38): -2 after a
-## mostly distracted or stressed day, +1 for a calm senior. Late contracts
-## reject the delta, because #123 only changes quality on active or ready ones.
+## One quality step per employee at the day close (OQ-38): -2 after a mostly
+## distracted or stressed day, +1 for a calm senior. The step is split across the
+## projects worked on today by hours, so reassigning or unassigning an employee
+## neither moves nor erases it. Late contracts reject the delta, because
+## [ContractsState] only changes quality on active or ready ones.
 func _apply_daily_quality(employee: EmployeeState) -> void:
-	var delta: float = employee.get_daily_quality_delta(_vitals_config)
-	if is_zero_approx(delta):
-		return
-	_contracts.apply_quality_delta(employee.project_id, delta)
+	var deltas: Dictionary[StringName, float] = employee.get_daily_quality_deltas(_vitals_config)
+	for project_id: StringName in deltas:
+		_contracts.apply_quality_delta(project_id, deltas[project_id])
 
 
 func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MINUTES_PER_HOUR) -> void:
@@ -975,23 +993,27 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	if not _can_produce(employee):
 		if _physical_offices:
 			_update_distraction(employee, _minute - elapsed_minutes)
+		# A late project with nothing left to build (or no paid tool) still
+		# weighs on the assigned employee, though no work is added.
 		if late_project:
 			employee.finish_work_hour(_vitals_config, false, true, hours)
 		return
 	var factor: float = FACTOR_OBSERVED
-	var was_distracted: bool = false
 	_update_distraction(employee, _minute - elapsed_minutes)
-	if not _is_observed(employee):
-		was_distracted = employee.distracted
-		factor = FACTOR_DISTRACTED if was_distracted else (FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED)
+	var was_distracted: bool = employee.distracted
+	if was_distracted:
+		factor = FACTOR_DISTRACTED
+	elif not _is_observed(employee):
+		factor = FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED
 	var tier: int = get_tool_tier(employee.station_id)
-	var tool: ToolTierData = TOOL_TIERS[tier]
+	var outage: bool = _ai_outage.is_valid() and _ai_outage.call()
+	var tool: ToolTierData = TOOL_TIERS[CONTINGENCY_TIER if outage else tier]
 	var multiplier: float = employee.get_productivity_multiplier(_vitals_config)
 	var boost_hours := clampf(_daily_boost_until.get(id, 0.0) - start, 0.0, stop - start) / MINUTES_PER_HOUR
 	var productive_hours := hours + boost_hours * (DAILY_BOOST_FACTOR - 1.0)
 	var work: float = productive_hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
 		* _productivity_factor(employee) * _level_work_factor(employee) * factor * multiplier
-	if _physical_offices and not was_distracted and tier > BASE_TIER and work > 0.0:
+	if _physical_offices and not was_distracted and not outage and tier > BASE_TIER and work > 0.0:
 		var accepted_fraction: float = minf(1.0, _contracts.get_remaining_work(employee.project_id) / work)
 		_contracts.apply_quality_delta(employee.project_id,
 			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee) * _level_work_factor(employee))
@@ -1006,15 +1028,15 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 ## units and have no assigned project (OQ-37).
 func _work_non_development(employee: EmployeeState, hours: float, interval_start: float) -> void:
 	_update_distraction(employee, interval_start)
-	var was_distracted: bool = employee.distracted and not _is_observed(employee)
-	employee.finish_work_hour(_vitals_config, was_distracted, false, hours)
+	employee.finish_work_hour(_vitals_config, employee.distracted, false, hours)
 
 
 func _update_distraction(employee: EmployeeState, interval_start: float) -> void:
 	var hour: int = floori(interval_start / MINUTES_PER_HOUR)
 	if _is_observed(employee):
+		# Room observation never clears a distraction: only the proximity
+		# startle does (EMP-015, EMP-016).
 		employee.distraction_hour = hour
-		employee.distracted = false
 		return
 	if employee.distraction_hour == hour:
 		return
