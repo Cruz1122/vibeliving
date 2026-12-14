@@ -15,6 +15,12 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_range(0.0, 2.0, 0.05) var transition_duration: float = 0.25
 ## Size of the percentage drawn inside each bar.
 @export_range(10, 40, 1) var percent_font_size: int = 24
+## Name and percentage of a compact HUD bar (UX-D7): shown for this many seconds after
+## its value moved by [member bar_labels_change], while the inventory is open, or always
+## by option. # PROVISIONAL (R5: label timing)
+@export_range(0.5, 10.0, 0.5) var bar_labels_seconds: float = 4.0
+@export_range(0.01, 0.5, 0.01) var bar_labels_change: float = 0.10
+@export_range(10, 24, 1) var bar_labels_font_size: int = 16
 ## Turns off every moving effect (dopamine iridescence, aurora flow, waves,
 ## stress pulse, eyelids, dopamine flash at 100 %, rumination shine, sparkles,
 ## spinning models).
