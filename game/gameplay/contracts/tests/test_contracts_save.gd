@@ -32,6 +32,7 @@ var _emissions: int = 0
 func _initialize() -> void:
 	_test_every_status_round_trips()
 	_test_a_negotiation_that_ended_round_trips()
+	_test_a_v1_0_0_record_without_a_deadline_hour_loads()
 	_test_restored_contracts_never_pay_twice()
 	_test_contracts_restore_is_idempotent_and_detached()
 	_test_malformed_contract_sections_are_rejected()
@@ -140,6 +141,35 @@ func _test_a_negotiation_that_ended_round_trips() -> void:
 		_check(restored.get_status(ACTIVE_ID) == ending, "the %s negotiation comes back %s" % [ending, ending])
 		_check(restored.get_status(READY_ID) == &"negotiation", "a pending negotiation next to it comes back")
 		_check(restored.to_save() == saved, "the restored section equals the saved one")
+		_check(restored.get_deadline_hour(ACTIVE_ID) == -1 and restored.get_deadline_day(ACTIVE_ID) == -1,
+			"an ended negotiation has no deadline day or hour")
+		if ending == &"cancelled":
+			_check(restored.get_accepted_day(ACTIVE_ID) == -1, "a cancelled negotiation is no longer accepted")
+## v1.0.0 saved deadlines by day only. Such a record loads and its deadline hour
+## is the end of that workday (04:00), which is what the day-granular deadline
+## meant, so a loaded game behaves as it did before.
+func _test_a_v1_0_0_record_without_a_deadline_hour_loads() -> void:
+	var current: Dictionary = _played_contracts(EconomyStateScript.new()).to_save()
+	var legacy: Dictionary = current.duplicate(true)
+	for id: StringName in legacy["contracts"]:
+		_check(legacy["contracts"][id].has("deadline_hour"), "%s saves its deadline hour" % id)
+		legacy["contracts"][id].erase("deadline_hour")
+	var restored: ContractsState = _watched_contracts()
+	_check(restored.from_save(legacy), "a section whose records have no deadline_hour loads")
+	_check(restored.get_deadline_hour(LATE_ID) == 44, "a day-2 deadline becomes 04:00 of day 2 (hour 44)")
+	_check(restored.get_deadline_hour(OFFER_ID) == -1, "an offer without a deadline keeps none")
+	_check(restored.get_deadline_day(ACTIVE_ID) == original_deadline_day(current, ACTIVE_ID), "the deadline day is unchanged")
+	_check(restored.to_save() == current, "the migrated section equals the current one")
+	var tampered: Dictionary = current.duplicate(true)
+	tampered["contracts"][ACTIVE_ID]["deadline_hour"] = 5
+	_check(not _watched_contracts().from_save(tampered), "a deadline hour that disagrees with its day is rejected")
+	var float_hour: Dictionary = current.duplicate(true)
+	float_hour["contracts"][ACTIVE_ID]["deadline_hour"] = 68.0
+	_check(not _watched_contracts().from_save(float_hour), "a float deadline hour is rejected")
+
+
+func original_deadline_day(section: Dictionary, id: StringName) -> int:
+	return int(section["contracts"][id]["deadline_day"])
 
 
 func _test_restored_contracts_never_pay_twice() -> void:

@@ -96,10 +96,6 @@ const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
 const SCROLLTOK_FOCUS_SECONDS := 16.0
-## The game day runs 08:00 to 04:00 of the next calendar day (OQ-33).
-const GAME_DAY_START_HOUR := 8
-const GAME_DAY_END_HOUR := 28
-const GAME_DAY_HOURS := 20
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
 enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX, MISSION_BRIEFING }
@@ -4484,6 +4480,7 @@ func _on_hour_changed(hour: int) -> void:
 	_advance_client_visit()
 	consumables.advance_game_hours(1.0)
 	events.advance_hour(hour)
+	contracts.advance_hour(session.clock.get_day(), hour)
 	var late := not contracts.get_ids_with_status(ContractsState.STATUS_LATE).is_empty()
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 	_sync_deadline_hours(hour)
@@ -4505,16 +4502,14 @@ func _run_office_operations() -> void:
 
 ## Feeds the phone the hours left on every contract it shows, so its deadline
 ## warning (and the stress of 19_state_modifiers.md section 1) can fire. A contract
-## is late after its deadline day, and a game day runs from 08:00 to 04:00.
+## is late once the clock passes its deadline hour.
 func _sync_deadline_hours(hour: int) -> void:
-	var day_hour := hour if hour >= GAME_DAY_START_HOUR else hour + 24
 	var day := session.clock.get_day()
 	for shown: Dictionary in _phone.get_contracts():
 		var id: StringName = shown["id"]
 		if contracts.get_status(id) not in [ContractsState.STATUS_ACTIVE, ContractsState.STATUS_READY]:
 			continue
-		var hours_left := (contracts.get_deadline_day(id) - day) * GAME_DAY_HOURS + (GAME_DAY_END_HOUR - day_hour)
-		_phone.set_contract_hours_left(id, float(hours_left))
+		_phone.set_contract_hours_left(id, float(contracts.get_hours_until_deadline(id, day, hour)))
 
 
 func _on_staff_project_finished(project: StringName, employee: StringName) -> void:
@@ -4853,7 +4848,14 @@ func _on_delivered(id: StringName, amount: int) -> void:
 
 
 func _deadline(id: StringName) -> String:
-	return "Día %d" % contracts.get_deadline_day(id)
+	if contracts.get_deadline_hour(id) < 0:
+		return "Día %d" % contracts.get_deadline_day(id)
+	var clock_hour: int = (ContractsState.DAY_START_HOUR + contracts.get_deadline_hour(id)) % ContractsState.HOURS_PER_DAY
+	var day := contracts.get_deadline_day(id)
+	# A deadline that ends the workday (04:00) reads as the day alone.
+	if clock_hour == GameClock.LOCK_HOUR:
+		return "Día %d" % day
+	return "Día %d, %02d:00" % [day, clock_hour]
 
 
 func _staff_uses_computer(employee: Dictionary) -> bool:
