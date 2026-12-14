@@ -67,25 +67,36 @@ func _run() -> void:
 func _check_vendor(world: Node3D, shop_id: StringName, entry: Dictionary) -> void:
 	var interior := world.get_node_or_null(entry["interior"]) as Node3D
 	var clerk := interior.get_node_or_null(^"ShopClerk") as Node3D if interior != null else null
+	var player := world.get_tree().get_first_node_in_group(&"player") as Node3D
+	var saved_position := player.global_position if player != null else Vector3.ZERO
+	if player != null and interior != null:
+		# Stand inside the shop so per-building interior culling exposes its vendor,
+		# matching real play instead of inspecting Ntronix from inside the house.
+		player.global_position = interior.to_global(Vector3(0.0, 0.05, 1.0))
+		if world.has_method(&"refresh_interior_culling"):
+			world.call(&"refresh_interior_culling")
 	_check(clerk != null and clerk.is_visible_in_tree(), "%s has a visible vendor" % shop_id)
-	if clerk == null:
-		return
-	var profile: VendorProfileData = null
-	for vendor: VendorProfileData in CATALOG.vendors:
-		if vendor.shop_id == entry["shop"]:
-			profile = vendor
-	_check(profile != null and clerk.get_meta(&"vendor_id", &"") == profile.id
-		and clerk.get_meta(&"display_name", "") == profile.display_name,
-		"%s is attended by its catalog vendor (%s)" % [shop_id, clerk.get_meta(&"display_name", "?")])
-	var meshes := clerk.find_children("*", "MeshInstance3D", true, false).filter(
-		func(mesh: MeshInstance3D) -> bool: return mesh.is_visible_in_tree())
-	_check(meshes.size() >= 4, "%s vendor keeps its body and clothes after batching" % shop_id)
-	var attention := clerk.get_node_or_null(^"Attention")
-	_check(attention != null and attention.has_method(&"hold_for_conversation"),
-		"%s vendor turns toward the player while talking" % shop_id)
-	var counter := interior.get_node_or_null(entry["counter"]) as Node3D
-	_check(counter != null and clerk.position.distance_to(counter.position) < 1.5,
-		"%s vendor stands at the counter" % shop_id)
+	if clerk != null:
+		var profile: VendorProfileData = null
+		for vendor: VendorProfileData in CATALOG.vendors:
+			if vendor.shop_id == entry["shop"]:
+				profile = vendor
+		_check(profile != null and clerk.get_meta(&"vendor_id", &"") == profile.id
+			and clerk.get_meta(&"display_name", "") == profile.display_name,
+			"%s is attended by its catalog vendor (%s)" % [shop_id, clerk.get_meta(&"display_name", "?")])
+		var meshes := clerk.find_children("*", "MeshInstance3D", true, false).filter(
+			func(mesh: MeshInstance3D) -> bool: return mesh.is_visible_in_tree())
+		_check(meshes.size() >= 4, "%s vendor keeps its body and clothes after batching" % shop_id)
+		var attention := clerk.get_node_or_null(^"Attention")
+		_check(attention != null and attention.has_method(&"hold_for_conversation"),
+			"%s vendor turns toward the player while talking" % shop_id)
+		var counter := interior.get_node_or_null(entry["counter"]) as Node3D
+		_check(counter != null and clerk.position.distance_to(counter.position) < 1.5,
+			"%s vendor stands at the counter" % shop_id)
+	if player != null:
+		player.global_position = saved_position
+		if world.has_method(&"refresh_interior_culling"):
+			world.call(&"refresh_interior_culling")
 
 
 func _check(condition: bool, message: String) -> void:
