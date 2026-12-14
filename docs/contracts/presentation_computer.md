@@ -29,7 +29,7 @@ The vibecoding screen **displays** the dashboard the player is building ("Torre 
 | Root node type | `Control`, full rect. The monitor inside keeps a logical size of **1600 × 1000 px** (16:10), centered over a dimmed backdrop. `# PROVISIONAL (R5: screen size)` |
 | Placement | 2D overlay shown by R1 while the player uses the station. In a 1600 × 1000 `SubViewport` the monitor fills it (#20). |
 | Dependencies required to open | None. Opens standalone with tool level `0`, no contract, no zone and no session. |
-| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt (`attempt` action). **Right click** (`interact`) or **Escape** asks to leave. `# PROVISIONAL (R5: leave key, OQ-16)` |
+| Player input | **Enter** (main or numpad, without Alt/Ctrl/Meta) is the attempt (`attempt` action). **E** (`interact`) or **Escape** asks to leave; a leave key pressed in the same frame the screen appears is ignored, so the key that opened it cannot close it. Right click is not bound. `# PROVISIONAL (R5: leave key, OQ-16)` |
 
 ### Tool levels (canonical)
 
@@ -58,8 +58,8 @@ All methods only change what is shown. Setters may be called before the node is 
 | `show_attempt_result(hit: bool) -> void` | R1 (from R2 `attempt_resolved`) | Paints the result of the last attempt (text, mark, flash) and emits the sound hook. Ignored while hidden. May be called inside `attempt_requested`. |
 | `set_progress(value: float) -> void` | R1 (from R2) | Work done on the contract, `0.0`–`1.0`. Also assembles the dashboard. |
 | `set_quality(value: float) -> void` | R1 (from R2) | Quality of the contract, `0.0`–`1.0` (R1 divides the 0–100 value). Independent of progress. |
-| `set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void` | R1 (from R2) | Active contract shown in the header. `deadline_label` comes formatted. |
-| `clear_contract() -> void` | R1 | No active contract: values hidden, empty dashboard, session closed, and the screen explains that there is no project. |
+| `set_contract(contract_id: StringName, client_name: String, title: String, deadline_label: String) -> void` | R1 (from R2) | Active contract shown in the header. `deadline_label` comes formatted. A different non-empty id than the current one resets progress to 0 and quality to unknown (-1); send `set_progress`/`set_quality` after it. |
+| `clear_contract() -> void` | R1 | No active contract: values hidden, empty dashboard, session closed, title, deadline, progress and quality reset, and the screen explains that there is no project. |
 | `set_tool_level(level: int) -> void` | R1 (from R2) | Changes the look. Clamped to `0`–`3`. Repaints the same nodes: it does not rebuild the scene and does not touch the session (indicator, attempt of the crossing, mark, feedback), the values or the contract. A `SubViewport` showing the screen keeps the same texture object. In contingency R1 sends `0`. |
 | `get_zone() -> Vector2` (received zone, cut at the ends; not the slide nor the elucubration bar), `get_decoy_zone() -> Vector2` (received decoy, zero length without one), `is_elucubration_active()`, `get_progress()`, `get_quality()` (`-1.0` before the first value), `get_contract_id()`, `get_tool_level()`, `get_feedback()` (`&""`, `&"pending"`, `&"hit"`, `&"miss"`), `is_session_running()`, `is_progress_blocked()` | Tests, R1 diagnostics | Last accepted values. |
 
