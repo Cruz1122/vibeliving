@@ -107,7 +107,7 @@ func _test_options_reach_preferences() -> void:
 	_check(reloaded.read(&"fullscreen") == true, "Gráficos stores fullscreen")
 	_check(reloaded.read(&"vsync") == false, "Gráficos stores vsync off")
 	_check(reloaded.read(&"subtitles") == false, "Accesibilidad stores the subtitles")
-	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Animaciones off as reduce_motion true")
+	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Reducir efectos visuales on as reduce_motion true")
 	_check(reloaded.read(&"msaa") == 3, "Gráficos stores the MSAA level")
 	_check(is_equal_approx(reloaded.read(&"shadow_distance"), 95.0), "Gráficos stores the shadow distance")
 	_check(reloaded.read(&"shadow_quality") == 2, "Gráficos stores the shadow quality")

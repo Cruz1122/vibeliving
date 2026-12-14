@@ -6,7 +6,7 @@ Con un celular equipado, **F** en la vista previa (en la partida, **E**) lo acer
 
 Mantén pulsado **E** en la partida (**F** en la vista previa) con SpeedMin o un vapeador para prolongar el gesto. Al soltar, el objeto baja. Una inhalación más larga produce una nube más grande al exhalar.
 
-Los sonidos de las papas, la lata, el vapeo, la caja y el mando se sintetizaron para el proyecto. En la partida, **E** usa las papas, SpeedMin o el vapeador comprado que tengas seleccionado en la barra rápida. Colocar una estación en una ranura de oficina reproduce la animación de la caja. Al comprar la Waste Station en Ntronix, aparece sobre el mueble de la casa. Acércate y pulsa **clic derecho** para tomar el mando y elegir un juego.
+Los sonidos de las papas, la lata, el vapeo, la caja y el mando se sintetizaron para el proyecto. En la partida, **E** usa las papas, SpeedMin o el vapeador comprado que tengas seleccionado en la barra rápida. Colocar una estación en una ranura de oficina reproduce la animación de la caja. Al comprar la Waste Station en Ntronix, aparece sobre el mueble de la casa. Acércate y pulsa **E** para tomar el mando y elegir un juego.
 
 La primera vez que usas las papas, la bolsa se deforma al tirar del sello y se abre al desprenderse la tira. La mano derecha recoge tres papas desde arriba y se las lleva a la boca. Si cambias de objeto y vuelves a las papas, la bolsa sigue abierta durante la sesión de prueba.
 

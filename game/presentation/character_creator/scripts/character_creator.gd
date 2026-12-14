@@ -45,9 +45,9 @@ const HAIR_COLORS: Array[Dictionary] = [
 	{"name": "Morado", "swatch": Color(0.56, 0.32, 0.85), "color": Color(0.56, 0.32, 0.85)},
 	{"name": "Azul", "swatch": Color(0.22, 0.58, 0.88), "color": Color(0.22, 0.58, 0.88)},
 ]
-const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Inferior", "shoes": "Calzado", "glasses": "Lentes", "skin": "Piel"}
+const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas", "skin": "Piel"}
 ## Rows of the in-world wardrobe (open_wardrobe), top to bottom.
-const WARDROBE_ROWS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatillas", "glasses": "Gafas"}
+const WARDROBE_ROWS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas"}
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0

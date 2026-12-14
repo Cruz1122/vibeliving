@@ -126,7 +126,7 @@ icons = PackedStringArray("sound", "pad", "display", "access")
 label_size = 22
 vertical_wrap = false
 tints = Array[Color]([Color(0.184, 0.502, 0.929, 1), Color(1, 0.776, 0.161, 1), Color(0.635, 0.349, 0.969, 1), Color(1, 0.435, 0.682, 1)])
-details = PackedStringArray("Volumen general, música y avisos.", "Ratón, eje Y y cambiar teclas o botones del mando.", "Calidad, sombras, pantalla completa y V-Sync.", "Subtítulos y animaciones.")
+details = PackedStringArray("Volumen general, música y avisos.", "Ratón, eje Y y cambiar teclas o botones del mando.", "Calidad, sombras, pantalla completa y V-Sync.", "Subtítulos y reducción de efectos visuales.")
 caption_size = 48
 detail_size = 22
 
@@ -587,7 +587,7 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 24
 toggle_mode = true
 alignment = 0
-text = "Animaciones: Sí"
+text = "Reducir efectos visuales: No"
 script = ExtResource("6_button")
 neutral = true
 
