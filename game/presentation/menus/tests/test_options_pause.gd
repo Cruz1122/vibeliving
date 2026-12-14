@@ -30,12 +30,20 @@ const GRAPHICS_INTENTS: Array[StringName] = [
 	&"msaa_change_requested",
 	&"shadow_distance_change_requested",
 	&"shadow_quality_change_requested",
+	&"render_scale_change_requested",
+	&"shadows_enabled_change_requested",
+	&"fps_cap_change_requested",
+	&"window_size_change_requested",
 ]
 const GRAPHICS_SETTERS: Array[StringName] = [
 	&"set_quality_preset",
 	&"set_msaa",
 	&"set_shadow_distance",
 	&"set_shadow_quality",
+	&"set_render_scale",
+	&"set_shadows_enabled",
+	&"set_fps_cap",
+	&"set_window_size",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -167,6 +175,10 @@ func _test_graphics() -> void:
 	await process_frame
 	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
 	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with 2× MSAA")
+	_check(is_equal_approx(options.get_render_scale(), 0.92), "the default render scale is 0.92")
+	_check(options.are_shadows_enabled(), "the default shadow toggle is enabled")
+	_check(options.get_fps_cap() == 0, "the default FPS cap is uncapped")
+	_check(options.get_window_size() == Vector2i(1920, 1080), "the default window size is 1920×1080")
 	options.get_node("%PresetEpic").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
 	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
@@ -174,6 +186,7 @@ func _test_graphics() -> void:
 	options.get_node("%PresetLow").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"low"]], "choosing Bajo emits one preset intent")
 	_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "Bajo moves the three knobs down")
+	_check(not options.are_shadows_enabled() and is_equal_approx(options.get_render_scale(), 0.67), "Bajo disables shadows and lowers render scale")
 	_events.clear()
 	options.get_node("%Msaa8x").button_pressed = true
 	_check(_events == [[&"msaa_change_requested", 3]] and options.get_msaa() == 3, "the MSAA control emits its level")
@@ -186,9 +199,32 @@ func _test_graphics() -> void:
 	options.get_node("%ShadowQualityHigh").button_pressed = true
 	_check(_events == [[&"shadow_quality_change_requested", 2]], "the shadow quality control emits its level")
 	_check(options.get_node("%ShadowQualityHigh").button_pressed, "the chosen shadow quality stays selected")
+	_check(options.are_shadows_enabled(), "raising shadow quality by hand re-enables shadows")
+	_events.clear()
+	var commits := [0]
+	options.preferences_commit_requested.connect(func() -> void: commits[0] += 1)
+	var settings_grid: Container = options.get_node("%SettingsGrid")
+	settings_grid.get_node("RenderScaleSlider").value = 0.75
+	_check(_events == [[&"render_scale_change_requested", 0.75]], "render scale emits its own preference intent")
+	_check(options.get_quality_preset() == PlayerPreferences.CUSTOM_PRESET, "changing render scale marks the preset custom")
+	settings_grid.get_node("RenderScaleSlider").drag_ended.emit(true)
+	_check(commits[0] == 1, "ending a slider drag requests one preference commit")
+	_events.clear()
+	settings_grid.get_node("FpsCapChoices/FpsCap1").button_pressed = true
+	_check(_events == [[&"fps_cap_change_requested", 60]], "the FPS selector emits the selected cap")
+	_check(options.get_fps_cap() == 60, "the FPS selector shows the selected cap")
+	_events.clear()
+	settings_grid.get_node("WindowSizeChoices/WindowSize1").button_pressed = true
+	_check(_events == [[&"window_size_change_requested", Vector2i(1600, 900)]], "the window-size selector emits the selected size")
+	_check(options.get_window_size() == Vector2i(1600, 900), "the window-size selector shows the selected size")
+	_events.clear()
+	options.get_node("%ShadowsEnabled").button_pressed = false
+	_check(_events == [[&"shadows_enabled_change_requested", false]], "the shadow toggle emits its state")
+	_check(not options.are_shadows_enabled(), "the shadow toggle shows disabled")
 	_events.clear()
 	options.set_quality_preset(&"medium")
 	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1 and is_equal_approx(options.get_shadow_distance(), 60.0), "set_quality_preset shows the preset knobs")
+	_check(options.are_shadows_enabled() and is_equal_approx(options.get_render_scale(), 0.92), "set_quality_preset restores shadow and render-scale values")
 	_check(_events.is_empty(), "set_quality_preset emits nothing")
 	options.set_msaa(9)
 	options.set_shadow_distance(-10.0)

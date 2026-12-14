@@ -215,6 +215,8 @@ static func apply_graphics_setting(viewport: Viewport, lights: Array[Directional
 			var quality := clampi(int(value), 0, SHADOW_MODE_BY_QUALITY.size() - 1)
 			for light: DirectionalLight3D in lights:
 				if is_instance_valid(light):
+					if quality > 0:
+						light.shadow_enabled = true
 					light.directional_shadow_mode = SHADOW_MODE_BY_QUALITY[quality]
 					light.shadow_blur = SHADOW_BLUR_BY_QUALITY[quality]
 		&"shadows_enabled":

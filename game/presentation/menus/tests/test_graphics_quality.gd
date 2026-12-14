@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_test_defaults()
 	_test_preset_table()
 	_test_apply_preset()
+	_test_apply_individual_settings()
 	_test_persistence()
 	_remove(_path)
 	if _failures == 0:
@@ -104,6 +105,27 @@ func _test_apply_preset() -> void:
 	viewport.free()
 	sun.free()
 	moon.free()
+
+
+func _test_apply_individual_settings() -> void:
+	var viewport := SubViewport.new()
+	viewport.msaa_3d = 2
+	viewport.scaling_3d_scale = 0.9
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = false
+	sun.directional_shadow_max_distance = 72.0
+	var lights: Array[DirectionalLight3D] = [sun]
+	var quality_applied := PlayerPreferences.apply_graphics_setting(viewport, lights, &"shadow_quality", 1)
+	_check(quality_applied, "a shadow-quality change is accepted")
+	_check(sun.shadow_enabled, "raising shadow quality re-enables the directional shadow")
+	_check(is_equal_approx(sun.directional_shadow_max_distance, 72.0), "a shadow-quality change preserves shadow distance")
+	_check(viewport.msaa_3d == 2 and is_equal_approx(viewport.scaling_3d_scale, 0.9), "a shadow-quality change preserves viewport settings")
+	var scale_applied := PlayerPreferences.apply_graphics_setting(viewport, lights, &"render_scale", 0.75)
+	_check(scale_applied and is_equal_approx(viewport.scaling_3d_scale, 0.75), "a render-scale change updates the viewport scale")
+	_check(viewport.msaa_3d == 2 and sun.shadow_enabled and is_equal_approx(sun.directional_shadow_max_distance, 72.0), "a render-scale change preserves unrelated graphics settings")
+	_check(not PlayerPreferences.apply_graphics_setting(viewport, lights, &"unknown", 1), "an unknown graphics setting is rejected")
+	viewport.free()
+	sun.free()
 
 
 func _test_persistence() -> void:
