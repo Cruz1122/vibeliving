@@ -71,8 +71,16 @@ const HOURS_PER_DAY: int = 24
 ## State factors (OQ-39).
 const FACTOR_OBSERVED: float = 1.1
 const FACTOR_UNOBSERVED: float = 1.0
-const FACTOR_HIGH_DEPENDENCY: float = 0.5
 const FACTOR_DISTRACTED: float = 0.1
+## Reference productivity per level (BAL-D5 A, REQ 18): normalises each
+## archetype around its level's base work_units_per_hour without stacking a
+## second level multiplier.
+const LEVEL_REFERENCE_PRODUCTIVITY: Dictionary[StringName, float] = {
+	&"junior": 0.55,
+	&"intermediate": 0.55,
+	&"senior": 0.90,
+}
+const DEFAULT_REFERENCE_PRODUCTIVITY: float = 0.55
 ## Distraction chance per unobserved hour (OQ-39): 20 % plus 0.6 per point of
 ## ScrollTok dependence minus 0.6 per point of discipline, plus 30 points while
 ## dopamine is below 25 (EMP-014, EMP-020).
@@ -620,10 +628,8 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 		state_factor = FACTOR_DISTRACTED
 	elif _is_observed(employee):
 		state_factor = FACTOR_OBSERVED
-	elif employee.scrolltok >= 0.8:
-		state_factor = FACTOR_HIGH_DEPENDENCY
 	var rate: float = employee.work_units_per_hour * TOOL_TIERS[tier].work_factor \
-		* _productivity_factor(employee) * _level_work_factor(employee) * state_factor \
+		* EQUIPMENT_FACTOR * _productivity_factor(employee) * state_factor \
 		* employee.get_productivity_multiplier(_vitals_config)
 	if rate <= 0.0:
 		return -1.0
@@ -645,7 +651,7 @@ func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
 	if work_units <= 0.0:
 		return 0.0
 	var rate: float = employee.work_units_per_hour * TOOL_TIERS[get_tool_tier(employee.station_id)].work_factor \
-		* _productivity_factor(employee) * _level_work_factor(employee)
+		* EQUIPMENT_FACTOR * _productivity_factor(employee)
 	return -1.0 if rate <= 0.0 else work_units / rate
 
 
@@ -1004,7 +1010,7 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	if was_distracted:
 		factor = FACTOR_DISTRACTED
 	elif not _is_observed(employee):
-		factor = FACTOR_HIGH_DEPENDENCY if employee.scrolltok >= 0.8 else FACTOR_UNOBSERVED
+		factor = FACTOR_UNOBSERVED
 	var tier: int = get_tool_tier(employee.station_id)
 	var outage: bool = _ai_outage.is_valid() and _ai_outage.call()
 	var tool: ToolTierData = TOOL_TIERS[CONTINGENCY_TIER if outage else tier]
@@ -1012,11 +1018,11 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	var boost_hours := clampf(_daily_boost_until.get(id, 0.0) - start, 0.0, stop - start) / MINUTES_PER_HOUR
 	var productive_hours := hours + boost_hours * (DAILY_BOOST_FACTOR - 1.0)
 	var work: float = productive_hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
-		* _productivity_factor(employee) * _level_work_factor(employee) * factor * multiplier
+		* _productivity_factor(employee) * factor * multiplier
 	if _physical_offices and not was_distracted and not outage and tier > BASE_TIER and work > 0.0:
 		var accepted_fraction: float = minf(1.0, _contracts.get_remaining_work(employee.project_id) / work)
 		_contracts.apply_quality_delta(employee.project_id,
-			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee) * _level_work_factor(employee))
+			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee))
 	_contracts.add_work(employee.project_id, work)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 	if _physical_offices and _contracts.get_remaining_work(employee.project_id) <= 0.0:
@@ -1081,18 +1087,9 @@ func _departure_minute(employee: EmployeeState) -> int:
 	return EARLIEST_DEPARTURE_MINUTE + DEPARTURE_STEP_MINUTES * roundi(employee.discipline * DEPARTURE_STEPS)
 
 
-func _level_work_factor(employee: EmployeeState) -> float:
-	match employee.level:
-		&"intermediate":
-			return 1.2
-		&"senior":
-			return 1.5
-		_:
-			return 1.0
-
-
 func _productivity_factor(employee: EmployeeState) -> float:
-	return employee.productivity / 0.55
+	var reference: float = LEVEL_REFERENCE_PRODUCTIVITY.get(employee.level, DEFAULT_REFERENCE_PRODUCTIVITY)
+	return employee.productivity / reference
 
 
 func _distraction_chance(employee: EmployeeState) -> float:
