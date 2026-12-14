@@ -15,7 +15,6 @@ const PedestrianNetwork := preload("res://game/world/characters/mannequins/pedes
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
-const NeighborhoodShop := preload("res://game/world/environment/neighborhood_shop.gd")
 const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
@@ -79,8 +78,6 @@ const GRASS_BAND_DENSITY := 9.0
 const GRASS_LOT_DENSITY := 2.2
 const NTRONIX_SITE := Vector3(14.0, 0.0, -28.0)
 const NTRONIX_ACCESS := Rect2(6.0, NTRONIX_SITE.z - 1.25, 3.55, 2.5)
-## Tienda de barrio (WLD-015): a street stand on the south-east lawn, its open front toward the north road.
-const BARRIO_SITE := Vector3(24.5, LAWN_HEIGHT, 12.0)
 ## Roundabout meshes the player can stand on; each gets trimesh collision so the
 ## visible surface and the walkable one are the same height.
 const WALKABLE_PREFIXES: Array[String] = [
@@ -99,8 +96,6 @@ const FOOTPRINTS: Array[Rect2] = [
 	Rect2(15.5, -11.5, 7.0, 4.3),
 	Rect2(-23.2, -11.2, 7.2, 4.0),
 	Rect2(-33.0, -35.0, 18.0, 9.6),
-	Rect2(BARRIO_SITE.x - NeighborhoodShop.FOOTPRINT_SIZE.x * 0.5 - 0.5, BARRIO_SITE.z - 1.8,
-		NeighborhoodShop.FOOTPRINT_SIZE.x + 1.0, NeighborhoodShop.FOOTPRINT_SIZE.y + 1.2),
 ]
 const BUILDING_MODELS: Array[String] = [
 	"single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix",
@@ -296,7 +291,6 @@ func _ready() -> void:
 		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
 	_remove($Parking)
 	_parking(roundabout)
-	_neighborhood_shop()
 	_light_facades_at_night()
 	var reset := Marker3D.new()
 	reset.name = "PlayerReset"
@@ -700,7 +694,7 @@ func entrance_points() -> Array[Vector3]:
 	for point in interaction_points():
 		var kind := String(point["id"])
 		var at: Vector3 = point["at"]
-		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix" or kind == &"shop_barrio"):
+		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix"):
 			points.append(at)
 	return points
 
@@ -1705,17 +1699,6 @@ func _light_facades_at_night() -> void:
 		glow.name = "NightEmissive"
 		site.add_child(glow)
 		glow.call(&"bind", site)
-
-
-## The tienda de barrio: a counter that opens the shop and papas on display at the D2 price.
-func _neighborhood_shop() -> void:
-	var stand := NeighborhoodShop.new()
-	stand.position = BARRIO_SITE
-	add_child(stand)
-	var target := _target(stand.counter, _bounds(stand.counter), &"shop_barrio", "Tienda de barrio", Vector3.ZERO)
-	target.interaction_kind = &"shop"
-	var papas := _model(stand, "potato_chips", stand.counter_top + Vector3(0.0, 0.002, 0.0), 0.3, PI)
-	_display_product(papas, &"barrio", &"papas")
 
 
 func _stock_d2(interior: Node3D) -> void:
