@@ -199,7 +199,14 @@ func _test_first_meeting() -> void:
 	_check(flow.is_scene_completed(&"S05") and player.input_enabled and hud.visible, "winning S05 returns control")
 	_check(flow.appointments.get_state(first) == Appointments.STATE_RESOLVED, "the appointment closes")
 	_check(flow.contracts.get_status(first) == ContractsState.STATUS_ACTIVE, "winning opens the project")
+	# Two chairs facing the table (X-D3) now seat the client at the table, not at the
+	# desk chair, so the way out is longer and the player stands on it. This walk runs
+	# without the physics step that reroutes around a blocked exit, so the player
+	# stops colliding with the visitor for its duration.
+	var player_layer := player.collision_layer
+	player.collision_layer = 0
 	await _walk_visitor(visitor, false)
+	player.collision_layer = player_layer
 	_check(not is_instance_valid(flow._client_visits.visitor), "the client stands and returns to the street")
 	_check(door.is_open, "the client opens the door again on the way out")
 	flow._begin_sleep()
