@@ -39,7 +39,7 @@ provisional employee rates, experience and quality values (#166).
 | `computer_tier_for_product(product_id) -> int` | 1 to 4 | Static canonical lookup from computer product id to tier, fallback `1`. |
 | `computer_equipment_factor_for_product(product_id) -> float` | `1.0` to `2.0` | Static canonical lookup from computer product id to equipment factor, fallback `1.0`. |
 | `get_stations() -> Array[Dictionary]` | `{id, room, tier, free}` | Placement order. |
-| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day from the content presets. None before Startup. Startup only offers `&"development"`; Enterprise adds `&"coordination"` and `&"acquisition"` (OQ-37). |
+| `get_candidates() -> Array[Dictionary]` | `{id, display_name, role, level, salary, attributes}` | Up to 3 a day (`CANDIDATES_PER_DAY`). None before Startup. Startup offers `&"development"` (varying by day with seeded names and ±10 % attribute jitter when `set_run_seed` is set, A06-021). Enterprise lists unhired policy roles first (matched by stable `archetype_id`, unaffected by `assign_admin_duty`), then fills remaining daily slots up to 3 with rotating developers (T-419, OQ-37). |
 | `hire(candidate_id, station_id = &"") -> StringName` | New employee id, or `&""` | An empty station takes the first free one. No up-front cost. |
 | `assign(employee_id, project_id) -> bool` | `true` when applied | Only active contracts and `&"development"` employees. `&""` leaves the employee without a project. |
 | `fire(employee_id) -> bool` | `true` when fired | Frees the station. No salary from the next settlement. |
@@ -60,7 +60,7 @@ provisional employee rates, experience and quality values (#166).
 | `startle_employee(employee_id) -> bool` | | A distracted employee returns to work and receives the startle stress. The session calls it within a few horizontal metres on the same floor. |
 | `get_unpaid_pay_boxes() -> Array[Dictionary]` | `{id, display_name, salary, balance, deficit, day, missed_day}` | Seated employees at ready stations whose pay box has not covered today's salary, in hire order. Empty outside physical-office mode. At 09:00 (`PAY_BOX_WARNING_HOUR`), pre-deadline entries (`missed_day == 0`) post a Crews warning via `OfficeCrews.publish_payroll_warnings` (queued across Crews outages, one notification per day; overdue `missed_day > 0` boxes rely on the missed-pay notice; GDD-D1). |
 | `set_stress_resignation_roll(roll: Callable) -> void` | | Injects a `func() -> float` in `[0, 1)` for deterministic stress-resignation tests (EMP-017, OQ-39). Invalid callable restores the deterministic `(run_seed, day, employee_id)` roll. |
-| `set_run_seed(run_seed: int) -> void` / `get_run_seed() -> int` | | Sets/reads the run seed used for deterministic day-change rolls (`NO_RUN_SEED = -1` falls back to `LEGACY_RUN_SEED`). Saved as optional `run_seed` (v1.0.0 saves default to `NO_RUN_SEED`). |
+| `set_run_seed(run_seed: int) -> void` / `get_run_seed() -> int` | | Sets/reads the run seed used for deterministic stress-resignation rolls and daily candidate variation/±10 % attribute jitter (`NO_RUN_SEED = -1` disables candidate jitter and falls back to `LEGACY_RUN_SEED` for stress rolls). Saved as optional `run_seed` (v1.0.0 saves default to `NO_RUN_SEED`). |
 | `get_last_resignation(employee_id) -> Dictionary` | `{id, display_name, reason, day}` | Metadata of the latest resignation (`&"unpaid"`, `&"stress"`, or `&"discipline"`), read by `SessionFlow` to post one Crews notice per resignation. |
 | `advance_hour(hour: int) -> void` | | Connect to `GameClock.hour_changed`. |
 | `advance_day(day: int) -> void` | | Connect to `GameClock.day_changed`. |
@@ -129,11 +129,16 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    which may leave the balance negative), then unpaid-day stress, renewals,
    legacy resignations and the night. A day already settled, also after a load,
    changes nothing.
-4. **Hiring (#119).** Needs Startup and a free staff station. Startup offers
-   juniors and intermediates; seniors appear in Enterprise (OQ-36). Enterprise
-   also hires the `coordination` and `acquisition` roles from #124: the meeting
-   coordinator and productivity expert presets take those roles and need no
-   tool, because they do not vibecode.
+4. **Hiring (#119, T-419, A06-021).** Needs Startup and a free staff station.
+   Startup offers juniors and intermediates; seniors appear in Enterprise
+   (OQ-36). Enterprise lists unhired policy roles first (`coordinador_reuniones`
+   with `crews` duty and `experto_parecer_productivo` for acquisition/operations,
+   which need no tool because they do not vibecode), then replaces each already
+   employed policy role's candidate slot with another rotating developer so 3
+   candidates remain available each day. When a run seed is set, Startup varies
+   its daily pool and each candidate receives a distinct name and ±10 %
+   attribute jitter (`CANDIDATE_ATTRIBUTE_JITTER = 0.10`), and duplicate hire
+   names are suffixed so employees stay distinguishable.
 5. **Work.** A developer works from 09:00 (`CompanyState.WORK_START_MINUTE`,
    shared by both office modes; BAL-D6, OQ-34) to a departure between 17:00 and
    19:00 set by discipline in 20-point thresholds (`< 20`: 17:00, `20–39`:

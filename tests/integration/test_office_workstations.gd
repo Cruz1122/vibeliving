@@ -23,6 +23,7 @@ func _run() -> void:
 	await process_frame
 
 	assert(flow.company.get_candidates().is_empty())
+	flow.company.set_run_seed(1337)
 	var door: Node3D = flow._world.office_entrance(&"startup")
 	var startup_fee: int = flow.progression.get_promotion_fee(&"startup")
 	var enterprise_door: Node3D = flow._world.office_entrance(&"enterprise")

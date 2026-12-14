@@ -81,6 +81,8 @@ func _run() -> void:
 
 	# 3. Staff output: three identical juniors (0 experience, same tool tier I, unobserved)
 	#    seated on laptop (x1.0), workstation (x1.5), and high-end tower (x2.0).
+	#    Disable run-seed attribute jitter here so the ratio isolates equipment_factor.
+	flow.company.set_run_seed(CompanyState.NO_RUN_SEED)
 	var juniors: Array[StringName] = []
 	var day := 1
 	while juniors.size() < 3 and day < 20:

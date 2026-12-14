@@ -35,6 +35,7 @@ func _run() -> void:
 	await process_frame
 
 	# Unlock Startup and build two ready workstations.
+	flow.company.set_run_seed(1337)
 	flow.economy.credit(40000, &"payroll_warning_test")
 	var door: Node3D = flow._world.office_entrance(&"startup")
 	door._toggle(&"playtest_door", flow._player)
