@@ -30,9 +30,10 @@ const STATE_TEXT: Dictionary[StringName, String] = {
 	&"cancelled": "Cancelado", &"lost": "Perdido",
 }
 ## Actions each state of a project allows: deliver when ready (CON-018), cancel while
-## active, ready or late (CON-022). A late project is delivered with the late penalty
+## negotiating, active, ready or late (CON-022). A late project is delivered with the late penalty
 ## once the received work is complete (CON-020); until then it can only be cancelled.
 const STATE_ACTIONS: Dictionary[StringName, Array] = {
+	&"negotiation": [&"cancel"],
 	&"active": [&"cancel"],
 	&"ready": [&"cancel", &"deliver"],
 	&"late": [&"cancel", &"deliver"],

@@ -64,7 +64,7 @@ func _test_allowed_actions() -> void:
 	var view: Control = _view(phone)
 	_check(_actions(view.get_card(&"offer", &"o1")) == ["Accept", "Reject"], "offer: accept and reject")
 	var expected: Dictionary = {
-		&"negotiation": [], &"active": ["Cancel"], &"ready": ["Cancel", "Deliver"], &"late": ["Cancel"],
+		&"negotiation": ["Cancel"], &"active": ["Cancel"], &"ready": ["Cancel", "Deliver"], &"late": ["Cancel"],
 		&"delivered": [], &"cancelled": [], &"lost": [], &"inventado": [],
 	}
 	for state in expected:

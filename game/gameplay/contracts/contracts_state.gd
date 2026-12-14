@@ -365,7 +365,8 @@ func decline_offer(contract_id: StringName) -> bool:
 
 
 ## Cancels an active, ready or late contract with the cancellation esteem penalty.
-## An offer is declined instead, through [method decline_offer].
+## A contract still in negotiation has no work to lose: it is cancelled free of
+## charge. An offer is declined instead, through [method decline_offer].
 func cancel(contract_id: StringName) -> bool:
 	var record: Dictionary = _record(contract_id)
 	if record.is_empty():
@@ -373,6 +374,13 @@ func cancel(contract_id: StringName) -> bool:
 	var status: StringName = record["status"]
 	if status == STATUS_OFFER:
 		return decline_offer(contract_id)
+	if status == STATUS_NEGOTIATION:
+		# Back to the shape of a cancelled offer: no acceptance, no deadline.
+		record["accepted_day"] = -1
+		record["deadline_day"] = -1
+		record["deadline_hour"] = -1
+		_set_status(contract_id, record, STATUS_CANCELLED)
+		return true
 	if status not in [STATUS_ACTIVE, STATUS_READY, STATUS_LATE]:
 		return false
 	_set_status(contract_id, record, STATUS_CANCELLED)
@@ -587,6 +595,9 @@ func _saved_record_problem(contract_id: Variant, record: Variant) -> String:
 	if status != STATUS_OFFER and status != STATUS_CANCELLED and not status in ACCEPTED_STATUSES:
 		return "unknown status '%s'" % status
 	var accepted_day: int = record["accepted_day"]
+	# A negotiation lost at its meeting never got a deadline. v1.0.0 saved it so.
+	if status == STATUS_LOST and accepted_day >= 1 and record["deadline_day"] == -1:
+		return ""
 	if accepted_day == -1:
 		if record["deadline_day"] != -1 or status in ACCEPTED_STATUSES:
 			return "status '%s' needs an accepted day and a deadline" % status

@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_interrupted_meeting()
 	_test_a_loaded_interrupted_meeting_does_not_block_the_rest()
 	_test_negotiation_save_and_win_deadline()
+	_test_cancel_frees_a_scheduled_slot()
 	if _failures == 0:
 		print("PASS test_appointments")
 	else:
@@ -107,3 +108,21 @@ func _check(condition: bool, label: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FAIL: ", label)
+
+
+func _test_cancel_frees_a_scheduled_slot() -> void:
+	var board: Appointments = AppointmentsScript.new()
+	for id: StringName in [&"a", &"b", &"c"]:
+		board.schedule(id, 1, &"freelancer")
+	_check(board.schedule(&"d", 1, &"freelancer") == 3, "a full day pushes the next appointment to day 3")
+	_check(board.cancel(&"a"), "a scheduled appointment can be cancelled")
+	_check(board.get_state(&"a") == &"", "a cancelled appointment is gone")
+	_check(board.schedule(&"e", 1, &"freelancer") == 2, "the freed slot can be booked again")
+	_check(not board.cancel(&"a"), "an unknown appointment cannot be cancelled")
+	board.schedule(&"f", 5, &"freelancer")
+	board.begin(&"b")
+	_check(not board.cancel(&"b"), "a meeting that is running cannot be cancelled")
+	_check(board.get_state(&"b") == &"in_progress", "a refused cancel leaves the meeting running")
+	board.finish(&"b")
+	_check(not board.cancel(&"b"), "a resolved appointment stays on record")
+	_check(board.due(2, Appointments.HOUR) == [&"c", &"e"], "the due list never includes the cancelled appointment")

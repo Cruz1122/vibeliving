@@ -28,8 +28,8 @@ a parameter and client data is injected per contract.
 | `get_deadline_hour(contract_id) -> int` | absolute game hour, -1 without a deadline | Hours count from 08:00 of day 1: day `D` starts at hour `(D - 1) * 24` and its workday ends at `(D - 1) * 24 + 20`. |
 | `get_hours_until_deadline(contract_id, day, hour) -> int` | hours left, negative when passed | 0 for a contract with no deadline. |
 | `decline_offer(contract_id) -> bool` | `true` when declined | Offer only; closes it as cancelled with `esteem_decline_delta` (free, BUG-D3). |
-| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. An offer is routed to `decline_offer`. |
-| `mark_lost(contract_id) -> bool` | `true` when lost | Active, ready or late only. |
+| `cancel(contract_id) -> bool` | `true` when cancelled | Active, ready or late; costs `esteem_cancel_penalty`. A contract in negotiation is cancelled with no esteem change (the session also drops its appointment). An offer is routed to `decline_offer`. |
+| `mark_lost(contract_id) -> bool` | `true` when lost | Negotiation, active, ready or late. A negotiation lost at its meeting keeps its accepted day and has no deadline. |
 | `create_view(contract_id) -> Object` | per-contract collaborator view | Exposes the four methods the vibecoding session (#117) requires. |
 | `get_clients() -> ClientRelations` | client esteem registry | Shared by offers and consumers. |
 
@@ -156,7 +156,7 @@ States: `pending`, `negotiating`, `accepted`, `rejected`. Signals:
 
 | Provider | `to_save()` | `from_save()` rejects, changing nothing |
 |---|---|---|
-| `ContractsState` | `{"contracts": Dictionary[StringName, Dictionary]}`: every record with the fields and types of `SAVE_RECORD_TYPES`. A v1.0.0 record without `deadline_hour` loads: it is derived from `deadline_day` as the end of that workday. | Other keys, a record with other fields or types, non-finite floats, values out of range, an unknown status, an id that differs from its key, and days that contradict the status. |
+| `ContractsState` | `{"contracts": Dictionary[StringName, Dictionary]}`: every record with the fields and types of `SAVE_RECORD_TYPES`. A v1.0.0 record without `deadline_hour` loads: it is derived from `deadline_day` as the end of that workday. A `lost` record with an accepted day and no deadline (a negotiation lost at its meeting, which v1.0.0 saved) loads too. | Other keys, a record with other fields or types, non-finite floats, values out of range, an unknown status, an id that differs from its key, and days that contradict the status. |
 | `ClientRelations` | `{"esteem": Dictionary[StringName, float]}`. | Other keys, non-`StringName` or empty ids, and esteem that is not a float in `[0, 100]`. |
 
 Neither saves its config: balance data comes from the constructor. `from_save()`
