@@ -95,18 +95,33 @@ Start and end are always announced. The signals carry no detail; the HUD reads
    zero, after which `event_ended` fires once.
 4. **AI outage.** `get_station_work_factor()` returns the contingency factor of
    `CompanyState` (tier 0) while the event is active, whatever the station's
-   tool tier. `can_employee_work()` is false for everyone. The factor comes from
-   `game/content/balance/tools/`, never from a constant in this module.
+   tool tier. The factor comes from `game/content/balance/tools/`, never from a
+   constant in this module. `EventEffects` makes `CompanyState` work every
+   station at that factor (staff keep producing, slower, and earn no tool
+   quality bonus); `can_employee_work()` is a query for the player's own
+   computer and is not what staff work uses.
 5. **Absence.** One employee is picked with the injected RNG once, at the start.
    The event does not touch the economy: `CompanyState` keeps charging the full
    payroll, so the salary is paid. `get_event_detail()` names the employee.
+   Through `EventEffects` the employee adds no work, shows as idle and cannot
+   be given a project until the absence ends.
 6. **Requirements.** One active project is picked with the injected RNG. The
    configured `quality_delta` is exposed while the event is active and is 0
-   again after it ends. The event does not mutate `ContractsState`.
+   again after it ends. The module does not mutate `ContractsState`:
+   `EventEffects` applies the delta to the project when the event starts and
+   takes back what it actually changed (quality clamps to 0-100) when it ends.
 7. **Connectivity.** `is_service_available()` is false only for the services in
    the definition, so other systems keep working. No real network is read.
 8. **Offline.** The module has no HTTP client, no socket, no file and no
    `SceneTree` access. Every rule runs from injected state.
+
+## Effects (`EventEffects`)
+
+`EventEffects.new(events, company, contracts)` is the one place that turns the
+queries into changes: it calls `CompanyState.use_event_effects(ai_outage,
+absent)` and applies and reverts the requirements quality delta. After a load
+call `adopt_active_events()` so an event restored mid-way still reverts its
+change. Nothing extra is saved. Tests: `tests/integration/test_event_effects.gd`.
 
 ## Wiring for `game/app/`
 

@@ -28,6 +28,7 @@ provisional employee rates, experience and quality values (#166).
 
 | Member | Returns | Notes |
 |---|---|---|
+| `use_event_effects(ai_outage, employee_absent)` | | Callables from the events module (`EventEffects` wires them). An outage works every station at the contingency factor with no tool quality bonus; an absent employee adds no work, is idle and cannot take a project, but is still paid. |
 | `add_player_station(station_id, room_id) -> bool` | `true` when placed | The player's station: level I, first renewal 5 days later (day 6 in a new game), never free for a hire. |
 | `add_station(station_id, room_id) -> bool` | `true` when placed | A bought and placed staff station. No tool (contingency) until `change_tool`. |
 | `change_tool(station_id, tier: int) -> bool` | `true` when bought | `tier` 1 to 4 is level I to IV. Charges the full price and restarts the 5 days. Rejects the current tier and tiers locked by the stage. |
