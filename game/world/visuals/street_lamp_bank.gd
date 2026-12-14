@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 		_cycle = _find_cycle()
 	if _cycle == null:
 		return
-	_apply_weight(_night_weight(_cycle.get_time_of_day()))
+	_apply_weight(night_weight(_cycle.get_time_of_day()))
 
 
 ## The profile can be a child of the map (standalone scene) or a sibling of the
@@ -135,7 +135,7 @@ func _find_cycle() -> DayNightCycle:
 
 
 func apply_hour(hour: float) -> void:
-	_apply_weight(_night_weight(hour))
+	_apply_weight(night_weight(hour))
 
 
 func surrounding_count() -> int:
@@ -461,7 +461,9 @@ func _resolve_light_viewer() -> Node3D:
 	return null
 
 
-func _night_weight(hour: float) -> float:
+## Night weight of [param hour] in [0, 1]: 0 by day, fading in at 18:00, fading out at dawn.
+## Shared with NightEmissive so the street lamps and the shop windows switch together.
+static func night_weight(hour: float) -> float:
 	var wrapped := fposmod(hour, 24.0)
 	if wrapped >= LAMP_ON_HOUR + LAMP_FADE_HOURS or wrapped <= DAWN_START_HOUR:
 		return 1.0

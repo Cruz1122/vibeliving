@@ -1,9 +1,9 @@
 class_name CurrencyFormat
 extends RefCounted
-## Centralized currency formatter for player-facing UI (`1 = luka`, `1000 = palo`).
+## Centralized currency formatter for player-facing UI (`1 = luca`, `1000 = palo`).
 ##
-## Internal economy values stay integer lukas (`-80`, `5000`, `100000`). Only
-## presentation formats them into Colombian slang units (`luka`/`lukas` below
+## Internal economy values stay integer lucas (`-80`, `5000`, `100000`). Only
+## presentation formats them into Colombian slang units (`luca`/`lucas` below
 ## 1000; `palo`/`palos` at or above 1000) without misleading rounding (for
 ## example `4999` renders as `4,999 palos`, never `5 palos`). Negative amounts
 ## always carry the real Unicode minus sign (`−`, U+2212).
@@ -12,16 +12,16 @@ const MINUS: String = "−"
 const THOUSANDS_SEPARATOR: String = "."
 const DECIMAL_SEPARATOR: String = ","
 const LUKAS_PER_PALO: int = 1000
-const UNKNOWN: String = "-- lukas"
+const UNKNOWN: String = "-- lucas"
 
 
-## Formats an integer amount in base lukas as a player-facing string.
+## Formats an integer amount in base lucas as a player-facing string.
 ##
 ## Examples:
-## - `0` -> `"0 lukas"`
-## - `1` -> `"1 luka"`
-## - `-80` -> `"−80 lukas"`
-## - `999` -> `"999 lukas"`
+## - `0` -> `"0 lucas"`
+## - `1` -> `"1 luca"`
+## - `-80` -> `"−80 lucas"`
+## - `999` -> `"999 lucas"`
 ## - `1000` -> `"1 palo"`
 ## - `1250` -> `"1,25 palos"`
 ## - `1300` -> `"1,3 palos"`
@@ -33,7 +33,7 @@ static func format(amount: int) -> String:
 	var sign_prefix: String = MINUS if amount < 0 else ""
 	var magnitude: int = absi(amount)
 	if magnitude < LUKAS_PER_PALO:
-		var unit: String = "luka" if magnitude == 1 else "lukas"
+		var unit: String = "luca" if magnitude == 1 else "lucas"
 		return "%s%d %s" % [sign_prefix, magnitude, unit]
 
 	var whole_palos: int = magnitude / LUKAS_PER_PALO

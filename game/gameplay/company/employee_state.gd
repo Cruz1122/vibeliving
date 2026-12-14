@@ -49,6 +49,8 @@ const LEGACY_SAVE_FIELDS: Dictionary[String, int] = {
 }
 
 var display_name: String = ""
+## Source archetype preset id (`&""` on v1.0.0 saves written before T-419).
+var archetype_id: StringName = &""
 var level: StringName = &"junior"
 var role: StringName = ROLE_DEVELOPMENT
 var admin_duty: StringName = &""
@@ -94,6 +96,7 @@ static func create(
 ) -> EmployeeState:
 	var employee: EmployeeState = EmployeeState.new(config)
 	employee.display_name = archetype.display_name
+	employee.archetype_id = archetype.id
 	employee.level = archetype.level
 	employee.role = role
 	employee.salary = archetype.daily_salary
@@ -272,6 +275,7 @@ func get_attributes() -> Dictionary:
 func to_save() -> Dictionary:
 	return {
 		"name": display_name,
+		"archetype_id": archetype_id,
 		"level": level,
 		"role": role,
 		"admin_duty": admin_duty,
@@ -299,12 +303,19 @@ func to_save() -> Dictionary:
 ## social is 0.5, experience and the workday counters are 0, and the bars stay
 ## at the values this instance was constructed with.
 func from_save(data: Dictionary) -> bool:
-	# "project_hours" came after v1.0.0: a record without it assigns today's
-	# shift to the assigned project.
+	# "project_hours" and "archetype_id" came after v1.0.0: strip optional fields
+	# before the strict field checks and supply tolerant defaults when absent.
 	var saved_project_hours: Variant = data.get("project_hours")
-	if data.has("project_hours"):
+	var saved_archetype_id: Variant = data.get("archetype_id")
+	if data.has("project_hours") or data.has("archetype_id"):
 		data = data.duplicate()
 		data.erase("project_hours")
+		data.erase("archetype_id")
+	var restored_archetype_id: StringName = &""
+	if saved_archetype_id != null:
+		if not (saved_archetype_id is StringName):
+			return _reject("archetype_id must be a StringName")
+		restored_archetype_id = saved_archetype_id
 	var restored_project_hours: Dictionary[StringName, float] = {}
 	if saved_project_hours != null:
 		if not (saved_project_hours is Dictionary):
@@ -360,6 +371,7 @@ func from_save(data: Dictionary) -> bool:
 	if not restored_vitals.from_save(vitals_data):
 		return _reject("invalid vitals")
 	display_name = record["name"]
+	archetype_id = restored_archetype_id
 	level = record["level"]
 	role = record["role"]
 	admin_duty = record["admin_duty"]
