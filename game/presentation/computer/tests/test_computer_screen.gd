@@ -24,6 +24,7 @@ func _initialize() -> void:
 	await _test_attempt_key()
 	await _test_multiple_attempts_per_crossing()
 	await _test_attempt_carries_the_crossing_index()
+	await _test_enter_hand()
 	await _test_session_gates()
 	await _test_block_0400()
 	await _test_proposed_parameters()
@@ -256,6 +257,36 @@ func _test_multiple_attempts_per_crossing() -> void:
 	screen.show()
 	_press(KEY_ENTER)
 	_check(attempts.size() == 7, "replayed state still accepts the attempt, got %d" % attempts.size())
+	screen.free()
+
+
+## ART-002 / T-545: a hand presses the ENTER key whenever an attempt fires.
+func _test_enter_hand() -> void:
+	var screen: Control = await _session()
+	var hand: Control = screen.get_node("%EnterHand")
+	_check(hand.is_visible_in_tree(), "the hand shows next to ENTER while the session runs")
+	_check(hand.get_parent().get_parent() == screen.get_node("%EnterKey").get_parent(), "the hand sits in the same row as ENTER")
+	_check(not screen.is_hand_pressing() and screen.get_hand_press_count() == 0, "the hand rests before the first attempt")
+	_press(KEY_ENTER)
+	_check(screen.get_hand_press_count() == 1 and screen.is_hand_pressing(), "an attempt starts the press animation")
+	await create_timer(0.5).timeout
+	_check(not screen.is_hand_pressing(), "the press animation ends")
+	_check(is_zero_approx(hand.position.y) and is_zero_approx(hand.position.x), "the hand returns to rest")
+	_press(KEY_ENTER, true)
+	_check(screen.get_hand_press_count() == 1, "key repeat does not press the hand")
+	_press(KEY_ENTER)
+	_press(KEY_ENTER)
+	_check(screen.get_hand_press_count() == 3, "every press restarts the animation")
+	screen.set_session_active(false)
+	_check(not hand.is_visible_in_tree(), "the hand hides with the ENTER key when no session runs")
+	screen.free()
+
+	screen = await _session()
+	screen.reduce_motion = true
+	_press(KEY_ENTER)
+	_check(screen.get_hand_press_count() == 1 and not screen.is_hand_pressing(), "reduce motion counts the press with no animation")
+	hand = screen.get_node("%EnterHand")
+	_check(is_zero_approx(hand.position.y) and is_zero_approx(hand.position.x), "reduce motion leaves the hand still")
 	screen.free()
 
 
