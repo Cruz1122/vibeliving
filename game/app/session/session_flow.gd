@@ -3996,7 +3996,7 @@ func _update_office_schedule() -> void:
 	for marker: Node3D in _office_markers.values():
 		var employee: Dictionary = marker.get_meta(&"staff_state")
 		var actor := marker.get_node(^"SeatedEmployee") as OfficeWorker
-		var on_shift: bool = minute >= 8 * 60 and minute < int(employee.departure_minute)
+		var on_shift: bool = minute >= CompanyState.WORK_START_MINUTE and minute < int(employee.departure_minute)
 		actor.update_shift(on_shift, employee.status == CompanyState.STATUS_DISTRACTED, employee.can_work)
 		var desk_unit := String(employee.station_id).trim_prefix("desk_unit_").to_int()
 		var computer_unit := int(_office_layout.desks.get(desk_unit, {}).get("computer", 0))
@@ -4572,7 +4572,7 @@ func _active_crews_staff() -> Array[Dictionary]:
 	var staff: Array[Dictionary] = []
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	for employee: Dictionary in company.get_employees():
-		if employee.can_work and minute >= 8 * 60 and minute < employee.departure_minute:
+		if employee.can_work and minute >= CompanyState.WORK_START_MINUTE and minute < employee.departure_minute:
 			staff.append(employee)
 	return staff
 
@@ -4930,7 +4930,7 @@ func _deadline(id: StringName) -> String:
 func _staff_uses_computer(employee: Dictionary) -> bool:
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
 	return employee.role == CompanyState.ROLE_DEVELOPMENT and employee.can_work \
-		and minute >= 8 * 60 and minute < int(employee.departure_minute) \
+		and minute >= CompanyState.WORK_START_MINUTE and minute < int(employee.departure_minute) \
 		and not _daily_staff.has(employee.id) and contracts.needs_development(employee.project_id)
 
 

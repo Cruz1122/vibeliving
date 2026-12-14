@@ -131,8 +131,10 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    also hires the `coordination` and `acquisition` roles from #124: the meeting
    coordinator and productivity expert presets take those roles and need no
    tool, because they do not vibecode.
-5. **Work.** A developer works from 09:00 to a departure between 17:00 and
-   19:00 set by discipline, in 30-minute steps. One shared rate function
+5. **Work.** A developer works from 09:00 (`CompanyState.WORK_START_MINUTE`,
+   shared by both office modes; BAL-D6, OQ-34) to a departure between 17:00 and
+   19:00 set by discipline, in 30-minute steps. Between 08:00 and 09:00
+   employees are off shift and add no work. One shared rate function
    computes both hourly work and project ETA as
    `rate × tool factor × equipment factor × (productivity / level reference) × experience factor × wellbeing factor × state factor`,
    only with an active project and a station that has a tool (EMP-009, EMP-010,
