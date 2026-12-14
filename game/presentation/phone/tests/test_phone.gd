@@ -176,6 +176,11 @@ func _test_banner_signal() -> void:
 	phone.set_muted(true)
 	phone.add_crews_message(&"m5", "Cliente", "Silencio")
 	_check(posted.size() == 1, "a muted phone posts nothing")
+	# BAL-D7: an open Crews hides the banner but still posts the notification once.
+	phone.set_muted(false)
+	phone.open_app(&"crews")
+	phone.add_crews_message(&"m6", "Cliente", "Con Crews abierto")
+	_check(posted == [&"crews", &"crews"] and banners.size() == 1, "an open Crews posts the notification once, with no banner: %s" % [posted])
 	phone.free()
 
 

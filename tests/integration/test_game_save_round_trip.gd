@@ -50,6 +50,7 @@ const SECTION_IDS: Array[StringName] = [
 	&"scope_changes",
 	&"consumables",
 	&"policies",
+	&"offer_ledger",
 ]
 
 const EXIT_SUCCESS_CODE: int = 0
@@ -80,6 +81,7 @@ class GameWorld extends RefCounted:
 	var scope_changes: ScopeChanges
 	var consumables: ConsumablesInventory
 	var policies: EnterprisePolicies
+	var offer_ledger: OfferLedger
 	var day_changes: int = 0
 
 	## The same synchronous work `SessionFlow._on_day_changed()` does. A save
@@ -160,6 +162,7 @@ func _new_world(file_name: String) -> GameWorld:
 		world.contracts,
 		func(_chance: float) -> bool: return false
 	)
+	world.offer_ledger = OfferLedger.new()
 
 	var providers: Dictionary[StringName, Object] = {
 		&"economy": world.economy,
@@ -177,6 +180,7 @@ func _new_world(file_name: String) -> GameWorld:
 		&"scope_changes": world.scope_changes,
 		&"consumables": world.consumables,
 		&"policies": world.policies,
+		&"offer_ledger": world.offer_ledger,
 	}
 	for id: StringName in providers:
 		_check(world.session.save_service.register_provider(id, providers[id]), "provider '%s' is registered" % id)
@@ -257,6 +261,9 @@ func _play_one_day(world: GameWorld) -> void:
 	_check(world.consumables.use(&"speedmin"), "speedmin consumable is activated")
 	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 250, true), "min_profit policy is configured")
 	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MAX_DIFFICULTY, 3, true), "max_difficulty policy is configured")
+	# Day-2 entries, so the prune on day 2 keeps them: what a reload of that day needs.
+	world.offer_ledger.take_indexes(2, 3)
+	world.offer_ledger.record_outreach(CLIENT_A, 2)
 
 	# Sleeping processes day 2 synchronously and then saves it deferred. The
 	# balance snapshot must already include payroll, and the day must be 2.
@@ -341,6 +348,8 @@ func _test_round_trip_and_no_replay() -> void:
 	_check(loaded.scope_changes.get_pending_requests().size() == 1, "pending scope change requests come back")
 	_check(loaded.consumables.get_count(&"speedmin") == 1 and loaded.consumables.get_active_item_id() == &"speedmin" and is_equal_approx(loaded.consumables.get_remaining_game_hours(), 2.0), "consumables inventory and active effect come back")
 	_check(loaded.policies.is_policy_enabled(EnterprisePolicies.POLICY_MIN_PROFIT) and int(loaded.policies.get_policy(EnterprisePolicies.POLICY_MIN_PROFIT)["value"]) == 250, "enterprise policies come back")
+	_check(loaded.offer_ledger.answered_outreach_on(CLIENT_A, 2), "today's outreach answer comes back")
+	_check(loaded.offer_ledger.take_indexes(2, 1) == 3, "today's next offer index comes back")
 	for id: StringName in VitalsState.BAR_IDS:
 		_check(
 			loaded.vitals.get_bar_value(id) == saved_sections[&"vitals"][VitalsState.SAVE_KEY_BARS][id],
@@ -473,6 +482,8 @@ func _section(world: GameWorld, id: StringName) -> Dictionary:
 			return world.consumables.to_save()
 		&"policies":
 			return world.policies.to_save()
+		&"offer_ledger":
+			return world.offer_ledger.to_save()
 	return {}
 
 
@@ -510,6 +521,8 @@ func _provider(world: GameWorld, id: StringName) -> Object:
 			return world.consumables
 		&"policies":
 			return world.policies
+		&"offer_ledger":
+			return world.offer_ledger
 	return null
 
 

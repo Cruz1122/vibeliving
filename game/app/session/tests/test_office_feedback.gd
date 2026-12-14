@@ -54,6 +54,7 @@ func _startup(flow: Node) -> Node3D:
 
 ## Bought Startup, a ready desk and one hired employee.
 func _prepare_startup(flow: Node) -> void:
+	flow.company.set_run_seed(1337)
 	flow.economy.credit(120000, &"office_feedback_test")
 	var door: Node3D = flow._world.office_entrance(&"startup")
 	door._toggle(&"playtest_door", flow._player)

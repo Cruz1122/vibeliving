@@ -38,6 +38,44 @@ func _initialize() -> void:
 	_check(bounded_restore.from_save(bounded.to_save()), "event eviction keeps pending save valid")
 	_check(bounded.to_save()["pending"].is_empty(), "evicted events remove stale pending entries")
 	_check(crews.publish(&"e3", &"idle", {}, [], {}).is_empty(), "no active staff means no message")
+	# BAL-D7: routine updates are added without a notification; problems still notify.
+	var quiet = OfficeCrewsScript.new()
+	for kind: StringName in [&"start", &"progress", &"idle"]:
+		var routine_update: Array[Dictionary] = quiet.publish(StringName("q_%s" % kind), kind, {"id": &"d1"}, staff, {"title": "Web"})
+		_check(routine_update.size() == 1 and routine_update[0]["unread"] and not routine_update[0]["notify"], "a routine '%s' update is silent" % kind)
+	for kind: StringName in [&"blocked", &"late", &"delivered"]:
+		var loud: Array[Dictionary] = quiet.publish(StringName("l_%s" % kind), kind, {"id": &"d1"}, staff, {"title": "Web"})
+		_check(loud.size() == 1 and loud[0]["notify"], "a '%s' update notifies" % kind)
+	var pay_crews = OfficeCrewsScript.new()
+	var unpaid: Array[Dictionary] = [
+		{"id": &"employee_1", "display_name": "Ana", "salary": 150, "balance": 50, "deficit": 100, "day": 2, "missed_day": 0},
+		{"id": &"employee_2", "display_name": "Luis", "salary": 300, "balance": 0, "deficit": 300, "day": 2, "missed_day": 0},
+		{"id": &"employee_3", "display_name": "Eva", "salary": 150, "balance": 0, "deficit": 150, "day": 2, "missed_day": 1},
+	]
+	var warned: Array[Dictionary] = pay_crews.publish_payroll_warnings(2, unpaid)
+	_check(warned.size() == 2, "pre-deadline unpaid employees warn; overdue (missed_day > 0) skipped")
+	_check(warned[0]["id"] == &"payroll_warning_employee_1_2" and warned[0]["notify"], "first unpaid warning notifies")
+	_check(warned[1]["id"] == &"payroll_warning_employee_2_2" and warned[1]["unread"] and not warned[1]["notify"],
+		"second unpaid warning in same day is unread but quiet (one notification per day)")
+	_check(warned[0]["body"].contains("Ana") and warned[0]["body"].contains("día 2"), "payroll warning names employee and deadline")
+	_check(pay_crews.publish_payroll_warnings(2, unpaid).is_empty(), "payroll warning deduplicates on the same day")
+	var pay_restore = OfficeCrewsScript.new()
+	_check(pay_restore.from_save(pay_crews.to_save()) and pay_restore.get_messages().size() == 2, "payroll warnings survive save round trip")
+	var resign_crews = OfficeCrewsScript.new()
+	var r_stress: Array[Dictionary] = resign_crews.publish_resignation_notice({"id": &"employee_1", "display_name": "Ana", "reason": &"stress", "day": 2})
+	var r_unpaid: Array[Dictionary] = resign_crews.publish_resignation_notice({"id": &"employee_2", "display_name": "Luis", "reason": &"unpaid", "day": 2})
+	var r_disc: Array[Dictionary] = resign_crews.publish_resignation_notice({"id": &"employee_3", "display_name": "Eva", "reason": &"discipline", "day": 2})
+	_check(r_stress.size() == 1 and r_stress[0]["body"].contains("Ana") and r_stress[0]["body"].contains("estrés"),
+		"stress resignation notice names employee and reason")
+	_check(r_unpaid.size() == 1 and r_unpaid[0]["body"].contains("Luis") and r_unpaid[0]["body"].contains("pago"),
+		"unpaid resignation notice names employee and reason")
+	_check(r_disc.size() == 1 and r_disc[0]["body"].contains("Eva") and r_disc[0]["body"].contains("disciplina"),
+		"discipline resignation notice names employee and reason")
+	_check(resign_crews.publish_resignation_notice({"id": &"employee_1", "display_name": "Ana", "reason": &"stress", "day": 2}).is_empty(),
+		"resignation notice deduplicates per employee and day")
+	var resign_restore = OfficeCrewsScript.new()
+	_check(resign_restore.from_save(resign_crews.to_save()) and resign_restore.get_messages().size() == 3,
+		"resignation notices survive save round trip")
 	if failures == 0:
 		print("test_office_crews: all checks passed")
 	quit(1 if failures else 0)

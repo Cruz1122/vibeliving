@@ -20,6 +20,7 @@ var _products: Array[Dictionary] = []
 var _assets: Array[Dictionary] = []
 var _balance: int = 0
 var _timer: Timer
+var _notice_pending := false  # configure() ran before _ready: show the notice then
 
 @onready var _notice: Label = %Notice
 
@@ -33,13 +34,23 @@ func _ready() -> void:
 	_timer.wait_time = NOTICE_SECONDS
 	_timer.timeout.connect(_finish)
 	add_child(_timer)
+	if _notice_pending:
+		_present()
 
 
 func configure(id: StringName, display_name: String, products: Array[Dictionary]) -> void:
 	_shop_id = id
 	_display_name = display_name
 	set_products(products)
-	_notice.text = notice_text(display_name)
+	if is_node_ready():
+		_present()
+	else:
+		_notice_pending = true
+
+
+func _present() -> void:
+	_notice_pending = false
+	_notice.text = notice_text(_display_name)
 	_notice.show()
 	_timer.start(NOTICE_SECONDS)
 
