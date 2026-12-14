@@ -4601,7 +4601,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 
 ## The morning board stays quiet while an offer or a meeting is still waiting.
 ## A freelancer holds a single contract: nothing new arrives until that one is
-## delivered, lost or cancelled. Later stages keep the board's own count.
+## delivered, lost, cancelled or late. Later stages keep the board's own count.
 func _publish_daily_offers(day: int) -> void:
 	if day <= 1:
 		return
@@ -4625,14 +4625,14 @@ func _publish_daily_offers(day: int) -> void:
 		policies.run_day(day, published)
 
 
-## Offer, meeting, or project still on the freelancer's plate.
+## Offer, meeting, or on-time project still on the freelancer's plate. A late
+## project never counts toward the tutorial cap, so it cannot stop the offers (X-D5).
 func _freelancer_has_open_contract() -> bool:
 	for status: StringName in [
 		ContractsState.STATUS_OFFER,
 		ContractsState.STATUS_NEGOTIATION,
 		ContractsState.STATUS_ACTIVE,
 		ContractsState.STATUS_READY,
-		ContractsState.STATUS_LATE,
 	]:
 		if not contracts.get_ids_with_status(status).is_empty():
 			return true
@@ -4696,8 +4696,17 @@ func _refresh_contract(id: StringName, state: StringName) -> void:
 		return
 	_phone.show_contract(
 		id, client, data.title, payment, _deadline(id), roundi(contracts.get_work_required(id)),
-		roundi(contracts.get_work_done(id)), expected, data.difficulty, state
+		_shown_work_done(id), expected, data.difficulty, state
 	)
+
+
+## Rounded work done that never reads as complete while work is left, so a late
+## card offers Entregar only when the domain will accept it.
+func _shown_work_done(id: StringName) -> int:
+	var shown := roundi(contracts.get_work_done(id))
+	if contracts.get_remaining_work(id) > 0.0:
+		shown = mini(shown, roundi(contracts.get_work_required(id)) - 1)
+	return shown
 
 
 func _on_contract_conditions_changed(id: StringName) -> void:
@@ -4763,7 +4772,9 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 		_refresh_computer()
 		_computer.set_session_active(false, "%s está trabajando · Solo lectura" % worker.display_name)
 		return
+	# Active projects first, then late ones that still need work (X-D2).
 	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	active.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE).filter(contracts.needs_development))
 	if active.is_empty():
 		_computer.clear_contract()
 		_computer.set_session_active(false, "Acepta una oferta desde el celular")

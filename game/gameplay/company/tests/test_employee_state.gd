@@ -171,7 +171,8 @@ func _test_late_project_adds_stress() -> void:
 	_check(_contracts.get_status(PROJECT) == ContractsState.STATUS_LATE, "the project stays late")
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"stress"), 0.23),
 		"a late project raises stress by 3 points instead of 1")
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.0), "a late contract receives no work")
+	# X-D2: a late project stays workable for staff, so it can still be delivered.
+	_check(_contracts.get_work_done(PROJECT) > 0.0, "a late contract still receives work")
 
 
 func _test_startle_adds_stress() -> void:

@@ -30,12 +30,12 @@ const STATE_TEXT: Dictionary[StringName, String] = {
 	&"cancelled": "Cancelado", &"lost": "Perdido",
 }
 ## Actions each state of a project allows: deliver when ready (CON-018), cancel while
-## active, ready or late (CON-022). How a late project is delivered (penalty or
-## recovery meeting, CON-020 / CON-021) is not part of this view.
+## active, ready or late (CON-022). A late project is delivered with the late penalty
+## once the received work is complete (CON-020); until then it can only be cancelled.
 const STATE_ACTIONS: Dictionary[StringName, Array] = {
 	&"active": [&"cancel"],
 	&"ready": [&"cancel", &"deliver"],
-	&"late": [&"cancel"],
+	&"late": [&"cancel", &"deliver"],
 }
 ## Chip behind each state; its text (light) names the state. Ready is the one actionable
 ## state, so it takes the action green.
@@ -151,7 +151,15 @@ func _allows(action: StringName) -> bool:
 		return false
 	if _kind == OFFER:
 		return action == &"accept" or action == &"reject"
+	if action == &"deliver" and get_state() == &"late" and not _work_complete():
+		return false
 	return STATE_ACTIONS.get(get_state(), []).has(action)
+
+
+## Work received as done covers the work required. Missing data counts as not done.
+func _work_complete() -> bool:
+	var required: int = _entry.get("work_required", -1)
+	return required >= 0 and int(_entry.get("work_done", -1)) >= required
 
 
 ## The request already sent, `&""` if none. Offers keep a plain bool.
