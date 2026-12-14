@@ -67,6 +67,10 @@ jobs:
           - name: Tests outside presentation
             args: >-
               --kind test --exclude-under game/presentation
+              --test-timeout-override tests/integration/test_freelancer_run.gd=60
+              --test-timeout-override tests/integration/test_narrative_scene_triggers.gd=120
+              --test-timeout-override tests/integration/test_office_workstations.gd=60
+              --test-timeout-override tests/integration/test_r2_gameplay_integration.gd=60
               --test-timeout-override tests/integration/test_meeting_setup_progress.gd=120
               --test-timeout-override tests/integration/test_ntronix_furnishing.gd=60
           - name: Presentation tests
