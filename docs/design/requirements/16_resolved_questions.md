@@ -125,7 +125,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 33
 - Question: What are the prices of consumables, furniture, computers, phones, vapers, the shower, and the WasteStation?
-- Resolution: Papas 15 and Speedmin 40. Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
+- Resolution: Papas 35/120/375 and Speedmin 70/240/750 by stage (Freelancer/Startup/Enterprise). Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
 - Reason: The prices sit between one hour and a few days of the income of the stage that unlocks each item, so each purchase delays the next stage fee by a visible amount.
 - Affects: ECO-022, WLD-018, WLD-019
 
