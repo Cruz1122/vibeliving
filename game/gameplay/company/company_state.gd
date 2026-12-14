@@ -505,6 +505,8 @@ func assign(employee_id: StringName, project_id: StringName) -> bool:
 		return _warn("unknown employee '%s'" % employee_id)
 	if project_id != NONE and not employee.is_development():
 		return _warn("employee '%s' has a non-development role" % employee_id)
+	if project_id != NONE and _employee_absent.is_valid() and _employee_absent.call(employee_id):
+		return _warn("employee '%s' is absent today" % employee_id)
 	if project_id != NONE and not _contracts.needs_development(project_id):
 		return _warn("project '%s' has no pending development" % project_id)
 	employee.project_id = project_id

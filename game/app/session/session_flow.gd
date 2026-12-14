@@ -392,6 +392,7 @@ func _ready() -> void:
 		&"inventory": _inventory,
 		&"milestones": _milestones,
 		&"events": events,
+		&"event_effects": _event_effects,
 		&"aserrador": aserrador_rules,
 		&"meetings": daily_meetings,
 		&"appointments": appointments,

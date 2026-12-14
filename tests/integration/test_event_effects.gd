@@ -31,6 +31,9 @@ func _initialize() -> void:
 	_test_absent_employee_adds_no_work()
 	_test_requirements_change_moves_quality_and_restores_it()
 	_test_requirements_change_survives_a_load()
+	_test_requirements_revert_reaches_a_late_contract()
+	_test_a_clamped_change_restores_only_what_it_took_after_a_load()
+	_test_absent_employee_is_not_eligible_and_cannot_be_assigned()
 	_test_ai_outage_drops_staff_work_to_the_contingency_factor()
 
 	for clock in _clocks:
@@ -140,6 +143,70 @@ func _test_requirements_change_survives_a_load() -> void:
 	effects.adopt_active_events()
 	reloaded_events.advance_day(2)
 	_check(is_equal_approx(reloaded_contracts.get_quality(PROJECT), before), "an event loaded mid-way still restores the quality")
+
+
+func _test_requirements_revert_reaches_a_late_contract() -> void:
+	var world: Dictionary = _world()
+	var events: UnexpectedEvents = world["events"]
+	var contracts: ContractsState = world["contracts"]
+	var before: float = contracts.get_quality(PROJECT)
+	events.trigger_event(UnexpectedEvents.EVENT_REQUIREMENTS_CHANGE)
+	# The session runs contracts.advance_day before events.advance_day.
+	_check(contracts.advance_day(8) == 1, "setup: the project turns late on the day change")
+	_check(contracts.get_status(PROJECT) == ContractsState.STATUS_LATE, "setup: the contract is late")
+	events.advance_day(2)
+	_check(is_equal_approx(contracts.get_quality(PROJECT), before), "a late contract still gets its quality back")
+
+
+func _test_a_clamped_change_restores_only_what_it_took_after_a_load() -> void:
+	var world: Dictionary = _world()
+	var events: UnexpectedEvents = world["events"]
+	var contracts: ContractsState = world["contracts"]
+	var effects: EventEffects = world["effects"]
+	contracts.apply_quality_delta(PROJECT, -contracts.get_quality(PROJECT) + 4.0)
+	events.trigger_event(UnexpectedEvents.EVENT_REQUIREMENTS_CHANGE)
+	_check(is_zero_approx(contracts.get_quality(PROJECT)), "setup: the change clamped at zero (it took 4 of 10)")
+	var saved_events: Dictionary = bytes_to_var(var_to_bytes(events.to_save()))
+	var saved_contracts: Dictionary = bytes_to_var(var_to_bytes(contracts.to_save()))
+	var saved_effects: Dictionary = bytes_to_var(var_to_bytes(effects.to_save()))
+
+	var reloaded: Dictionary = _world()
+	reloaded["contracts"].from_save(saved_contracts)
+	reloaded["events"].from_save(saved_events)
+	_check(reloaded["effects"].from_save(saved_effects), "the effects section loads")
+	reloaded["effects"].adopt_active_events()
+	reloaded["events"].advance_day(2)
+	_check(is_equal_approx(reloaded["contracts"].get_quality(PROJECT), 4.0),
+		"after a load the revert gives back the 4 points it took, not the configured 10")
+
+	var legacy: Dictionary = _world()
+	legacy["contracts"].from_save(saved_contracts)
+	legacy["events"].from_save(saved_events)
+	legacy["effects"].adopt_active_events()
+	legacy["events"].advance_day(2)
+	_check(is_equal_approx(legacy["contracts"].get_quality(PROJECT), 10.0),
+		"a save without the effects section falls back to the configured delta")
+	var bad: Dictionary = {"applied": {PROJECT: "x"}}
+	_check(not legacy["effects"].from_save(bad), "a malformed effects section is rejected")
+
+
+func _test_absent_employee_is_not_eligible_and_cannot_be_assigned() -> void:
+	var world: Dictionary = _world()
+	var company: CompanyState = world["company"]
+	var events: UnexpectedEvents = world["events"]
+	var employee: StringName = world["employee"]
+	company.assign(employee, &"")
+	company.advance_hour(10)
+	_check(company.get_eligible_developers().size() == 1, "setup: the free developer is eligible")
+	events.trigger_event(UnexpectedEvents.EVENT_EMPLOYEE_ABSENCE)
+	_check(company.get_eligible_developers().is_empty(), "an absent developer is not eligible")
+	_check(company.get_free_developers().is_empty(), "nor free")
+	_check(not company.assign(employee, PROJECT), "an absent developer is refused a project")
+	_check(company.assign(employee, &""), "taking the assignment away still works")
+	events.advance_day(2)
+	company.advance_day(2)
+	company.advance_hour(10)
+	_check(company.assign(employee, PROJECT), "the developer takes a project again once back")
 
 
 func _test_ai_outage_drops_staff_work_to_the_contingency_factor() -> void:

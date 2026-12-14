@@ -120,8 +120,14 @@ Start and end are always announced. The signals carry no detail; the HUD reads
 `EventEffects.new(events, company, contracts)` is the one place that turns the
 queries into changes: it calls `CompanyState.use_event_effects(ai_outage,
 absent)` and applies and reverts the requirements quality delta. After a load
-call `adopt_active_events()` so an event restored mid-way still reverts its
-change. Nothing extra is saved. Tests: `tests/integration/test_event_effects.gd`.
+call `adopt_active_events()` so an
+event restored mid-way still reverts its change. `EventEffects` is a save
+provider (section `event_effects`, `{"applied": {project_id: float}}`): it keeps
+the quality each requirements change really took (it clamps to 0-100), so a load
+gives back exactly that. A save without the section falls back to the configured
+delta. The revert goes through `ContractsState.apply_negotiated_change`, which
+also accepts late contracts: the session makes a contract late before the event
+ends. Tests: `tests/integration/test_event_effects.gd`.
 
 ## Wiring for `game/app/`
 
