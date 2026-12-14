@@ -156,7 +156,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 | Failure condition | Behavior | Consumer response |
 |---|---|---|
-| Item with empty id or a price that is not an `int` ≥ 0 | Warning (once per change, not every frame); the label is hidden. | Fix the data. |
+| Item with empty id or a price that is not an `int` ≥ 0 | Warning (once per change: the same rejected id and data warn once, not every frame); the label is hidden. | Fix the data. |
 | Item without `locked` | Warning; shown locked. | Add `locked`. |
 | Asset without id, repeated id, or bad `resale_price` | Warning; that asset is skipped. | Fix the data. |
 | Item data changes while holding | The hold is cancelled. Nothing is emitted. | None. |

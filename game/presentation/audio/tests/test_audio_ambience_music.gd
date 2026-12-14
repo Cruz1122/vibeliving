@@ -219,6 +219,7 @@ func _test_fades() -> void:
 	director.set_place(&"office")
 	await create_timer(0.4).timeout
 	_check(not street.playing, "the street loop stops after fading out")
+	_check(director._fades.is_empty(), "finished fades are dropped (got %d left)" % director._fades.size())
 	director.queue_free()
 	await process_frame
 

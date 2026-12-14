@@ -47,6 +47,7 @@ func _initialize() -> void:
 	await _test_release_cancels()
 	await _test_hold_vs_world_changes()
 	await _test_results()
+	await _test_invalid_warns_once()
 	await _test_escape()
 	await _test_mouse()
 	await _test_state_before_ready()
@@ -373,6 +374,26 @@ func _test_state_before_ready() -> void:
 	await process_frame
 	_check(not shop.get_node("%Prompt").visible and not shop.get_node("%Notice").visible, "the scene opens alone, empty")
 	shop.free()
+
+
+func _test_invalid_warns_once() -> void:
+	print("- the same invalid item warns once, not every frame (WARNING lines below are expected)")
+	var shop: Control = await _open()
+	var bad := _snack()
+	bad["price"] = "15"
+	for _frame in 5:
+		shop.show_item_prompt(&"snack", bad, Vector2(400, 400))
+		await process_frame
+	_check(shop.get_warning_count() == 1, "five frames of the same invalid data warn once (got %d)" % shop.get_warning_count())
+	var other := bad.duplicate()
+	other["price"] = -3
+	shop.show_item_prompt(&"snack", other, Vector2(400, 400))
+	_check(shop.get_warning_count() == 2, "different invalid data warns again")
+	shop.show_item_prompt(&"snack", _snack(), Vector2(400, 400))
+	shop.show_item_prompt(&"snack", bad, Vector2(400, 400))
+	_check(shop.get_warning_count() == 3, "invalid data after a valid frame warns again")
+	shop.queue_free()
+	await process_frame
 
 
 func _test_invalid_data() -> void:
