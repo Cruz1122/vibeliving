@@ -177,6 +177,8 @@ func _initialize() -> void:
 	_test_failed_save_keeps_the_previous_save()
 	_test_unwritable_save_keeps_the_previous_save()
 	_test_interrupted_save_keeps_the_previous_save()
+	_test_unusable_primary_keeps_the_backup()
+	_test_finished_checkpoints_stay_closed()
 	_test_backup_is_always_the_previous_save()
 	_test_save_directly_in_the_user_directory()
 	_test_finished_run_cannot_continue()
@@ -691,6 +693,53 @@ func _test_interrupted_save_keeps_the_previous_save() -> void:
 	_check(not FileAccess.file_exists(temp_path), "the leftover temporary file is replaced")
 	clock.state = {}
 	_check(service.load_game() == OK and clock.state == {"day": 5}, "the new save loads")
+	service.free()
+
+
+func _test_unusable_primary_keeps_the_backup() -> void:
+	var foreign: String = _write_sample_save("foreign_sections")
+	var failures: Dictionary = {
+		"corrupt": "damaged",
+		"version": foreign.replace("\"version\":1", "\"version\":2"),
+		"sections": foreign,
+	}
+	for label: String in failures:
+		var service: SaveService = _new_service("fallback_" + label)
+		var clock: StateStub = StateStub.new({"day": 3})
+		service.register_provider(&"clock", clock)
+		_check(service.save_now() == OK, "day 3 is saved")
+		var previous: String = FileAccess.get_file_as_string(service.save_path)
+		clock.state = {"day": 4}
+		_check(service.save_now() == OK, "day 4 is saved")
+		_write_text(service.save_path, failures[label])
+		_check(service.get_status() == SaveService.Status.READY, "%s: backup enables Continue" % label)
+		_check(service.load_game() == OK and clock.state == {"day": 3}, "%s: day 3 loads" % label)
+		_check(FileAccess.get_file_as_string(service.save_path) == failures[label], "load leaves the primary intact")
+		clock.state = {"day": 5}
+		_check(service.save_now() == OK, "%s: day 5 saves" % label)
+		var backup: String = service.save_path + SaveService.BACKUP_SUFFIX
+		_check(FileAccess.get_file_as_string(backup) == previous, "%s: rotation preserves day 3" % label)
+		var archived: String = service.save_path + ".corrupt"
+		_check(
+			FileAccess.file_exists(archived) and FileAccess.get_file_as_string(archived) == failures[label],
+			"%s: rotation preserves the unusable primary for diagnosis" % label
+		)
+		service.free()
+
+
+func _test_finished_checkpoints_stay_closed() -> void:
+	var service: SaveService = _new_service("closed")
+	var clock: StateStub = StateStub.new({"day": 20})
+	service.register_provider(&"clock", clock)
+	_check(service.save_now() == OK, "a playable checkpoint is saved")
+	service.finished_source = func() -> bool: return true
+	_check(service.save_now() == OK, "the ending replaces the playable checkpoint")
+	_check(service.get_status() == SaveService.Status.FINISHED, "the ending takes priority over a playable backup")
+	_check(service.load_game() == ERR_UNAVAILABLE, "the playable backup cannot reopen a finished run")
+	_check(service.save_now() == OK, "the finished checkpoint rotates into the backup")
+	_write_text(service.save_path, "damaged")
+	_check(not service.can_continue() and service.load_game() != OK, "a finished backup stays closed")
+	_check(clock.from_save_calls == 0, "neither finished checkpoint restores providers")
 	service.free()
 
 
