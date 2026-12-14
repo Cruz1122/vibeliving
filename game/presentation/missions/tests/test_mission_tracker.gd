@@ -99,6 +99,7 @@ func _initialize() -> void:
 
 	await _test_enterprise_goal_after_chain()
 	await _test_enterprise_goal_after_finished_v1_0_restore()
+	await _test_enterprise_goal_with_motion()
 	_finish()
 
 
@@ -139,18 +140,22 @@ func _test_enterprise_goal_after_chain() -> void:
 ## shows the same goal.
 func _test_enterprise_goal_after_finished_v1_0_restore() -> void:
 	var context := _enterprise_context(2, 9)
-	var all_done: Array[StringName] = [&"test_mission"]
+	# The shipped chain, with every v1.0.0 mission id completed and v1.0 task keys.
+	var all_done: Array[StringName] = []
+	for mission: MissionData in MissionManager.CHAIN.missions:
+		all_done.append(mission.id)
 	var milestones := SavedMissions.new()
 	milestones.saved = {
 		MissionState.KEY_ACTIVE: &"",
 		MissionState.KEY_COMPLETED: all_done,
-		MissionState.KEY_PROGRESS: {MissionState.task_key(&"test_mission", &"walk"): 2.0},
-		MissionState.KEY_COUNTERS: {&"event:test_walk": 2.0},
+		MissionState.KEY_PROGRESS: {
+			MissionState.task_key(&"m13_enterprise_top_floor", &"delegate"): 1.0,
+		},
+		MissionState.KEY_COUNTERS: {&"event:policy": 1.0},
 	}
 	context["milestones"] = milestones
 	var manager := MissionManager.new()
 	root.add_child(manager)
-	manager.configure_chain(_chain())
 	var tracker: MissionTracker = TrackerScene.instantiate()
 	root.add_child(tracker)
 	tracker.set_reduce_motion(true)
@@ -164,6 +169,29 @@ func _test_enterprise_goal_after_finished_v1_0_restore() -> void:
 	_check(manager.get_completed_missions() == all_done, "the restore adds no mission id")
 	_check(milestones.saved[MissionState.KEY_COMPLETED] == all_done, "the saved state gains no mission id")
 	_check_goal_shown(tracker, "Día 8 en Enterprise", "after a finished v1.0.0 restore")
+	tracker.queue_free()
+	manager.queue_free()
+	(context["clock"] as GameClock).queue_free()
+
+
+## Default motion: the mission fades out and the goal takes its place through
+## the tracker's pending handoff.
+func _test_enterprise_goal_with_motion() -> void:
+	var context := _enterprise_context(4, 4)
+	var manager := MissionManager.new()
+	root.add_child(manager)
+	manager.configure_chain(_chain())
+	manager.bind(context)
+	var tracker: MissionTracker = TrackerScene.instantiate()
+	root.add_child(tracker)
+	tracker.set_blocked(false)
+	tracker.bind(manager)
+	manager.start_new_run()
+	await process_frame
+	manager.report(&"event:test_walk", 2.0)
+	await create_timer(MissionState.MIN_VISIBLE_SECONDS + 0.4).timeout
+	await create_timer(0.6).timeout
+	_check_goal_shown(tracker, "Día 1 en Enterprise", "after the fade")
 	tracker.queue_free()
 	manager.queue_free()
 	(context["clock"] as GameClock).queue_free()
