@@ -152,7 +152,6 @@ effect = 3
 critical_color = Color(0.941, 0.227, 0.227, 1)
 
 [node name="Status" parent="Margin/Rows" instance=ExtResource("8_status")]
-visible = false
 layout_mode = 2
 
 [node name="EventChips" type="VBoxContainer" parent="Margin/Rows"]

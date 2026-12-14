@@ -32,7 +32,7 @@ func _init(economy: EconomyState, catalog: Array[ShopItemData]) -> void:
 func get_products(shop: StringName, stage: StringName) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for product: ShopItemData in _products.values():
-		if _sold_in(product, shop):
+		if product.shop_id == shop:
 			entries.append({
 				"id": product.id, "display_name": product.display_name,
 				"price": _price_at(product, stage), "description": product.description,
@@ -75,7 +75,7 @@ func get_all_products(stage: StringName = &"enterprise") -> Array[Dictionary]:
 
 func purchase(shop: StringName, id: StringName, stage: StringName) -> StringName:
 	var product: ShopItemData = _products.get(id)
-	if product == null or not _sold_in(product, shop):
+	if product == null or product.shop_id != shop:
 		return &"unknown_item"
 	if _is_locked(product, stage):
 		return &"stage_locked"
@@ -433,11 +433,6 @@ func _is_locked(product: ShopItemData, stage: StringName) -> bool:
 ## lists one, otherwise its single price.
 func _price_at(product: ShopItemData, stage: StringName) -> int:
 	return product.stage_prices.get(stage, product.price)
-
-
-## Home shop or an extra outlet (the barrio resells D2 papas at the same price).
-static func _sold_in(product: ShopItemData, shop: StringName) -> bool:
-	return product.shop_id == shop or product.also_sold_in.has(shop)
 
 
 func _resale_price(product: ShopItemData) -> int:

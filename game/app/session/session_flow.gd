@@ -187,6 +187,7 @@ var _offer_ledger := OfferLedger.new()
 var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
+var _leisure: LeisureState
 var _work_source: WorkMultiplierSource
 var _scrolltok := false
 var _view := View.TITLE
@@ -372,6 +373,8 @@ func _ready() -> void:
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	_leisure = LeisureState.new(session.clock, vitals)
+	_leisure.session_stopped.connect(_on_leisure_stopped)
 	# Any bar change (misses, hours, notifications, psychosis) reaches the open
 	# session at once, so the zone it judges is always the zone on screen.
 	vitals.value_changed.connect(_sync_computer_zone.unbind(6))
@@ -482,6 +485,7 @@ func _ready() -> void:
 		menu.ui_scale_change_requested.connect(_save_slider_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
+		menu.bar_values_change_requested.connect(_on_bar_values_changed)
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
 		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
 		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
@@ -550,8 +554,8 @@ func _ready() -> void:
 	else:
 		_waste_screen = _mount(WASTE_SCREEN)
 	_waste_screen.set_model_library({&"waste_station": waste_station_model})
-	_waste_screen.session_start_requested.connect(_waste_screen.set_session_active.bind(true))
-	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
+	_waste_screen.session_start_requested.connect(_on_waste_session_start_requested)
+	_waste_screen.session_end_requested.connect(_on_waste_session_end_requested)
 	_waste_screen.close_requested.connect(_close_overlay)
 	_prompt = _mount(PROMPT) as PromptLabel
 	_npc_talk = NpcTalkPanelScript.new() as NpcTalkPanel
@@ -726,6 +730,9 @@ func _process(delta: float) -> void:
 		var phone_tier := _active_phone_tier()
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
+	if _view == View.WASTE_STATION and _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_leisure.tick(delta)
 	if CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
@@ -925,7 +932,7 @@ func _begin_play() -> void:
 		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 		_event_effects.adopt_active_events()
 		for event_id: StringName in events.get_active_events():
-			hud.show_event_started(event_id, events.get_event_detail(event_id))
+			hud.restore_event(event_id, events.get_event_detail(event_id))   # a chip, no toast
 		_complete_profile_scene()
 		if progression.has_reached(CompanyProgression.STAGE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
@@ -1585,6 +1592,7 @@ func _apply_preferences() -> void:
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
+	var bar_values: bool = _preferences.read(&"bar_values")
 	var invert_y: bool = _preferences.read(&"invert_y")
 	var fullscreen: bool = _preferences.read(&"fullscreen")
 	var vsync: bool = _preferences.read(&"vsync")
@@ -1602,6 +1610,7 @@ func _apply_preferences() -> void:
 		menu.set_ui_scale(scale)
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
+		menu.set_bar_values(bar_values)
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1617,6 +1626,7 @@ func _apply_preferences() -> void:
 		options.set_fps_cap(fps_cap)
 		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
+	_apply_bar_labels_mode()
 	_audio.set_subtitles_enabled(subtitles)
 	_loading.set_reduce_motion(reduced)
 	_phone.reduce_motion = reduced
@@ -1629,6 +1639,21 @@ func _apply_preferences() -> void:
 		_mission_tracker.set_ui_scale(scale)
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_bar_values_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"bar_values")
+
+
+## «Mostrar valores de barras»: the HUD bars keep their name and percentage on.
+func _apply_bar_labels_mode() -> void:
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ALWAYS if _preferences.read(&"bar_values") else hud.BarLabelsMode.ON_CHANGE)
+
+
+## The inventory and the item wheel are the player's "show details" moments: the bar
+## labels stay on while either is open.
+func _sync_bar_labels_hold() -> void:
+	hud.set_bar_labels_held(_view == View.INVENTORY or not _wheel_slot.is_empty())
 
 
 func _apply_camera_preferences() -> void:
@@ -1814,6 +1839,8 @@ func _set_view(view: View) -> void:
 		_pending_employee_takeover_unit = -1
 	if _view == View.PHONE and view != View.PHONE:
 		_set_scrolltok(false)
+	if view not in [View.WASTE_STATION, View.PAUSE]:
+		_stop_waste_session()
 	if view != View.WORLD and _is_furnishing():
 		_cancel_furnishing()
 	if view != View.WORLD and is_instance_valid(_placing_station):
@@ -1863,6 +1890,7 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
+	_sync_bar_labels_hold()
 	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING, View.MISSION_BRIEFING]
 	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
 	# keep coloring the view while the player looks at it.
@@ -2451,7 +2479,7 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
-		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2", &"shop_barrio"]:
+		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		if storable:
@@ -2570,9 +2598,6 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
-		&"shop_barrio":
-			# A papas stall: it buys nothing back, so no sell panel. The papas are bought on display.
-			_flash_prompt("Aquí solo vendemos papas")
 		&"shop_product":
 			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
@@ -3458,7 +3483,7 @@ func _label_shop_displays() -> void:
 		return
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
-	for shop in [&"d2", &"ntronix", &"barrio"]:
+	for shop in [&"d2", &"ntronix"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
 			products[entry.id] = entry
 	for target: WorldInteractable in get_tree().get_nodes_in_group(&"playtest_shop_product"):
@@ -3577,11 +3602,28 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 	if result == &"":
 		if item_id in [&"papas", &"speedmin"]:
 			consumables.add(item_id, 1)
+		_auto_assign_quick_slot(item_id)
 		_refresh_quick_inventory()
 		_sync_phone_appearance()
 		if item_id == &"wastestation":
 			_sync_waste_console()
 	return result
+
+
+func _auto_assign_quick_slot(item_id: StringName) -> void:
+	# No tutorial-lock check: the purchase already succeeded, and Speedmin (the first buy of a
+	# new game) is the one product sold while the shops are still locked.
+	if _is_placeable(item_id):
+		return
+	var items := _inventory.quick_items()
+	if items.has(item_id):
+		return
+	var free_slot := items.find(&"")
+	if free_slot < 0:
+		return
+	_assign_quick_item(free_slot, item_id)
+	if _inventory.quick_items()[free_slot] == item_id:
+		_flash_prompt("%s en la ranura %d" % [_quick_item_name(item_id), free_slot + 1])
 
 
 func _sell_item(asset_id: StringName) -> void:
@@ -3631,6 +3673,8 @@ func _on_quick_slot(slot: StringName) -> void:
 	if slot != &"" and slot == hud.get_selected_quick_slot():
 		slot = &""
 	hud.set_selected_quick_slot(slot)
+	if slot != &"" and _slot_product(slot) == &"":
+		_flash_prompt("Ranura vacía: abre el inventario (%s) para asignar" % action_glyph(&"inventory"))
 	if not is_instance_valid(_placing_station):
 		_sync_quick_viewmodel()
 
@@ -3758,6 +3802,7 @@ func _process_item_wheel(delta: float) -> void:
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
 	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
 
@@ -3767,6 +3812,7 @@ func _close_item_wheel() -> void:
 	_wheel_slot = &""
 	_hold_slot = &""
 	_hold_action = &""
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(_view == View.WORLD)
 	if chosen.is_empty():
 		return
@@ -4344,9 +4390,7 @@ func _office_projects() -> Array[Dictionary]:
 	for id: StringName in open:
 		if not contracts.needs_development(id):
 			continue
-		var hours := company.estimate_project_hours(employee, id)
-		var eta := "ETA sin definir" if hours < 0.0 else "%.1f h" % hours
-		projects.append({"id": id, "title": _project_title(id), "eta": eta})
+		projects.append({"id": id, "title": _project_title(id), "eta": company.format_project_eta(employee, id)})
 	return projects
 
 
@@ -4366,10 +4410,10 @@ func _on_office_action(action: StringName, value: Variant) -> void:
 		_advance_office_work()
 		match action:
 			&"deposit":
-				var deposited := company.deposit_pay(_office_action_employee, int(value))
-				if deposited:
+				var reason := company.deposit_pay_with_reason(_office_action_employee, int(value))
+				if reason == CompanyState.DEPOSIT_OK:
 					_run_office_operations()
-				_refresh_employee_actions("Depósito recibido" if deposited else "No se pudo depositar")
+				_refresh_employee_actions(_deposit_feedback(reason))
 				return
 			&"assign_project":
 				var project := StringName(str(value))
@@ -4401,6 +4445,29 @@ func _on_office_action(action: StringName, value: Variant) -> void:
 				var changed := _office_billing.change_tool(_active_computer_station, int(value))
 				_open_computer_actions(_active_computer_unit)
 				_office_actions.set_feedback("Herramienta instalada" if changed else "No se pudo instalar")
+
+
+func _deposit_feedback(reason: StringName) -> String:
+	match reason:
+		CompanyState.DEPOSIT_OK:
+			return "Depósito recibido"
+		CompanyState.DEPOSIT_REASON_INSUFFICIENT_FUNDS:
+			return "Sin fondos suficientes en tu cartera"
+		CompanyState.DEPOSIT_REASON_STATION_NOT_READY:
+			return "El puesto del empleado no está listo"
+		CompanyState.DEPOSIT_REASON_ZERO_AMOUNT:
+			return "Ingresa un monto mayor a 0"
+		_:
+			return "No se pudo depositar"
+
+
+func _tool_effect_text(tool_data: ToolTierData) -> String:
+	# es-CO writes the decimal separator as a comma ("×2,5").
+	var speed := str(int(tool_data.work_factor)) if is_equal_approx(tool_data.work_factor, roundf(tool_data.work_factor)) \
+		else ("%.1f" % tool_data.work_factor).replace(".", ",")
+	var zone_bonus := roundi((tool_data.zone_factor - 1.0) * 100.0)
+	var zone := "zona +%d%%" % zone_bonus if zone_bonus > 0 else "zona base"
+	return "Avance ×%s · %s" % [speed, zone]
 
 
 func _computer_furniture_unit() -> int:
@@ -4435,17 +4502,20 @@ func _open_computer_actions(unit: int) -> void:
 			reason = "Requiere Enterprise" if tool_data.min_stage == &"enterprise" else "Requiere Startup"
 		elif wallet < tool_data.price_per_5_days:
 			reason = "Faltan %s" % CurrencyFormat.format(tool_data.price_per_5_days - wallet)
-		entries.append({"tier": tier, "name": tool_data.display_name, "price": tool_data.price_per_5_days,
-			"selected": tier == tool, "available": reason.is_empty(), "reason": reason,
-			"renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
+		entries.append({"tier": tier, "name": tool_data.display_name, "effect": _tool_effect_text(tool_data),
+			"price": tool_data.price_per_5_days, "selected": tier == tool, "available": reason.is_empty(),
+			"reason": reason, "renewal_day": _office_billing.get_renewal_day(_active_computer_station)})
 	var computer_name := "Equipo personal" if unit == 0 else "Equipo de oficina"
-	var busy := "%s está trabajando en este equipo" % worker.display_name if not worker.is_empty() else ""
-	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty())
+	var worker_name := String(worker.get("display_name", ""))
+	var busy := "%s está trabajando en este equipo" % worker_name if not worker.is_empty() else ""
+	_office_actions.show_computer(computer_name, entries, busy, wallet, not worker.is_empty(), worker_name)
 	_set_view(View.PAY_BOX)
 
 
 func _employee_menu_data(employee: Dictionary) -> Dictionary:
 	employee.operations_unlocked = progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
+	if employee.role == CompanyState.ROLE_ADMINISTRATIVE:
+		employee.hint = "Coordinación de equipo atiende Crews. %s" % OFFICE_ACTIONS.OPERATIONS_DUTY_CAPTION
 	if employee.project_id != &"":
 		employee.project_title = _project_title(employee.project_id)
 		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)
@@ -4528,7 +4598,7 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.add_child(box)
 	box.position.y = 0.06
 	var pay: WorldInteractable = _world._target(marker, AABB(Vector3(-0.115, 0, -0.075), mesh.size),
-		&"office_pay_box", "Caja de nómina", Vector3.ZERO)
+		&"office_pay_box", "Caja de nómina · %s" % employee.display_name, Vector3.ZERO)
 	pay.set_meta(&"employee", employee.id)
 	var pole := MeshInstance3D.new()
 	var rod := CylinderMesh.new()
@@ -4640,7 +4710,7 @@ func _assign_office_employee(index: int) -> void:
 	var station: StringName = _office_assignment.get_meta(&"station")
 	var assigned := company.assign_workstation(employee, station)
 	_set_view(View.WORLD)
-	_flash_prompt("Empleado asignado" if assigned else "Puesto ocupado o edificio al límite")
+	_flash_prompt("Puesto asignado a %s" % company.get_employee_label(employee) if assigned else "Puesto ocupado o edificio al límite")
 
 
 func _office_station_id(unit: int) -> StringName:
@@ -4917,6 +4987,7 @@ func _show_staff_messages(messages: Array[Dictionary]) -> void:
 ## as sleepy as the bar allows. Also called on Continue, because restoring a
 ## locked clock emits no day_locked.
 func _on_day_locked() -> void:
+	_stop_waste_session()
 	var vitals := app.get_player_vitals()
 	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))
 	_refresh_clock()
@@ -4934,6 +5005,39 @@ func _set_scrolltok(active: bool) -> void:
 	if not active:
 		_wellbeing.stop_scrolltok()
 		session.clock.time_scale = 1.0
+
+
+func _on_waste_session_start_requested() -> void:
+	if _leisure == null or session.clock.is_locked():
+		if is_instance_valid(_waste_screen):
+			_waste_screen.set_session_active(false)
+		return
+	if _leisure.is_active() and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_waste_screen.set_session_active(true)
+		return
+	if _leisure.start(LeisureState.SOURCE_WASTESTATION):
+		_waste_screen.set_session_active(true)
+	else:
+		_waste_screen.set_session_active(false)
+
+
+func _on_waste_session_end_requested() -> void:
+	_stop_waste_session()
+
+
+func _stop_waste_session() -> void:
+	if _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_leisure.stop()
+	elif is_instance_valid(_waste_screen) \
+			and (_waste_screen.is_session_active() or _waste_screen.is_start_pending()):
+		_waste_screen.set_session_active(false)
+
+
+func _on_leisure_stopped(source: StringName) -> void:
+	if source == LeisureState.SOURCE_WASTESTATION and is_instance_valid(_waste_screen) \
+			and (_waste_screen.is_session_active() or _waste_screen.is_start_pending()):
+		_waste_screen.set_session_active(false)
 
 
 func _refresh_clock() -> void:

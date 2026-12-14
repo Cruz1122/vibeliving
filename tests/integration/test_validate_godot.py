@@ -130,6 +130,75 @@ class ValidateGodotRegressionTests(unittest.TestCase):
             self.assertFalse(scene_results[0].passed)
             self.assertIn("TIMEOUT", scene_results[0].reason)
 
+    def test_test_timeout_override_only_applies_to_the_named_script(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            (project / "game" / "mod" / "tests" / "test_unoverridden.gd").write_text(
+                "extends SceneTree\n", encoding="utf-8"
+            )
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys, time
+                if "-s" in sys.argv:
+                    time.sleep(0.12)
+                sys.exit(0)
+                """,
+            )
+            passed, results = validate_godot.validate_project(
+                godot_bin=str(fake_godot),
+                project_root=project,
+                test_timeout=0.03,
+                test_timeout_overrides={"res://game/mod/tests/test_ok.gd": 0.5},
+                skip_import=True,
+                kinds=frozenset({"test"}),
+            )
+
+            self.assertFalse(passed)
+            by_target = {result.target: result for result in results}
+            self.assertTrue(by_target["res://game/mod/tests/test_ok.gd"].passed)
+            self.assertIn("TIMEOUT", by_target["res://game/mod/tests/test_unoverridden.gd"].reason)
+
+    def test_test_timeout_override_parser_rejects_invalid_and_duplicate_values(self) -> None:
+        overrides, errors = validate_godot.parse_test_timeout_overrides(
+            [
+                "tests/integration/test_slow.gd=90",
+                "res://tests/integration/test_slow.gd=120",
+                "res://tests/integration/test_bad.gd=nan",
+            ]
+        )
+
+        self.assertEqual(overrides, {"res://tests/integration/test_slow.gd": 90.0})
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(any("repeated" in error for error in errors), errors)
+        self.assertTrue(any("positive finite" in error for error in errors), errors)
+
+    def test_cli_rejects_unknown_test_timeout_override_target(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project = _scaffold_temp_project(Path(tmp))
+            fake_godot = _make_executable(
+                Path(tmp) / "fake_godot.py",
+                """
+                #!/usr/bin/env python3
+                import sys
+                sys.exit(0)
+                """,
+            )
+            args = [
+                "--godot",
+                str(fake_godot),
+                "--project-root",
+                str(project),
+                "--test-timeout-override",
+                "tests/integration/test_missing.gd=60",
+            ]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                code = validate_godot.main(args)
+
+            self.assertEqual(code, 2)
+            self.assertIn("does not match any test_*.gd", err.getvalue())
+
     def test_scene_exclusion_requires_reason_and_never_omits_tests(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project = _scaffold_temp_project(Path(tmp))
@@ -607,6 +676,21 @@ class ValidateGodotRegressionTests(unittest.TestCase):
             res_path = validate_godot.to_res_path(test, project)
             found = owners("test", res_path)
             self.assertEqual(len(found), 1, f"{res_path} -> {found}")
+
+    def test_ci_timeout_overrides_name_existing_test_scripts(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        block = re.search(
+            r"(?m)^\s+timeout_overrides: >-\n((?:\s+--test-timeout-override [^\n]+\n)+)",
+            workflow,
+        )
+        self.assertIsNotNone(block)
+        raw_items = re.findall(r"--test-timeout-override\s+(\S+)", block.group(1))
+        overrides, errors = validate_godot.parse_test_timeout_overrides(raw_items)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(validate_godot.find_unknown_test_timeout_overrides(overrides, ROOT), [])
+        self.assertEqual(len(overrides), 20)
+        self.assertIn("${{ matrix.timeout_overrides || '' }}", workflow)
 
 
 if __name__ == "__main__":

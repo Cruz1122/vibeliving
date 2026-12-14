@@ -57,6 +57,7 @@ var _events: Array = []
 
 func _initialize() -> void:
 	await _test_settings()
+	await _test_bar_values()
 	await _test_pages()
 	await _test_graphics()
 	await _test_setters()
@@ -133,6 +134,34 @@ func _test_settings() -> void:
 
 
 ## Hub and submenus: one page at a time, back inside the menu, ui_cancel leaves the hub.
+## «Mostrar valores de barras» (UX-D7): off at start, emits its own intent once, the
+## setter shows a saved value without emitting, and the title and pause menus forward it.
+func _test_bar_values() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	var events: Array = []
+	options.bar_values_change_requested.connect(func(on: bool) -> void: events.append(on))
+	var button: Button = options.get_node("%BarValues")
+	_check(not button.button_pressed and button.text == "Mostrar valores de barras: No" and not options.is_bar_values(), "the bar values start off and say it with text")
+	button.button_pressed = true
+	_check(events == [true] and button.text == "Mostrar valores de barras: Sí" and options.is_bar_values(), "toggling the bar values emits its intent once")
+	events.clear()
+	options.set_bar_values(false)
+	_check(events.is_empty() and not button.button_pressed and button.text == "Mostrar valores de barras: No", "set_bar_values shows the saved value without an intent")
+	options.free()
+	for scene_path: String in [TITLE_PATH, PAUSE_PATH]:
+		var menu: Control = (load(scene_path) as PackedScene).instantiate()
+		root.add_child(menu)
+		await process_frame
+		var forwarded: Array = []
+		menu.bar_values_change_requested.connect(func(on: bool) -> void: forwarded.append(on))
+		var embedded: Control = menu.get_node("OptionsMenu")
+		menu.set_bar_values(true)
+		_check(forwarded.is_empty() and embedded.is_bar_values(), "%s shows the saved bar values without an intent" % scene_path.get_file())
+		embedded.get_node("%BarValues").button_pressed = false
+		_check(forwarded == [false], "%s forwards the bar values intent" % scene_path.get_file())
+		menu.free()
+
+
 func _test_pages() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
@@ -525,7 +554,7 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 24, "the options keep six on/off rows and eighteen graphics cells")
+	_check(toggles.size() == 25, "the options keep seven on/off rows (T-310 adds the bar values) and eighteen graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat

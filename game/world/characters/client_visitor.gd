@@ -15,6 +15,10 @@ const SIT := &"Sentarse"
 
 var _avatar: Node3D
 var _animation: AnimationPlayer
+var _current_clip: StringName = &""
+var _skeleton: Skeleton3D
+var _pelvis_bone := -1
+var _chair_cushion: MeshInstance3D
 var _route := PackedVector3Array()
 var _cursor := 0
 var _reached := false
@@ -60,7 +64,11 @@ func walk_to(
 	add_child(_avatar)
 	_avatar.build(Avatar.normalize(look))
 	_animation = _avatar.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
-	_avatar.play_loop(&"Caminar")
+	var skeletons := _avatar.find_children("*", "Skeleton3D", true, false)
+	if not skeletons.is_empty():
+		_skeleton = skeletons[0] as Skeleton3D
+		_pelvis_bone = _skeleton.find_bone("pelvis")
+	_play_loop(&"Caminar")
 	set_meta(&"character_id", client_id)
 	set_meta(&"contract_id", contract_id)
 	var talk := WorldInteractable.new()
@@ -120,6 +128,7 @@ func continue_to_seat(points: PackedVector3Array, seat: Transform3D, chair: Node
 	if _inside_steps.is_empty():
 		_inside_steps.append(global_position)
 	_chair = chair
+	_chair_cushion = _chair.find_child("Asiento acolchado*", true, false) as MeshInstance3D if is_instance_valid(_chair) else null
 	_seat = seat
 	_approach = points[-1]
 	_reached = false
@@ -129,9 +138,10 @@ func continue_to_seat(points: PackedVector3Array, seat: Transform3D, chair: Node
 
 func abandon_seat() -> void:
 	_chair = null
+	_chair_cushion = null
 	_gave_up_seat = true
 	_reached = true
-	_avatar.play_loop(&"Reposo")
+	_play_loop(&"Reposo")
 
 
 func leave(points: PackedVector3Array) -> void:
@@ -148,10 +158,12 @@ func leave(points: PackedVector3Array) -> void:
 		_seated = false
 		if _animation.has_animation(SIT):
 			var clip := _animation.get_animation(SIT)
+			_current_clip = SIT
 			_animation.play_backwards(SIT)
 			_animation.seek(clip.length * _seat_time / _seat_duration, true)
 	else:
 		_chair = null
+		_chair_cushion = null
 
 
 func exit_anchor() -> Vector3:
@@ -173,7 +185,7 @@ func _set_route(points: PackedVector3Array) -> void:
 	_stuck = 0.0
 	_blocked_direction = 0.0
 	if not _seated and not _sitting:
-		_avatar.play_loop(&"Caminar")
+		_play_loop(&"Caminar")
 
 
 func get_speed() -> float:
@@ -197,7 +209,7 @@ func advance(delta: float) -> void:
 		return
 	if is_instance_valid(_door) and (_doorway - global_position).slide(Vector3.UP).length() < 1.7:
 		if not _door.call(&"open_for_staff"):
-			_avatar.play_loop(&"Reposo")
+			_play_loop(&"Reposo")
 			return
 	while _cursor < _route.size():
 		var waypoint := _route[_cursor]
@@ -216,7 +228,7 @@ func advance(delta: float) -> void:
 		_begin_sit()
 	else:
 		_reached = true
-		_avatar.play_loop(&"Reposo")
+		_play_loop(&"Reposo")
 		reached_door.emit()
 
 
@@ -224,7 +236,6 @@ func _walk(motion: Vector3, delta: float) -> void:
 	var direction := motion.normalized()
 	var step := minf(SPEED * delta, motion.length())
 	_face(direction, delta)
-	_plant()
 	var before := global_position
 	var hit := move_and_collide(direction * step)
 	if hit != null and hit.get_normal().y >= 0.6:
@@ -251,7 +262,7 @@ func _walk(motion: Vector3, delta: float) -> void:
 		_stuck = 0.0
 		exit_blocked.emit()
 		return
-	_avatar.play_loop(&"Caminar" if before.distance_squared_to(global_position) > 0.00001 else &"Reposo")
+	_play_loop(&"Caminar" if before.distance_squared_to(global_position) > 0.00001 else &"Reposo")
 
 
 func _step_up(hit: KinematicCollision3D, direction: Vector3) -> bool:
@@ -286,6 +297,7 @@ func _begin_sit() -> void:
 		var clip := _animation.get_animation(SIT)
 		clip.loop_mode = Animation.LOOP_NONE
 		_seat_duration = maxf(0.45, clip.length)
+		_current_clip = SIT
 		_animation.play(SIT, 0.12)
 
 
@@ -300,6 +312,7 @@ func _update_seat(delta: float) -> void:
 		_seated = true
 		_reached = true
 		if _animation.has_animation(SIT):
+			_current_clip = SIT
 			_animation.play(SIT)
 			_animation.seek(_animation.get_animation(SIT).length - 0.01, true)
 			_animation.pause()
@@ -308,24 +321,24 @@ func _update_seat(delta: float) -> void:
 	elif _standing and _seat_time <= 0.0:
 		_standing = false
 		_chair = null
+		_chair_cushion = null
 		collision_mask = CollisionLayers.STATIC_WORLD
 		_avatar.position.y = 0.0
-		_avatar.play_loop(&"Caminar")
+		_play_loop(&"Caminar")
 
 
 func _anchor_hips(weight: float) -> void:
 	if not is_instance_valid(_chair) or not _animation.has_animation(SIT):
 		return
-	var cushion := _chair.find_child("Asiento acolchado*", true, false) as MeshInstance3D
-	var skeleton := _avatar.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var pelvis := skeleton.find_bone("pelvis")
-	if pelvis < 0:
+	if not is_instance_valid(_skeleton) or _pelvis_bone < 0:
 		return
 	var cushion_height := _seat.origin.y + 0.46
-	if cushion != null:
-		var bounds := cushion.get_aabb()
-		cushion_height = cushion.to_global(Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z)).y
-	var hip := skeleton.to_global(skeleton.get_bone_global_pose(pelvis).origin)
+	if is_instance_valid(_chair_cushion):
+		var bounds := _chair_cushion.get_aabb()
+		cushion_height = _chair_cushion.to_global(
+			Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z)
+		).y
+	var hip := _skeleton.to_global(_skeleton.get_bone_global_pose(_pelvis_bone).origin)
 	_avatar.position.y = (cushion_height + 0.10 - hip.y + _avatar.position.y) * weight
 
 
@@ -337,6 +350,14 @@ func _plant() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty() and Vector3(hit.normal).y >= 0.6:
 		global_position.y = Vector3(hit.position).y + 0.015
+
+
+func _play_loop(clip: StringName) -> void:
+	if _current_clip == clip and _animation != null and _animation.current_animation == clip \
+			and _animation.is_playing():
+		return
+	_current_clip = clip
+	_avatar.play_loop(clip)
 
 
 func _face(direction: Vector3, delta: float) -> void:

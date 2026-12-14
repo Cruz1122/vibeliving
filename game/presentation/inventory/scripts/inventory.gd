@@ -4,17 +4,17 @@ extends Control
 ## pane, a hotbar that mirrors the four HUD quick access slots, and the actions
 ## "Colocar en el mundo" / "Guardar en inventario". It only shows what it receives and
 ## emits intents; R1 owns the inventory, the hotbar and the placing.
-## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): right click
-## "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-4 assign the
-## selected item to a hotbar slot. The hotbar has the exact format of the HUD quick
-## access (figure by distance to the slot holding the selected item, item tint, slow turn).
-## Public API: docs/contracts/presentation_inventory.md.
+## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): F (or RT on
+## gamepad) "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-4
+## assign the selected item to a hotbar slot. The hotbar has the exact format of the HUD
+## quick access (figure by distance to the slot holding the selected item, item tint, slow
+## turn). Public API: docs/contracts/presentation_inventory.md.
 
 ## The player asked to put [param item_id] on hotbar slot [param slot] (0-3, key 1-4) by
 ## dragging it, by pressing 1-4 with it selected or by clicking the slot. &"" clears the
 ## slot (right click). The view does not change its hotbar: R1 answers with set_hotbar.
 signal hotbar_assign_requested(slot: int, item_id: StringName)
-## "Colocar en el mundo" for the selected item (button or a right click).
+## "Colocar en el mundo" for the selected item (button, F or RT on gamepad).
 signal place_requested(item_id: StringName)
 ## "Guardar en inventario" for the selected item (an item placed in the world; button or
 ## the G key).
@@ -78,6 +78,7 @@ const HOTBAR_TITLE: String = "Acceso rápido"
 const EMPTY_NAME: String = "Ranura vacía"
 const EMPTY_DESCRIPTION: String = "Elige un objeto para ver sus detalles."
 const NO_ITEMS: String = "No tienes objetos."
+const ASSIGN_EMPTY_STATUS: String = "Elige un objeto para asignarlo al acceso rápido."
 const NONE: StringName = &""
 
 var show_store_action := true
@@ -145,6 +146,7 @@ func _ready() -> void:
 ## by default it comes from the model's main material, else its icon). Entries without id, or repeating one, are skipped with a
 ## warning. The selection is kept while its item is still there.
 func set_items(items: Array) -> void:
+	var had_items: bool = not _items.is_empty()
 	_items.clear()
 	var seen: Dictionary = {}
 	for raw: Variant in items:
@@ -160,8 +162,10 @@ func set_items(items: Array) -> void:
 			continue
 		seen[item.id] = true
 		_items.append(item)
-	if _find(_selected).is_empty():
-		_selected = _items[0].id if not _items.is_empty() else NONE
+	if _items.is_empty():
+		_selected = NONE
+	elif (not had_items or _selected != NONE) and _find(_selected).is_empty():
+		_selected = _items[0].id
 	if is_node_ready():
 		_rebuild_grid()
 		_refresh_hotbar()
@@ -690,6 +694,7 @@ func _on_slot_hovered(slot: InventorySlot, inside: bool) -> void:
 
 func _assign(slot: int, item_id: StringName) -> void:
 	if item_id == NONE or _find(item_id).is_empty():
+		show_status(ASSIGN_EMPTY_STATUS)
 		return
 	hotbar_assign_requested.emit(slot, item_id)
 
