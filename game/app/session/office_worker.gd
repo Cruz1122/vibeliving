@@ -514,11 +514,13 @@ func _update_seated(delta: float) -> void:
 	var at_daily := is_instance_valid(_daily_chair)
 	if not at_daily:
 		_caught_time = maxf(0.0, _caught_time - delta)
-	if not _watched:
-		return  # Out of view: keep the last pose until the player can see it again.
 	if at_daily:
-		_anchor_hips(1.0)
+		if _watched:
+			_anchor_hips(1.0)
 		return
+	# Out of view only the pose sleeps (IK, hand and phone placement). The clip and the
+	# phone flag still follow the state, because the session reads is_showing_phone() for
+	# the startle and the office video.
 	if _caught_time > 0.0:
 		_update_phone(_animation.current_animation_position < 0.72)
 	elif _distracted:
@@ -532,6 +534,8 @@ func _update_seated(delta: float) -> void:
 			_animation.pause()
 			_capture_arm_poses()
 		_update_phone(false)
+	if not _watched:
+		return
 	_anchor_hips(1.0)
 	_place_feet()
 	if _caught_time <= 0.0 and not _distracted and _working:
@@ -548,7 +552,7 @@ func _anchor_hips(weight: float) -> void:
 
 func _update_phone(enabled: bool) -> void:
 	_phone.visible = enabled
-	if not enabled:
+	if not enabled or not _watched:
 		return
 	var hand := _rig.to_global(_rig.get_bone_global_pose(_bone_index("hand.R")).origin)
 	var head := _rig.to_global(_rig.get_bone_global_pose(_bone_index("head")).origin)

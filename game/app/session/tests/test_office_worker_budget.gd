@@ -148,6 +148,17 @@ func _test_unseen_worker_pauses_pose() -> void:
 	for frame in 60:
 		worker._process(FRAME)
 	_check(_hand_position(worker).is_equal_approx(pose), "a seated worker behind the camera keeps its pose")
+	# Out of view the pose sleeps, but the state the session reads does not: a distracted
+	# worker behind the camera holds its phone, so walking up from behind still startles it
+	# and the office video still plays.
+	worker.update_shift(true, true, true)
+	for frame in 5:
+		worker._process(FRAME)
+	_check(worker.is_showing_phone(), "an unseen worker that gets distracted shows its phone")
+	worker.update_shift(true, false, true)
+	for frame in 5:
+		worker._process(FRAME)
+	_check(not worker.is_showing_phone(), "an unseen worker back at work puts its phone away")
 	worker.get_parent().free()
 
 
