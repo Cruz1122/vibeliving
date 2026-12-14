@@ -5,6 +5,8 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://tests/integration/test_autosave_reliability.gd
 
 const APP := preload("res://game/app/app_root.tscn")
+const MAP := preload("res://game/world/environment/model_playtest_map.tscn")
+const RunMilestones := preload("res://game/app/session/run_milestones.gd")
 const GameSessionScript := preload("res://game/app/session/game_session.gd")
 
 var _failures := 0
@@ -19,7 +21,7 @@ func _run() -> void:
 	_flush_saves_the_pending_sleep()
 	await _closing_after_sleep_keeps_the_new_day()
 	await _failed_autosave_is_announced()
-	await _missed_visit_is_announced_before_the_appointment_is_lost()
+	await _missed_visit_is_announced_after_the_sleep_fade()
 	for suffix: String in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
@@ -80,8 +82,8 @@ func _failed_autosave_is_announced() -> void:
 	await process_frame
 
 
-func _missed_visit_is_announced_before_the_appointment_is_lost() -> void:
-	var app := await _new_app()
+func _missed_visit_is_announced_after_the_sleep_fade() -> void:
+	var app := await _new_app(true)
 	var flow: Node = app.get_node(^"SessionFlow")
 	var project := &"autosave_reliability_project"
 	flow.contracts.add_offer({
@@ -89,25 +91,41 @@ func _missed_visit_is_announced_before_the_appointment_is_lost() -> void:
 		"agreed_price": 1000, "deadline_days": 5, "quality_expected": 80.0,
 	})
 	flow.contracts.accept(project, 1)
-	flow.appointments.schedule(project, 1, &"freelancer")
-	flow._fade_running = false
+	# The first appointment plays a story scene that would take the view over.
+	flow._milestones.mark_scene(RunMilestones.SCENE_ASERRADOR)
+	_check(flow.appointments.schedule(project, 1, &"freelancer") == 2, "the appointment is booked for day 2")
+	flow.session.clock.sleep()
 	var status_when_announced: Array[StringName] = []
 	flow._client_visits.visit_missed.connect(func(_id: StringName, _name: String) -> void:
 		status_when_announced.append(flow.contracts.get_status(project)))
-	flow._on_day_changed(3)
+	flow._begin_sleep()
+	_check(flow.session.clock.get_day() == 3, "sleeping on the appointment day starts day 3")
 	_check(status_when_announced == [&"active"], "the miss is announced while the contract is still alive: %s" % [status_when_announced])
 	_check(flow.contracts.get_status(project) == &"lost", "the missed appointment is then lost")
+	_check(flow._fade_running, "the sleep fade is running")
+	var shown_under_fade := false
+	var frames := 0
+	while flow._fade_running and frames < 600:
+		shown_under_fade = shown_under_fade or flow._prompt.text.contains("esperar")
+		await create_timer(0.05).timeout
+		frames += 1
+	_check(not flow._fade_running, "the sleep fade ended")
+	_check(not shown_under_fade, "the notice is not shown under the sleep fade")
+	await process_frame
 	await process_frame
 	var mine: Array = flow._phone.get_chat_messages().filter(func(entry: Dictionary) -> bool:
 		return String(entry["id"]).begins_with("visit_missed:%s" % project))
 	_check(mine.size() == 1, "Mensajes keeps a note from the client")
-	_check(flow._prompt.text.contains("esperar"), "the prompt names the missed visit: '%s'" % flow._prompt.text)
+	_check(flow._prompt.text.contains("esperar"), "the prompt names the missed visit once the fade ends: '%s'" % flow._prompt.text)
 	app.queue_free()
 	await process_frame
 
 
-func _new_app() -> AppRoot:
+func _new_app(with_world := false) -> AppRoot:
 	var app := APP.instantiate() as AppRoot
+	if with_world:
+		app.world_scene = MAP
+		app.physical_displays = true
 	app.save_path = _save_path
 	root.add_child(app)
 	var title: Control = app.presentation_mount.get_node(^"TitleMenu")

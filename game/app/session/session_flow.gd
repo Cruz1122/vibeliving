@@ -2376,7 +2376,12 @@ func _advance_client_visit() -> void:
 
 
 ## The sleep fade covers the HUD, so a notice raised by a day change waits for it.
+## clock.sleep() emits the day change before _begin_sleep marks the fade as running,
+## so wait one frame before looking at the flag.
 func _announce_after_fade(text: String) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
 	while _fade_running and is_inside_tree():
 		await get_tree().process_frame
 	if is_inside_tree():
