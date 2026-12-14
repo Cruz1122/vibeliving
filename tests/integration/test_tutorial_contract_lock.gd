@@ -54,7 +54,7 @@ func _run() -> void:
 	for hit: int in range(40):
 		if not computer.is_session_running():
 			break
-		computer.attempt_requested.emit(_zone_middle(computer))
+		computer.attempt_requested.emit(_zone_middle(computer), VibecodingSession.NO_CROSSING)
 	computer.computer_close_requested.emit()
 	var delivered_before: int = flow.attributes.get_delivered_contracts()
 	phone.delivery_requested.emit(INTRO_ID)
