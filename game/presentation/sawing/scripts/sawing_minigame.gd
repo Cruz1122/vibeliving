@@ -11,7 +11,7 @@ extends Control
 ## hits / misses. Consequences (price, quality, relationship) and who wins belong to
 ## R2; the lines to R5. How many phrases and the seconds per phrase arrive in
 ## start_meeting (GDD 1.1.0, Tabla 15: normal 3 x 8 s, recovery 5 x 5 s; #140).
-## Contract: docs/contracts/presentation_sawing.md (#23, proposed).
+## Contract: docs/contracts/presentation_sawing.md (#23, agreed).
 ## Every value the design leaves open is an @export marked PROVISIONAL.
 ##
 ## Screen (#180, GDD 1.1.0 ASE-005/006 with the team decision of 1/12: no letter
@@ -118,9 +118,6 @@ var _meeting_id: StringName = &""
 var _context: StringName = &"project_meeting"
 var _lines: Array[Dictionary] = []     # {speaker, text, word, target, letters, display, blurt}
 var _seconds_per_phrase: float = 0.0   # set by start_meeting (R2 via R1)
-var _time_bonus: float = 0.0
-## Added to the phrase clock the moment a letter is right.
-const HIT_TIME_BONUS := 0.5
 var _index: int = 0
 var _typed: int = 0
 var _hits: int = 0
@@ -215,11 +212,13 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 	_settle()
 
 
-## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
+## Controls whether ui_cancel lets the player leave the meeting (default true).
+## Even when false, ui_cancel is still consumed while a meeting runs.
 func set_player_can_leave(enabled: bool) -> void:
 	_player_can_leave = enabled
 
 
+## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
 func cancel_meeting() -> void:
 	_cancel(&"system")
 
@@ -256,7 +255,6 @@ func type_letter(letter: String) -> void:
 		_resolve(false)
 		return
 	_typed += 1
-	_time_bonus += HIT_TIME_BONUS
 	_saw_side = -_saw_side
 	_strip.play_stroke(_saw_side)
 	if _typed >= target.length():
@@ -341,7 +339,7 @@ func get_word_seconds() -> float:
 ## Seconds left on the current phrase's clock (the full time until typing starts).
 func get_time_left() -> float:
 	if _phase == Phase.TYPING:
-		return maxf(_seconds_per_phrase + _time_bonus - _phase_time, 0.0)
+		return maxf(_seconds_per_phrase - _phase_time, 0.0)
 	return get_word_seconds()
 
 
@@ -420,7 +418,7 @@ func _phase_duration() -> float:
 		Phase.SPEAK:
 			return speak_seconds
 		Phase.TYPING:
-			return get_word_seconds() + _time_bonus
+			return get_word_seconds()
 		Phase.FEEDBACK:
 			return feedback_seconds
 		Phase.SUMMARY:
@@ -476,7 +474,7 @@ func _resolve(hit: bool) -> void:
 func _blurt(line: Dictionary) -> String:
 	if not String(line["blurt"]).is_empty():
 		return line["blurt"]
-	return BLURTS[absi(hash(String(_meeting_id)) + _index) % BLURTS.size()]
+	return BLURTS[(_stable_hash(String(_meeting_id)) + _index) % BLURTS.size()]
 
 
 func _cancel(reason: StringName) -> void:
@@ -491,14 +489,13 @@ func _cancel(reason: StringName) -> void:
 func _set_phase(phase: Phase) -> void:
 	_phase = phase
 	_phase_time = 0.0
-	if phase == Phase.TYPING:
-		_time_bonus = 0.0
 	if is_node_ready():
 		_refresh_ui()
 
 
-## During a meeting every printable key belongs to the word (ASE-011): it never
-## reaches the game (WASD, E). Each press is evaluated once; held-key echoes are not.
+## During a meeting every key event is consumed so Space, Enter, Tab, WASD and E
+## never reach the game (ASE-011). Printable keys go to the word; held-key echoes
+## are ignored.
 func _input(event: InputEvent) -> void:
 	if _phase == Phase.IDLE or not is_visible_in_tree():
 		return
@@ -508,9 +505,11 @@ func _input(event: InputEvent) -> void:
 			_cancel(&"player")
 		return
 	var key := event as InputEventKey
-	if key == null or key.unicode <= 32:
+	if key == null:
 		return
 	get_viewport().set_input_as_handled()
+	if key.unicode <= 32:
+		return
 	if key.pressed and not key.echo:
 		type_letter(String.chr(key.unicode))
 
@@ -763,12 +762,20 @@ func _erase_letter(token: PanelContainer) -> void:
 		token.hide()
 
 
+## Deterministic 32-bit FNV-1a hash (stable across launches unlike String.hash()).
+static func _stable_hash(text: String) -> int:
+	var h: int = 2166136261
+	for b: int in text.to_utf8_buffer():
+		h = ((h ^ b) * 16777619) & 0xffffffff
+	return h
+
+
 ## A spot for letter [param i] of the current word: same meeting, line and letter
 ## always give the same spot. It keeps away from the other letters of the word,
 ## the HUD corner and the bubbles above the strip.
 func _letter_spot(i: int) -> Vector2:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s|%d|%d" % [_meeting_id, _index, i])
+	rng.seed = _stable_hash("%s|%d|%d" % [_meeting_id, _index, i])
 	var bottom: float = _letter_bottom()
 	var fallback := Vector2(0.5, (LETTER_TOP + bottom) * 0.5)
 	for attempt in 40:
