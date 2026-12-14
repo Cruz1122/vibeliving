@@ -75,7 +75,7 @@ Both signals are emitted synchronously, before `save_now()` returns. They exist 
 
 The service prefers a compatible `READY` or `FINISHED` primary. A finished run stays closed even if the backup is playable. If the primary is missing, the backup determines the status. If the primary is `CORRUPT` or `INCOMPATIBLE`, only a `READY` backup overrides that verdict. If neither file exists, the status is `NO_SAVE` and the source defaults to `&"primary"`.
 
-Loading a backup leaves both files untouched. A new game replaces the file at its first save.
+Loading a backup leaves both files untouched. A save with `finished = true` also overwrites the backup with the finished checkpoint, so a damaged primary after the credits cannot reopen the pre-ending run (OQ-35). If that write fails, the service warns and keeps the save. A new game replaces the file at its first save.
 
 ## Invariants
 
@@ -173,7 +173,7 @@ Covered by `game/core/save/tests/test_save_service.gd` with stub providers:
 - [x] Three loads of one save give the same balance and the same processed obligations, and replaying the saved day charges nothing.
 - [x] Damaged, truncated, binary and foreign files give `CORRUPT`, restore nothing, and print no engine error.
 - [x] Another version and another set of sections give `INCOMPATIBLE`.
-- [x] A failed or interrupted save leaves the previous save loadable. A damaged or incompatible primary neither hides nor replaces a playable backup. The service reports the source and keeps finished runs closed.
+- [x] A failed or interrupted save leaves the previous save loadable. A damaged or incompatible primary neither hides nor replaces a playable backup. The service reports the source and keeps finished runs closed, even when the first finished save is damaged.
 - [x] A rejected section undoes the load and reports it.
 - [x] A finished run gives `FINISHED` and cannot be loaded.
 - [x] A clock stub that emits `day_changed(day)` saves the day after it was processed.
