@@ -3310,6 +3310,9 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"stage_locked":
 			_purchase_notice.text = "Este producto aún no está disponible"
 			_purchase_notice.remove_theme_color_override(&"font_color")
+		&"tutorial_locked":
+			_purchase_notice.text = SHOP_TUTORIAL_MESSAGE
+			_purchase_notice.remove_theme_color_override(&"font_color")
 		_:
 			_purchase_notice.text = "Producto no disponible"
 			_purchase_notice.remove_theme_color_override(&"font_color")

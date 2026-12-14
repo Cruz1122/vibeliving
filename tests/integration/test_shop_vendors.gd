@@ -51,6 +51,7 @@ func _run() -> void:
 	for shop_id: StringName in SHOPS:
 		_check_vendor(flow._world, shop_id, SHOPS[shop_id])
 	_check_shop_counters(flow)
+	_check_tutorial_lock_signs(flow)  # before the barrio check, which funds and buys (relabels the displays)
 	_check_barrio(flow)
 
 	app.free()
@@ -109,6 +110,32 @@ func _check_barrio(flow: Node) -> void:
 	flow._on_interaction(&"shop_ntronix", &"shop", null)
 	_check(flow._view == flow.View.SHOP and flow._shop.visible, "the Ntronix counter still opens the sell panel")
 	flow._close_overlay()
+
+
+## WLD-013 / GDD-D2 "shop lock": while the tutorial locks the shops, every closed display tells
+## the player when it opens instead of "Producto no disponible".
+func _check_tutorial_lock_signs(flow: Node) -> void:
+	var locked_papas: WorldInteractable = null
+	for target: WorldInteractable in flow._world.find_children("*", "WorldInteractable", true, false):
+		if not target.is_in_group(&"playtest_shop_product"):
+			continue
+		var price := target.get_node_or_null(^"Price") as Label3D
+		_check(target.prompt_text != "Producto no disponible" and (price == null or price.text != "Producto no disponible"),
+			"%s: a closed display never reads 'Producto no disponible'" % target.get_meta(&"product_id", &"?"))
+		if target.get_meta(&"product_id", &"") == &"papas" and target.get_meta(&"shop_id", &"") == &"barrio":
+			locked_papas = target
+	_check(locked_papas != null and locked_papas.prompt_text == flow.SHOP_TUTORIAL_MESSAGE
+		and not locked_papas.can_interact(), "the barrio papas are closed with the tutorial unlock sign")
+	var sign_text := ""
+	if locked_papas != null and locked_papas.get_node_or_null(^"Price") != null:
+		sign_text = (locked_papas.get_node(^"Price") as Label3D).text
+	_check(sign_text.contains(flow.SHOP_TUTORIAL_MESSAGE), "the 3D sign names the tutorial unlock (got '%s')" % sign_text)
+	if locked_papas != null:
+		# A stale prompt that still lets the press through gets the same explanation.
+		locked_papas.interaction_enabled = true
+		flow._buy_display_product(locked_papas)
+		_check(flow._purchase_notice.text == flow.SHOP_TUTORIAL_MESSAGE,
+			"a refused purchase explains the tutorial lock (got '%s')" % flow._purchase_notice.text)
 
 
 func _check_vendor(world: Node3D, shop_id: StringName, entry: Dictionary) -> void:
