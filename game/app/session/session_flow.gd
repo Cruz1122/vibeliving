@@ -2344,6 +2344,10 @@ func _advance_client_visit() -> void:
 				and not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) and not _sequence_active():
 			_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), ASERRADOR)
 			return
+		# A visitor sent off at closing time stays off: the appointment or request is still
+		# pending, and spawning again would only bring a client that never leaves.
+		if clock.get_hour_float() >= float(ClientVisits.LEAVE_HOUR):
+			return
 		var upcoming := appointments.due(day, Appointments.HOUR)
 		if not upcoming.is_empty() and (clock.get_hour_float() >= float(Appointments.HOUR) - 0.5 \
 				or clock.get_hour() < GameClock.WAKE_HOUR):
