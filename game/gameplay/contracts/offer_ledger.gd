@@ -4,7 +4,8 @@ extends RefCounted
 ## offer index of each day, so generated ids never collide with saved offers, and the
 ## last day each client answered an outreach (one answer per client and day, OQ-08).
 ##
-## The save section is optional: a save without it (v1.0.0) starts empty.
+## The save section is optional: SaveService leaves a fresh ledger in place when a
+## save (v1.0.0) has no such section, so it starts empty.
 
 const SAVE_KEY_INDEX: String = "next_index"
 const SAVE_KEY_OUTREACH: String = "outreach"
@@ -37,15 +38,15 @@ func to_save() -> Dictionary:
 	return {SAVE_KEY_INDEX: _next_index_by_day.duplicate(), SAVE_KEY_OUTREACH: _outreach_days.duplicate()}
 
 
-## Both keys are optional (empty when missing); present ones must hold day >= 1 and
+## Both keys are required, like every save section; they hold day >= 1 and
 ## index >= 0 values.
 func from_save(data: Dictionary) -> bool:
 	var indexes: Dictionary[int, int] = {}
 	var outreach: Dictionary[StringName, int] = {}
-	var saved_indexes: Variant = data.get(SAVE_KEY_INDEX, {})
-	var saved_outreach: Variant = data.get(SAVE_KEY_OUTREACH, {})
+	var saved_indexes: Variant = data.get(SAVE_KEY_INDEX)
+	var saved_outreach: Variant = data.get(SAVE_KEY_OUTREACH)
 	if not saved_indexes is Dictionary or not saved_outreach is Dictionary:
-		return _reject("expected dictionaries")
+		return _reject("expected '%s' and '%s' dictionaries" % [SAVE_KEY_INDEX, SAVE_KEY_OUTREACH])
 	for day: Variant in saved_indexes:
 		var index: Variant = saved_indexes[day]
 		if typeof(day) != TYPE_INT or typeof(index) != TYPE_INT or day < 1 or index < 0:

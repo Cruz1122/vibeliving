@@ -306,7 +306,8 @@ func _test_ledger_survives_a_reload() -> void:
 	for id: StringName in rolled:
 		seen[id] = true
 	_check(not again.any(func(id: StringName) -> bool: return seen.has(id)), "offer ids after a reload never repeat saved ones: %s vs %s" % [again, seen.keys()])
-	_check(OfferLedger.new().from_save({}), "a save without ledger data loads empty (v1.0.0)")
+	_check(OfferLedger.new().to_save() == {"next_index": {}, "outreach": {}}, "a fresh ledger, what a v1.0.0 save keeps, is empty")
+	_check(not OfferLedger.new().from_save({}), "an empty ledger section is rejected like every save section")
 	_check(not OfferLedger.new().from_save({"next_index": {"5": 2}}), "malformed ledger data is rejected")
 
 
