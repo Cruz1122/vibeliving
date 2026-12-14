@@ -14,6 +14,7 @@ func _initialize() -> void:
 	await _test_unselected_previews_render_once()
 	await _test_selected_preview_turns_at_most_12_hz()
 	await _test_reduce_motion_and_selection_change()
+	await _test_only_the_selected_slot_processes()
 	if _failures == 0:
 		print("PASS test_quick_slot_previews")
 	quit(1 if _failures > 0 else 0)
@@ -80,6 +81,34 @@ func _test_reduce_motion_and_selection_change() -> void:
 		phone._process(1.0 / 30.0)
 		vaper._process(1.0 / 30.0)
 	_check(is_equal_approx(phone.get_preview_spin(), phone_spin) and vaper.get_preview_spin() > 0.0, "the turn follows the selection")
+	hud.free()
+
+
+## Nothing animates in an unselected, empty or hidden slot, so it asks for no frames.
+func _test_only_the_selected_slot_processes() -> void:
+	var hud: Control = await _make_hud()
+	for slot_id in SLOT_IDS:
+		hud.set_slot_preview(slot_id, BoxMesh.new())
+	hud.set_selected_quick_slot(&"phone")
+	await process_frame
+	_check(_slot(hud, &"phone").is_processing(), "the selected slot with a model runs _process")
+	for slot_id in [&"vaper", &"papas", &"speedmin"]:
+		_check(not _slot(hud, slot_id).is_processing(), "%s: an unselected slot does not run _process" % slot_id)
+	hud.set_selected_quick_slot(&"vaper")
+	_check(not _slot(hud, &"phone").is_processing() and _slot(hud, &"vaper").is_processing(), "_process follows the selection")
+	_slot(hud, &"vaper").visible = false
+	_check(not _slot(hud, &"vaper").is_processing(), "a hidden selected slot stops its _process")
+	_slot(hud, &"vaper").visible = true
+	_check(_slot(hud, &"vaper").is_processing(), "showing it again resumes the _process")
+	hud.set_slot_preview(&"vaper", null)
+	_check(not _slot(hud, &"vaper").is_processing(), "a selected slot without a model runs no _process")
+	hud.set_slot_preview(&"vaper", BoxMesh.new())
+	_check(_slot(hud, &"vaper").is_processing(), "giving it a model again resumes the _process")
+	# The slot's own _process is off, but a live reduce_motion toggle still reaches the glass.
+	var papas_shape: Control = _slot(hud, &"papas").get_shape_node()
+	hud.style.reduce_motion = true
+	await process_frame
+	_check(not _slot(hud, &"papas").is_processing() and papas_shape.reduce_motion, "reduce_motion reaches an idle slot's figure live")
 	hud.free()
 
 

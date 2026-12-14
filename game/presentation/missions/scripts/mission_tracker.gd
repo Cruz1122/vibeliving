@@ -88,7 +88,6 @@ func set_ui_scale(scale: float) -> void:
 func set_reduce_motion(enabled: bool) -> void:
 	_reduce_motion = enabled
 	if is_node_ready():
-		_model_box.set_reduce_motion(enabled)
 		for row: MissionTaskRow in _rows.values():
 			row.set_reduce_motion(enabled)
 

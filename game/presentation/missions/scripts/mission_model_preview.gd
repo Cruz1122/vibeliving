@@ -28,7 +28,6 @@ var _fit: Node3D = null
 var _camera: Camera3D = null
 var _model: Resource = null
 var _pending: Resource = null
-var _reduce_motion := false
 var _model_bounds := AABB()
 
 
@@ -79,14 +78,6 @@ func set_model(model: Resource) -> void:
 	_frame(node)
 	_spin.rotation = Vector3.ZERO
 	_request_render()
-
-
-func set_reduce_motion(enabled: bool) -> void:
-	_reduce_motion = enabled
-
-
-func is_reduce_motion() -> bool:
-	return _reduce_motion
 
 
 func _notification(what: int) -> void:

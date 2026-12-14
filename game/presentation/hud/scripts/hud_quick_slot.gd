@@ -117,11 +117,13 @@ func _ready() -> void:
 		_build_preview(_model)
 	_grow = SELECTED_SCALE if _selected else 1.0
 	_refresh()
+	_update_processing()
 
 
 func apply_style(style: HudStyle) -> void:
 	_style = style
 	_shape.reduce_motion = style.reduce_motion
+	_shape.motion_source = style
 	if _viewport != null:
 		_viewport.size = Vector2i.ONE * _resolution()
 		_request_render()
@@ -158,6 +160,7 @@ func set_selected(selected: bool) -> void:
 	if selected == _selected:
 		return
 	_selected = selected
+	_update_processing()
 	var target: float = SELECTED_SCALE if selected else 1.0
 	if _grow_tween != null:
 		_grow_tween.kill()
@@ -270,6 +273,7 @@ func set_preview(model: Resource) -> void:
 	else:
 		_build_preview(model)
 	_refresh()
+	_update_processing()
 
 
 func has_preview() -> bool:
@@ -296,12 +300,28 @@ func get_preview_model_center() -> Vector3:
 	return _model_bounds.get_center()
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_update_processing()
+
+
+## True while the slot has something to animate: only the selected slot with a model
+## turns its preview (A12-003); the other slots were drawn once when their model was set.
+func is_animating() -> bool:
+	return _spin != null and _selected and is_visible_in_tree()
+
+
+func _update_processing() -> void:
+	var animating: bool = is_animating()
+	if not animating:
+		_spin_debt = 0.0
+	set_process(animating)
+
+
 func _process(delta: float) -> void:
-	if _style != null:
-		_shape.reduce_motion = _style.reduce_motion
-	# Only the selected slot keeps turning, in steps; the others were drawn once when their
-	# model was set (A12-003). reduce_motion is read every frame so the options can toggle it live.
-	if _spin == null or not _selected or (_style != null and _style.reduce_motion) or not is_visible_in_tree():
+	# reduce_motion is read every frame so the options can toggle it live.
+	if not is_animating() or (_style != null and _style.reduce_motion):
 		_spin_debt = 0.0
 		return
 	_spin_debt += delta
