@@ -48,6 +48,11 @@ A task has:
   draw time (remapping the key changes the keycap);
 - `fact` (`event:<name>` or `state:<name>`), `target`, optional `unit`;
 - optional `model_id` that overrides the mission model while it is active;
+- optional `target_anchor` (StringName, default empty): the interactable the
+  objective marker points at while the task is the next one to do. Ids are the
+  `World.interaction_points()` ids (`shop_d2`, `shop_ntronix`, `door_startup`,
+  `door_enterprise`, `computer`, `bed`, ...) plus the aliases `meeting_table`
+  (office `daily_table`) and `pay_box` (`office_pay_box`). Not saved;
 - `latch` (default `true`, v1.0 behaviour): progress only grows and later
   missions record it ahead of time. With `false` the active task shows the live
   value (it may drop, clamped at 0) until it first reaches `target`, then stays
@@ -73,6 +78,25 @@ Facts for actionable objectives (T-302):
   salary (`CompanyState.has_funded_pay_box()`).
 - An unknown `state:*` name reads 0 and logs one warning per name.
   `MissionManager.get_fact(fact)` returns the live value of a `state:*` fact.
+
+## Objective marker (TUT-001, T-305)
+
+- `ObjectiveAnchors` (`game/app/missions/objective_anchors.gd`, RefCounted):
+  `configure(world)`, `select(anchor_id, from) -> bool`,
+  `select_task(task, from) -> bool`, `clear()`, `has_target()`,
+  `get_target_position()`, `get_anchor_id()`, and
+  `static project(camera, target) -> {position, on_screen, distance}`. It scans
+  `world.interaction_points()` once per selection and keeps the nearest match
+  to `from`; an id missing from the world gives no target and warns once.
+  A point behind the camera is mirrored off screen so the edge arrow still
+  points the way to turn.
+- `objective_marker.gd` (`game/presentation/missions/scripts/`, full-rect
+  Control, ignores the mouse): `set_target(screen_position, on_screen,
+  distance)`, `clear_target()`, `set_ui_scale(factor)`,
+  `set_reduce_motion(enabled)`; read-only `is_showing()`, `is_edge_arrow()`,
+  `get_marker_position()`, `get_arrow_angle()`, `get_distance_text()` ("12 m"),
+  `get_marker_radius()`, `get_pulse_scale()` (1.0 with reduce_motion). It draws
+  a ring with the distance on screen, or an arrow clamped to the nearest edge.
 
 ## Progress and save
 

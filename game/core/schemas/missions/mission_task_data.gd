@@ -35,6 +35,11 @@ extends Resource
 ## Optional suffix for countable tasks ("m", "lucas", "%"). Empty hides it.
 @export var unit: String = ""
 
+## Optional interactable the objective marker points at while this task is
+## the next one to do (`&"shop_d2"`, `&"bed"`, `&"meeting_table"`...). Empty
+## shows no marker. Authored data only: it is never saved.
+@export var target_anchor: StringName = &""
+
 ## Optional model override for this task; falls back to the mission's model.
 @export var model_id: StringName = &""
 
