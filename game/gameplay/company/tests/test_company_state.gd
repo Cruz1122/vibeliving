@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_level_scale_and_no_high_dependency_penalty()
 	_test_employee_work_hours_do_not_add_tier_quality_bonus()
 	_test_station_computer_equipment_factor_and_fallback()
+	_test_experience_and_wellbeing_in_productivity_formula()
 	_test_no_work_without_project_tool_or_shift()
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
@@ -318,12 +319,17 @@ func _test_employee_works_inside_the_workday() -> void:
 	company.advance_hour(10)
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "an observed junior adds 4 x 1.1")
 	_hours(company, range(11, 19))
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9 * 4.4), "09:00 to 18:00 adds 9 hours")
+	var nine_hours: float = 0.0
+	for h: int in range(9):
+		nine_hours += 4.4 * _exp_factor(float(h))
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), nine_hours),
+		"09:00 to 18:00 adds 9 hours with GDD-D3 experience scaling")
 	company.advance_hour(19)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9.5 * 4.4), "discipline 0.75 leaves at 18:30")
+	var full_shift: float = nine_hours + 0.5 * 4.4 * _exp_factor(9.0)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), full_shift), "discipline 0.75 leaves at 18:30")
 	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
 	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 9.5 * 4.4), "from 19:01 nobody adds work")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), full_shift), "from 19:01 nobody adds work")
 
 
 ## A project with no work left no longer needs development, so its developer
@@ -347,11 +353,15 @@ func _test_precise_work_advancement_is_idempotent() -> void:
 	var progressed: float = _contracts.get_work_done(PROJECT)
 	_check(is_equal_approx(progressed, 2.2), "30 precise minutes add half an observed hour")
 	company.advance_hour(10)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "legacy hour call adds only unprocessed time")
+	var expected_first_hour: float = 2.2 + 2.2 * _exp_factor(0.5)
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), expected_first_hour),
+		"legacy hour call adds only unprocessed time")
 	company.advance_work_to(570.0)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "replaying a minute is idempotent")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), expected_first_hour),
+		"replaying a minute is idempotent")
 	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", PROJECT),
-		(_contracts.get_remaining_work(PROJECT) / (4.0 * 1.1))), "estimate reports remaining focused hours")
+		(_contracts.get_remaining_work(PROJECT) / (4.0 * 1.1 * _exp_factor(1.0)))),
+		"estimate reports remaining focused hours with experience")
 
 	var late_assignment: CompanyState = _staffed_company()
 	late_assignment.set_player_room(OFFICE)
@@ -414,14 +424,15 @@ func _test_level_scale_and_no_high_dependency_penalty() -> void:
 
 	company.set_player_room(OFFICE)
 	company.advance_hour(11)
-	_check(is_equal_approx(_contracts.get_work_done(project), 9.0 + 9.0 * 1.1),
-		"observed senior hour at tool I equals 9.0 x 1.1")
+	var after_observed: float = 9.0 + 9.0 * 1.1 * _exp_factor(1.0)
+	_check(is_equal_approx(_contracts.get_work_done(project), after_observed),
+		"observed senior hour at tool I equals 9.0 x 1.1 x experience")
 
 	company.set_player_room(HALL)
 	_distracted = true
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(project), 9.0 + 9.0 * 1.1 + 9.0 * 0.1),
-		"distracted senior hour at tool I equals 9.0 x 0.1")
+	_check(is_equal_approx(_contracts.get_work_done(project), after_observed + 9.0 * 0.1 * _exp_factor(2.0)),
+		"distracted senior hour at tool I equals 9.0 x 0.1 x experience")
 
 	# Intermediate archetypes normalize productivity against 0.55 with no extra level factor,
 	# and scrolltok >= 0.8 applies factor 1.0 when unobserved and focused.
@@ -543,6 +554,88 @@ func _test_station_computer_equipment_factor_and_fallback() -> void:
 		"unrecognised computer falls back to 1.0")
 
 
+## GDD-D3 / T-515 (EMP-010, EMP-011): experience raises work per hour up to
+## the +25% cap at 40 hours, stress >= 70 applies x0.9, sleep is display-only,
+## idle admins gain 0 experience, and estimate_project_hours matches _work.
+func _test_experience_and_wellbeing_in_productivity_formula() -> void:
+	# 1. Experience raises work per hour up to +25% at 40 hours and caps there.
+	for case_data: Dictionary in [
+		{"exp": 0.0, "expected": 4.0, "label": "0 h experience -> 1.00x (4.0)"},
+		{"exp": 20.0, "expected": 4.5, "label": "20 h experience -> 1.125x (4.5)"},
+		{"exp": 40.0, "expected": 5.0, "label": "40 h experience -> 1.25x cap (5.0)"},
+		{"exp": 100.0, "expected": 5.0, "label": "100 h experience stays capped at 1.25x (5.0)"},
+	]:
+		var company: CompanyState = _staffed_company(1)
+		var project: StringName = _active_project(100.0)
+		company.assign(&"employee_1", project)
+		var saved: Dictionary = company.to_save()
+		saved["employees"][&"employee_1"]["experience"] = case_data["exp"]
+		_check(company.from_save(saved), "setup: load experience %.1f" % case_data["exp"])
+		company.set_player_room(HALL)
+		company.advance_hour(10)
+		_check(is_equal_approx(_contracts.get_work_done(project), case_data["expected"]),
+			"%s (got %.3f)" % [case_data["label"], _contracts.get_work_done(project)])
+
+	# 2. Idle administrative employee gains 0 experience over a full workday.
+	var ent: CompanyState = _new_company(100000, &"enterprise")
+	ent.add_station(&"desk_1", OFFICE)
+	var admin_candidate: StringName = &""
+	for candidate: Dictionary in ent.get_candidates():
+		if candidate["role"] == CompanyState.ROLE_ADMINISTRATIVE:
+			admin_candidate = candidate["id"]
+			break
+	_check(admin_candidate != &"", "setup: Enterprise offers an administrative candidate")
+	var admin: StringName = ent.hire(admin_candidate, &"desk_1")
+	_check(ent.assign_admin_duty(admin, &""), "setup: admin has no duty assigned (idle)")
+	ent.set_player_room(OFFICE)
+	_hours(ent, range(10, 19))
+	_check(is_equal_approx(ent.get_employee_experience(admin), 0.0),
+		"idle admin gains 0 experience over a workday (got %.3f)" % ent.get_employee_experience(admin))
+
+	# 3. Stress >= 70 applies wellbeing factor x0.9; stress < 70 and high sleep stay x1.0.
+	var calm: CompanyState = _staffed_company(1)
+	var calm_proj: StringName = _active_project(100.0)
+	calm.assign(&"employee_1", calm_proj)
+	var calm_save: Dictionary = calm.to_save()
+	calm_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.69
+	calm_save["employees"][&"employee_1"]["vitals"]["bars"][&"sleep"] = 0.95
+	_check(calm.from_save(calm_save), "setup: load stress 69 / sleep 95")
+	calm.set_player_room(HALL)
+	calm.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(calm_proj), 4.0),
+		"stress 69 and sleep 95 keep 1.0 wellbeing factor (got %.3f)" % _contracts.get_work_done(calm_proj))
+
+	var stressed: CompanyState = _staffed_company(1)
+	var stressed_proj: StringName = _active_project(100.0)
+	stressed.assign(&"employee_1", stressed_proj)
+	var stressed_save: Dictionary = stressed.to_save()
+	stressed_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.70
+	_check(stressed.from_save(stressed_save), "setup: load stress 70")
+	stressed.set_player_room(HALL)
+	stressed.advance_hour(10)
+	_check(is_equal_approx(_contracts.get_work_done(stressed_proj), 4.0 * 0.9),
+		"stress 70 applies 0.9 wellbeing factor (got %.3f)" % _contracts.get_work_done(stressed_proj))
+
+	# 4. Shared rate function: estimate_project_hours matches _work with all factors combined.
+	var combined: CompanyState = _staffed_company(1)
+	_check(combined.set_station_computer(&"desk_1", &"computer_workstation"), "setup: workstation x1.5")
+	var combined_proj: StringName = _active_project(100.0)
+	combined.assign(&"employee_1", combined_proj)
+	var combined_save: Dictionary = combined.to_save()
+	combined_save["employees"][&"employee_1"]["experience"] = 20.0
+	combined_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.75
+	_check(combined.from_save(combined_save), "setup: load combined state")
+	combined.set_player_room(OFFICE)
+	var expected_rate: float = 4.0 * 1.0 * 1.5 * 1.0 * 1.125 * 0.9 * 1.1
+	var eta: float = combined.estimate_project_hours(&"employee_1", combined_proj)
+	_check(is_equal_approx(eta, 100.0 / expected_rate),
+		"estimate_project_hours uses all six factors (got %.4f vs %.4f)" % [eta, 100.0 / expected_rate])
+	combined.advance_hour(10)
+	var worked: float = _contracts.get_work_done(combined_proj)
+	_check(is_equal_approx(worked, expected_rate),
+		"_work matches estimate_project_hours rate (worked=%.4f vs rate=%.4f)" % [worked, expected_rate])
+
+
 func _test_no_work_without_project_tool_or_shift() -> void:
 	var idle: CompanyState = _staffed_company()
 	_active_project()
@@ -584,7 +677,8 @@ func _test_distraction_and_startle() -> void:
 	_distracted = false
 	company.set_player_room(HALL)
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4 + 4.4 + 4.0), "unobserved and focused adds 4 x 1.0")
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 0.4 + 4.4 + 4.0 * _exp_factor(1.0)),
+		"unobserved and focused adds 4 x 1.0 x experience")
 
 
 func _test_payroll_once_and_before_renewals() -> void:
@@ -771,6 +865,10 @@ func _save_with(overrides: Dictionary) -> Dictionary:
 	}
 	data.merge(overrides, true)
 	return data
+
+
+func _exp_factor(worked_hours: float) -> float:
+	return 1.0 + 0.25 * minf(worked_hours / 40.0, 1.0)
 
 
 func _check(condition: bool, message: String) -> void:

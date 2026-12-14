@@ -223,16 +223,20 @@ func _test_rumination_full_boosts_one_hour() -> void:
 	company.set_player_room(OFFICE)
 
 	company.advance_hour(10)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 4.4), "the first hour is normal")
+	var after_10: float = 4.4
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_10), "the first hour is normal")
 	company.advance_hour(11)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 8.8), "the bar fills without a boost yet")
+	var after_11: float = after_10 + 4.4 * (1.0 + 0.25 * (1.0 / 40.0))
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_11), "the bar fills without a boost yet")
 	_check(is_equal_approx(company.get_employee_bar_value(&"employee_1", &"rumination"), 1.0),
 		"the rumination bar is full")
 	company.advance_hour(12)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 15.4),
+	var after_12: float = after_11 + 4.4 * 1.5 * (1.0 + 0.25 * (2.0 / 40.0))
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_12),
 		"the next hour works at x1.5")
 	company.advance_hour(13)
-	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.8),
+	var after_13: float = after_12 + 4.4 * (1.0 + 0.25 * (3.0 / 40.0))
+	_check(is_equal_approx(_contracts.get_work_done(PROJECT), after_13),
 		"the boost lasts one game hour")
 
 

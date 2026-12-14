@@ -119,15 +119,19 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    coordinator and productivity expert presets take those roles and need no
    tool, because they do not vibecode.
 5. **Work.** A developer works from 09:00 to a departure between 17:00 and
-   19:00 set by discipline, in 30-minute steps. Each hour adds
-   `rate × tool factor × equipment factor × (productivity / level reference) × state factor`
-   to the assigned project, only with an active project and a station that has
-   a tool (EMP-009, OQ-03, BAL-D5, OQ-19). Equipment factors come from the
-   computer placed on the station (`1.0`, `1.25`, `1.5`, `2.0`), falling back
-   to `1.0` for missing or unrecognised computers. State factors: 1.1 observed,
-   1.0 unobserved, 0.1 distracted. Coordination and acquisition employees work
-   the shift and tick their bars, but add no work units and cannot take a
-   project (OQ-37).
+   19:00 set by discipline, in 30-minute steps. One shared rate function
+   computes both hourly work and project ETA as
+   `rate × tool factor × equipment factor × (productivity / level reference) × experience factor × wellbeing factor × state factor`,
+   only with an active project and a station that has a tool (EMP-009, EMP-010,
+   OQ-03, BAL-D5, OQ-19, GDD-D3). Equipment factors come from the computer
+   placed on the station (`1.0`, `1.25`, `1.5`, `2.0`), falling back to `1.0`
+   for missing or unrecognised computers. Experience multiplies output by
+   `1 + 0.25 × min(experience / 40, 1)` (PROVISIONAL, `employee_vitals_config.tres`).
+   Wellbeing applies `×0.9` while stress is at or above 70 (PROVISIONAL),
+   multiplied by the rumination `×1.5` buff when active; `Sueño` is display-only.
+   State factors: 1.1 observed, 1.0 unobserved, 0.1 distracted. Administrative
+   employees work the shift and tick their bars, but add no work units, cannot
+   take a project and gain no experience (OQ-37, EMP-011).
 6. **Distraction.** Each unobserved working hour rolls
    `0.2 + 0.6 × (ScrollTok dependence − discipline)`, plus `0.3` while dopamine
    is below 25. The player walking within a few horizontal metres on the same
@@ -141,10 +145,14 @@ Every employee uses `VitalsState.BAR_IDS`: `dopamine`, `sleep`, `stress` and
    dopamine −4, sleep +4, stress +1; a late project raises stress +3 instead of
    +1; a distracted hour raises dopamine +8 and lowers stress −2; rumination +5
    while working. A startle adds +3 stress, an unpaid day +15 and a night −20.
-   Sleep resets at night. A full rumination bar gives x1.5 work for the next
-   worked hour (OQ-39).
-9. **Experience (#166).** Grows by `experience_per_hour` for each hour actually
-   worked. An idle or unassigned employee gains none (EMP-011).
+   Sleep resets at night and is display-only for productivity (GDD-D3). Stress
+   at 70 or more multiplies productivity by `0.9` (PROVISIONAL). A full
+   rumination bar gives x1.5 work for the next worked hour (OQ-39).
+9. **Experience (#166, EMP-010, GDD-D3).** Grows by `experience_per_hour` for
+   each hour actually worked on an assigned development project. Unassigned
+   developers and administrative employees gain none (EMP-011). Feeds the shared
+   rate function as `1 + experience_factor_cap × min(experience / experience_hours_to_cap, 1)`
+   (PROVISIONAL: `+25 %` cap at 40 hours).
 10. **Daily quality (#166).** At the day close each employee's step is judged
     once for the whole day: −2 after a day with more than half the shift
     distracted or with stress at 70 or more; +1 for a calm senior; otherwise 0
