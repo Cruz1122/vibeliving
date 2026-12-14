@@ -148,6 +148,10 @@ func _test_consumables_and_continue(app: AppRoot) -> void:
 	shop.purchase_requested.emit(&"speedmin")
 	shop.purchase_requested.emit(&"speedmin")
 	shop.close_requested.emit()
+	# New games start with an empty hotbar, so the slot the test presses gets its item first.
+	_check(hud.get_quick_slot_ids() == [&"phone", &"vaper", &"papas", &"speedmin"], "the quick slots keep their order")
+	flow._assign_quick_item(3, &"speedmin")
+	flow._refresh_quick_inventory()
 	_check(flow._inventory.count_owned(&"speedmin") == 2, "D2 purchase adds 2 Speedmin to ShopInventory")
 	_check(flow.consumables.get_count(&"speedmin") == 2, "D2 purchase adds 2 Speedmin to ConsumablesInventory")
 	_check(hud.get_quick_slot_count(&"speedmin") == 2, "HUD quick slot shows 2 Speedmin")
@@ -201,11 +205,7 @@ func _test_daily_meetings_startup_and_enterprise(app: AppRoot) -> void:
 	var phone: Control = ui.get_node("Phone")
 
 	# Ensure we have at least 2 active non-intro contracts in Startup.
-	var offers: Array[Dictionary] = phone.get_contract_offers()
-	for offer: Dictionary in offers:
-		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= 2:
-			break
-		phone.contract_accept_requested.emit(offer["id"])
+	_open_projects(flow, phone, 2)
 	var active_ids: Array[StringName] = flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	_check(active_ids.size() >= 2, "Startup run has at least 2 active projects for daily meetings")
 
@@ -264,22 +264,30 @@ func _test_daily_meetings_startup_and_enterprise(app: AppRoot) -> void:
 		_check(flow.daily_meetings.get_meeting(target_id).get_state() == DailyMeetings.STATE_DELEGATED, "Enterprise daily meeting delegates cleanly")
 
 
+## Opens offers as projects through the staff-automation path (ContractsState.accept).
+## The player path now waits for the acquisition meeting and its furniture setup, which
+## test_narrative_scene_triggers and test_freelancer_run cover; these scenarios only need
+## active projects.
+func _open_projects(flow: Node, phone: Control, wanted: int) -> void:
+	for offer: Dictionary in phone.get_contract_offers():
+		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= wanted:
+			return
+		flow.contracts.accept(offer["id"], flow.session.clock.get_day())
+
+
 func _test_scope_changes_and_continue(app: AppRoot) -> void:
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
 	var phone: Control = ui.get_node("Phone")
 
 	# Ensure at least 3 active contracts inside [30%, 80%] progress so ScopeChanges rolls 3 requests.
-	while flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() < 3:
-		var offers: Array[Dictionary] = phone.get_contract_offers()
-		if not offers.is_empty():
-			for offer: Dictionary in offers:
-				phone.contract_accept_requested.emit(offer["id"])
-				if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= 3:
-					break
-		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() < 3:
-			await _interact(app, &"bed")
-			await process_frame
+	# Bounded: a day that rolls no offers must fail the check below instead of hanging the run.
+	for _day: int in 5:
+		_open_projects(flow, phone, 3)
+		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= 3:
+			break
+		await _interact(app, &"bed")
+		await process_frame
 
 	var active_ids: Array[StringName] = flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	_check(active_ids.size() >= 3, "have 3 active contracts for accept/reject/negotiate scope tests")
@@ -376,6 +384,10 @@ func _test_scope_restore_and_enterprise_policies(app: AppRoot) -> void:
 	# and confirm EnterprisePolicies.run_day runs automatically on day change.
 	phone.policy_value_requested.emit(EnterprisePolicies.POLICY_MIN_PROFIT, 0)
 	flow.policies._error_roll = func(_chance: float) -> bool: return false
+	# The morning board stays quiet while an offer is waiting, so clear the ones the badge
+	# checks above left open; the day change then rolls fresh offers for the policies.
+	for offer: Dictionary in phone.get_contract_offers():
+		phone.contract_reject_requested.emit(offer["id"])
 	await _interact(app, &"bed")
 	await process_frame
 
@@ -386,6 +398,7 @@ func _test_scope_restore_and_enterprise_policies(app: AppRoot) -> void:
 		if bool(decision.get("accepted", false)) and decision.get("assigned_to", &"") != &"":
 			any_accepted = true
 			break
+	print("DBG ", decisions, flow.company.get_eligible_developers())
 	_check(any_accepted, "EnterprisePolicies automatically accepts and assigns a matching offer to a free developer")
 
 

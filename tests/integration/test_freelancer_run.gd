@@ -274,6 +274,12 @@ func _test_company(app: AppRoot) -> Dictionary:
 		_check(phone.get_team()["employees"].is_empty(), "hiring is refused while Startup has no placed station")
 	phone.request_close()
 
+	# Ntronix stays locked until m03 (Consumismo básico) ends, and this run never plays the
+	# tutorial missions. Resume the way a save without mission state does: at the mission
+	# that matches the Startup stage, with the earlier ones completed.
+	flow._milestones.set_mission_state({})
+	flow._mission_manager.restore_or_bootstrap()
+	_check(flow._mission_manager.get_completed_missions().has(&"m03_basic_consumerism"), "the shop tutorial is behind a Startup run")
 	await _interact(app, &"shop_ntronix")
 	var shop: Control = ui.get_node("ShopCatalog")
 	_check(shop.visible, "Ntronix opens the real shop")
