@@ -3,7 +3,8 @@ extends RefCounted
 
 const Visitor := preload("res://game/world/characters/client_visitor.gd")
 
-## An appointment ended without its meeting. Emitted before the appointment is lost.
+## An appointment ended without its meeting. Emitted once the appointment is already lost
+## and before its contract is marked lost.
 signal visit_missed(contract_id: StringName, client_name: String)
 
 const ARRIVE_HOUR := 9
@@ -101,7 +102,7 @@ func on_day(current_day: int, world: Node = null) -> void:
 
 
 ## Tells the player that the client of [param project] came for nothing. The
-## session calls it for each appointment it is about to lose.
+## session calls it for each appointment that [method Appointments.lose_expired] returned.
 func report_missed(project: StringName, client_name: String) -> void:
 	visit_missed.emit(project, client_name)
 
