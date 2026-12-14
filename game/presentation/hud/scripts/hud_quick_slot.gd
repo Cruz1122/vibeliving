@@ -46,6 +46,8 @@ const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.
 const DEFAULT_RESOLUTION: int = 96
 const DEFAULT_SPIN: float = 0.6
+## Most turn steps (and re-renders) per second of the selected slot's preview.
+const SPIN_HZ: float = 12.0
 ## Framing of the preview, the same for any model whatever its scale or origin: its
 ## bounds are centered on the spin pivot and scaled to a bounding sphere of radius 1;
 ## the orthographic camera frames that sphere with a margin, so it never clips while
@@ -93,6 +95,7 @@ var _spin: Node3D = null
 var _camera: Camera3D = null
 var _fit: Node3D = null
 var _model_bounds: AABB = AABB()
+var _spin_debt: float = 0.0
 var _tint_override: Color = Color(0, 0, 0, 0)
 ## Scale of the icon or model inside the figure, around its center. The quick bar keeps
 ## 1.0; the item wheel enlarges its options a little without changing any slot size.
@@ -124,6 +127,7 @@ func apply_style(style: HudStyle) -> void:
 	_shape.reduce_motion = style.reduce_motion
 	if _viewport != null:
 		_viewport.size = Vector2i.ONE * _resolution()
+		_request_render()
 
 
 func set_number(number: int) -> void:
@@ -300,9 +304,23 @@ func get_preview_model_center() -> Vector3:
 func _process(delta: float) -> void:
 	if _style != null:
 		_shape.reduce_motion = _style.reduce_motion
-	if _spin == null or (_style != null and _style.reduce_motion):
+	# Only the selected slot keeps turning, in steps; the others were drawn once when their
+	# model was set (A12-003). reduce_motion is read every frame so the options can toggle it live.
+	if _spin == null or not _selected or (_style != null and _style.reduce_motion) or not is_visible_in_tree():
+		_spin_debt = 0.0
 		return
-	_spin.rotate_y(delta * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
+	_spin_debt += delta
+	if _spin_debt < 1.0 / SPIN_HZ:
+		return
+	_spin.rotate_y(_spin_debt * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
+	_spin_debt = 0.0
+	_request_render()
+
+
+## Draws the preview once more (the viewport goes back to UPDATE_DISABLED by itself).
+func _request_render() -> void:
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _build_preview(model: Resource) -> void:
@@ -311,7 +329,7 @@ func _build_preview(model: Resource) -> void:
 		_viewport.name = "PreviewViewport"
 		_viewport.own_world_3d = true
 		_viewport.transparent_bg = true
-		_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_viewport.size = Vector2i.ONE * _resolution()
 		add_child(_viewport)
 		_spin = Node3D.new()
@@ -355,6 +373,7 @@ func _build_preview(model: Resource) -> void:
 	_fit.add_child(node)
 	_frame(node, _stand_flat)
 	_spin.rotation = Vector3.ZERO
+	_request_render()
 
 
 ## Centers [param node] on the spin pivot, optionally stands a flat Papas model upright,
