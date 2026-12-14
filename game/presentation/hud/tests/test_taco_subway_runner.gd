@@ -47,6 +47,7 @@ func _run() -> void:
 	_test_camera()
 	_test_camera_restored_on_stop()
 	_test_fixed_step_fps_independence()
+	_test_fresh_rng_per_run()
 	_test_coin_pool_pressure()
 	_test_no_per_frame_allocations()
 	_runner.stop()
@@ -301,6 +302,38 @@ func _test_fixed_step_fps_independence() -> void:
 	_runner.step(5.0, Vector2.ZERO)
 	_check(float(_runner.get_distance()) < 10.0,
 		"stall cap bounds a 5.0s hitch (distance=%.2f)" % float(_runner.get_distance()))
+
+
+func _test_fresh_rng_per_run() -> void:
+	var fresh_a := Runner.new()
+	fresh_a.name = "FreshRngRunnerA"
+	_viewport.add_child(fresh_a)
+	var fresh_b := Runner.new()
+	fresh_b.name = "FreshRngRunnerB"
+	_viewport.add_child(fresh_b)
+	fresh_a.start(_camera)
+	var seq_a: Array[int] = []
+	for _i in 16:
+		seq_a.append(int(fresh_a._pick_pattern()))
+	fresh_a.stop()
+	fresh_b.start(_camera)
+	var seq_b: Array[int] = []
+	for _i in 16:
+		seq_b.append(int(fresh_b._pick_pattern()))
+	_check(seq_a != seq_b, "two unseeded Taco Express runs produce different courses")
+	fresh_b.set_seed(777777)
+	fresh_b.start(_camera)
+	var det_a: Array[int] = []
+	for _i in 16:
+		det_a.append(int(fresh_b._pick_pattern()))
+	fresh_b.restart()
+	var det_b: Array[int] = []
+	for _i in 16:
+		det_b.append(int(fresh_b._pick_pattern()))
+	_check(det_a == det_b, "set_seed() keeps Taco Express deterministic across start()/restart()")
+	fresh_b.stop()
+	fresh_a.free()
+	fresh_b.free()
 
 
 func _test_coin_pool_pressure() -> void:

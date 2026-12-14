@@ -231,7 +231,11 @@ var _scenery_rate := PackedFloat32Array()
 var _scenery_wrap := PackedFloat32Array()
 var _scenery_span := PackedFloat32Array()
 
+static var _session_nonce: int = 0
+
 var _rng := RandomNumberGenerator.new()
+var _seed_locked: bool = false
+var _locked_seed: int = DEFAULT_SEED
 var _environment := Environment.new()
 var _materials: Dictionary = {}
 var _sun: DirectionalLight3D
@@ -268,6 +272,11 @@ func start(camera: Camera3D = null) -> void:
 	_find_camera()
 	_snapshot_camera(_camera)
 	_camera_owned = true
+	if _seed_locked:
+		_rng.seed = _locked_seed
+	else:
+		_session_nonce += 1
+		_rng.seed = Time.get_ticks_usec() ^ (_session_nonce * 2654435761)
 	_reset_run()
 	_phase = Phase.COUNTDOWN
 	_countdown = COUNTDOWN_SECONDS
@@ -542,6 +551,8 @@ func clear_world() -> void:
 
 ## Deterministic tests may pick another seed before start().
 func set_seed(seed_value: int) -> void:
+	_seed_locked = true
+	_locked_seed = seed_value
 	_rng.seed = seed_value
 
 
