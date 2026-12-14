@@ -1095,6 +1095,7 @@ func _begin_sawing_meeting(
 	_sawing.meeting_cancelled.connect(_cancel_negotiation)
 	_set_view(View.MEETING)
 	var sawing_context := &"daily" if context == AserradorRules.CONTEXT_DAILY else &"project_meeting"
+	_sawing.set_first_time_hint(not _milestones.has_scene(RunMilestones.SCENE_FIRST_NEGOTIATION))
 	_sawing.start_meeting(meeting_id, sawing_context, lines, aserrador_meeting.get_phrase_count(), seconds)
 	_sawing.set_player_can_leave(false)
 	return true

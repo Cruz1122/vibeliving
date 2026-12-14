@@ -44,6 +44,7 @@ The minigame **shows the lines it receives, reads the typing, times each word an
 |---|---|---|
 | `start_meeting(meeting_id: StringName, context: StringName, lines: Array, phrase_count: int, seconds_per_phrase: float) -> void` | R1 (lines from R5, phrase count and times from R2) | Starts a meeting. Starting while one runs cancels the old one first (`meeting_cancelled(old_id, &"system")`). |
 | `set_player_can_leave(enabled: bool) -> void` | R1 | Controls whether `ui_cancel` cancels the running meeting with `meeting_cancelled(id, &"player")` (default `true`). When `false`, `ui_cancel` is still consumed while a meeting runs. |
+| `set_first_time_hint(enabled: bool) -> void` | R1 | Shows `'Escribe la palabra que falta (N letras)'` during `TYPING` for first-time negotiations until `tutorial_hint_hits` (default `2`) phrases succeed (T-307 / A15-008). Off by default so returning meetings keep the minimal screen. |
 | `cancel_meeting() -> void` | R1 | Stops the running meeting and emits `meeting_cancelled(id, &"system")`. No effect when idle. |
 | `is_running() -> bool` | R1, tests | `true` between `start_meeting` and the final signal. |
 | `type_letter(letter: String) -> void` | Input handling, tests | One typed character (see "Typing rules"). Ignored outside the typing phase. |
@@ -144,3 +145,4 @@ Ordering guarantee: for each `meeting_id`, `word_resolved` is emitted in line or
 | 2026-12-01 | GDD 1.1.0 timing (#140): `start_meeting(..., phrase_count, seconds_per_phrase)` replaces `seconds_base` / `seconds_per_letter`; no default times in the view; letter keys stay in the word (ASE-011). | #90 | Pending R1, R2, R5 |
 | 2026-12-01 | Screen per GDD (#180): `reaction_requested` signal and `show_reaction` method; subtitles for every spoken line, interlocutors, time bar with seconds; letters stay scattered (team decision, replaces ASE-006 boxes); strip fills any aspect. | #90 | Pending R1, R2, R3, R5 |
 | 2026-12-13 | Restore fixed `seconds_per_phrase` timing (remove `HIT_TIME_BONUS` per BUG-D1 / X-D4 / ASE-015), swallow all key events while a meeting runs (Space/Enter/Tab), switch letter spots and fallback blurts to deterministic FNV-1a hash, document `set_player_can_leave` and minimal screen, mark contract agreed. | Pending | Agreed (BUG-D1 / X-D4) |
+| 2026-12-13 | Add first-time typing prompt with word length (`set_first_time_hint`), hide the strip wood counter while idle, and normalize the time bar against the full active phrase duration (T-307 / A15-008, A15-003, A15-014). | Pending | Agreed (1.1 hardening) |

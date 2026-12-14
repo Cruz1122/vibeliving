@@ -110,8 +110,12 @@ const STRIP_REACTION_SHARE := 0.9
 ## Turns off the saw strokes, sawdust, letter fades and the typing-in of sentences.
 ## The log still shows hits (split) and misses (red blade, crack), without motion.
 @export var reduce_motion: bool = false
+## Number of successful phrases in a first-time negotiation after which the typing
+## prompt hides automatically (T-307 / A15-008).
+@export_range(1, 10, 1) var tutorial_hint_hits: int = 2
 
 var _player_can_leave: bool = true
+var _first_time_hint: bool = false
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
@@ -216,6 +220,19 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 ## Even when false, ui_cancel is still consumed while a meeting runs.
 func set_player_can_leave(enabled: bool) -> void:
 	_player_can_leave = enabled
+
+
+## Enables or disables the first-time typing prompt ('Escribe la palabra que falta'
+## plus missing word length). Automatically hides after [member tutorial_hint_hits]
+## successful phrases in the meeting (T-307 / A15-008).
+func set_first_time_hint(enabled: bool) -> void:
+	_first_time_hint = enabled
+	if is_node_ready():
+		_refresh_ui()
+
+
+func is_first_time_hint_enabled() -> bool:
+	return _first_time_hint
 
 
 ## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
@@ -384,6 +401,15 @@ func get_wood_text() -> String:
 	return _strip.get_wood_text()
 
 
+func is_wood_counter_visible() -> bool:
+	return _strip.is_wood_counter_visible()
+
+
+func get_typing_prompt_text() -> String:
+	var prompt: Label = _ui.get("prompt")
+	return prompt.text if prompt != null and prompt.visible else ""
+
+
 func get_cut_progress() -> float:
 	return _cut
 
@@ -549,6 +575,12 @@ func _build() -> void:
 	add_child(dialogue)
 	_ui["dialogue"] = dialogue
 
+	var prompt := _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
+	prompt.name = "TypingPrompt"
+	prompt.visible = false
+	dialogue.add_child(prompt)
+	_ui["prompt"] = prompt
+
 	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
 	var speech_box := VBoxContainer.new()
@@ -628,7 +660,9 @@ func _refresh_ui() -> void:
 	if running and _index < total:
 		target_len = String(_lines[_index]["target"]).length()
 	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
-	_strip.set_woods(_hits, total)   # total 0 (idle, no meeting yet) keeps the strip's goal
+	_strip.set_wood_counter_visible(running)
+	if running:
+		_strip.set_woods(_hits, total)
 	_strip.set_progress(_cut)
 	if _phase == Phase.FEEDBACK:
 		_strip.seek_reaction(_phase_time)
@@ -644,8 +678,13 @@ func _refresh_ui() -> void:
 	banner.text = ""
 	if dialogue.visible:
 		_refresh_subtitle()
+	var prompt: Label = _ui["prompt"]
+	var show_prompt: bool = _first_time_hint and _phase == Phase.TYPING and _hits < tutorial_hint_hits and target_len > 0
+	prompt.visible = show_prompt
+	prompt.text = "Escribe la palabra que falta (%d %s)" % [target_len, "letra" if target_len == 1 else "letras"] if show_prompt else ""
 	if timer.visible:
-		timer.value = clampf(get_time_left() / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
+		var total_seconds: float = maxf(_phase_duration(), 0.001)
+		timer.value = clampf(get_time_left() / total_seconds, 0.0, 1.0)
 
 
 ## The subtitle shows the line being said: the sentence (completed with the typed

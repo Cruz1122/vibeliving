@@ -25,6 +25,7 @@ func _run() -> void:
 	await _test_reactions_with_reduce_motion()
 	await _test_reaction_sprites()
 	await _test_saw_drawn_over_log()
+	await _test_wood_counter_visibility()
 	print("test_sawing_strip: %d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -402,3 +403,22 @@ func _drawn_after(front: CanvasItem, back: CanvasItem) -> bool:
 	if zf != zb:
 		return zf > zb
 	return back.is_greater_than(front) == false
+## A15-014 (T-307): wood counter panel can be hidden while idle so no misleading
+## 'Maderas: 0/5' goal shows before a meeting starts.
+func _test_wood_counter_visibility() -> void:
+	var mounted := await _mount()
+	var strip: Control = mounted[1]
+	var right_panel: Control = strip.get_node("Overlay/RightPanel")
+	var right_outline: Control = strip.get_node("Overlay/RightOutline")
+	_check(strip.has_method(&"set_wood_counter_visible") and strip.has_method(&"is_wood_counter_visible"),
+		"strip exposes set_wood_counter_visible / is_wood_counter_visible")
+	if strip.has_method(&"set_wood_counter_visible") and strip.has_method(&"is_wood_counter_visible"):
+		_check(strip.call(&"is_wood_counter_visible") and right_panel.visible and right_outline.visible,
+			"wood counter is visible by default on standalone strip")
+		strip.call(&"set_wood_counter_visible", false)
+		_check(not strip.call(&"is_wood_counter_visible") and not right_panel.visible and not right_outline.visible,
+			"set_wood_counter_visible(false) hides right panel and outline")
+		strip.call(&"set_wood_counter_visible", true)
+		_check(strip.call(&"is_wood_counter_visible") and right_panel.visible and right_outline.visible,
+			"set_wood_counter_visible(true) restores right panel and outline")
+	mounted[0].free()

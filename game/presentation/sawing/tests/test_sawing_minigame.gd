@@ -53,6 +53,7 @@ func _initialize() -> void:
 	await _test_no_hit_time_bonus()
 	await _test_meeting_swallows_all_keys_and_leave_toggle()
 	await _test_deterministic_letter_spot_and_blurt_hash()
+	await _test_first_time_prompt_timer_and_idle_counter()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -874,6 +875,57 @@ func _test_deterministic_letter_spot_and_blurt_hash() -> void:
 	_type(game, "x")
 	_check(game.get_reaction_text() == "¿Helicóptero?",
 		"fallback blurt for pinned meeting/line is deterministic (got %s)" % game.get_reaction_text())
+	game.free()
+
+
+## A15-008 / A15-003 / A15-014 (T-307): first-time typing prompt with word length,
+## monotonic honest time bar, and hidden wood counter when idle.
+func _test_first_time_prompt_timer_and_idle_counter() -> void:
+	var game: Control = _spawn(false)
+	await _frames(1)
+	var right_panel: Control = game.get_node("Strip/Overlay/RightPanel")
+	_check(not right_panel.visible, "idle minigame hides wood counter (no 'Maderas: 0/5')")
+	_check(game.has_method(&"set_first_time_hint"), "minigame exposes set_first_time_hint")
+	if not game.has_method(&"set_first_time_hint"):
+		game.free()
+		return
+	game.call(&"set_first_time_hint", true)
+	game.start_meeting(&"ft1", &"project_meeting", LINES, 3, 8.0)
+	_check(right_panel.visible and game.get_wood_text() == "Maderas: 0/3", "wood counter appears once a meeting starts")
+	game.advance(game.intro_seconds)
+	var prompt: Label = game.find_child("TypingPrompt", true, false) as Label
+	_check(prompt != null and not prompt.is_visible_in_tree(), "prompt stays hidden during speak phase")
+	game.advance(game.speak_seconds)
+	_check(prompt != null and prompt.is_visible_in_tree(), "first-time prompt is visible during typing")
+	if prompt != null:
+		_check(prompt.text.contains("Escribe la palabra que falta") and prompt.text.contains("4"),
+			"prompt shows 'Escribe la palabra que falta' and missing word length 4 (got '%s')" % prompt.text)
+	var timer: ProgressBar = game.find_child("WordTimer", true, false) as ProgressBar
+	var prev_val: float = timer.value
+	_check(is_equal_approx(prev_val, 1.0), "time bar starts at 1.0")
+	game.advance(2.0)
+	var after_2s: float = timer.value
+	_check(after_2s < prev_val and after_2s <= 1.0, "time bar decreases strictly before typing")
+	_type(game, "nu")
+	_check(timer.value <= after_2s and timer.value <= 1.0, "typing correct letters never refills the time bar above its current level")
+	_type(game, "be")
+	_check(prompt != null and not prompt.is_visible_in_tree(), "prompt hides during feedback")
+	game.advance(game.feedback_seconds + game.speak_seconds)
+	if prompt != null:
+		_check(prompt.is_visible_in_tree() and prompt.text.contains("Escribe la palabra que falta") and prompt.text.contains("6"),
+			"second phrase updates prompt to word length 6 (got '%s')" % prompt.text)
+	_type(game, "deploy")
+	game.advance(game.feedback_seconds + game.speak_seconds)
+	_check(prompt != null and not prompt.is_visible_in_tree(), "prompt hides automatically after 2 successful phrases")
+	_type(game, "api")
+	game.advance(game.feedback_seconds + game.summary_seconds)
+	_check(not game.is_running() and not right_panel.visible, "wood counter hides again once the meeting returns to idle")
+	game.call(&"set_first_time_hint", false)
+	game.start_meeting(&"ft2", &"project_meeting", LINES, 3, 8.0)
+	game.advance(game.intro_seconds + game.speak_seconds)
+	_check(prompt != null and not prompt.is_visible_in_tree(), "returning player (first_time_hint=false) does not see the typing prompt")
+	game.cancel_meeting()
+	_check(not right_panel.visible, "cancelling hides the wood counter again")
 	game.free()
 
 
