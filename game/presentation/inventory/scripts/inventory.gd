@@ -591,7 +591,7 @@ func _refresh_details() -> void:
 	if item.id != _shown_id:
 		_shown_id = item.id
 		_pop_details()
-	_big_preview.set_model(item.model, item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
+	_big_preview.set_model(item.model, bool(item.get("stand_flat", false)) or item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
 	_big_preview.reduce_motion = _reduce_motion
 	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
 	_detail_name.text = item.display_name
@@ -718,7 +718,7 @@ func _find(item_id: StringName) -> Dictionary:
 static func _normalize(raw: Dictionary) -> Dictionary:
 	var model: Resource = raw.get("model", null) as Resource
 	if model != null and not ItemPreview.is_valid_model(model):
-		push_warning("Inventory.set_items: the model of '%s' is not a Mesh or a 3D scene; its icon is used." % raw.get("id", ""))
+		push_warning("Inventory.set_items: the model of '%s' is not a Mesh or a 3D scene; skipped." % raw.get("id", ""))
 		model = null
 	var item_id := StringName(str(raw.get("id", "")))
 	return {
@@ -730,6 +730,7 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 		"placed": bool(raw.get("placed", false)),
 		"model": model,
 		"icon_kind": int(raw.get("icon_kind", -1)),
+		"stand_flat": bool(raw.get("stand_flat", false)),
 		"color": raw.get("color", Color(0, 0, 0, 0)) if raw.get("color") is Color else Color(0, 0, 0, 0),
 	}
 

@@ -478,10 +478,11 @@ func get_quick_slot_ids() -> Array[StringName]:
 	return _quick().get_slot_ids()
 
 
-func configure_quick_slot(slot_id: StringName, title: String, icon: int, show_count: bool) -> void:
+func configure_quick_slot(slot_id: StringName, title: String, icon: int = -1,
+		show_count: bool = false, stand_flat: Variant = null) -> void:
 	var slot := _quick().get_slot(slot_id)
 	if slot != null:
-		slot.configure_item(title, icon, show_count)
+		slot.configure_item(title, icon, show_count, stand_flat)
 
 
 ## Shows how many units of a consumable are left. Slots that are not consumables keep the
@@ -500,9 +501,9 @@ func get_quick_slot_count(slot_id: StringName) -> int:
 	return slot.get_count() if slot != null else 0
 
 
-## Shows [param model] spinning slowly in the slot instead of its drawn icon. It takes a
-## [Mesh] or a [PackedScene] whose root is a [Node3D] (R3 provides the models); null
-## brings the icon back. Only slots with a model render a (small) SubViewport.
+## Shows [param model] spinning slowly in the slot. It takes a [Mesh] or a [PackedScene]
+## whose root is a [Node3D] (R3 provides the models); null leaves the slot empty (no 2D
+## fallback). Only slots with a model render a (small) SubViewport.
 ## Unknown ids and other resources are ignored with a warning.
 func set_slot_preview(slot_id: StringName, model: Resource) -> void:
 	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)
@@ -516,7 +517,7 @@ func set_slot_preview(slot_id: StringName, model: Resource) -> void:
 
 
 ## Tints the glass figure of [param slot_id] with [param color] (the item's colour). By
-## default the tint comes from the model's main material, or from the drawn icon; a
+## default the tint comes from the model's main material, or stays neutral when empty; a
 ## transparent colour goes back to that. Unknown ids are ignored with a warning.
 func set_quick_slot_color(slot_id: StringName, color: Color) -> void:
 	var slot: QuickAccess.QuickSlot = _quick().get_slot(slot_id)

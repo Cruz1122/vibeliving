@@ -204,11 +204,10 @@ func _notification(what: int) -> void:
 func _refresh() -> void:
 	var empty: bool = _item.is_empty()
 	var icon_kind: int = _item.get("icon_kind", -1)
-	_preview.set_model(_item.get("model", null), icon_kind == HudIcon.Kind.PAPAS)
+	var stand_flat: bool = bool(_item.get("stand_flat", false)) or icon_kind == HudIcon.Kind.PAPAS
+	_preview.set_model(_item.get("model", null), stand_flat)
 	_preview.visible = _preview.has_model()
-	_icon.visible = not empty and not _preview.has_model() and icon_kind >= 0
-	if _icon.visible:
-		_icon.kind = icon_kind
+	_icon.visible = false
 	_name.text = EMPTY_TEXT if empty else String(_item.get("display_name", ""))
 	_name.add_theme_color_override(&"font_color", Palette.TEXT_MUTED if empty else Palette.TEXT)
 	var hot: bool = _marked or _drop_hover or (is_hovered() and not disabled)

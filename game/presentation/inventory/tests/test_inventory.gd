@@ -82,7 +82,7 @@ func _test_items_and_grid() -> void:
 	bad.append({"id": &"bad_model", "model": GradientTexture1D.new()})
 	inv.set_items(bad)
 	_check(inv.get_item_ids() == [&"phone", &"waste_station", &"papas", &"laptop", &"bad_model"], "entries without id, repeated or not dictionaries are skipped")
-	_check(not inv.get_slot(4).get_preview().has_model(), "an invalid model falls back to the drawn icon")
+	_check(not inv.get_slot(4).get_preview().has_model() and not inv.get_slot(4).get_node("Shape/Icon").visible and not inv.get_slot(4).get_node("Shape/Letter").visible, "an invalid model is ignored without falling back to a 2D icon")
 	inv.select_item(&"papas")
 	inv.set_items(_items())
 	_check(inv.get_selected_item() == &"papas", "the selection is kept while its item is there")
@@ -380,13 +380,13 @@ func _test_previews() -> void:
 	var still: float = preview.get_spin()
 	await create_timer(0.2).timeout
 	_check(is_equal_approx(preview.get_spin(), still), "reduce_motion stops the turn")
-	_check(inv.get_slot(2).get_node("Shape/Icon").visible and not inv.get_slot(2).get_node("Shape/Preview").visible, "an item without model shows its drawn icon")
-	_check(inv.get_slot(1).get_node("Shape/Letter").visible and inv.get_slot(1).get_node("Shape/Letter").text == "W", "an item without model or icon shows its initial")
+	_check(not inv.get_slot(2).get_node("Shape/Icon").visible and not inv.get_slot(2).get_node("Shape/Preview").visible, "an item without model never shows a 2D icon")
+	_check(not inv.get_slot(1).get_node("Shape/Letter").visible and not inv.get_slot(1).get_node("Shape/Icon").visible, "an item without model never shows a letter fallback")
 
 	var flat_papas := BoxMesh.new()
 	flat_papas.size = Vector3(2.29, 1.85, 3.65)
 	inv.set_items([{"id": &"papas", "display_name": "Papas", "count": 1,
-		"model": flat_papas, "icon_kind": HudIcon.Kind.PAPAS}])
+		"model": flat_papas, "stand_flat": true}])
 	await process_frame
 	var papas_fit: Node3D = inv.get_slot(0).get_preview().get_viewport_node().get_node("Spin/Fit")
 	_check(absf(papas_fit.transform.basis.y.normalized().dot(Vector3.UP)) < 0.1,

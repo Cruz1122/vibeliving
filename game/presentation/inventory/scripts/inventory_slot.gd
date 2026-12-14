@@ -239,13 +239,11 @@ func _refresh() -> void:
 	var empty: bool = is_empty()
 	var model: Resource = _item.get("model", null)
 	var icon_kind: int = _item.get("icon_kind", -1)
-	_preview.set_model(model, icon_kind == HudIcon.Kind.PAPAS)
+	var stand_flat: bool = bool(_item.get("stand_flat", false)) or icon_kind == HudIcon.Kind.PAPAS
+	_preview.set_model(model, stand_flat)
 	_preview.visible = _preview.has_model()
-	_icon.visible = not empty and not _preview.has_model() and icon_kind >= 0
-	if _icon.visible:
-		_icon.kind = icon_kind
-	_letter.visible = not empty and not _preview.has_model() and icon_kind < 0
-	_letter.text = String(_item.get("display_name", "?")).left(1).to_upper()
+	_icon.visible = false
+	_letter.visible = false
 	var amount: int = _item.get("count", 0)
 	_count.text = "×%d" % amount if amount > 1 else ""
 	_count.visible = not _count.text.is_empty()

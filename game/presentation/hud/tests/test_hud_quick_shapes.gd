@@ -106,7 +106,7 @@ func _test_tint_and_spin() -> void:
 	var hud: Control = await _make_hud()
 	var papas: Control = _slot(hud, &"papas")
 	var tint: Color = papas.get_tint()
-	_check(tint.a > 0.0 and tint.s > 0.3, "a drawn icon tints its glass with its colour (%s)" % tint)
+	_check(tint.is_equal_approx(QuickShape.NEUTRAL), "a slot without a 3D model stays neutral glass (%s)" % tint)
 	_check(papas.get_fill_color().a <= 0.35, "the glass is see-through (fill alpha %.2f)" % papas.get_fill_color().a)
 	var mesh := BoxMesh.new()
 	var material := StandardMaterial3D.new()

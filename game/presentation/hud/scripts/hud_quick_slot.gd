@@ -76,7 +76,7 @@ const REFLECTION := Color(0.72, 0.72, 0.76)
 
 @export var slot_id: StringName = &""
 @export var display_name: String = ""
-@export var icon_kind: HudIcon.Kind = HudIcon.Kind.PHONE
+@export var icon_kind: int = -1
 ## Consumables show how many units are left.
 @export var consumable: bool = false
 
@@ -107,7 +107,9 @@ var content_scale: float = 1.0
 
 
 func _ready() -> void:
-	_icon.kind = icon_kind
+	if icon_kind >= 0:
+		_icon.kind = icon_kind
+	_icon.visible = false
 	_stand_flat = icon_kind == HudIcon.Kind.PAPAS
 	_name_label.text = display_name
 	_shape.border_width = BORDER
@@ -131,12 +133,15 @@ func set_number(number: int) -> void:
 	_refresh()
 
 
-func configure_item(title: String, icon: HudIcon.Kind, show_count: bool) -> void:
+func configure_item(title: String, icon: int = -1, show_count: bool = false,
+		stand_flat: Variant = null) -> void:
 	_name_label.text = title
-	_icon.kind = icon
-	var stand_flat := icon == HudIcon.Kind.PAPAS
-	if stand_flat != _stand_flat:
-		_stand_flat = stand_flat
+	icon_kind = icon
+	if icon >= 0:
+		_icon.kind = icon
+	var next_stand_flat: bool = stand_flat if stand_flat is bool else (icon == HudIcon.Kind.PAPAS)
+	if next_stand_flat != _stand_flat:
+		_stand_flat = next_stand_flat
 		if _model != null and is_node_ready():
 			_build_preview(_model)
 	consumable = show_count
@@ -435,16 +440,18 @@ func _refresh() -> void:
 	_count_label.text = "x%d" % _count if consumable else ""
 	_count_label.visible = consumable
 	var shown: bool = _model != null
-	_icon.visible = not shown
+	_icon.visible = false
 	_preview.visible = shown
 	var alpha: float = EMPTY_ALPHA if consumable and _count == 0 else 1.0
 	_icon.modulate.a = alpha
 	_preview.modulate.a = alpha
 	custom_minimum_size = SIZE
 	_shape.selected = _selected
-	var tint: Color = ItemTint.resolve(_tint_override, _model, icon_kind)
-	if _tint_override.a <= 0.0 and icon_kind != HudIcon.Kind.EMPTY:
-		tint = ItemTint.soften(tint)
+	var tint: Color = ItemTint.NEUTRAL
+	if _tint_override.a > 0.0:
+		tint = _tint_override
+	elif _model != null:
+		tint = ItemTint.soften(ItemTint.resolve(Color(0, 0, 0, 0), _model, icon_kind))
 	_shape.tint = tint
 	(_count_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.get_border_color()
 	_layout()
