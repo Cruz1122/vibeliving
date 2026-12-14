@@ -471,8 +471,12 @@ func _offer_deadline(offer: Dictionary) -> int:
 	return int(offer.get("deadline_days", -1))
 
 
-## Salary days the best free developer needs for [param offer], or 0 when there is
-## no estimate (no eligible developer, no work figure, cannot produce).
+## Salary days the best free developer needs for [param offer] at its nominal
+## rate, or 0 when there is no estimate (no eligible developer, no work figure,
+## cannot produce). Failing open here is deliberate: with nobody to estimate, the
+## policies fall back to the price check and the days floor, and the lack of staff
+## is a capacity matter (`no_free_developer`) that leaves the offer open instead of
+## declining it.
 func _staff_days(offer: Dictionary) -> int:
 	var estimate: Dictionary = _staff_estimate(offer)
 	return int(estimate.get("days", 0))

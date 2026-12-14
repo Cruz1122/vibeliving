@@ -39,6 +39,7 @@ func _initialize() -> void:
 	_test_decision_log_is_bounded()
 	_test_min_profit_subtracts_the_estimated_staff_cost()
 	_test_viable_deadline_needs_the_estimate_to_fit()
+	_test_estimate_uses_literal_nominal_numbers()
 	_test_capacity_rejection_keeps_the_offer_open()
 	_test_offer_without_staff_on_shift_survives_until_staff_can_take_it()
 	_test_operations_without_policies_explains_itself_once_a_day()
@@ -455,6 +456,43 @@ func _test_viable_deadline_needs_the_estimate_to_fit() -> void:
 	none["policies"].set_policy(EnterprisePolicies.POLICY_VIABLE_DEADLINE, 1, true)
 	_check(none["policies"].matches_policies(tight),
 		"without a free developer there is no estimate, so capacity decides, not the policy")
+
+
+## Literal numbers, not the implementation's formula: a junior at a level I desk
+## does 4 work units an hour, so 100 units take 25 h, which is 4 salary days of
+## 150 lucas (600), and 5000 units take 1250 h, which is 157 days.
+func _test_estimate_uses_literal_nominal_numbers() -> void:
+	var setup: Dictionary = _policy_company()
+	var company: CompanyState = setup["company"]
+	var policies: EnterprisePolicies = setup["policies"]
+	var developer: StringName = setup["developer"]
+	_check(is_equal_approx(company.estimate_offer_hours(developer, 100.0), 25.0), "100 units take 25 hours")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true)
+	_check(not policies.matches_policies({"id": &"l1", "agreed_price": 1099, "deadline_days": 30, "work_required": 100.0}),
+		"1099 lucas leave 499 after 600 of salary: rejected")
+	_check(policies.matches_policies({"id": &"l2", "agreed_price": 1100, "deadline_days": 30, "work_required": 100.0}),
+		"1100 lucas leave exactly 500: accepted")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, false)
+	policies.set_policy(EnterprisePolicies.POLICY_VIABLE_DEADLINE, 1, true)
+	_check(not policies.matches_policies({"id": &"l3", "agreed_price": 9000, "deadline_days": 3, "work_required": 100.0}),
+		"4 workdays do not fit a 3-day deadline")
+	_check(policies.matches_policies({"id": &"l4", "agreed_price": 100, "deadline_days": 4, "work_required": 100.0}),
+		"4 workdays fit a 4-day deadline")
+
+	# A distracted developer works at a tenth of the speed, but the policy keeps
+	# judging the offer by the nominal rate.
+	var busy: Dictionary = _policy_company(0.20, true)
+	var busy_company: CompanyState = busy["company"]
+	_add_offer(GOOD)
+	busy["policies"].accept_manually(GOOD, 1)
+	busy["policies"].assign_manually(GOOD, busy["developer"])
+	busy_company.set_player_room(HALL)
+	busy_company.advance_hour(10)
+	_check(busy_company.is_employee_distracted(busy["developer"]), "setup: the developer is distracted")
+	_check(is_equal_approx(busy_company.estimate_offer_hours(busy["developer"], 100.0), 25.0),
+		"distraction does not change the nominal estimate")
+	_check(busy_company.estimate_project_hours(busy["developer"], GOOD) > 100.0,
+		"while the assigned-project ETA does follow the distraction")
 
 
 func _test_capacity_rejection_keeps_the_offer_open() -> void:

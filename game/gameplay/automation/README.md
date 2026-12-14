@@ -128,13 +128,19 @@ and `reason`. `reason` is one of `&"assigned"`, `&"policy_rejected"`,
    removed). The player path through the meeting is unchanged.
 8. **Estimate (AUT-002).** The staff cost and the viability come from
    `CompanyState.estimate_offer_hours(developer, work_required)` for the best
-   free eligible developer (the one an assignment would pick). Hours become
-   salary days by `ceil(hours / STAFF_DAY_HOURS)` (8 h, the shortest workday),
-   and the cost is days times that developer's daily salary. An offer without
-   `work_required`, or with no eligible developer, has no estimate: cost 0 and
-   always viable, so lack of capacity is decided by `no_free_developer` and not
-   by the policy. The estimate uses the developer's current state (tool, stress,
-   distraction), so the same offer can match in the morning and not at night.
+   free eligible developer (the one an assignment would pick). The estimate is
+   nominal: the developer's own productivity, level and tool, ignoring transient
+   state (distraction, observation, buffs), so a developer on their phone this
+   hour does not turn valid offers down. Hours become salary days by
+   `ceil(hours / STAFF_DAY_HOURS)` (8 h, the shortest workday), and the cost is
+   days times that developer's daily salary. Example: 100 units take 25 h, so 4
+   days, so 600 lucas of salary for a 150-lucas junior.
+   **Fail-open by design.** With no eligible developer, with no `work_required`,
+   or when the developer cannot produce, there is no estimate: the staff cost is
+   0 and the offer counts as viable. Whether somebody can take the offer is a
+   capacity question answered by `no_free_developer` (the offer stays open), not
+   a policy rejection, so it must not decline the offer. The price check of
+   `min_profit` and the days floor of `viable_deadline` still apply.
 9. A decision records the policy match checked before the acceptance, not a
    re-evaluation after the assignment consumed a free developer.
 

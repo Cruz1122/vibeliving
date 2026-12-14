@@ -591,22 +591,7 @@ func estimate_project_hours(employee_id: StringName, project_id: StringName) -> 
 	if employee == null or not employee.is_development() or employee.project_id != project_id \
 			or not _employee_can_work(employee) or not _can_produce(employee):
 		return -1.0
-	return _estimate_hours(employee_id, employee, _contracts.get_remaining_work(project_id))
-
-
-## Hours a developer who is not assigned yet would need for [param work_units],
-## at the rate it has now, or -1.0 when it cannot produce (unknown or
-## non-development employee, cannot work, no paid tool). Policies use it to judge
-## an offer before it is accepted.
-func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
-	var employee: EmployeeState = _employees.get(employee_id)
-	if employee == null or not employee.is_development() or not _employee_can_work(employee) \
-			or not _stations.has(employee.station_id) or not _has_paid_tool(employee.station_id):
-		return -1.0
-	return _estimate_hours(employee_id, employee, work_units)
-
-
-func _estimate_hours(employee_id: StringName, employee: EmployeeState, remaining: float) -> float:
+	var remaining: float = _contracts.get_remaining_work(project_id)
 	if remaining <= 0.0:
 		return 0.0
 	var tier: int = get_tool_tier(employee.station_id)
@@ -626,6 +611,24 @@ func _estimate_hours(employee_id: StringName, employee: EmployeeState, remaining
 		return -1.0
 	var boosted_hours := maxf(0.0, _daily_boost_until.get(employee_id, 0.0) - _minute) / MINUTES_PER_HOUR
 	return maxf(remaining / (rate * DAILY_BOOST_FACTOR), remaining / rate - boosted_hours * (DAILY_BOOST_FACTOR - 1.0))
+
+
+## Hours a developer who is not assigned yet would need for [param work_units] at
+## its nominal rate, or -1.0 when it cannot produce (unknown or non-development
+## employee, cannot work, no paid tool). The rate is the employee's own
+## productivity, level and tool; it ignores transient state (distraction,
+## observation, the rumination buff, the daily boost) so a policy does not turn an
+## offer down because the developer happens to be on their phone this hour.
+func estimate_offer_hours(employee_id: StringName, work_units: float) -> float:
+	var employee: EmployeeState = _employees.get(employee_id)
+	if employee == null or not employee.is_development() or not _employee_can_work(employee) \
+			or not _stations.has(employee.station_id) or not _has_paid_tool(employee.station_id):
+		return -1.0
+	if work_units <= 0.0:
+		return 0.0
+	var rate: float = employee.work_units_per_hour * TOOL_TIERS[get_tool_tier(employee.station_id)].work_factor \
+		* _productivity_factor(employee) * _level_work_factor(employee)
+	return -1.0 if rate <= 0.0 else work_units / rate
 
 
 func boost_daily_attendees(employees: Array[StringName]) -> void:
