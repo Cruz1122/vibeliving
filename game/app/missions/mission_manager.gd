@@ -11,6 +11,9 @@ signal mission_started(mission: MissionData)
 signal task_changed(mission_id: StringName, task_id: StringName, current: float, target: float, completed: bool)
 signal mission_finished(mission_id: StringName)
 signal chain_finished
+## The long-term goal shown after the chain appeared, moved to a new day, or
+## ended ([param goal] is null). See [method get_long_term_goal].
+signal goal_changed(goal: MissionData)
 
 const CHAIN: MissionChainData = preload("res://game/content/missions/mission_chain.tres")
 ## Kept in sync with SessionFlow.View. The manager only needs the few views it
@@ -28,6 +31,11 @@ const FACT_ARG_FUNDS: int = 3
 const STAGE_AT_LEAST_PREFIX := "state:stage_at_least:"
 const STAGE_FUNDS_PREFIX := "state:stage_funds:"
 const TOOL_TIER_AT_LEAST_PREFIX := "state:tool_tier_at_least:"
+## Runtime goal of the Enterprise stretch (A30-015). It counts the days held and
+## names no ending or countdown (TUT-010, TUT-012).
+const ENTERPRISE_GOAL_ID: StringName = &"enterprise_goal"
+const ENTERPRISE_GOAL_TITLE := "Enterprise: sostener la empresa"
+const ENTERPRISE_GOAL_TEXT := "Día %d en Enterprise. Paga la nómina en la Caja de nómina y entrega los proyectos"
 
 var _state := MissionState.new()
 var _chain: MissionChainData = CHAIN
@@ -42,6 +50,9 @@ var _warned_facts: Dictionary[StringName, bool] = {}
 ## as `state:stage_at_least:startup` builds no strings after the first read.
 var _fact_args: Dictionary[StringName, Vector2i] = {}
 var _briefing_keys: Dictionary[MissionTaskData, StringName] = {}
+## Built on first use; never part of the chain, so it is never saved and a
+## finished v1.0 save restores without a new mission id.
+var _goal: MissionData = null
 
 var _session_flow: Object = null
 var _player: FpsController = null
@@ -129,6 +140,8 @@ func restore_or_bootstrap() -> void:
 		var current := _state.get_active_mission()
 		if current != null:
 			mission_started.emit(current)
+		else:
+			_emit_goal()
 		return
 	var index := _bootstrap_index()
 	_state.bootstrap(index, _bootstrap_completed(index), _now())
@@ -160,6 +173,29 @@ func get_completed_missions() -> Array[StringName]:
 
 func is_chain_finished() -> bool:
 	return _state.is_chain_finished()
+
+
+## Goal the tracker shows once the chain is finished: holding Enterprise until
+## the ending fires. Null before the chain ends, outside Enterprise, after the
+## ending, or without a clock and progression.
+func get_long_term_goal() -> MissionData:
+	if not _state.is_chain_finished() or _progression == null or _clock == null:
+		return null
+	if _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE or _progression.is_ending_triggered():
+		return null
+	if _goal == null:
+		_goal = MissionData.new()
+		_goal.id = ENTERPRISE_GOAL_ID
+		_goal.title = ENTERPRISE_GOAL_TITLE
+		if not _chain.missions.is_empty() and _chain.missions[-1] != null:
+			_goal.model_id = _chain.missions[-1].model_id
+		var task := MissionTaskData.new()
+		task.id = &"hold"
+		task.target = 1.0
+		_goal.tasks.append(task)
+	var days_held := maxi(1, _clock.get_day() - _progression.get_enterprise_day() + 1)
+	_goal.tasks[0].text = ENTERPRISE_GOAL_TEXT % days_held
+	return _goal
 
 
 ## Briefing due now: the first unfinished task of the active mission, or the
@@ -338,6 +374,8 @@ func _connect_context() -> void:
 		_connect(_waste_screen, &"session_start_requested", _on_arcade_started)
 	if _progression != null:
 		_connect(_progression, &"ending_triggered", _on_ending_triggered)
+	if _clock != null:
+		_connect(_clock, &"day_changed", _on_day_changed)
 
 
 func _unbind() -> void:
@@ -395,6 +433,16 @@ func _on_state_mission_finished(mission_id: StringName) -> void:
 func _on_state_chain_finished() -> void:
 	chain_finished.emit()
 	_persist()
+	_emit_goal()
+
+
+func _emit_goal() -> void:
+	if _state.is_chain_finished():
+		goal_changed.emit(get_long_term_goal())
+
+
+func _on_day_changed(_day: int) -> void:
+	_emit_goal()
 
 
 func _persist() -> void:
@@ -528,6 +576,7 @@ func _on_arcade_started() -> void:
 
 func _on_ending_triggered() -> void:
 	_state.report(&"event:ending")
+	_emit_goal()
 
 
 ## Live facts (`state:*`) read from the session. Event counters stay in

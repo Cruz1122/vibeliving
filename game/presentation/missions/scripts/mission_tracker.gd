@@ -182,7 +182,10 @@ func _connect_manager() -> void:
 	_manager.task_changed.connect(_on_task_changed)
 	_manager.mission_finished.connect(_on_mission_finished)
 	_manager.chain_finished.connect(_on_chain_finished)
+	_manager.goal_changed.connect(_on_goal_changed)
 	var current := _manager.get_current_mission()
+	if current == null:
+		current = _manager.get_long_term_goal()
 	if current != null:
 		_show_mission(current)
 
@@ -199,6 +202,8 @@ func _disconnect_manager() -> void:
 		_manager.mission_finished.disconnect(_on_mission_finished)
 	if _manager.chain_finished.is_connected(_on_chain_finished):
 		_manager.chain_finished.disconnect(_on_chain_finished)
+	if _manager.goal_changed.is_connected(_on_goal_changed):
+		_manager.goal_changed.disconnect(_on_goal_changed)
 
 
 func _on_mission_started(mission: MissionData) -> void:
@@ -235,6 +240,23 @@ func _on_chain_finished() -> void:
 	_transitioning = true
 	_pending = null
 	_fade_out_mission()
+
+
+## The goal after the chain replaces the hidden tracker, or leaves with the
+## ending. A day change rebuilds its row with the new day.
+func _on_goal_changed(goal: MissionData) -> void:
+	if goal != null:
+		_on_mission_started(goal)
+		return
+	if _transitioning:
+		_pending = null
+	elif _is_goal():
+		_transitioning = true
+		_fade_out_mission()
+
+
+func _is_goal() -> bool:
+	return _mission != null and _mission.id == MissionManager.ENTERPRISE_GOAL_ID
 
 
 func _show_mission(mission: MissionData) -> void:
@@ -330,7 +352,8 @@ func _refresh_active() -> void:
 
 
 func _update_count() -> void:
-	if _mission == null:
+	# The goal has no end the player may see, so it shows no task count.
+	if _mission == null or _is_goal():
 		_count.text = ""
 		return
 	var done := 0

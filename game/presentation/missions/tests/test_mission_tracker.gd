@@ -92,11 +92,122 @@ func _initialize() -> void:
 	await create_timer(0.25).timeout
 	_check(preview.get_spin().rotation.y > start_spin, "the model turns on Y")
 	tracker.set_reduce_motion(true)
+	tracker.set_blocked(false)
 	var still := preview.get_spin().rotation.y
 	await create_timer(0.2).timeout
 	_check(is_equal_approx(preview.get_spin().rotation.y, still), "reduce_motion stops the model")
 
+	await _test_enterprise_goal_after_chain()
+	await _test_enterprise_goal_after_finished_v1_0_restore()
 	_finish()
+
+
+## A30-015: once m13 is done the tracker keeps the Enterprise goal instead of
+## vanishing, and the goal names no ending (TUT-010, TUT-012).
+func _test_enterprise_goal_after_chain() -> void:
+	var context := _enterprise_context(3, 5)
+	var manager := MissionManager.new()
+	root.add_child(manager)
+	manager.configure_chain(_chain())
+	manager.bind(context)
+	var tracker: MissionTracker = TrackerScene.instantiate()
+	root.add_child(tracker)
+	tracker.set_reduce_motion(true)
+	tracker.set_blocked(false)
+	tracker.bind(manager)
+	manager.start_new_run()
+	await process_frame
+	manager.report(&"event:test_walk", 2.0)
+	await create_timer(MissionState.MIN_VISIBLE_SECONDS + 0.4).timeout
+	_check(manager.is_chain_finished(), "the test chain finishes")
+	_check(manager.get_current_mission() == null, "the goal is not a chain mission")
+	_check_goal_shown(tracker, "Día 3 en Enterprise", "after the chain")
+
+	(context["clock"] as GameClock).sleep()
+	await process_frame
+	_check_goal_shown(tracker, "Día 4 en Enterprise", "after a day change")
+
+	(context["progression"] as CompanyProgression).advance_day(3 + CompanyProgression.ENDING_DELAY_DAYS)
+	await process_frame
+	_check(not tracker.get_child(0).visible, "the goal leaves once the ending fires")
+	tracker.queue_free()
+	manager.queue_free()
+	(context["clock"] as GameClock).queue_free()
+
+
+## A v1.0.0 save with every mission done restores with no new mission id and
+## shows the same goal.
+func _test_enterprise_goal_after_finished_v1_0_restore() -> void:
+	var context := _enterprise_context(2, 9)
+	var all_done: Array[StringName] = [&"test_mission"]
+	var milestones := SavedMissions.new()
+	milestones.saved = {
+		MissionState.KEY_ACTIVE: &"",
+		MissionState.KEY_COMPLETED: all_done,
+		MissionState.KEY_PROGRESS: {MissionState.task_key(&"test_mission", &"walk"): 2.0},
+		MissionState.KEY_COUNTERS: {&"event:test_walk": 2.0},
+	}
+	context["milestones"] = milestones
+	var manager := MissionManager.new()
+	root.add_child(manager)
+	manager.configure_chain(_chain())
+	var tracker: MissionTracker = TrackerScene.instantiate()
+	root.add_child(tracker)
+	tracker.set_reduce_motion(true)
+	tracker.set_blocked(false)
+	tracker.bind(manager)
+	await process_frame
+	manager.bind(context)
+	manager.restore_or_bootstrap()
+	await process_frame
+	_check(manager.is_chain_finished(), "the finished v1.0.0 chain restores finished")
+	_check(manager.get_completed_missions() == all_done, "the restore adds no mission id")
+	_check(milestones.saved[MissionState.KEY_COMPLETED] == all_done, "the saved state gains no mission id")
+	_check_goal_shown(tracker, "Día 8 en Enterprise", "after a finished v1.0.0 restore")
+	tracker.queue_free()
+	manager.queue_free()
+	(context["clock"] as GameClock).queue_free()
+
+
+func _check_goal_shown(tracker: MissionTracker, day_text: String, when: String) -> void:
+	_check(tracker.get_child(0).visible, "the tracker stays visible %s" % when)
+	var rows := tracker.get_task_rows()
+	_check(rows.size() == 1, "the goal has one row %s (%d)" % [when, rows.size()])
+	if rows.size() != 1:
+		return
+	var text := rows[0].get_text_label().text
+	_check(text.begins_with(day_text), "the goal counts the Enterprise days %s (%s)" % [when, text])
+	_check(rows[0].get_counter_text().is_empty(), "the goal shows no countdown %s" % when)
+	_check(tracker.get_count_text().is_empty(), "the goal shows no task count %s" % when)
+	var copy := (tracker.get_title_text() + " " + text).to_lower()
+	for spoiler: String in ["14 días", "catorce", "cuenta regresiva", "créditos", "epílogo", "final"]:
+		_check(not copy.contains(spoiler), "the goal hints at no ending (%s) %s" % [spoiler, when])
+
+
+## Enterprise bought on [param enterprise_day], clock on [param day].
+func _enterprise_context(enterprise_day: int, day: int) -> Dictionary:
+	var progression := CompanyProgression.new(EconomyState.new())
+	_check(progression.from_save({
+		CompanyProgression.KEY_STAGE: CompanyProgression.STAGE_ENTERPRISE,
+		CompanyProgression.KEY_ENTERPRISE_DAY: enterprise_day,
+		CompanyProgression.KEY_ENDING_TRIGGERED: false,
+	}), "the test progression is in Enterprise")
+	var clock := GameClock.new()
+	root.add_child(clock)
+	clock.set_process(false)
+	_check(clock.from_save({"day": day, "elapsed": 0.0}), "the test clock starts on day %d" % day)
+	return {"progression": progression, "clock": clock}
+
+
+class SavedMissions:
+	extends RefCounted
+	var saved: Dictionary = {}
+
+	func get_mission_state() -> Dictionary:
+		return saved
+
+	func set_mission_state(state: Dictionary) -> void:
+		saved = state
 
 
 ## The text and its keycaps share one line: every keycap must sit after the text.
