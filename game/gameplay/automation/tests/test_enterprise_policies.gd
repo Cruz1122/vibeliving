@@ -32,6 +32,11 @@ func _initialize() -> void:
 	_test_policies_take_and_assign_offers()
 	_test_operations_runs_without_crews_admin()
 	_test_operations_runs_on_day_twelve()
+	_test_operations_accepts_nothing_when_every_policy_is_disabled()
+	_test_operations_defers_stored_offers_above_the_difficulty_limit()
+	_test_operations_records_the_reserve_before_it_is_consumed()
+	_test_policy_rejected_offers_leave_the_board()
+	_test_decision_log_is_bounded()
 	_test_policy_filters()
 	_test_reserve_and_assignment_share_one_eligible_list()
 	_test_missing_role_does_not_run()
@@ -197,7 +202,8 @@ func _test_policies_take_and_assign_offers() -> void:
 	_check(decisions.size() == 2, "both offers are evaluated")
 	_check(decisions_seen.size() == 2, "every decision emits its signal")
 	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_ACTIVE, "the valid offer is accepted")
-	_check(_contracts.get_status(BAD) == ContractsState.STATUS_OFFER, "the invalid offer stays open")
+	_check(_contracts.get_status(BAD) == ContractsState.STATUS_CANCELLED,
+		"the invalid offer is declined and leaves the board (BUG-D3)")
 	_check(_employee(company, developer)["project_id"] == GOOD, "the project goes to the free developer")
 	_check(not decisions[0].get("wrong", true), "the normal decisions are right")
 	_check(policies.matches_policies(_contracts.get_contract(GOOD)), "the accepted contract matches")
@@ -217,7 +223,11 @@ func _test_policy_filters() -> void:
 	_check(not policies.matches_policies(short), "a deadline below the policy is rejected")
 	_check(not policies.matches_policies(hard), "a difficulty above the policy is rejected")
 	_check(policies.matches_policies(valid), "an offer inside both policies matches")
-	_check(policies.matches_policies(unknown), "unknown difficulty passes the difficulty policy")
+	_check(not policies.matches_policies(unknown), "unknown difficulty is deferred by the difficulty policy")
+	policies.set_difficulty_source(func(id: StringName) -> int: return 2 if id == &"u" else -1)
+	_check(policies.matches_policies(unknown), "a catalog difficulty within the limit matches")
+	_check(not policies.matches_policies({"id": &"w", "agreed_price": 1000, "deadline_days": 4}),
+		"an offer unknown to the catalog is still deferred")
 
 	_check(policies.set_policy(EnterprisePolicies.POLICY_VIABLE_DEADLINE, 1, false), "deadline policy is disabled")
 	_check(policies.set_policy(EnterprisePolicies.POLICY_MAX_DIFFICULTY, 1, false), "difficulty policy is disabled")
@@ -274,8 +284,9 @@ func _test_operations_runs_without_crews_admin() -> void:
 	company.advance_hour(9)
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
 	_check(_add_offer(GOOD), "operations offer is registered")
+	_check(policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 0, true), "operations is delegated explicitly")
 	var decisions: Array[Dictionary] = policies.run_operations(1)
-	_check(decisions.size() == 1 and decisions[0]["accepted"], "operations accepts without crew admin or policies")
+	_check(decisions.size() == 1 and decisions[0]["accepted"], "operations accepts without a crew admin")
 	_check(_employee(company, developer)["project_id"] == GOOD, "operations assigns available developer")
 	_check(policies.run_operations(1).is_empty(), "re-entry does not repeat accepted offers")
 
@@ -296,8 +307,118 @@ func _test_operations_runs_on_day_twelve() -> void:
 	company.advance_hour(9)
 	var policies: EnterprisePolicies = EnterprisePoliciesScript.new(company, _contracts, _never_error)
 	_check(_add_offer(GOOD), "day 12 offer is registered")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 0, true)
 	var decisions: Array[Dictionary] = policies.run_operations(12)
 	_check(decisions.size() == 1 and decisions[0]["accepted"], "operations accepts on day 12")
+
+
+## Enterprise company with an operations admin and [param developers] licensed,
+## paid developers in physical offices. Returns {company, policies}.
+func _operations_setup(developers: int = 1) -> Dictionary:
+	var company: CompanyState = _company_at(&"enterprise")
+	for index in developers:
+		# Enterprise offers one developer candidate per day.
+		if index > 0:
+			company.advance_day(index + 1)
+		_hire_role(company, CompanyState.ROLE_DEVELOPMENT)
+	var operations: StringName = _hire_admin_profile(company, &"")
+	company.assign_admin_duty(operations, CompanyState.DUTY_OPERATIONS)
+	company.use_physical_offices()
+	var ready: Dictionary = {}
+	for employee: Dictionary in company.get_employees():
+		ready[employee["station_id"]] = "enterprise_office"
+		company.change_tool(employee["station_id"], 1)
+	company.sync_workstations(ready, true)
+	for employee: Dictionary in company.get_employees():
+		company.deposit_pay(employee["id"], int(employee["salary"]))
+	company.advance_hour(9)
+	return {"company": company,
+		"policies": EnterprisePoliciesScript.new(company, _contracts, _never_error)}
+
+
+func _test_operations_accepts_nothing_when_every_policy_is_disabled() -> void:
+	var setup: Dictionary = _operations_setup()
+	var policies: EnterprisePolicies = setup["policies"]
+	_add_offer(GOOD)
+	_check(policies.run_operations(1).is_empty(), "no policy enabled: operations accepts nothing")
+	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "the offer stays on the board")
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 5000, true)
+	policies.run_operations(1)
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 5000, false)
+	_add_offer(BAD)
+	_check(policies.run_operations(1).is_empty(), "switching the last policy off does not widen acceptance")
+	_check(_contracts.get_status(BAD) == ContractsState.STATUS_OFFER, "the later offer is not taken")
+
+
+func _test_operations_defers_stored_offers_above_the_difficulty_limit() -> void:
+	var setup: Dictionary = _operations_setup()
+	var policies: EnterprisePolicies = setup["policies"]
+	policies.set_difficulty_source(func(id: StringName) -> int: return 5 if id == BAD else 1)
+	policies.set_policy(EnterprisePolicies.POLICY_MAX_DIFFICULTY, 2, true)
+	_add_offer(BAD)
+	_add_offer(GOOD)
+	var decisions: Array[Dictionary] = policies.run_operations(1)
+	_check(decisions.size() == 1 and decisions[0]["offer_id"] == GOOD, "only the easy stored offer is taken")
+	_check(_contracts.get_status(BAD) != ContractsState.STATUS_ACTIVE, "the difficulty 5 stored offer is not accepted")
+
+	var unknown_setup: Dictionary = _operations_setup()
+	var unknown_policies: EnterprisePolicies = unknown_setup["policies"]
+	unknown_policies.set_policy(EnterprisePolicies.POLICY_MAX_DIFFICULTY, 5, true)
+	_add_offer(GOOD)
+	_check(unknown_policies.run_operations(1).is_empty(), "an unknown difficulty is deferred while the filter is on")
+
+
+func _test_operations_records_the_reserve_before_it_is_consumed() -> void:
+	var setup: Dictionary = _operations_setup(2)
+	var policies: EnterprisePolicies = setup["policies"]
+	policies.set_policy(EnterprisePolicies.POLICY_STATION_RESERVE, 1, true)
+	_add_offer(GOOD)
+	var decisions: Array[Dictionary] = policies.run_operations(1)
+	_check(decisions.size() == 1 and decisions[0]["accepted"], "reserve + 1 free developers: the offer is taken")
+	_check(decisions[0]["matches_policies"], "the decision keeps the result of the check before the assignment")
+	_check(policies.get_last_decisions()[0]["matches_policies"], "the logged decision agrees")
+
+
+func _test_policy_rejected_offers_leave_the_board() -> void:
+	var setup: Dictionary = _policy_company()
+	var policies: EnterprisePolicies = setup["policies"]
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true)
+	_add_offer(BAD, 100)
+	var esteem_before: float = _contracts.get_contract(BAD)["client_esteem"]
+	var decisions: Array[Dictionary] = policies.run_day(1)
+	_check(decisions.size() == 1 and decisions[0]["reason"] == &"policy_rejected", "the offer is rejected by policy")
+	_check(_contracts.get_status(BAD) == ContractsState.STATUS_CANCELLED, "the rejected offer is declined")
+	_check(_contracts.get_ids_with_status(ContractsState.STATUS_OFFER).is_empty(), "the board is free for new offers")
+	_check(is_equal_approx(float(_contracts.get_contract(BAD)["client_esteem"]), esteem_before),
+		"a declined offer costs no esteem")
+
+	var ops: Dictionary = _operations_setup()
+	var ops_policies: EnterprisePolicies = ops["policies"]
+	ops_policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 5000, true)
+	_add_offer(BAD, 100)
+	ops_policies.run_operations(1)
+	_check(_contracts.get_status(BAD) == ContractsState.STATUS_CANCELLED, "operations declines a policy-rejected offer")
+
+	var busy: Dictionary = _policy_company()
+	var busy_policies: EnterprisePolicies = busy["policies"]
+	busy_policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 500, true)
+	busy["company"].fire(busy["developer"])
+	_add_offer(GOOD, 1000)
+	busy_policies.run_day(1)
+	_check(_contracts.get_status(GOOD) == ContractsState.STATUS_OFFER, "a capacity rejection leaves the offer open")
+
+
+func _test_decision_log_is_bounded() -> void:
+	var setup: Dictionary = _policy_company()
+	var policies: EnterprisePolicies = setup["policies"]
+	policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 5000, true)
+	for index in 60:
+		policies.evaluate_offer({"id": StringName("bulk_%d" % index), "client_id": &"client_a",
+			"work_required": 100.0, "agreed_price": 100, "deadline_days": 5}, 1)
+	var log: Array[Dictionary] = policies.get_last_decisions()
+	_check(log.size() == EnterprisePolicies.MAX_DECISIONS, "60 decisions keep %d" % EnterprisePolicies.MAX_DECISIONS)
+	_check(log.back()["offer_id"] == &"bulk_59", "the newest decision is kept")
+	_check(log[0]["offer_id"] == &"bulk_10", "the oldest decisions are dropped")
 
 
 func _test_missing_role_does_not_run() -> void:
@@ -353,7 +474,7 @@ func _test_stressed_employee_makes_wrong_decisions() -> void:
 			wrong += 1
 	_check(wrong >= 1, "the stressed employee makes at least one wrong decision")
 	for offer_id in offer_ids:
-		_check(_contracts.get_status(offer_id) == ContractsState.STATUS_OFFER,
+		_check(_contracts.get_status(offer_id) == ContractsState.STATUS_CANCELLED,
 			"the wrong decisions discard valid offers")
 
 

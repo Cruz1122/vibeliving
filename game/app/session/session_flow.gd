@@ -372,6 +372,7 @@ func _ready() -> void:
 	scope_changes.negotiation_requested.connect(_on_scope_negotiation_requested)
 	scope_changes.request_answered.connect(_on_scope_request_answered)
 	policies = EnterprisePolicies.new(company, contracts)
+	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
 
 	var continue_after_reload := _continue_after_reload
@@ -5340,6 +5341,12 @@ func _sync_policy(policy_id: StringName) -> void:
 	var current := policies.get_policy(policy_id)
 	if not current.is_empty():
 		_phone.set_policy(policy_id, int(current["value"]), bool(current["enabled"]))
+
+
+## Canonical difficulty for the max-difficulty policy; contract records omit it.
+func _contract_difficulty(contract_id: StringName) -> int:
+	var data := _content.get_contract(contract_id)
+	return data.difficulty if data != null else EnterprisePolicies.UNKNOWN_DIFFICULTY
 
 
 func _sync_all_policies() -> void:
