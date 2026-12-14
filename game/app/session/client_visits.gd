@@ -327,14 +327,13 @@ func _entrance_door(source: Node) -> Node3D:
 func _passage_point(door: Node3D) -> Vector3:
 	if door == null:
 		return Vector3(INF, INF, INF)
-	for child: Node in door.get_children():
-		var area := child as Area3D
-		if area == null or area.collision_mask != 1 or area.get_child_count() == 0:
+	for area: Area3D in door.find_children("*", "Area3D", true, false):
+		if not area.is_in_group(&"door_passage"):
 			continue
-		var shape := area.get_child(0) as CollisionShape3D
-		if shape == null:
-			continue
-		return shape.global_position
+		for child: Node in area.get_children():
+			var shape := child as CollisionShape3D
+			if shape != null:
+				return shape.global_position
 	return Vector3(INF, INF, INF)
 
 

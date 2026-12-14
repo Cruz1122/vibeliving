@@ -12,8 +12,8 @@ extends Control
 ##   clients), Chats (threads grouped by client, with the client's projects nested
 ##   under it) and Solicitudes de mensajes (clients who wrote first).
 ##   Comments of 2/12 (R5): the organization stays; the look follows the shared palette
-##   (brand purple, one action green, thin borders, no yellow focus); Redactar and
-##   Solicitudes leave out clients you already talk to; there is no "Contratos" item in
+##   (brand purple, one action green, thin borders, no yellow focus); Solicitudes
+##   leaves out clients you already talk to (Redactar lists every OQ-08 contact); there is no "Contratos" item in
 ##   Chats and no visible waiting state ("Enviando…"); an unread chat shows only its
 ##   counter and the last line, so the list says what arrived; answers can arrive at any moment.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
@@ -22,8 +22,8 @@ extends Control
 ## on the one that does (Chateo until R5 decides in #144). The team view (#138) is
 ## hosted the same way, through [method set_team] (Crews, OQ-14), and so are the daily
 ## meetings (#203), through [method set_meetings].
-## #189: change requests arrive as cards in the client's Crews conversation
-## ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
+## #189: change requests arrive as cards in the client's conversation of the app the
+## phone routes them to (Mensajes, UX-D1 B) ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
 ## line ([method set_reputation]); a client's answer after a delivery names the lateness
 ## and the quality under its text (the message's `delivery_note`).
 
@@ -1607,10 +1607,9 @@ func _open_project(project_id: StringName, client: String) -> void:
 	_contracts_view.show_card(ContractCard.CONTRACT, project_id)
 
 
-## Redactar: the clients the domain listed that you have no conversation with yet, new
-## or old, with the relationship in text and "Enviar" (a placeholder offer of services;
-## the domain decides the answer). Clients you already talk to are reached from their
-## chat (comment of 2/12).
+## Redactar: the clients the domain listed (OQ-08 contacts, who always worked with you
+## before), with the relationship in text and "Enviar" (a placeholder offer of services;
+## the domain decides the answer). The same client is also reached from its chat.
 func _build_compose() -> void:
 	_list.add_child(_note("Escríbele a un cliente y ofrécele tus servicios. Él decide si le interesa."))
 	var clients: Array = get_compose_clients()
@@ -1624,12 +1623,10 @@ func _build_compose() -> void:
 		_list.add_child(_compose_row(client))
 
 
-## Clients listed in Redactar: those with no messages, offers or projects with you.
+## Clients listed in Redactar: every client the domain listed (GDD-D8 supersedes the
+## comment of 2/12 that left out clients with a conversation: a contact always has one).
 func get_compose_clients() -> Array:
-	var known: Dictionary = _project_clients()
-	for item in _items():
-		known[item["sender"]] = true
-	return _clients.filter(func(client: Dictionary) -> bool: return not known.has(client["name"]))
+	return _clients.duplicate()
 
 
 func _compose_row(client: Dictionary) -> PanelContainer:
