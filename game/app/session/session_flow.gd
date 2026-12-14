@@ -187,6 +187,7 @@ var _offer_ledger := OfferLedger.new()
 var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
+var _leisure: LeisureState
 var _work_source: WorkMultiplierSource
 var _scrolltok := false
 var _view := View.TITLE
@@ -372,6 +373,8 @@ func _ready() -> void:
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	_leisure = LeisureState.new(session.clock, vitals)
+	_leisure.session_stopped.connect(_on_leisure_stopped)
 	# Any bar change (misses, hours, notifications, psychosis) reaches the open
 	# session at once, so the zone it judges is always the zone on screen.
 	vitals.value_changed.connect(_sync_computer_zone.unbind(6))
@@ -551,8 +554,8 @@ func _ready() -> void:
 	else:
 		_waste_screen = _mount(WASTE_SCREEN)
 	_waste_screen.set_model_library({&"waste_station": waste_station_model})
-	_waste_screen.session_start_requested.connect(_waste_screen.set_session_active.bind(true))
-	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
+	_waste_screen.session_start_requested.connect(_on_waste_session_start_requested)
+	_waste_screen.session_end_requested.connect(_on_waste_session_end_requested)
 	_waste_screen.close_requested.connect(_close_overlay)
 	_prompt = _mount(PROMPT) as PromptLabel
 	_npc_talk = NpcTalkPanelScript.new() as NpcTalkPanel
@@ -727,6 +730,9 @@ func _process(delta: float) -> void:
 		var phone_tier := _active_phone_tier()
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
+	if _view == View.WASTE_STATION and _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_leisure.tick(delta)
 	if CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
@@ -1833,6 +1839,8 @@ func _set_view(view: View) -> void:
 		_pending_employee_takeover_unit = -1
 	if _view == View.PHONE and view != View.PHONE:
 		_set_scrolltok(false)
+	if view not in [View.WASTE_STATION, View.PAUSE]:
+		_stop_waste_session()
 	if view != View.WORLD and _is_furnishing():
 		_cancel_furnishing()
 	if view != View.WORLD and is_instance_valid(_placing_station):
@@ -4939,6 +4947,7 @@ func _show_staff_messages(messages: Array[Dictionary]) -> void:
 ## as sleepy as the bar allows. Also called on Continue, because restoring a
 ## locked clock emits no day_locked.
 func _on_day_locked() -> void:
+	_stop_waste_session()
 	var vitals := app.get_player_vitals()
 	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))
 	_refresh_clock()
@@ -4956,6 +4965,39 @@ func _set_scrolltok(active: bool) -> void:
 	if not active:
 		_wellbeing.stop_scrolltok()
 		session.clock.time_scale = 1.0
+
+
+func _on_waste_session_start_requested() -> void:
+	if _leisure == null or session.clock.is_locked():
+		if is_instance_valid(_waste_screen):
+			_waste_screen.set_session_active(false)
+		return
+	if _leisure.is_active() and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_waste_screen.set_session_active(true)
+		return
+	if _leisure.start(LeisureState.SOURCE_WASTESTATION):
+		_waste_screen.set_session_active(true)
+	else:
+		_waste_screen.set_session_active(false)
+
+
+func _on_waste_session_end_requested() -> void:
+	_stop_waste_session()
+
+
+func _stop_waste_session() -> void:
+	if _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_leisure.stop()
+	elif is_instance_valid(_waste_screen) \
+			and (_waste_screen.is_session_active() or _waste_screen.is_start_pending()):
+		_waste_screen.set_session_active(false)
+
+
+func _on_leisure_stopped(source: StringName) -> void:
+	if source == LeisureState.SOURCE_WASTESTATION and is_instance_valid(_waste_screen) \
+			and (_waste_screen.is_session_active() or _waste_screen.is_start_pending()):
+		_waste_screen.set_session_active(false)
 
 
 func _refresh_clock() -> void:
