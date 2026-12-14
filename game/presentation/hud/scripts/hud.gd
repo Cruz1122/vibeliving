@@ -43,6 +43,10 @@ const EmployeePanel = preload("res://game/presentation/hud/scripts/hud_employee_
 ## Unexpected events of the GDD (CON-026, OQ-13). Other ids are shown with a generic title.
 const EVENT_IDS: Array[StringName] = [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity"]
 const LAST_HOUR: int = 23
+## Hard ceiling of the full-screen edge pulse, whatever the style says (A12-012).
+const MAX_EDGE_PULSE_HZ: float = 2.0
+## Kind of the event notice that announces the day-end cue (an unknown kind draws "!").
+const DAY_END_CUE_KIND: StringName = &"day_end_near"
 const LAST_MINUTE: int = 59
 const FIRST_DAY: int = 1
 const NO_SLOT: StringName = &""
@@ -50,6 +54,8 @@ const NO_SLOT: StringName = &""
 const RUMINATION_FULL: float = 1.0
 ## Dopamine "full" for its one-shot flash (#179), like the rumination threshold.
 const DOPAMINE_FULL: float = 1.0
+## Shortest time between two dopamine flashes (T-324: at most two per second).
+const DOPAMINE_FLASH_MIN_INTERVAL: float = 0.5
 ## Distance of the notice to the top edge, and to whatever it has to dodge, at scale 1.
 const NOTICE_TOP: float = 24.0
 const NOTICE_GAP: float = 16.0
@@ -57,6 +63,11 @@ const NOTICE_GAP: float = 16.0
 const NOTICE_BASE_HEIGHT: float = 100.0
 ## Half the width of the event notice in hud.tscn (offsets -330 / 330).
 const EVENT_NOTICE_HALF_WIDTH: float = 330.0
+
+## When the bars show their name and percentage (UX-D7). ON_CHANGE: for
+## style.bar_labels_seconds after a bar moved by style.bar_labels_change. ALWAYS: the
+## "Mostrar valores de barras" option.
+enum BarLabelsMode { ON_CHANGE, ALWAYS }
 
 ## Canonical bar ids shared with the vitals contract (#35) and AppRoot (#78).
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
@@ -76,7 +87,14 @@ const DEFAULT_STYLE: HudStyle = preload("res://game/presentation/hud/hud_style_d
 			_apply_style()
 
 var _placing_event_notice: bool = false
+var _notice_placements: int = 0
+var _layout_queued: bool = false
+var _layout_frame: int = -1
+var _clock_minutes: int = -1   # last time shown, in minutes since 00:00; -1 before the first
 var _values: Dictionary[StringName, float] = {}
+var _labelled_values: Dictionary[StringName, float] = {}   # value when the labels last showed
+var _labels_mode: BarLabelsMode = BarLabelsMode.ON_CHANGE
+var _labels_held: bool = false
 var _debuffs: Dictionary[StringName, float] = {}
 var _capacities: Dictionary[StringName, float] = {}
 var _ui_scale: float = 1.0
@@ -91,9 +109,11 @@ var _sleep_strength: float = 0.0
 var _blink_phase: float = 0.0
 var _stress_edge: float = 0.0
 var _stress_phase: float = 0.0
+var _stress_pulse_hz: float = 0.0
 var _sleep_extreme: float = 0.0
 var _dopamine_armed: bool = true
 var _dopamine_flash_left: float = 0.0
+var _dopamine_cooldown_left: float = 0.0
 var _dopamine_flash: float = 0.0
 var _dopamine_flashes: int = 0
 var _reticle: Control = null
@@ -124,6 +144,7 @@ var _psychosis_lift: float = 0.0   # 0-1: how far psychosis holds the eyelids op
 func _init() -> void:
 	for bar_id in BAR_IDS:
 		_values[bar_id] = 0.0
+		_labelled_values[bar_id] = 0.0
 
 
 func _ready() -> void:
@@ -143,6 +164,7 @@ func _ready() -> void:
 	_employee_panel().closed.connect(employee_panel_closed.emit)
 	_event_chips().show_events(_events)
 	_apply_style()
+	_refresh_bar_labels_pin()
 	for bar_id in BAR_IDS:
 		_rows[bar_id].show_value(_values[bar_id], 0.0)
 		if _debuffs.get(bar_id, 0.0) > 0.0:
@@ -151,10 +173,10 @@ func _ready() -> void:
 		_refresh_level(bar_id)
 	# Keep every group on its corner when a size changes (text, screen, scale).
 	for group: Control in [self, _margin(), _balance(), _notice(), _quick(), _event_notice(), _employee_panel()]:
-		group.resized.connect(_apply_ui_scale)
+		group.resized.connect(_queue_layout)
 	# Wrapped chip texts settle a frame late: the event notice dodges their final size.
-	_event_chips().resized.connect(_place_event_notice)
-	_employee_panel().visibility_changed.connect(_place_event_notice)
+	_event_chips().resized.connect(_queue_layout)
+	_employee_panel().visibility_changed.connect(_queue_layout)
 	_apply_ui_scale()
 
 
@@ -170,9 +192,40 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 	var clamped: float = clampf(value, 0.0, 1.0)
 	_values[bar_id] = clamped
 	if not is_node_ready():
+		_labelled_values[bar_id] = clamped   # a value that was already there is no change
 		return
+	if absf(clamped - _labelled_values[bar_id]) >= style.bar_labels_change - 0.0001:
+		_labelled_values[bar_id] = clamped
+		_rows[bar_id].flash_labels(style.bar_labels_seconds)
 	_rows[bar_id].show_value(clamped, style.transition_duration)
 	_refresh_level(bar_id)
+
+
+## Chooses when the bars show their name and percentage: after a change of 10 points or
+## more ([constant BarLabelsMode.ON_CHANGE], the default) or always (the option
+## "Mostrar valores de barras"). Display only; the session passes the saved option.
+func set_bar_labels_mode(mode: BarLabelsMode) -> void:
+	_labels_mode = mode
+	_refresh_bar_labels_pin()
+
+
+func get_bar_labels_mode() -> BarLabelsMode:
+	return _labels_mode
+
+
+## The session holds the labels on while the inventory is open (the player's "show
+## details" moment) and releases them when it closes.
+func set_bar_labels_held(held: bool) -> void:
+	_labels_held = held
+	_refresh_bar_labels_pin()
+
+
+func _refresh_bar_labels_pin() -> void:
+	if not is_node_ready():
+		return
+	var pinned: bool = _labels_held or _labels_mode == BarLabelsMode.ALWAYS
+	for bar_id in BAR_IDS:
+		_rows[bar_id].set_labels_pinned(pinned)
 
 
 ## Last accepted (target) value for [param bar_id]; 0.0 for unknown ids.
@@ -226,6 +279,12 @@ func is_stress_tint_active() -> bool:
 ## stress from style.stress_edge_start and is 1 at the full tint.
 func get_stress_edge_strength() -> float:
 	return _stress_edge
+
+
+## Beats per second of the full-screen red edge pulse right now; 0 at rest or with
+## reduce_motion. Never above 2 (A12-012).
+func get_stress_edge_pulse_hz() -> float:
+	return _stress_pulse_hz
 
 
 ## Current strength (0-1) of the dark blue sleep effect.
@@ -365,22 +424,44 @@ func get_day() -> int:
 	return _status().get_day()
 
 
-## Stores the wall-clock time; the HUD no longer shows a clock (team 6/12: the hour is
-## read on the phone). The 04:00 notice still uses it. [param minute] is optional, so GameClock.hour_changed can
-## connect here directly. Times outside 00:00-23:59 are ignored with a warning.
+## Shows the wall-clock time in the clock pill below the bars (UX-D3). The 04:00 notice
+## uses it too. When the clock crosses style.day_end_cue_hour (03:00) on its way to the
+## lock, a one-time notice says the time limit is near. [param minute] is optional, so
+## GameClock.hour_changed can connect here directly. Times outside 00:00-23:59 are
+## ignored with a warning.
 func set_time(hour: int, minute: int = 0) -> void:
 	if hour < 0 or hour > LAST_HOUR or minute < 0 or minute > LAST_MINUTE:
 		push_warning("Hud.set_time: time %d:%d ignored." % [hour, minute])
 		return
 	_status().show_time(hour, minute)
 	_notice().show_time(_status().get_time_text())
+	_cue_day_end(hour * 60 + minute)
+
+
+## The first time shown (a load) is never a crossing, and neither is a jump to the next
+## morning or a jump of more than an hour (a load into the same HUD), so the cue plays
+## once per night and never on a replay. The clock ticks at most an hour at a time.
+func _cue_day_end(minutes: int) -> void:
+	var cue_at: int = style.day_end_cue_hour * 60
+	var previous: int = _clock_minutes
+	_clock_minutes = minutes
+	if previous < 0 or previous >= cue_at or minutes < cue_at or minutes >= cue_at + 60 or minutes - previous > 60:
+		return
+	_event_notice().show_notice(DAY_END_CUE_KIND, style.day_end_cue_title, style.day_end_cue_body.format({"key": LockNotice.interact_key_text()}),
+		"", false, style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max, true)
+	_queue_layout()
 
 
 ## Shows or hides the notice of the 04:00 limit. The HUD never infers it from the hour.
 func set_day_locked(locked: bool) -> void:
 	_notice().set_locked(locked)
 	if is_node_ready():
-		_place_event_notice()   # the event notice moves below the 04:00 notice (#189)
+		_queue_layout()   # the event notice moves below the 04:00 notice (#189)
+
+
+## How many times the notices were laid out since the HUD was created (tests).
+func get_notice_placement_count() -> int:
+	return _notice_placements
 
 
 func is_lock_notice_visible() -> bool:
@@ -550,10 +631,25 @@ func set_quick_access_input_enabled(enabled: bool) -> void:
 ## the clock until [method show_event_ended]. [param event_id]: `&"ai_outage"`,
 ## `&"employee_absence"`, `&"requirements_change"`, `&"connectivity"`; another id is
 ## shown as "Suceso inesperado" with a warning. [param detail] is the domain's own line
-## (who is absent, until when). A repeated start only refreshes the detail.
+## (who is absent, until when). A repeated start only refreshes the detail. Notices that
+## arrive while another one is on screen wait and show one after another, in arrival order.
 func show_event_started(event_id: StringName, detail: String = "") -> void:
+	var title: String = _track_event(event_id, detail, "show_event_started")
+	_event_notice().show_notice(event_id, title, style.event_bodies.get(event_id, ""), detail, false,
+		style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max)
+	_queue_layout()
+
+
+## Puts an event that was already going on back under the clock without any notice (a
+## loaded game or a remounted view replays the events that are running, A12-010). Same
+## rules as [method show_event_started] otherwise.
+func restore_event(event_id: StringName, detail: String = "") -> void:
+	_track_event(event_id, detail, "restore_event")
+
+
+func _track_event(event_id: StringName, detail: String, caller: String) -> String:
 	if not EVENT_IDS.has(event_id):
-		push_warning("Hud.show_event_started: unknown event '%s'; shown as a generic event." % event_id)
+		push_warning("Hud.%s: unknown event '%s'; shown as a generic event." % [caller, event_id])
 	var title: String = _event_title(event_id)
 	var found: bool = false
 	for event in _events:
@@ -563,9 +659,7 @@ func show_event_started(event_id: StringName, detail: String = "") -> void:
 	if not found:
 		_events.append({"id": event_id, "title": title, "detail": detail})
 	_event_chips().show_events(_events)
-	_event_notice().show_notice(event_id, title, style.event_bodies.get(event_id, ""), detail, false,
-		style.event_notice_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
-	_place_notice()
+	return title
 
 
 ## The event ended (R2 emits `event_ended(event_id)`): the chip goes away and a short
@@ -582,8 +676,8 @@ func show_event_ended(event_id: StringName) -> void:
 	_events.remove_at(index)
 	_event_chips().show_events(_events)
 	_event_notice().show_notice(event_id, style.event_end_title.format({"title": title}), style.event_end_body, "", true,
-		style.event_end_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade)
-	_place_notice()
+		style.event_end_seconds, 0.0 if style.reduce_motion else style.lock_notice_fade, style.event_notice_queue_max)
+	_queue_layout()
 
 
 ## Ids of the events going on, in start order.
@@ -696,7 +790,27 @@ func _event_title(event_id: StringName) -> String:
 	return style.event_titles.get(event_id, style.event_unknown_title)
 
 
+## Resizes of the groups and notice changes all end here. Placing the notices writes
+## offsets, which resizes them and used to re-enter the placement on every group (A12-016).
+## The placement now runs once per frame: at the end of this frame when none ran yet, and
+## otherwise at the start of the next one, so late resizes still settle.
+func _queue_layout() -> void:
+	if _layout_queued or not is_node_ready():
+		return
+	_layout_queued = true
+	if _layout_frame == Engine.get_process_frames():
+		get_tree().process_frame.connect(_run_queued_layout, CONNECT_ONE_SHOT)
+	else:
+		_run_queued_layout.call_deferred()
+
+
+func _run_queued_layout() -> void:
+	_layout_queued = false
+	_apply_ui_scale()
+
+
 func _apply_ui_scale() -> void:
+	_layout_frame = Engine.get_process_frames()
 	var scale_vector := Vector2.ONE * _ui_scale
 	var margin: Control = _margin()
 	margin.pivot_offset = Vector2.ZERO
@@ -722,6 +836,7 @@ func _apply_ui_scale() -> void:
 ## The notice sits at the top center; when a large scale makes it touch the bars or the
 ## balance, it moves down below them.
 func _place_notice() -> void:
+	_notice_placements += 1
 	var notice: Control = _notice()
 	var top: float = NOTICE_TOP
 	_set_notice_top(top)
@@ -792,15 +907,18 @@ func _refresh_level(bar_id: StringName) -> void:
 
 
 ## One brief flash each time dopamine reaches 100 %; it re-arms only after the value
-## drops below 100 %, like the rumination sparkles.
+## drops below 100 %, like the rumination sparkles. A reach within
+## DOPAMINE_FLASH_MIN_INTERVAL of the last flash (or while it still plays) is ignored, so
+## a value hovering at 99-100 % never flashes the screen more than twice a second (T-324).
 func _refresh_dopamine_full(value: float) -> void:
 	if value < DOPAMINE_FULL:
 		_dopamine_armed = true
 		return
-	if not _dopamine_armed:
+	if not _dopamine_armed or _dopamine_cooldown_left > 0.0:
 		return
 	_dopamine_armed = false
 	_dopamine_flashes += 1
+	_dopamine_cooldown_left = maxf(style.dopamine_full_flash_seconds, DOPAMINE_FLASH_MIN_INTERVAL)
 	if not style.reduce_motion:
 		_dopamine_flash_left = maxf(style.dopamine_full_flash_seconds, 0.01)
 
@@ -877,9 +995,12 @@ func _process_stress(delta: float) -> void:
 	_stress_edge = move_toward(_stress_edge, target, delta * style.stress_edge_fade_speed)
 	var pulse: float = 0.0
 	if not style.reduce_motion and _stress_edge > 0.0:
-		var hz: float = lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge)
-		_stress_phase = fmod(_stress_phase + delta * hz, 1.0)
+		# The whole screen flashes with this: capped, unlike the bar's own beat.
+		_stress_pulse_hz = minf(lerpf(style.stress_pulse_min_hz, style.stress_pulse_max_hz, _stress_edge), minf(style.stress_edge_pulse_max_hz, MAX_EDGE_PULSE_HZ))
+		_stress_phase = fmod(_stress_phase + delta * _stress_pulse_hz, 1.0)
 		pulse = pow(0.5 + 0.5 * sin(_stress_phase * TAU), 2.0)
+	else:
+		_stress_pulse_hz = 0.0
 	var material := _stress_tint.material as ShaderMaterial
 	material.set_shader_parameter(&"edge_strength", _stress_edge)
 	material.set_shader_parameter(&"pulse", pulse)
@@ -943,6 +1064,7 @@ func _process_dopamine(delta: float) -> void:
 	if style.reduce_motion:
 		_dopamine_flash_left = 0.0
 	_dopamine_flash_left = maxf(_dopamine_flash_left - delta, 0.0)
+	_dopamine_cooldown_left = maxf(_dopamine_cooldown_left - delta, 0.0)
 	var flash_t: float = 1.0 - _dopamine_flash_left / maxf(style.dopamine_full_flash_seconds, 0.01)
 	_dopamine_flash = sin(PI * flash_t) if _dopamine_flash_left > 0.0 else 0.0
 	_dopamine_aura.visible = _dopamine_strength > 0.001

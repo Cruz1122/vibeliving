@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+import math
 import os
 from pathlib import Path
 import re
@@ -148,6 +149,32 @@ def parse_cli_exclusions(raw_items: Sequence[str]) -> tuple[dict[str, str], list
     return exclusions, errors
 
 
+def parse_test_timeout_overrides(raw_items: Sequence[str]) -> tuple[dict[str, float], list[str]]:
+    overrides: dict[str, float] = {}
+    errors: list[str] = []
+    for item in raw_items:
+        if "=" not in item:
+            errors.append(f"Test timeout override must be RES_PATH=SECONDS, got {item!r}.")
+            continue
+        target, raw_timeout = item.split("=", 1)
+        target = target.strip()
+        if not target.startswith("res://"):
+            target = f"res://{target.lstrip('/')}"
+        try:
+            timeout = float(raw_timeout.strip())
+        except ValueError:
+            errors.append(f"Test timeout for {target} must be a positive number, got {raw_timeout!r}.")
+            continue
+        if not target.endswith(".gd") or not math.isfinite(timeout) or timeout <= 0.0:
+            errors.append(f"Test timeout override must name a .gd test and a positive finite number, got {item!r}.")
+            continue
+        if target in overrides:
+            errors.append(f"Test timeout override for {target} is repeated.")
+            continue
+        overrides[target] = timeout
+    return overrides, errors
+
+
 def check_scene_exclusion(
     scene_path: Path,
     res_path: str,
@@ -183,6 +210,16 @@ def find_unknown_exclusions(exclusions: dict[str, str], project_root: Path) -> l
     return [
         f"Scene exclusion target {target} does not match any scene under res://game/."
         for target in sorted(exclusions)
+        if target not in known
+    ]
+
+
+def find_unknown_test_timeout_overrides(overrides: dict[str, float], project_root: Path) -> list[str]:
+    """Return errors for timeout overrides that do not match a test script."""
+    known = {to_res_path(test, project_root) for test in find_test_scripts(project_root)}
+    return [
+        f"Test timeout target {target} does not match any test_*.gd script under game/ or tests/."
+        for target in sorted(overrides)
         if target not in known
     ]
 
@@ -441,6 +478,7 @@ def validate_project(
     kinds: frozenset[str] = frozenset({"scene", "test"}),
     under: Sequence[str] = (),
     exclude_under: Sequence[str] = (),
+    test_timeout_overrides: dict[str, float] | None = None,
 ) -> tuple[bool, list[StepResult]]:
     """Run all checks.
 
@@ -464,6 +502,15 @@ def validate_project(
         index, count = shard
         if count < 1 or index < 0 or index >= count:
             raise ValueError(f"shard must satisfy 0 <= index < count, got {shard}")
+    timeout_overrides = test_timeout_overrides or {}
+    for target, timeout in timeout_overrides.items():
+        if (
+            not target.startswith("res://")
+            or not target.endswith(".gd")
+            or not math.isfinite(timeout)
+            or timeout <= 0.0
+        ):
+            raise ValueError(f"invalid test timeout override for {target}: {timeout}")
 
     exclusions = dict(EXCLUDED_SCENES)
     if extra_exclusions:
@@ -594,13 +641,14 @@ def validate_project(
         if not _keep_shard(index, shard):
             continue
         res_path = to_res_path(test_path, project_root)
+        timeout = timeout_overrides.get(res_path, test_timeout)
         steps.append(
             _Step(
                 launch=_Launch(
                     kind="test",
                     target=res_path,
                     args=(godot_bin, "--headless", "--path", str(project_root), "-s", res_path),
-                    timeout=test_timeout,
+                    timeout=timeout,
                     check_test_failures=True,
                 )
             )
@@ -665,6 +713,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=float,
         default=DEFAULT_TEST_TIMEOUT,
         help=f"Timeout in seconds per test_*.gd execution (default: {DEFAULT_TEST_TIMEOUT:g}).",
+    )
+    parser.add_argument(
+        "--test-timeout-override",
+        action="append",
+        default=[],
+        metavar="RES_PATH=SECONDS",
+        help="Set the timeout for one test script. Repeat for additional tests.",
     )
     parser.add_argument(
         "--max-timeouts",
@@ -755,6 +810,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         for err in cli_errors:
             print(f"ERROR: {err}", file=sys.stderr)
         return 2
+    cli_timeout_overrides, timeout_errors = parse_test_timeout_overrides(args.test_timeout_override)
+    if timeout_errors:
+        for err in timeout_errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 2
 
     try:
         shard = parse_shard(args.shard)
@@ -779,6 +839,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         for err in unknown_exclusions:
             print(f"ERROR: {err}", file=sys.stderr)
         return 2
+    unknown_timeout_overrides = find_unknown_test_timeout_overrides(cli_timeout_overrides, project_root)
+    if unknown_timeout_overrides:
+        for err in unknown_timeout_overrides:
+            print(f"ERROR: {err}", file=sys.stderr)
+        return 2
 
     all_passed, results = validate_project(
         godot_bin=godot_bin,
@@ -795,6 +860,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         kinds=frozenset({"scene", "test"} if args.kind == "all" else {args.kind}),
         under=tuple(args.under),
         exclude_under=tuple(args.exclude_under),
+        test_timeout_overrides=cli_timeout_overrides,
     )
 
     scenes_passed = sum(1 for r in results if r.kind == "scene" and r.passed and not r.skipped)

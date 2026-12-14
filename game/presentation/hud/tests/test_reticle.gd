@@ -20,9 +20,41 @@ func _initialize() -> void:
 	await _test_steady_state_does_no_work()
 	await _test_calls_before_ready()
 	await _test_ui_scale_keeps_center()
+	await _test_outline_keeps_it_visible_on_bright_backgrounds()
 	if _failures == 0:
 		print("PASS test_reticle")
 	quit(1 if _failures > 0 else 0)
+
+
+## A12-011: a dark outline under the dot and the rings, so a pale reticle still reads on a
+## bright wall or sky. Rendering is not available headless, so the test pins what is drawn.
+func _test_outline_keeps_it_visible_on_bright_backgrounds() -> void:
+	var outline: Color = ReticleScript.OUTLINE_COLOR
+	_check(outline.v < 0.2 and outline.a >= 0.4, "the outline is dark and strong enough (%s)" % outline)
+	_check(ReticleScript.OUTLINE_PX >= 1.0, "the outline is at least 1 px on each side")
+	for color: Color in [ReticleScript.NEUTRAL_COLOR, ReticleScript.FOCUSED_COLOR]:
+		_check(color.v - outline.v > 0.6, "%s is much lighter than its outline" % color)
+	var reticle: Control = ReticleScene.instantiate()
+	root.add_child(reticle)
+	reticle.visible = true
+	await process_frame
+	var strokes: Array[Dictionary] = reticle.get_strokes()
+	var dark: int = 0
+	for stroke: Dictionary in strokes:
+		if stroke["color"] == outline:
+			dark += 1
+	_check(dark == 2 and strokes.size() == 4, "neutral draws a dark dot and ring under the light ones (%s)" % [strokes])
+	reticle.show_focused("Abrir")
+	strokes = reticle.get_strokes()
+	dark = 0
+	for stroke: Dictionary in strokes:
+		if stroke["color"] == outline:
+			dark += 1
+	_check(dark == 2 and strokes.size() == 4, "focused draws its outline too (%s)" % [strokes])
+	for i in strokes.size() / 2:
+		_check(strokes[i]["color"] == outline and strokes[i + 2]["color"] != outline, "each outline is drawn before the stroke it backs")
+		_check(strokes[i]["radius"] + strokes[i]["width"] * 0.5 > strokes[i + 2]["radius"] + strokes[i + 2]["width"] * 0.5 or strokes[i]["width"] > strokes[i + 2]["width"], "each outline is wider than the stroke it backs")
+	reticle.free()
 
 
 func _test_neutral_default() -> void:

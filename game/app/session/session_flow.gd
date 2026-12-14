@@ -73,6 +73,8 @@ const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
+const PolicyLog := preload("res://game/app/session/policy_log.gd")
+const ClientContacts := preload("res://game/app/session/client_contacts.gd")
 const ContractMessages := preload("res://game/app/session/contract_messages.gd")
 const NPC_DIALOGUE: NpcDialogueCatalogData = preload("res://game/content/characters/dialogue/npc_dialogue_catalog.tres")
 const PromptLabel := preload("res://game/presentation/interaction/scripts/interaction_prompt.gd")
@@ -180,9 +182,12 @@ var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
+## Offer indexes and outreach answers; outlives the board and joins the save (T-511).
+var _offer_ledger := OfferLedger.new()
 var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
+var _leisure: LeisureState
 var _work_source: WorkMultiplierSource
 var _scrolltok := false
 var _view := View.TITLE
@@ -269,6 +274,11 @@ var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
 var _pay_messages: Dictionary = {}
+## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
+var _policy_alert_tick := -1
+## Employees whose pay box was already synced this session: only a notice that appears
+## after that is announced, so a load rebuilds old notices quietly.
+var _pay_synced: Dictionary = {}
 ## Day whose 09:00 unpaid pay-box warning is queued waiting for Crews (T-506).
 var _payroll_warning_pending_day: int = 0
 var _office_assignment: PopupMenu
@@ -363,6 +373,8 @@ func _ready() -> void:
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	_leisure = LeisureState.new(session.clock, vitals)
+	_leisure.session_stopped.connect(_on_leisure_stopped)
 	# Any bar change (misses, hours, notifications, psychosis) reaches the open
 	# session at once, so the zone it judges is always the zone on screen.
 	vitals.value_changed.connect(_sync_computer_zone.unbind(6))
@@ -400,6 +412,7 @@ func _ready() -> void:
 	policies = EnterprisePolicies.new(company, contracts)
 	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
+	policies.decision_made.connect(_on_policy_decision)
 
 	var continue_after_reload := _continue_after_reload
 	_continue_after_reload = ""
@@ -424,6 +437,7 @@ func _ready() -> void:
 		&"scope_changes": scope_changes,
 		&"consumables": consumables,
 		&"policies": policies,
+		&"offer_ledger": _offer_ledger,
 	}
 	for id: StringName in providers:
 		session.save_service.register_provider(id, providers[id])
@@ -443,6 +457,7 @@ func _ready() -> void:
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
 	contracts.delivered.connect(_on_delivered)
+	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
 
 	_audio = AUDIO.instantiate()
@@ -470,6 +485,7 @@ func _ready() -> void:
 		menu.ui_scale_change_requested.connect(_save_slider_preference.bind(&"ui_scale"))
 		menu.subtitles_change_requested.connect(_save_preference.bind(&"subtitles"))
 		menu.reduce_motion_change_requested.connect(_save_preference.bind(&"reduce_motion"))
+		menu.bar_values_change_requested.connect(_on_bar_values_changed)
 		menu.invert_y_change_requested.connect(_save_preference.bind(&"invert_y"))
 		menu.fullscreen_change_requested.connect(_save_preference.bind(&"fullscreen"))
 		menu.vsync_change_requested.connect(_save_preference.bind(&"vsync"))
@@ -507,6 +523,7 @@ func _ready() -> void:
 	_phone.mute_requested.connect(_phone.set_muted)
 	_phone.flashlight_change_requested.connect(_on_phone_flashlight_requested)
 	_phone.notification_posted.connect(_on_phone_notification_posted)
+	_phone.outreach_requested.connect(_on_outreach_requested)
 	_phone.deadline_warning_raised.connect(_on_deadline_warning_raised)
 	_phone.linkedout_profile_submitted.connect(_submit_profile)
 	_phone.policy_value_requested.connect(_on_policy_value_requested)
@@ -537,8 +554,8 @@ func _ready() -> void:
 	else:
 		_waste_screen = _mount(WASTE_SCREEN)
 	_waste_screen.set_model_library({&"waste_station": waste_station_model})
-	_waste_screen.session_start_requested.connect(_waste_screen.set_session_active.bind(true))
-	_waste_screen.session_end_requested.connect(_waste_screen.set_session_active.bind(false))
+	_waste_screen.session_start_requested.connect(_on_waste_session_start_requested)
+	_waste_screen.session_end_requested.connect(_on_waste_session_end_requested)
 	_waste_screen.close_requested.connect(_close_overlay)
 	_prompt = _mount(PROMPT) as PromptLabel
 	_npc_talk = NpcTalkPanelScript.new() as NpcTalkPanel
@@ -713,6 +730,9 @@ func _process(delta: float) -> void:
 		var phone_tier := _active_phone_tier()
 		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
+	if _view == View.WASTE_STATION and _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_leisure.tick(delta)
 	if CLOCK_RUNS_IN_VIEW.get(_view, false):
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
@@ -912,7 +932,7 @@ func _begin_play() -> void:
 		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 		_event_effects.adopt_active_events()
 		for event_id: StringName in events.get_active_events():
-			hud.show_event_started(event_id, events.get_event_detail(event_id))
+			hud.restore_event(event_id, events.get_event_detail(event_id))   # a chip, no toast
 		_complete_profile_scene()
 		if progression.has_reached(CompanyProgression.STAGE_STARTUP):
 			_milestones.mark_scene(RunMilestones.SCENE_STARTUP)
@@ -1572,6 +1592,7 @@ func _apply_preferences() -> void:
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
+	var bar_values: bool = _preferences.read(&"bar_values")
 	var invert_y: bool = _preferences.read(&"invert_y")
 	var fullscreen: bool = _preferences.read(&"fullscreen")
 	var vsync: bool = _preferences.read(&"vsync")
@@ -1589,6 +1610,7 @@ func _apply_preferences() -> void:
 		menu.set_ui_scale(scale)
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
+		menu.set_bar_values(bar_values)
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1604,6 +1626,7 @@ func _apply_preferences() -> void:
 		options.set_fps_cap(fps_cap)
 		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
+	_apply_bar_labels_mode()
 	_audio.set_subtitles_enabled(subtitles)
 	_loading.set_reduce_motion(reduced)
 	_phone.reduce_motion = reduced
@@ -1616,6 +1639,21 @@ func _apply_preferences() -> void:
 		_mission_tracker.set_ui_scale(scale)
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_bar_values_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"bar_values")
+
+
+## «Mostrar valores de barras»: the HUD bars keep their name and percentage on.
+func _apply_bar_labels_mode() -> void:
+	hud.set_bar_labels_mode(hud.BarLabelsMode.ALWAYS if _preferences.read(&"bar_values") else hud.BarLabelsMode.ON_CHANGE)
+
+
+## The inventory and the item wheel are the player's "show details" moments: the bar
+## labels stay on while either is open.
+func _sync_bar_labels_hold() -> void:
+	hud.set_bar_labels_held(_view == View.INVENTORY or not _wheel_slot.is_empty())
 
 
 func _apply_camera_preferences() -> void:
@@ -1801,6 +1839,8 @@ func _set_view(view: View) -> void:
 		_pending_employee_takeover_unit = -1
 	if _view == View.PHONE and view != View.PHONE:
 		_set_scrolltok(false)
+	if view not in [View.WASTE_STATION, View.PAUSE]:
+		_stop_waste_session()
 	if view != View.WORLD and _is_furnishing():
 		_cancel_furnishing()
 	if view != View.WORLD and is_instance_valid(_placing_station):
@@ -1850,6 +1890,7 @@ func _set_view(view: View) -> void:
 	if is_instance_valid(_purchase_notice) and view != View.WORLD:
 		_purchase_notice.hide()
 	hud.set_reticle_view_active(view == View.WORLD)
+	_sync_bar_labels_hold()
 	hud.visible = view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.MEETING, View.MISSION_BRIEFING]
 	# The held physical phone hides only the HUD panels: sleep, stress and dopamine
 	# keep coloring the view while the player looks at it.
@@ -2173,6 +2214,8 @@ func reset_player_position(at_center := false) -> void:
 		_player.stand_up()
 	var marker := _world.get_node("PlayerReset" if at_center else "Spawn") as Marker3D
 	_player.reset_pose(marker.global_transform)
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
 
 
 func _mount_furnishing() -> void:
@@ -2817,6 +2860,8 @@ func _stand_near_client() -> void:
 	beside.y = visitor.global_position.y
 	_player.global_position = beside
 	_player.velocity = Vector3.ZERO
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
 
 
 func _visit_setup() -> Dictionary:
@@ -3569,7 +3614,9 @@ func _purchase_item(shop: StringName, item_id: StringName) -> StringName:
 
 
 func _auto_assign_quick_slot(item_id: StringName) -> void:
-	if _tutorial_shops_locked() or _is_placeable(item_id):
+	# No tutorial-lock check: the purchase already succeeded, and Speedmin (the first buy of a
+	# new game) is the one product sold while the shops are still locked.
+	if _is_placeable(item_id):
 		return
 	var items := _inventory.quick_items()
 	if items.has(item_id):
@@ -3758,6 +3805,7 @@ func _process_item_wheel(delta: float) -> void:
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
 	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
 
@@ -3767,6 +3815,7 @@ func _close_item_wheel() -> void:
 	_wheel_slot = &""
 	_hold_slot = &""
 	_hold_action = &""
+	_sync_bar_labels_hold()
 	_player.set_input_enabled(_view == View.WORLD)
 	if chosen.is_empty():
 		return
@@ -4121,7 +4170,7 @@ func _mount_physical_offices() -> void:
 	company.employee_startled.connect(_on_employee_startled)
 	company.employee_resigned.connect(_on_employee_resigned)
 	_phone.team_app = &"crews"
-	_phone.chat_reply_chosen.connect(_on_pay_reply)
+	_phone.crews_reply_chosen.connect(_on_pay_reply)
 	for stage in [&"startup", &"enterprise"]:
 		var door: Node3D = _world.office_entrance(stage)
 		door.access_requested.connect(_open_office.bind(stage))
@@ -4416,8 +4465,9 @@ func _deposit_feedback(reason: StringName) -> String:
 
 
 func _tool_effect_text(tool_data: ToolTierData) -> String:
+	# es-CO writes the decimal separator as a comma ("×2,5").
 	var speed := str(int(tool_data.work_factor)) if is_equal_approx(tool_data.work_factor, roundf(tool_data.work_factor)) \
-		else "%.1f" % tool_data.work_factor
+		else ("%.1f" % tool_data.work_factor).replace(".", ",")
 	var zone_bonus := roundi((tool_data.zone_factor - 1.0) * 100.0)
 	var zone := "zona +%d%%" % zone_bonus if zone_bonus > 0 else "zona base"
 	return "Avance ×%s · %s" % [speed, zone]
@@ -4468,7 +4518,7 @@ func _open_computer_actions(unit: int) -> void:
 func _employee_menu_data(employee: Dictionary) -> Dictionary:
 	employee.operations_unlocked = progression.has_reached(CompanyProgression.STAGE_ENTERPRISE)
 	if employee.role == CompanyState.ROLE_ADMINISTRATIVE:
-		employee.hint = "Coordinación de equipo atiende Crews; Operaciones automatiza la nómina en Enterprise."
+		employee.hint = "Coordinación de equipo atiende Crews. %s" % OFFICE_ACTIONS.OPERATIONS_DUTY_CAPTION
 	if employee.project_id != &"":
 		employee.project_title = _project_title(employee.project_id)
 		employee.progress = "%d%%" % roundi(_project_progress(employee.project_id) * 100.0)
@@ -4501,17 +4551,24 @@ func _resolve_computer_station(unit: int) -> bool:
 func _sync_pay_message(employee: Dictionary) -> void:
 	var missed: int = company.get_pay_box(employee.id).missed
 	var current: StringName = _pay_messages.get(employee.id, &"")
+	var announce: bool = _pay_synced.has(employee.id) and _crews_available()
+	_pay_synced[employee.id] = true
 	if missed == 0:
 		if current != &"":
 			_phone.set_reply_options(current, PackedStringArray())
 			_pay_messages.erase(employee.id)
 		return
 	var id := StringName("pay_notice_%s_%d" % [employee.id, absi(missed)])
-	if id == current:
+	# The notice shares Crews' bounded staff history: once newer messages push it out,
+	# post it again (quietly) so the pay box can still be acknowledged from the phone.
+	if id == current and _phone.has_crews_message(id):
 		return
+	announce = announce and id != current
 	_pay_messages[employee.id] = id
-	_phone.add_chat_message(id, employee.display_name,
-		"Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?", missed > 0)
+	# UX-D1 B: an employee talks to the player in Crews, never in the client app.
+	_phone.add_staff_crews_message({"id": id, "author": employee.display_name, "unread": missed > 0,
+		"body": "Jefe, no hay fondos en mi caja. Me faltan recursos para trabajar. ¿Pasa algo?",
+		"notify": missed > 0}, announce)
 	if missed > 0:
 		_phone.set_reply_options(id, PackedStringArray(["Ya lo vi. Voy a revisar tu caja."]))
 
@@ -4531,7 +4588,7 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.set_meta(&"chair", chair)
 	marker.set_meta(&"staff_state", employee)
 	# Keep the markers out of the desk's geometry and collision measurements.
-	_world.add_child(marker)
+	desk.get_parent().add_child(marker)
 	marker.global_transform = desk.global_transform
 	marker.global_position = desk.to_global(Vector3(bounds.end.x - 0.17, bounds.end.y, bounds.position.z + 0.18))
 	var box := MeshInstance3D.new()
@@ -4640,7 +4697,7 @@ func _open_office_assignment(unit: int) -> void:
 			_flash_prompt("Puesto de %s" % employee.display_name)
 			return
 	if employees.is_empty():
-		_flash_prompt("Contrata primero en Mensajes → Equipo")
+		_flash_prompt("Contrata primero en %s → Equipo" % _phone.APP_NAMES[_phone.team_app])
 		return
 	_office_assignment.clear()
 	_office_assignment.set_meta(&"station", station)
@@ -4675,9 +4732,11 @@ func _sync_doors() -> void:
 func _configure_stage() -> void:
 	var stage := progression.get_stage()
 	_offers = OfferBoard.new(_content.clients_for_stage(stage), contracts.get_clients())
+	_offers.use_ledger(_offer_ledger)
 	_offers.set_stage(stage)
 	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)
+	_sync_contacts()
 	_audio.set_stage(stage)
 	_team.refresh()
 	_sync_all_policies()
@@ -4861,6 +4920,32 @@ func _active_crews_staff() -> Array[Dictionary]:
 	return staff
 
 
+## AUT-003: every policy decision is visible, in Crews and on the policy screen.
+func _on_policy_decision(decision: Dictionary) -> void:
+	var data := _content.get_contract(decision.get("offer_id", &""))
+	var title := String(decision.get("offer_id", "")) if data == null else data.title
+	var who := PolicyLog.responsible(decision)
+	var cause := PolicyLog.error_cause(company, who) if decision.get("wrong", false) else ""
+	var enabled := policies.get_policies().filter(func(policy: Dictionary) -> bool: return policy.enabled).map(
+		func(policy: Dictionary) -> StringName: return policy.id)
+	var text := PolicyLog.line(decision, title, _employee_name(decision.get("assigned_to", &""), "un desarrollador"),
+		cause, PolicyLog.policy_text(decision, enabled))
+	var author := _employee_name(who, "Encargado de políticas")
+	var day := session.clock.get_day()
+	var tick := PolicyLog.hour_tick(day, session.clock.get_hour())
+	var alert := PolicyLog.should_alert(decision, tick, _policy_alert_tick) and _crews_available()
+	if alert:
+		_policy_alert_tick = tick
+	_phone.add_policy_log("Día %d · %s: %s" % [day, author, text], alert)
+
+
+func _employee_name(employee_id: StringName, fallback: String) -> String:
+	for employee: Dictionary in company.get_employees():
+		if employee.id == employee_id:
+			return employee.display_name
+	return fallback
+
+
 func _publish_staff_assignment(employee_id: StringName, project: StringName) -> void:
 	if project == &"":
 		return
@@ -4888,18 +4973,24 @@ func _publish_staff(id: StringName, kind: StringName, sender: Dictionary, projec
 	_show_staff_messages(_office_crews.publish(id, kind, sender, staff, context))
 
 
+## One batch (an event and its replies, or OfficeCrews.advance() follow-ups, up to
+## MAX_PENDING) notifies at most once: the rest arrive unread but quiet. Stress is
+## charged by the phone's notification_posted, so also once per batch (BAL-D7).
 func _show_staff_messages(messages: Array[Dictionary]) -> void:
+	var notified := false
 	for entry: Dictionary in messages:
-		var notify: bool = entry.notify and _crews_available()
+		var notify: bool = entry.notify and not notified and _crews_available()
 		_phone.add_staff_crews_message(entry, notify)
-		if notify and _audio.play_cue(&"notification"):
-			app.get_player_vitals().adjust_bar_value(&"stress", 0.012)
+		if notify:
+			notified = true
+			_audio.play_cue(&"notification")
 
 
 ## The clock stays at 04:00 until sleep; work goes on, but the protagonist is
 ## as sleepy as the bar allows. Also called on Continue, because restoring a
 ## locked clock emits no day_locked.
 func _on_day_locked() -> void:
+	_stop_waste_session()
 	var vitals := app.get_player_vitals()
 	vitals.set_bar_value(&"sleep", vitals.get_bar_capacity(&"sleep"))
 	_refresh_clock()
@@ -4917,6 +5008,39 @@ func _set_scrolltok(active: bool) -> void:
 	if not active:
 		_wellbeing.stop_scrolltok()
 		session.clock.time_scale = 1.0
+
+
+func _on_waste_session_start_requested() -> void:
+	if _leisure == null or session.clock.is_locked():
+		if is_instance_valid(_waste_screen):
+			_waste_screen.set_session_active(false)
+		return
+	if _leisure.is_active() and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_waste_screen.set_session_active(true)
+		return
+	if _leisure.start(LeisureState.SOURCE_WASTESTATION):
+		_waste_screen.set_session_active(true)
+	else:
+		_waste_screen.set_session_active(false)
+
+
+func _on_waste_session_end_requested() -> void:
+	_stop_waste_session()
+
+
+func _stop_waste_session() -> void:
+	if _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
+		_leisure.stop()
+	elif is_instance_valid(_waste_screen) \
+			and (_waste_screen.is_session_active() or _waste_screen.is_start_pending()):
+		_waste_screen.set_session_active(false)
+
+
+func _on_leisure_stopped(source: StringName) -> void:
+	if source == LeisureState.SOURCE_WASTESTATION and is_instance_valid(_waste_screen) \
+			and (_waste_screen.is_session_active() or _waste_screen.is_start_pending()):
+		_waste_screen.set_session_active(false)
 
 
 func _refresh_clock() -> void:
@@ -5024,7 +5148,7 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
 	elif mode == AserradorRules.CONTEXT_RECOVERY:
 		if not aserrador_meeting.was_recovery_settled():
-			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa Mensajes."
+			body = "La reunión terminó, pero el proyecto ya no se puede cerrar así. Queda como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 			flash = "%s: la recuperación no se pudo registrar." % client
 		elif result == AserradorRules.RESULT_PERFECT:
 			body = "Salvado: cobras como si hubieras entregado a tiempo y tu clientela confía más en ti."
@@ -5036,11 +5160,11 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			body = "No se pudo salvar: el contrato se pierde y perdiste 15 de confianza."
 			flash = "%s: se perdió el contrato." % client
 	elif result == AserradorRules.RESULT_FAILED:
-		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
+		body = "Eso no salió. El encargo sigue como estaba. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 		flash = "La reunión no salió."
 	else:
-		body = "Listo. La reunión quedó. Revisa el encargo en Mensajes."
-		flash = "Reunión lista. Revisa Mensajes."
+		body = "Listo. La reunión quedó. Revisa el encargo en %s." % _phone.APP_NAMES[_phone.contracts_app]
+		flash = "Reunión lista. Revisa %s." % _phone.APP_NAMES[_phone.contracts_app]
 	_phone.add_chat_message(
 		StringName("meeting_result:%s:%d" % [_meeting_contract, session.clock.get_day()]),
 		client, body
@@ -5196,6 +5320,7 @@ func _on_contract_conditions_changed(id: StringName) -> void:
 
 func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
+	_sync_contacts()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 	var quality := roundi(contracts.get_quality(id))
 	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount),
@@ -5203,6 +5328,19 @@ func _on_delivered(id: StringName, amount: int) -> void:
 		quality < roundi(contracts.get_quality_expected(id)))
 	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
 		_publish_daily_offers(session.clock.get_day())
+
+
+## OQ-08: Redactar lists the clients with 50 esteem and a delivered contract.
+func _sync_contacts() -> void:
+	ClientContacts.sync(_phone, contracts, func(client_id: StringName) -> String:
+		var client := _content.get_client(client_id)
+		return "" if client == null else client.display_name)
+
+
+func _on_outreach_requested(client_id: StringName) -> void:
+	var day := session.clock.get_day()
+	var slots := _offer_supply.slots_to_publish(contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active())
+	ClientContacts.answer(_phone, contracts, _offers, client_id, day, slots, events.get_run_seed())
 
 
 ## Whether [param message_id] is unread in Mensajes; a message not shown yet counts as unread.
