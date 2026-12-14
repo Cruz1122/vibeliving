@@ -37,6 +37,7 @@ func _initialize() -> void:
 	_test_meeting_only_after_sawing_unlock()
 	_test_invalid_transitions_are_rejected()
 	_test_cancel_and_lost_states()
+	_test_declining_an_offer_is_free()
 	_test_contract_view_exposes_the_collaborator_api()
 	_test_instances_are_independent()
 
@@ -298,6 +299,27 @@ func _test_cancel_and_lost_states() -> void:
 	contracts.accept(CLIENTS_ID, 1)
 	_check(contracts.mark_lost(CLIENTS_ID), "an active contract can be lost")
 	_check(contracts.get_status(CLIENTS_ID) == ContractsStateScript.STATUS_LOST, "marking lost sets the lost status")
+
+
+func _test_declining_an_offer_is_free() -> void:
+	var contracts: ContractsState = _new_state()
+	contracts.add_offer(_regular_definition())
+	contracts.add_offer(_regular_definition(CLIENTS_ID))
+	contracts.add_offer(_intro_definition())
+	var esteem: float = contracts.get_client_esteem(REGULAR_ID)
+
+	_check(contracts.decline_offer(REGULAR_ID), "an offer can be declined")
+	_check(contracts.get_status(REGULAR_ID) == ContractsStateScript.STATUS_CANCELLED, "a declined offer is closed")
+	_check(is_equal_approx(contracts.get_client_esteem(REGULAR_ID), esteem), "declining an offer costs no esteem (BUG-D3)")
+	_check(not contracts.decline_offer(REGULAR_ID), "a closed offer cannot be declined twice")
+	_check(contracts.cancel(CLIENTS_ID), "cancel() still closes an offer")
+	_check(is_equal_approx(contracts.get_client_esteem(CLIENTS_ID), esteem), "cancel() on an offer is a free decline")
+
+	contracts.accept(INTRO_ID, 1)
+	var intro_esteem: float = contracts.get_client_esteem(INTRO_ID)
+	_check(not contracts.decline_offer(INTRO_ID), "an accepted contract is not declined")
+	_check(contracts.cancel(INTRO_ID), "an accepted contract is cancelled")
+	_check(is_equal_approx(contracts.get_client_esteem(INTRO_ID), intro_esteem - 12.0), "cancelling an accepted contract keeps the -12 penalty")
 
 
 func _test_contract_view_exposes_the_collaborator_api() -> void:
