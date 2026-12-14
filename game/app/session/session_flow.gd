@@ -928,6 +928,8 @@ func _begin_play() -> void:
 		# Saves are only written after the introduction (on sleep), so a loaded run
 		# has seen S01 even when its section predates the scene record.
 		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
+		# One source of truth (T-543): S04 in the milestones, not the flag a v1.0.0 save set at the first sleep.
+		aserrador_rules.sync_unlock(_milestones.is_aserrador_unlocked())
 		_phone.set_linkedout_profile_text(_milestones.profile_name, _milestones.profile_headline)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		for id: StringName in contracts.get_contract_ids():
@@ -1183,6 +1185,7 @@ func _finish_story(_id: StringName) -> void:
 			_set_view(View.WORLD)
 		RunMilestones.SCENE_ASERRADOR:
 			aserrador_rules.unlock_from_cinematic()
+			_sync_scope_changes()
 			if is_instance_valid(_player):
 				_player.wake_up()
 			_set_view(View.WORLD)
@@ -2687,7 +2690,7 @@ func _advance_client_visit() -> void:
 			_spawn_negotiation_visitor(upcoming[0])
 			return
 		for request: ScopeChanges.ScopeChangeRequest in scope_changes.get_requests():
-			if request.get_state() == ScopeChanges.STATE_NEGOTIATING:
+			if request.get_state() == ScopeChanges.STATE_NEGOTIATING and _milestones.is_aserrador_unlocked():
 				_spawn_negotiation_visitor(request.get_contract_id(), request.get_id())
 				return
 	var change := _client_visits.tick(_world, clock.get_day(), clock.get_hour_float())
@@ -5974,8 +5977,15 @@ func _on_scope_request_answered(request_id: StringName, state: StringName) -> vo
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 
 
+## Requests still open (pending or negotiating) in a save made before S04 stay out of
+## the phone until El Aserrador unlocks (T-543): nobody can answer one before the story
+## introduces the scope meetings. Answered requests are history and always show.
+func _scope_request_visible(request: ScopeChanges.ScopeChangeRequest) -> bool:
+	return _milestones.is_aserrador_unlocked() or request.get_state() in ScopeChanges.FINAL_STATES
+
+
 func _sync_scope_changes() -> void:
-	var current := scope_changes.get_requests()
+	var current := scope_changes.get_requests().filter(_scope_request_visible)
 	var keep: Dictionary[StringName, bool] = {}
 	for req: ScopeChanges.ScopeChangeRequest in current:
 		keep[req.get_id()] = true
@@ -6007,13 +6017,22 @@ func _sync_change_request_state(request_id: StringName) -> void:
 		_phone.set_change_request_state(request_id, req.get_state())
 
 
+func _scope_request_blocked(request_id: StringName) -> bool:
+	var request := scope_changes.get_request(request_id)
+	return request != null and not _scope_request_visible(request)
+
+
 func _on_change_accept_requested(request_id: StringName) -> void:
+	if _scope_request_blocked(request_id):
+		return
 	if not _crews_available() or not scope_changes.accept(request_id):
 		_sync_change_request_state(request_id)
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Ese cambio ya no se puede aceptar.")
 
 
 func _on_change_negotiate_requested(request_id: StringName) -> void:
+	if _scope_request_blocked(request_id):
+		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING] or not scope_changes.begin_negotiation(request_id):
 		_sync_change_request_state(request_id)
 		if not _crews_available():
@@ -6025,6 +6044,8 @@ func _on_change_negotiate_requested(request_id: StringName) -> void:
 
 
 func _on_change_reject_requested(request_id: StringName) -> void:
+	if _scope_request_blocked(request_id):
+		return
 	if not _crews_available() or not scope_changes.reject(request_id):
 		_sync_change_request_state(request_id)
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Ese cambio ya no se puede rechazar.")

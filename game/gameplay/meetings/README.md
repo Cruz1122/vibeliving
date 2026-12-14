@@ -25,12 +25,13 @@ Results are `&"perfect"`, `&"partial"` (won below perfect) or `&"failed"`.
 In live sessions, El Aserrador and scope changes unlock only when the S04
 cinematic finishes (`RunMilestones.is_aserrador_unlocked()` and
 `AserradorRules.unlock_from_cinematic()`, `ASE-001`, `OQ-21`). `on_sleep(day)`
-remains on `AserradorRules` for standalone unit tests that model the day-3 rule:
+remains on `AserradorRules` for standalone unit tests that model the day-3 rule. A loaded session overwrites the saved flag with the milestone (`sync_unlock`), so a v1.0.0 save made before S04 does not unlock early, and scope requests it left open stay hidden from Crews until S04 ends:
 
 ```gdscript
 var rules := AserradorRules.new({"unlock_day": 3})
 rules.unlock_from_cinematic()    # live session unlock at the end of S04
 rules.on_sleep(day)              # legacy day-threshold unlock for unit tests
+rules.sync_unlock(milestones.is_aserrador_unlocked())  # session load: S04 is the source of truth, not the saved flag
 rules.is_aserrador_unlocked()    # false before unlock
 rules.get_phrase_count(&"recovery")
 rules.get_result(&"recovery", 3) # partial

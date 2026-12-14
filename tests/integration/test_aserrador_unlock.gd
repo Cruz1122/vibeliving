@@ -18,6 +18,8 @@ func _initialize() -> void:
 func _run() -> void:
 	await _test_sleep_without_s04_and_unlock_after_s04()
 	await _test_v1_0_save_with_rules_flag_still_gates_on_milestones()
+	await _test_save_past_s04_stays_unlocked()
+	await _test_open_scope_requests_wait_for_s04()
 	if _failures == 0:
 		print("PASS test_aserrador_unlock")
 	quit(0 if _failures == 0 else 1)
@@ -94,8 +96,10 @@ func _test_v1_0_save_with_rules_flag_still_gates_on_milestones() -> void:
 	var flow := app.get_node("SessionFlow")
 	flow.events.from_save({"last_day": 999, "active": []})
 
-	_check(flow.aserrador_rules.is_aserrador_unlocked(),
-		"v1.0.0 fixture loads with legacy aserrador_rules unlocked flag set")
+	# The fixture's saved flag was set by the first sleep, before S04. The unlock now derives
+	# from RunMilestones, so loading must not honor it.
+	_check(not flow.aserrador_rules.is_aserrador_unlocked(),
+		"a v1.0.0 flag set before S04 does not unlock El Aserrador on load")
 	_check(not flow._milestones.is_aserrador_unlocked(),
 		"v1.0.0 fixture does not have S04 recorded in RunMilestones")
 
@@ -125,6 +129,87 @@ func _test_v1_0_save_with_rules_flag_still_gates_on_milestones() -> void:
 	_check(matched.size() == 1,
 		"v1.0.0 save rolls scope changes once S04 is completed")
 
+	app.free()
+	_cleanup_save(save_path)
+
+
+func _open_save(save_path: String) -> AppRoot:
+	var app := MAIN.instantiate() as AppRoot
+	app.save_path = save_path
+	app.physical_displays = false
+	root.add_child(app)
+	var title: Control = app.presentation_mount.get_node("TitleMenu")
+	title.continue_requested.emit()
+	title.exit_transition_finished.emit()
+	await process_frame
+	app.get_node("SessionFlow").events.from_save({"last_day": 999, "active": []})
+	return app
+
+
+## S04 in the milestones is the source of truth: a save past S04 stays unlocked even when
+## its own flag says otherwise, and the flag alone never unlocks.
+func _test_save_past_s04_stays_unlocked() -> void:
+	var save_path := "user://aserrador_unlock_past_%d.save" % OS.get_process_id()
+	DirAccess.copy_absolute(V1_0_FIXTURE, save_path)
+	var app := await _open_save(save_path)
+	var flow := app.get_node("SessionFlow")
+	flow._milestones.mark_scene(RunMilestones.SCENE_ASERRADOR)
+	flow.aserrador_rules.sync_unlock(false)
+	_check(flow.session.save_service.save_now() == OK, "a save past S04 with a stale flag is written")
+	app.free()
+	await process_frame
+
+	app = await _open_save(save_path)
+	flow = app.get_node("SessionFlow")
+	_check(flow._milestones.is_aserrador_unlocked(), "S04 survives the reload")
+	_check(flow.aserrador_rules.is_aserrador_unlocked(), "a save past S04 stays unlocked whatever its flag says")
+	app.free()
+	_cleanup_save(save_path)
+
+
+## A scope request left open by a pre-S04 save is hidden and cannot be answered until the
+## S04 cinematic ends.
+func _test_open_scope_requests_wait_for_s04() -> void:
+	var save_path := "user://aserrador_unlock_open_%d.save" % OS.get_process_id()
+	DirAccess.copy_absolute(V1_0_FIXTURE, save_path)
+	var app := await _open_save(save_path)
+	var flow := app.get_node("SessionFlow")
+	var contract_id := _add_mid_progress_contract(flow, &"open_request_contract", 10)
+	flow.scope_changes._roll = func(_chance: float) -> bool: return true
+	# What a v1.0.0 build did: it rolled scope changes after the first sleep, before S04.
+	var rolled: Array = flow.scope_changes.roll_day(flow.session.clock.get_day() + 1, true, 3)
+	_check(rolled.size() == 1, "a request is open in the legacy save")
+	_check(flow.session.save_service.save_now() == OK, "the legacy save with an open request is written")
+	app.free()
+	await process_frame
+
+	app = await _open_save(save_path)
+	flow = app.get_node("SessionFlow")
+	var phone: Control = flow._phone
+	var pending: Array = flow.scope_changes.get_pending_requests()
+	_check(pending.size() == 1, "the open request survives the load")
+	var request_id: StringName = pending[0].get_id() if not pending.is_empty() else &""
+	var required_before: float = flow.contracts.get_work_required(contract_id)
+	_check(phone.get_change_requests().is_empty(), "an open request is hidden from the phone before S04")
+	flow._on_change_accept_requested(request_id)
+	flow._on_change_negotiate_requested(request_id)
+	flow._on_change_reject_requested(request_id)
+	var request: ScopeChanges.ScopeChangeRequest = flow.scope_changes.get_request(request_id)
+	_check(request != null and request.get_state() == ScopeChanges.STATE_PENDING,
+		"accept, negotiate and reject do nothing before S04")
+	_check(is_equal_approx(flow.contracts.get_work_required(contract_id), required_before),
+		"a blocked accept leaves the project's work unchanged")
+
+	flow._play_story(RunMilestones.SCENE_ASERRADOR, flow.ASERRADOR_SCRIPT,
+		"AserradorCinematic", PackedStringArray(), flow.ASERRADOR)
+	await process_frame
+	var story: Control = app.presentation_mount.get_node_or_null("AserradorCinematic")
+	if story != null:
+		story.cinematic_finished.emit(&"aserrador_story")
+		await process_frame
+	_check(phone.get_change_requests().size() == 1, "the open request shows once S04 ends")
+	flow._on_change_accept_requested(request_id)
+	_check(request != null and request.get_state() == ScopeChanges.STATE_ACCEPTED, "after S04 the request can be answered")
 	app.free()
 	_cleanup_save(save_path)
 
