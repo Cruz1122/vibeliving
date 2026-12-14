@@ -19,6 +19,7 @@ const GRAPHICS_METHODS: Array[StringName] = [
 	&"get_fps_cap",
 	&"set_window_size",
 	&"get_window_size",
+	&"set_window_size_hint_visible",
 ]
 
 var _failures := 0
@@ -43,6 +44,13 @@ func _test_graphics_options_api() -> void:
 	_check(options.find_child("RenderScaleSlider", true, false) != null, "OptionsMenu has the render-scale slider")
 	_check(options.find_child("FpsCapChoices", true, false) != null, "OptionsMenu has the FPS cap selector")
 	_check(options.find_child("WindowSizeChoices", true, false) != null, "OptionsMenu has the window-size selector")
+	var hint: Control = options.find_child("WindowSizeHint", true, false) as Control
+	_check(hint != null, "OptionsMenu has a window-size mode hint")
+	if options.has_method(&"set_window_size_hint_visible") and hint != null:
+		options.call(&"set_window_size_hint_visible", true)
+		_check(hint.visible, "OptionsMenu shows the window-size mode hint")
+		options.call(&"set_window_size_hint_visible", false)
+		_check(not hint.visible, "OptionsMenu hides the window-size mode hint")
 	options.free()
 
 
