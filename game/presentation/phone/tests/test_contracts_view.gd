@@ -17,6 +17,7 @@ func _initialize() -> void:
 	await _test_allowed_actions()
 	await _test_accept()
 	await _test_delivery()
+	await _test_recovery_request()
 	await _test_cancel_confirmation()
 	await _test_locked_entries()
 	await _test_view_decides_nothing()
@@ -76,7 +77,7 @@ func _test_allowed_actions() -> void:
 	phone.set_contract_state(&"c1", &"late")
 	_check(_has_text(view.get_card(&"contract", &"c1"), "Atrasado"), "a late project is shown as Atrasado (GDD, tabla 13)")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 20, 70, 1, &"late")
-	_check(_actions(view.get_card(&"contract", &"c1")) == ["Cancel", "Deliver"], "a late project with its work done offers Entregar and Cancelar")
+	_check(_actions(view.get_card(&"contract", &"c1")) == ["Cancel", "Deliver", "Recover"], "a late project with its work done offers Entregar, Pedir recuperación and Cancelar")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 19, 70, 1, &"late")
 	_check(_actions(view.get_card(&"contract", &"c1")) == ["Cancel"], "a late project with work left offers Cancelar only")
 	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 5, 70, 1, &"active")
@@ -150,6 +151,38 @@ func _test_delivery() -> void:
 	_check(_has_text(view.get_card(&"contract", &"c1"), "Entregado"), "the domain's answer is shown")
 	phone.remove_contract(&"c1")
 	_check(view.get_card(&"contract", &"c1") == null, "remove_contract takes it off the list")
+	phone.free()
+
+
+func _test_recovery_request() -> void:
+	var phone: Control = await _phone_with_contracts()
+	var view: Control = _view(phone)
+	var requested: Array = []
+	phone.recovery_requested.connect(func(id: StringName) -> void: requested.append(id))
+	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 19, 70, 1, &"late")
+	_check(_button(view, &"c1", "Recover").disabled, "Pedir recuperación is off while the late project has work left")
+	phone.show_contract(&"c1", "Camila", BRIEF, 200, "Día 4, 10:00", 20, 20, 70, 1, &"late")
+	var card: Control = view.get_card(&"contract", &"c1")
+	_check(not _button(view, &"c1", "Recover").disabled, "Pedir recuperación is on for a late project with its work done")
+
+	# The risk comes first: pressing the button only asks, and nothing is booked.
+	_button(view, &"c1", "Recover").pressed.emit()
+	_check(requested.is_empty(), "Pedir recuperación books nothing by itself")
+	_check(card.is_confirming(), "the card asks before it books")
+	var question: String = ""
+	for label: Label in card.find_child("RecoverRow", true, false).find_children("*", "Label", true, false):
+		question += label.text + " "
+	for word: String in ["5 frases", "precio completo", "8", "15", "pierdes el contrato"]:
+		_check(question.contains(word), "the question states the outcomes (%s)" % word)
+	_button(view, &"c1", "KeepRecover").pressed.emit()
+	_check(requested.is_empty() and not card.is_confirming(), "declining the question books nothing")
+
+	_button(view, &"c1", "Recover").pressed.emit()
+	_button(view, &"c1", "ConfirmRecover").pressed.emit()
+	_button(view, &"c1", "ConfirmRecover").pressed.emit()
+	_check(requested == [&"c1"], "confirming emits recovery_requested(contract_id) exactly once")
+	phone.set_contract_state(&"c1", &"late")
+	_check(not _button(view, &"c1", "Recover").disabled, "a refusal lets the player ask again")
 	phone.free()
 
 
@@ -509,7 +542,7 @@ func _button(view: Control, contract_id: StringName, button_name: String) -> But
 ## Names of the main action buttons that can be pressed now, sorted.
 func _actions(card: Node) -> Array:
 	var names: Array = []
-	for button_name in ["Accept", "Cancel", "Deliver", "Reject"]:
+	for button_name in ["Accept", "Cancel", "Deliver", "Recover", "Reject"]:
 		var button := card.find_child(button_name, true, false) as Button
 		if button != null and button.is_visible_in_tree() and not button.disabled:
 			names.append(button_name)

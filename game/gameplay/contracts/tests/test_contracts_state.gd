@@ -47,6 +47,8 @@ func _initialize() -> void:
 	_test_tool_one_at_ninety_percent_accuracy_pays_the_full_price()
 	_test_contract_view_exposes_the_collaborator_api()
 	_test_instances_are_independent()
+	_test_recovery_delivery_pays_by_outcome()
+	_test_perfect_recovery_pays_the_on_time_quality_grade()
 
 	if _failures == 0:
 		print("PASS test_contracts_state")
@@ -483,6 +485,85 @@ func _test_instances_are_independent() -> void:
 
 	_check(first.get_status(INTRO_ID) == ContractsStateScript.STATUS_ACTIVE, "the first state tracks its contract")
 	_check(not second.has_contract(INTRO_ID), "the second state is unaffected")
+
+
+## A perfect recovery is an on-time delivery, so a quality gap still grades the
+## payout; a partial recovery pays the full agreed price whatever the quality.
+func _test_perfect_recovery_pays_the_on_time_quality_grade() -> void:
+	for outcome: StringName in [&"perfect", &"partial"]:
+		var contracts: ContractsState = _new_state()
+		var economy: EconomyState = EconomyStateScript.new()
+		var definition: Dictionary = _regular_definition()
+		definition["agreed_price"] = 1000
+		contracts.add_offer(definition)
+		contracts.accept(REGULAR_ID, 1)
+		contracts.add_work(REGULAR_ID, 10.0)
+		contracts.apply_quality_delta(REGULAR_ID, 80.0 - 12.5 - contracts.get_quality(REGULAR_ID))
+		contracts.advance_day(4)
+		var before: int = economy.get_balance()
+		_check(contracts.deliver_recovered(REGULAR_ID, economy, outcome), "%s recovery delivers" % outcome)
+		var expected: int = 850 if outcome == &"perfect" else 1000
+		_check(economy.get_balance() - before == expected,
+			"%s recovery with a 12.5 quality gap pays %d (got %d)" % [outcome, expected, economy.get_balance() - before])
+
+
+## A recovery meeting (CON-021, OQ-10) delivers a late, complete contract
+## ignoring the late ratio: perfect pays full with the on-time reward, partial
+## pays full with the late penalty, and failure loses it with the -15 penalty.
+func _test_recovery_delivery_pays_by_outcome() -> void:
+	var perfect: ContractsState = _new_state()
+	var perfect_economy: EconomyState = EconomyStateScript.new()
+	perfect.add_offer(_regular_definition())
+	perfect.accept(REGULAR_ID, 1)
+	perfect.add_work(REGULAR_ID, 10.0)
+	perfect.advance_day(4)
+	var perfect_esteem: float = perfect.get_client_esteem(REGULAR_ID)
+	var perfect_balance: int = perfect_economy.get_balance()
+	_check(perfect.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LATE, "the contract is late and complete")
+	_check(perfect.deliver_recovered(REGULAR_ID, perfect_economy, &"perfect"), "a perfect recovery delivers")
+	_check(perfect.get_status(REGULAR_ID) == ContractsStateScript.STATUS_DELIVERED, "a perfect recovery ends delivered")
+	_check(perfect_economy.get_balance() - perfect_balance == 100, "a perfect recovery pays the full price")
+	_check(is_equal_approx(perfect.get_client_esteem(REGULAR_ID), perfect_esteem + 8.0),
+		"a perfect recovery gives the on-time esteem reward")
+
+	var partial: ContractsState = _new_state()
+	var partial_economy: EconomyState = EconomyStateScript.new()
+	partial.add_offer(_regular_definition())
+	partial.accept(REGULAR_ID, 1)
+	partial.add_work(REGULAR_ID, 10.0)
+	partial.advance_day(4)
+	var partial_esteem: float = partial.get_client_esteem(REGULAR_ID)
+	var partial_balance: int = partial_economy.get_balance()
+	_check(partial.deliver_recovered(REGULAR_ID, partial_economy, &"partial"), "a partial recovery delivers")
+	_check(partial.get_status(REGULAR_ID) == ContractsStateScript.STATUS_DELIVERED, "a partial recovery ends delivered")
+	_check(partial_economy.get_balance() - partial_balance == 100, "a partial recovery pays the full price")
+	_check(is_equal_approx(partial.get_client_esteem(REGULAR_ID), partial_esteem - 8.0),
+		"a partial recovery applies the late penalty")
+
+	var failed: ContractsState = _new_state()
+	var failed_economy: EconomyState = EconomyStateScript.new()
+	failed.add_offer(_regular_definition())
+	failed.accept(REGULAR_ID, 1)
+	failed.add_work(REGULAR_ID, 10.0)
+	failed.advance_day(4)
+	var failed_esteem: float = failed.get_client_esteem(REGULAR_ID)
+	var failed_balance: int = failed_economy.get_balance()
+	_check(failed.deliver_recovered(REGULAR_ID, failed_economy, &"failed"), "a failed recovery loses the contract")
+	_check(failed.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LOST, "a failed recovery ends lost")
+	_check(failed_economy.get_balance() == failed_balance, "a failed recovery pays nothing")
+	_check(is_equal_approx(failed.get_client_esteem(REGULAR_ID), failed_esteem - 15.0),
+		"a failed recovery applies the -15 penalty")
+
+	var busy: ContractsState = _new_state()
+	var busy_economy: EconomyState = EconomyStateScript.new()
+	busy.add_offer(_regular_definition())
+	busy.accept(REGULAR_ID, 1)
+	busy.add_work(REGULAR_ID, 4.0)
+	busy.advance_day(4)
+	_check(not busy.deliver_recovered(REGULAR_ID, busy_economy, &"perfect"), "an incomplete late contract cannot recover")
+	_check(busy.get_status(REGULAR_ID) == ContractsStateScript.STATUS_LATE, "the incomplete late contract stays late")
+	_check(not busy.deliver_recovered(REGULAR_ID, null, &"perfect"), "recovery needs an economy collaborator")
+	_check(not busy.deliver_recovered(REGULAR_ID, busy_economy, &"weird"), "an unknown outcome is ignored")
 
 
 func _check(condition: bool, label: String) -> void:

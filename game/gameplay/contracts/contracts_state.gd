@@ -106,6 +106,8 @@ const DEFAULT_CONFIG: Dictionary = {
 	"esteem_major_penalty": -10.0,
 	"esteem_late_penalty": -8.0,
 	"esteem_cancel_penalty": -12.0,
+	## A failed recovery meeting loses the contract and the client's trust.
+	"esteem_recovery_fail_penalty": -15.0,
 	## Declining an offer is free (BUG-D3); only accepted work costs esteem.
 	"esteem_decline_delta": 0.0,
 }
@@ -319,19 +321,43 @@ func deliver(contract_id: StringName, economy: Object) -> bool:
 	if economy == null or not economy.has_method(ECONOMY_CREDIT_METHOD):
 		push_warning("%s: delivery needs an economy collaborator" % WARNING_PREFIX)
 		return false
-	var payout: int = _payout_for(record)
-	if contract_id == INTRO_CONTRACT_ID:
-		payout = maxi(payout, INTRO_MIN_PAYOUT)
-	var movement_id: StringName = StringName("contract_delivery:%s" % contract_id)
-	if not economy.credit(payout, movement_id):
-		push_warning("%s: the economy rejected the delivery of '%s'" % [WARNING_PREFIX, contract_id])
+	return _settle_delivery(
+		contract_id, record, _payout_for(record), _esteem_delta_for(record, status == STATUS_LATE), economy
+	)
+
+
+## Resolution of a recovery meeting (CON-021, OQ-10): an alternative delivery of
+## a late project that ignores the late ratio. [param outcome] is one of
+## `&"perfect"`, `&"partial"` or `&"failed"` (the meeting's result). A perfect
+## outcome delivers as if on time (on-time payout and esteem); a partial outcome
+## pays the full agreed price with the late esteem penalty; a failed outcome marks
+## the contract lost, pays nothing and applies the recovery failure penalty.
+## Returns false for an unknown outcome or contract, a contract that is not late
+## with its work done, or an economy that rejects the credit.
+func deliver_recovered(contract_id: StringName, economy: Object, outcome: StringName) -> bool:
+	if outcome != &"perfect" and outcome != &"partial" and outcome != &"failed":
+		push_warning("%s: unknown recovery outcome '%s'" % [WARNING_PREFIX, outcome])
 		return false
-	var was_late: bool = status == STATUS_LATE
-	_set_status(contract_id, record, STATUS_DELIVERED)
-	var client_id: StringName = StringName(record["client_id"])
-	record["client_esteem"] = _clients.adjust_esteem(client_id, _esteem_delta_for(record, was_late))
-	delivered.emit(contract_id, payout)
-	return true
+	var record: Dictionary = _record(contract_id)
+	if record.is_empty() or StringName(record["status"]) != STATUS_LATE \
+			or get_remaining_work(contract_id) > 0.0:
+		return false
+	if outcome == &"failed":
+		_set_status(contract_id, record, STATUS_LOST)
+		record["client_esteem"] = _clients.adjust_esteem(
+			StringName(record["client_id"]), float(_config["esteem_recovery_fail_penalty"])
+		)
+		return true
+	if economy == null or not economy.has_method(ECONOMY_CREDIT_METHOD):
+		push_warning("%s: recovery delivery needs an economy collaborator" % WARNING_PREFIX)
+		return false
+	if outcome == &"perfect":
+		return _settle_delivery(
+			contract_id, record, _on_time_payout(record), _esteem_delta_for(record, false), economy
+		)
+	return _settle_delivery(
+		contract_id, record, int(record["agreed_price"]), float(_config["esteem_late_penalty"]), economy
+	)
 
 
 ## Marks every active or ready contract whose deadline already passed as late,
@@ -616,9 +642,15 @@ func _reject_save(reason: String) -> bool:
 ## the graded floor (70 %) at the tolerance, and beyond the tolerance the poor
 ## ratio (50 %) applies (BAL-D8).
 func _payout_for(record: Dictionary) -> int:
-	var price: int = int(record["agreed_price"])
 	if StringName(record["status"]) == STATUS_LATE:
-		return roundi(float(price) * float(_config["late_payout_ratio"]))
+		return roundi(float(int(record["agreed_price"])) * float(_config["late_payout_ratio"]))
+	return _on_time_payout(record)
+
+
+## What the contract pays when delivered on time: the agreed price graded by the
+## gap between the expected and the delivered quality.
+func _on_time_payout(record: Dictionary) -> int:
+	var price: int = int(record["agreed_price"])
 	var gap: float = float(record["quality_expected"]) - float(record["quality"])
 	var tolerance: float = float(_config["quality_tolerance"])
 	if gap <= 0.0:
@@ -627,6 +659,24 @@ func _payout_for(record: Dictionary) -> int:
 		return roundi(float(price) * float(_config["poor_quality_payout_ratio"]))
 	var floor_ratio: float = float(_config["graded_payout_floor_ratio"])
 	return roundi(float(price) * (1.0 - (1.0 - floor_ratio) * gap / tolerance))
+
+
+## Credits [param payout], marks the contract delivered and applies the esteem
+## change. The movement id is derived from the contract id so a replay cannot pay
+## twice. Returns false, leaving the status untouched, when the economy rejects it.
+func _settle_delivery(
+	contract_id: StringName, record: Dictionary, payout: int, esteem_delta: float, economy: Object
+) -> bool:
+	if contract_id == INTRO_CONTRACT_ID:
+		payout = maxi(payout, INTRO_MIN_PAYOUT)
+	var movement_id: StringName = StringName("contract_delivery:%s" % contract_id)
+	if not economy.credit(payout, movement_id):
+		push_warning("%s: the economy rejected the delivery of '%s'" % [WARNING_PREFIX, contract_id])
+		return false
+	_set_status(contract_id, record, STATUS_DELIVERED)
+	record["client_esteem"] = _clients.adjust_esteem(StringName(record["client_id"]), esteem_delta)
+	delivered.emit(contract_id, payout)
+	return true
 
 
 ## Esteem change applied once, at delivery or cancellation.
@@ -778,7 +828,7 @@ func _validate_config() -> bool:
 	if float(_config["esteem_reward"]) < 0.0:
 		push_warning("%s: esteem_reward cannot be negative" % WARNING_PREFIX)
 		return false
-	for penalty_key: String in ["esteem_minor_penalty", "esteem_major_penalty", "esteem_late_penalty", "esteem_cancel_penalty", "esteem_decline_delta"]:
+	for penalty_key: String in ["esteem_minor_penalty", "esteem_major_penalty", "esteem_late_penalty", "esteem_cancel_penalty", "esteem_recovery_fail_penalty", "esteem_decline_delta"]:
 		if float(_config[penalty_key]) > 0.0:
 			push_warning("%s: %s cannot be positive" % [WARNING_PREFIX, penalty_key])
 			return false
