@@ -78,6 +78,11 @@ consumer can reach it through `get_clients()`.
 A client below esteem 20 cannot offer and recovers 2 points per day. A later good
 delivery raises a damaged relationship again. Payouts round half up.
 
+Contacts (OQ-08, T-511): `ClientRelations.is_contact(client_id, delivered_contracts)` is
+true at `contact_esteem` (50) or more with `contact_deliveries` (1) delivered contracts.
+The deliveries come from `ContractsState.get_delivered_count(client_id)` (contract
+records are never pruned), so the esteem save section keeps its v1.0.0 shape.
+
 ## Offers (#165)
 
 `OfferBoard` publishes the daily contract offers. It needs the client catalog
@@ -98,6 +103,8 @@ board.roll_day(day, active_projects, seed)
 | `get_client_of_day() -> Dictionary` | the waiting client | At most one, 09:00 to 17:00. |
 | `get_reputation() -> float` | average esteem | Display only. |
 | `get_clients() -> Array` | client catalog copy | Each client has identity, catalog, conditions, availability and esteem. |
+| `answer_outreach(client_id, day, seed = 0) -> Dictionary` | an offer, or `{}` for a decline | OQ-08 outreach from Mensajes: an offer from the client's catalog with a chance of esteem/100. Declines for a client off this board, below the offer threshold, or that already answered that day. Shares the per-day index with `roll_day`, so ids stay unique and keep the catalog id. |
+| `use_ledger(ledger: OfferLedger) -> void` | — | The per-day offer index and the outreach answers live in an `OfferLedger` the session saves as section `offer_ledger`, so a reload of the same day neither repeats ids nor lets a client answer twice. A save without the section (v1.0.0) keeps a fresh, empty ledger. `from_save` requires both keys, `next_index` (int day -> int) and `outreach` (client id -> int day). |
 
 Each client entry has `id`, `display_name`, `catalog` (contract definitions),
 `conditions`, `availability` (empty means every day) and an optional initial

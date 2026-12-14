@@ -23,6 +23,7 @@ func _attach_to_screen(computer: Node3D) -> void:
 	var screen := computer.find_child("Vidrio frontal*", true, false) as MeshInstance3D
 	if screen == null:
 		return
+	screen.add_to_group(&"static_mesh_batcher_opt_out")
 	var bounds := screen.get_aabb()
 	_label = Label3D.new()
 	_label.name = "EmployeeWorkDisplay"

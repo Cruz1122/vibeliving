@@ -6,6 +6,8 @@ extends CharacterBody3D
 ## reports focus changes and interaction intents through signals. R1 wires those signals
 ## to R4/R2 in the composition root. Regular scene node, never an autoload.
 
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
+
 signal interactable_focused(interactable_id: StringName, interaction_kind: StringName, prompt_text: String)
 signal interactable_unfocused(interactable_id: StringName)
 signal interaction_triggered(interactable_id: StringName, interaction_kind: StringName, target: Node)
@@ -124,6 +126,7 @@ var _hold_duration := 0.0
 
 
 func _ready() -> void:
+	collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	add_to_group(WorldInteractable.PLAYER_GROUP)
 	_interaction_ray.add_exception(self)
 	_interaction_ray.collide_with_areas = true

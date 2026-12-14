@@ -15,6 +15,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_material_and_cell_batches()
+	await _test_equal_materials_and_shadow_cells()
+	await _test_render_properties_do_not_merge()
+	await _test_shadowless_mesh_skips_proxy()
 	await _test_collision_and_children_are_preserved()
 	await _test_dynamic_and_special_meshes_are_left_alone()
 	await _test_playtest_map_survives_batching()
@@ -49,6 +52,68 @@ func _test_material_and_cell_batches() -> void:
 		if shadow != null:
 			_check(shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "the shadow proxy only draws shadows")
 	await process_frame
+	root.queue_free()
+	await process_frame
+
+
+func _test_equal_materials_and_shadow_cells() -> void:
+	var root := _root()
+	var first_material := _material()
+	var second_material := _material()
+	_check(first_material.get_instance_id() != second_material.get_instance_id(),
+		"the test uses distinct material resources")
+	root.add_child(_box(first_material, Vector3(1.0, 0.0, 0.0)))
+	root.add_child(_box(second_material, Vector3(20.0, 0.0, 0.0)))
+	var stats: Dictionary = Batcher.batch(root, {"cell_size": 48.0, "shadow_cell_size": 16.0})
+	_check(stats[Batcher.STAT_COLOR_BATCHES] == 1,
+		"distinct materials with equal render parameters share one color batch")
+	_check(stats[Batcher.STAT_SHADOW_BATCHES] == 2,
+		"shadow proxies use 16 m cells independently of 48 m color cells")
+	root.queue_free()
+	await process_frame
+
+
+func _test_render_properties_do_not_merge() -> void:
+	var plain := _material()
+	var emissive := _material()
+	emissive.emission_enabled = true
+	emissive.emission = Color(1.0, 0.4, 0.2)
+	emissive.emission_energy_multiplier = 2.0
+	await _assert_materials_do_not_merge(plain, emissive,
+		"emission keeps a same-color material in a separate batch")
+
+	var uv_scaled := _material()
+	uv_scaled.uv1_scale = Vector3(2.0, 1.0, 1.0)
+	uv_scaled.uv1_offset = Vector3(0.25, 0.0, 0.0)
+	await _assert_materials_do_not_merge(_material(), uv_scaled,
+		"UV scale and offset keep a material in a separate batch")
+
+	var image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	image.fill(Color.WHITE)
+	var textured := _material()
+	textured.albedo_texture = ImageTexture.create_from_image(image)
+	await _assert_materials_do_not_merge(_material(), textured,
+		"texture slots keep a material in a separate batch")
+
+
+func _assert_materials_do_not_merge(first: StandardMaterial3D, second: StandardMaterial3D, message: String) -> void:
+	var root := _root()
+	root.add_child(_box(first, Vector3.ZERO))
+	root.add_child(_box(second, Vector3.RIGHT))
+	var stats: Dictionary = Batcher.batch(root, {"cell_size": 48.0, "shadow_cell_size": 16.0})
+	_check(stats[Batcher.STAT_COLOR_BATCHES] == 2, message)
+	root.queue_free()
+	await process_frame
+
+
+func _test_shadowless_mesh_skips_proxy() -> void:
+	var root := _root()
+	var mesh := _box(_material(), Vector3.ZERO)
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mesh)
+	var stats: Dictionary = Batcher.batch(root, {"cell_size": 48.0, "shadow_cell_size": 16.0})
+	_check(stats[Batcher.STAT_COLOR_BATCHES] == 1, "a shadowless mesh keeps its color batch")
+	_check(stats[Batcher.STAT_SHADOW_BATCHES] == 0, "a shadowless mesh creates no shadow proxy")
 	root.queue_free()
 	await process_frame
 
@@ -185,6 +250,49 @@ func _test_playtest_map_survives_batching() -> void:
 	_check(not hit.is_empty(), "the spawn floor still answers a physics ray after batching")
 	_check(not map.has_node(^"FurnitureDisplay") and not map.has_node(^"WardrobeDisplay"),
 		"the outdoor demo displays are no longer spawned behind the house")
+
+	var furniture_holder := map.get_node(^"FurnishedItems") as Node3D
+	var sample_a := map.call(&"_sample_box", furniture_holder, Vector3.ONE, Vector3.ZERO, Color("aa713e")) as MeshInstance3D
+	var sample_b := map.call(&"_sample_box", furniture_holder, Vector3.ONE, Vector3.RIGHT, Color("aa713e")) as MeshInstance3D
+	_check(sample_a.get_active_material(0) == sample_b.get_active_material(0),
+		"procedural furniture reuses one material resource per color")
+
+	var placed := map.call(&"mount_furniture", &"silla",
+		Transform3D(Basis.IDENTITY, Vector3(-22.0, 0.115, 17.5))) as Node3D
+	await process_frame
+	await process_frame
+	var placed_batches := placed.get_node_or_null(^"StaticBatches") as Node3D
+	_check(placed_batches != null, "settled placed furniture has a per-item static batch under FurnishedItems")
+	var placed_batch_id := placed_batches.get_instance_id() if placed_batches != null else 0
+	var placed_parent := placed.get_parent()
+	placed_parent.remove_child(placed)
+	placed.queue_free()
+	await process_frame
+	_check(placed_batch_id == 0 or not is_instance_valid(instance_from_id(placed_batch_id)),
+		"picking up a placed item frees its static batch with the model")
+
+	var viewer := Node3D.new()
+	viewer.add_to_group(&"player")
+	get_root().add_child(viewer)
+	viewer.global_position = Vector3(-42.0, 0.5, 42.0)
+	map.call(&"set_cull_viewer", viewer)
+	_check(not bool(map.call(&"is_interior_visible", &"startup")),
+		"Startup is culled before furniture is mounted")
+	var startup := map.get_node(^"StartupOffice") as Node3D
+	var hidden_furniture := map.call(&"mount_furniture", &"silla",
+		startup.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0))) as Node3D
+	for _frame in 2:
+		await process_frame
+	_check(hidden_furniture.get_node_or_null(^"StaticBatches") != null,
+		"furniture mounted under a culled building still gets a static batch")
+	viewer.global_position = startup.global_position + Vector3(0.0, 1.0, 0.0)
+	map.call(&"refresh_interior_culling")
+	_check(hidden_furniture.is_visible_in_tree(), "the batched furniture appears when Startup is shown")
+	var house := map.get_node(^"House") as Node3D
+	viewer.global_position = house.global_position + Vector3(0.0, 1.0, 0.0)
+	map.call(&"refresh_interior_culling")
+	viewer.queue_free()
+	await process_frame
 
 	var spot := map.get_node(^"House/Furniture/ConsoleStand/WasteStationSpot") as Marker3D
 	var console := Area3D.new()
