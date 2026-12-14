@@ -4393,9 +4393,7 @@ func _office_projects() -> Array[Dictionary]:
 	for id: StringName in open:
 		if not contracts.needs_development(id):
 			continue
-		var hours := company.estimate_project_hours(employee, id)
-		var eta := "ETA sin definir" if hours < 0.0 else "%.1f h" % hours
-		projects.append({"id": id, "title": _project_title(id), "eta": eta})
+		projects.append({"id": id, "title": _project_title(id), "eta": company.format_project_eta(employee, id)})
 	return projects
 
 
@@ -4603,7 +4601,7 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 	marker.add_child(box)
 	box.position.y = 0.06
 	var pay: WorldInteractable = _world._target(marker, AABB(Vector3(-0.115, 0, -0.075), mesh.size),
-		&"office_pay_box", "Caja de nómina", Vector3.ZERO)
+		&"office_pay_box", "Caja de nómina · %s" % employee.display_name, Vector3.ZERO)
 	pay.set_meta(&"employee", employee.id)
 	var pole := MeshInstance3D.new()
 	var rod := CylinderMesh.new()
@@ -4715,7 +4713,7 @@ func _assign_office_employee(index: int) -> void:
 	var station: StringName = _office_assignment.get_meta(&"station")
 	var assigned := company.assign_workstation(employee, station)
 	_set_view(View.WORLD)
-	_flash_prompt("Empleado asignado" if assigned else "Puesto ocupado o edificio al límite")
+	_flash_prompt("Puesto asignado a %s" % company.get_employee_label(employee) if assigned else "Puesto ocupado o edificio al límite")
 
 
 func _office_station_id(unit: int) -> StringName:

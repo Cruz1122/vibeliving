@@ -13,7 +13,7 @@ const STATE := {
 	"salary": 1300, "station_label": "Estación 2", "project_id": &"p1", "project_label": "Cliente · App",
 	"projects": [{"id": &"p1", "label": "Cliente · App"}, {"id": &"p2", "label": "Tía Marta · Arepas"}],
 	"bars": {&"dopamine": 0.42, &"sleep": 0.35, &"stress": 0.78, &"rumination": 0.6},
-	"experience": 0.35, "quality_effect": -2,
+	"experience": 14.0, "quality_effect": -2,
 }
 
 var _failures: int = 0
@@ -196,7 +196,7 @@ func _test_panel_state() -> void:
 	await process_frame
 	var panel: Control = hud.get_node("EmployeePanel")
 	_check(_has_text(panel, "Ana Torres") and _has_text(panel, "Desarrollo · Intermedio") and _has_text(panel, "Trabajando"), "name, role, level and status in text")
-	var expected := {&"dopamine": ["Dopamina", "42%"], &"sleep": ["Sueño", "35%"], &"stress": ["Estrés", "78%"], &"rumination": ["Elucubración", "60%"], &"experience": ["Experiencia", "35%"]}
+	var expected := {&"dopamine": ["Dopamina", "42%"], &"sleep": ["Sueño", "35%"], &"stress": ["Estrés", "78%"], &"rumination": ["Elucubración", "60%"], &"experience": ["Experiencia", "14 h"]}
 	for key in expected:
 		var row: Node = panel.find_child("Row_%s" % key, true, false)
 		_check(row != null and row.get_node("Name").text == expected[key][0] and row.get_percent_text() == expected[key][1], "%s shows %s" % [expected[key][0], expected[key][1]])

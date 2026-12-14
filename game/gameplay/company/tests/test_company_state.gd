@@ -74,6 +74,11 @@ func _initialize() -> void:
 	_test_assignment_needs_an_active_project()
 	_test_legacy_admin_roles_migrate()
 	_test_startup_employee_completes_a_project_alone()
+	_test_hypothetical_project_eta_in_days()
+	_test_unique_hire_labels_and_v1_snapshot_restore()
+	_test_eta_skips_employees_who_cannot_work()
+	_test_done_project_eta_says_listo()
+	_test_legacy_duplicate_labels_never_collide()
 	_test_save_round_trip()
 	_test_save_rejects_invalid_data()
 
@@ -1316,6 +1321,153 @@ func _test_startup_employee_completes_a_project_alone() -> void:
 	_hours(company, range(9, 24))
 	_check(_contracts.get_status(PROJECT) == ContractsState.STATUS_READY, "the project is ready without the player")
 	_check(_contracts.get_work_done(PROJECT) == 30.0, "the project holds exactly its work")
+
+
+func _test_hypothetical_project_eta_in_days() -> void:
+	var company: CompanyState = _staffed_company(1)
+	company.set_player_room(HALL)
+	var emp: Dictionary = _employee(company, &"employee_1")
+	var departure: int = int(emp["departure_minute"])
+	var shift_hours: float = float(departure - CompanyState.WORK_START_MINUTE) / 60.0
+	var proj_small: StringName = &"project_small"
+	var proj_large: StringName = &"project_large"
+	_contracts.add_offer({"id": proj_small, "client_id": &"client_a", "work_required": 24.0, "agreed_price": 1200, "deadline_days": 5})
+	_contracts.accept(proj_small, 1)
+	_contracts.add_offer({"id": proj_large, "client_id": &"client_b", "work_required": 60.0, "agreed_price": 3000, "deadline_days": 6})
+	_contracts.accept(proj_large, 1)
+
+	# Unassigned developer still gets a positive hypothetical ETA for any active project.
+	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", proj_small), 6.0),
+		"unassigned developer gets hypothetical hours for proj_small (got %.2f)" % company.estimate_project_hours(&"employee_1", proj_small))
+	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", proj_large), 15.0),
+		"unassigned developer gets hypothetical hours for proj_large (got %.2f)" % company.estimate_project_hours(&"employee_1", proj_large))
+	_check(company.estimate_project_days(&"employee_1", proj_small) == 1 and company.format_project_eta(&"employee_1", proj_small) == "1 día",
+		"6h project at start of shift formats as '1 día' (got '%s')" % company.format_project_eta(&"employee_1", proj_small))
+	_check(company.estimate_project_days(&"employee_1", proj_large) == 2 and company.format_project_eta(&"employee_1", proj_large) == "2 días",
+		"15h project across %.1fh shifts formats as '2 días' (got '%s')" % [shift_hours, company.format_project_eta(&"employee_1", proj_large)])
+
+	# Assigned to proj_small, estimating proj_large still works.
+	company.assign(&"employee_1", proj_small)
+	_check(is_equal_approx(company.estimate_project_hours(&"employee_1", proj_large), 15.0),
+		"assigned developer still gets hypothetical hours for another project")
+	_check(company.format_project_eta(&"employee_1", proj_large) == "2 días",
+		"assigned developer gets workday ETA for another project")
+
+	# Shift boundary: 1 hour left today -> 6h project spills into tomorrow (2 días).
+	company.assign(&"employee_1", &"")
+	company.advance_work_to(float(departure - 60))
+	_check(company.estimate_project_days(&"employee_1", proj_small) == 2 and company.format_project_eta(&"employee_1", proj_small) == "2 días",
+		"6h project with 1h left in today's shift crosses shift boundary to '2 días' (got '%s')" % company.format_project_eta(&"employee_1", proj_small))
+
+	# Without a paid tool on the station, ETA stays undefined.
+	var no_tool: CompanyState = _new_company(100000)
+	no_tool.add_station(&"desk_1", OFFICE)
+	var dev: StringName = no_tool.hire(no_tool.get_candidates()[0]["id"], &"desk_1")
+	_contracts.add_offer({"id": proj_small, "client_id": &"client_a", "work_required": 24.0, "agreed_price": 1200, "deadline_days": 5})
+	_contracts.accept(proj_small, 1)
+	_check(no_tool.estimate_project_days(dev, proj_small) == -1 and no_tool.format_project_eta(dev, proj_small) == "ETA sin definir",
+		"developer without paid tool gets 'ETA sin definir'")
+
+
+func _test_unique_hire_labels_and_v1_snapshot_restore() -> void:
+	var source: CompanyState = _staffed_company(1)
+	var base_save: Dictionary = source.to_save()
+	var emp_template: Dictionary = base_save["employees"][&"employee_1"].duplicate(true)
+	emp_template["name"] = "Junior entusiasta"
+	emp_template.erase("archetype_id")
+	emp_template.erase("project_hours")
+	var emp_two: Dictionary = emp_template.duplicate(true)
+	emp_two["station"] = &"desk_2"
+	var v1_snapshot: Dictionary = {
+		"day": 2,
+		"stations": {
+			&"desk_1": {"room": OFFICE, "tier": 1, "renewal_day": 6, "player": false},
+			&"desk_2": {"room": OFFICE, "tier": 1, "renewal_day": 6, "player": false},
+			&"desk_3": {"room": OFFICE, "tier": 1, "renewal_day": 6, "player": false},
+		},
+		"employees": {
+			&"employee_1": emp_template,
+			&"employee_2": emp_two,
+		},
+		"hired_today": [],
+		"next_employee": 3,
+		"tool_purchases": 0,
+		"negative_days": 0,
+	}
+	var restored: CompanyState = _new_company(100000, &"startup")
+	_check(restored.from_save(v1_snapshot), "v1.0.0 company snapshot with duplicate archetype names loads unchanged")
+	var team: Array[Dictionary] = restored.get_employees()
+	_check(team.size() == 2, "restored v1.0.0 snapshot has two employees")
+	_check(team[0]["display_name"] != team[1]["display_name"],
+		"duplicate v1.0.0 hires receive distinct display labels ('%s' vs '%s')" % [team[0]["display_name"], team[1]["display_name"]])
+	_check(team[0]["display_name"] == "Junior entusiasta" and team[1]["display_name"] == "Junior entusiasta 2",
+		"duplicate v1.0.0 hires derive the Name-N labels of new hires ('%s', '%s')" % [team[0]["display_name"], team[1]["display_name"]])
+	_check(restored.get_employee_label(&"employee_1") == "Junior entusiasta" and restored.get_employee_label(&"employee_2") == "Junior entusiasta 2",
+		"get_employee_label matches derived unique labels")
+	var resaved: Dictionary = restored.to_save()
+	_check(not resaved["employees"][&"employee_1"].has("label") and not resaved["employees"][&"employee_1"].has("unique_label"),
+		"unique labels add no new save field to employee records")
+	# Hiring a 3rd Junior entusiasta after v1.0.0 restore never collides with the other two.
+	var junior_cand: StringName = &""
+	for c: Dictionary in restored.get_candidates():
+		if c["display_name"] == "Junior entusiasta":
+			junior_cand = c["id"]
+			break
+	if junior_cand != &"":
+		var third: StringName = restored.hire(junior_cand, &"desk_3")
+		_check(third != &"" and restored.get_employee_label(third) == "Junior entusiasta 3",
+			"third duplicate hire after v1.0.0 restore receives '3' (got '%s')" % restored.get_employee_label(third))
+
+
+func _test_eta_skips_employees_who_cannot_work() -> void:
+	var company: CompanyState = _new_company(100000)
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"startup_f0_front")
+	company.sync_workstations({&"desk_unit_0": &"startup_f0_front"})
+	var emp: StringName = company.hire(_candidate(company, &"junior"))
+	_check(company.assign_workstation(emp, &"desk_unit_0"), "setup: junior seated")
+	_check(company.change_tool(&"desk_unit_0", 1), "setup: tool tier I bought")
+	var project: StringName = _active_project()
+	_check(company.estimate_project_hours(emp, project) == -1.0 and company.format_project_eta(emp, project) == "ETA sin definir",
+		"an unpaid employee produces nothing, so it has no ETA (got '%s')" % company.format_project_eta(emp, project))
+	_check(company.deposit_pay(emp, int(_employee(company, emp)["salary"])), "setup: pay box funded")
+	_check(company.estimate_project_hours(emp, project) > 0.0,
+		"once paid the same employee gets a real ETA (got %.2f)" % company.estimate_project_hours(emp, project))
+
+
+func _test_done_project_eta_says_listo() -> void:
+	var company: CompanyState = _staffed_company(1)
+	var project: StringName = _active_project(10.0)
+	_check(company.format_project_eta(&"employee_1", project) != "Listo", "setup: a project with work left is not done")
+	_contracts.add_work(project, 10.0)
+	_check(company.estimate_project_days(&"employee_1", project) == 0, "a project with no work left needs 0 days")
+	_check(company.format_project_eta(&"employee_1", project) == "Listo",
+		"a project with no work left reads 'Listo', never '0 días' (got '%s')" % company.format_project_eta(&"employee_1", project))
+
+
+## Legacy v1.0.0 saves can hold the same name twice, even next to a stored "Name 2".
+func _test_legacy_duplicate_labels_never_collide() -> void:
+	var source: CompanyState = _staffed_company(1)
+	var template: Dictionary = source.to_save()["employees"][&"employee_1"].duplicate(true)
+	template.erase("archetype_id")
+	template.erase("project_hours")
+	var employees: Dictionary = {}
+	var stations: Dictionary = {}
+	var names: Array[String] = ["Ana", "Ana", "Ana 2"]
+	for index in names.size():
+		var record: Dictionary = template.duplicate(true)
+		record["name"] = names[index]
+		record["station"] = StringName("desk_%d" % (index + 1))
+		employees[StringName("employee_%d" % (index + 1))] = record
+		stations[record["station"]] = {"room": OFFICE, "tier": 1, "renewal_day": 6, "player": false}
+	var restored: CompanyState = _new_company(100000, &"startup")
+	_check(restored.from_save({"day": 2, "stations": stations, "employees": employees, "hired_today": [], "next_employee": 4,
+		"tool_purchases": 0, "negative_days": 0}), "setup: legacy snapshot with Ana, Ana, Ana 2 loads")
+	var labels: Array[String] = []
+	for entry: Dictionary in restored.get_employees():
+		labels.append(entry["display_name"])
+	_check(labels == ["Ana", "Ana 3", "Ana 2"], "only the duplicate gets a suffix and it skips a stored 'Ana 2' (got %s)" % [labels])
+	_check(not restored.to_save()["employees"][&"employee_2"].has("label"), "the label is never saved")
 
 
 func _test_save_round_trip() -> void:
