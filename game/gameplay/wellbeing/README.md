@@ -59,7 +59,7 @@ bars, buff and psychosis.
 | Psychosis | | as above, plus a decoy zone | | `-2`, replaces the sleep `-1` |
 | Buff | `x2.0` | whole bar (floor `1.0`), stress and sleep rows ignored, no decoy | `x1.3` (slower) | `+3` |
 
-The zone floor is `0.08`, or `1.0` (the whole bar) during the buff, and the zone never exceeds
+The zone floor is `0.05` (BAL-D2; the ramp holds its own 12 % floor before these rows apply), or `1.0` (the whole bar) during the buff, and the zone never exceeds
 the bar. A phrase never lasts less than `3` seconds: `apply_phrase_seconds()`
 floors the total of the base, the communication bonus and the state delta.
 

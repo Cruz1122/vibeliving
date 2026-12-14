@@ -41,8 +41,10 @@ const ROWS: Array[Dictionary] = [
 	{"slot": &"buff_phrase", "source": SOURCE_BUFF, "at_least": 1.0, "effect": Effect.PHRASE, "value": 3.0},
 ]
 
-## The zone never drops below these shares of the bar, nor exceeds the bar.
-const ZONE_FLOOR: float = 0.08
+## The zone never drops below these shares of the bar, nor exceeds the bar. The
+## ramp holds its own, wider floor (`min_zone_ratio`); this one only bounds the
+## wellbeing penalties applied on top of it.
+const ZONE_FLOOR: float = 0.05
 ## The buff paints the zone over the whole bar: every press in it is a hit.
 const BUFF_ZONE_FLOOR: float = 1.0
 const ZONE_CEILING: float = 1.0

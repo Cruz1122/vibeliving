@@ -120,12 +120,14 @@ func get_station_id() -> StringName:
 	return _station_id
 
 
-## Current effective zone width as a ratio of the bar: the ramp with the state
-## modifiers and their floor applied, never wider than the bar.
+## Current effective zone width as a ratio of the bar: the ramp (already held at
+## `min_zone_ratio`) times the state modifiers, never below the modifiers' own
+## floor nor wider than the bar. The wellbeing penalty comes after the ramp
+## floor, so stress and sleep still narrow a zone the ramp has spent.
 func get_effective_zone_ratio() -> float:
 	if not _is_configured:
 		return BAR_MIN
-	return maxf(_modifiers.apply_zone(_zone_ratio), float(_config["min_zone_ratio"]))
+	return _modifiers.apply_zone(_zone_ratio)
 
 
 ## Seconds the indicator takes to cross the bar once: the ramp of this session
@@ -329,8 +331,11 @@ func _reset_ramp() -> void:
 
 
 ## One hit: the bar sweeps faster and the zone narrows, both clamped by the
-## injected floors. The ramp is session state, never presentation state.
+## injected floors. The ramp is session state, never presentation state. A contract
+## listed in `flat_contract_ids` (the introduction) never ramps.
 func _ramp_up() -> void:
+	if _config.get("flat_contract_ids", []).has(_contract_id):
+		return
 	_crossing_seconds = maxf(
 		float(_config["min_crossing_seconds"]),
 		_crossing_seconds * float(_config["speed_factor"])
@@ -450,6 +455,9 @@ func _validate_config() -> bool:
 		return false
 	if not (_config["team_factors"] is Dictionary) or _config["team_factors"].is_empty():
 		push_warning("%s: team_factors must be a non-empty dictionary" % WARNING_PREFIX)
+		return false
+	if _config.has("flat_contract_ids") and not (_config["flat_contract_ids"] is Array):
+		push_warning("%s: flat_contract_ids must be an array" % WARNING_PREFIX)
 		return false
 	if _config.has("zone_jump_distance") \
 			and (float(_config["zone_jump_distance"]) < 0.0 or float(_config["zone_jump_distance"]) >= 1.0):
