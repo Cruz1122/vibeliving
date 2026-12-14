@@ -80,6 +80,7 @@ const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn"
 const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
+const FurnitureFeedback := preload("res://game/app/session/furniture_feedback.gd")
 const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
@@ -645,8 +646,7 @@ func _process(delta: float) -> void:
 				_furniture_hint.text = "%s · Colocar   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
 					% [_furniture_place_glyph, _furniture_left_glyph, _furniture_right_glyph]
 			else:
-				var restriction := "Busca un espacio libre" if _furniture_placement.inside_furnishing_area \
-					else "Coloca solo dentro de Freelancer, Startup o Enterprise"
+				var restriction := FurnitureFeedback.placement_hint(_furniture_placement.reason)
 				_furniture_hint.text = "%s   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
@@ -710,7 +710,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		elif event.is_action_released(&"assign") and _office_hold_unit != 0:
+			# A tap shorter than the assign hold is the use_item press it shares F with (A04-014).
 			_cancel_office_hold()
+			_use_selected_item(true)
+			_use_selected_item(false)
 			get_viewport().set_input_as_handled()
 			return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
@@ -1820,16 +1823,26 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 			text = "Mantén %s · Asignar empleado" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
 		else:
 			text = ""
+		text = _with_store_hint(text)
 		hud.clear_reticle_focus()
 	else:
 		if _focused_office_desk() != 0:
 			text = "%s  |  Mantén %s · Asignar empleado" % [text, action_glyph_on(&"assign", InputBindings.KEYBOARD)]
+		text = _with_store_hint(text)
 		hud.set_reticle_focus(text)
 	_focus_id = id
 	_focus_text = text
 	_focus_price = _player.get_focused_prompt_price()
 	_refresh_focus_prompt()
 	_prompt.visible = _view == View.WORLD and not text.is_empty()
+
+
+## Placed furniture that holding interact stores says so in its prompt (A04-004).
+func _with_store_hint(text: String) -> String:
+	var target: WorldInteractable = _player.get_focused_interactable()
+	if target == null or not target.has_meta(&"hold_seconds") or not target.has_meta(&"furniture_unit"):
+		return text
+	return FurnitureFeedback.with_store_hint(text, action_glyph(&"interact"))
 
 
 func _refresh_focus_prompt() -> void:
@@ -1928,6 +1941,7 @@ func _mount_furnishing() -> void:
 	_world.add_child(_furniture_placement)
 	_furniture_placement.setup(_world, _player, _player_camera)
 	_furniture_placement.confirmed.connect(_confirm_furniture)
+	_furniture_placement.rejected.connect(func(_reason: StringName) -> void: _audio.play_cue(&"ui_error"))
 	_furniture_hint = _mount(PROMPT) as Label
 	_furniture_hint.offset_top += 36
 	_furniture_hint.offset_bottom += 36
@@ -2176,6 +2190,7 @@ func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> voi
 ## Shop displays are never tagged.
 func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var is_meeting_table := _inventory.item_product(unit) == &"mesa_reuniones"
+	var storable := FurnitureFeedback.can_hold_to_store(_inventory.item_product(unit))
 	var table: bool = is_meeting_table and _world.has_method(&"office_room_at") \
 		and _world.office_room_at(model.global_position + Vector3.UP * 0.18) != &""
 	var pickup_id := &"daily_table" if table else &"pickup"
@@ -2185,7 +2200,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
-		target.set_meta(&"hold_seconds", 0.8)
+		if storable:
+			target.set_meta(&"hold_seconds", FurnitureFeedback.HOLD_STORE_SECONDS)
 		if is_meeting_table:
 			target.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 		tagged += 1
@@ -2200,7 +2216,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		pickup.collision_mask = 0
 		pickup.monitoring = false
 		pickup.set_meta(&"furniture_unit", unit)
-		pickup.set_meta(&"hold_seconds", 0.8)
+		if storable:
+			pickup.set_meta(&"hold_seconds", FurnitureFeedback.HOLD_STORE_SECONDS)
 		if is_meeting_table:
 			pickup.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 		body.add_child(pickup)
@@ -2208,7 +2225,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), pickup_id,
 			pickup_prompt, Vector3(0.2, 0.2, 0.2))
 		pickup.set_meta(&"furniture_unit", unit)
-		pickup.set_meta(&"hold_seconds", 0.8)
+		if storable:
+			pickup.set_meta(&"hold_seconds", FurnitureFeedback.HOLD_STORE_SECONDS)
 		if is_meeting_table:
 			pickup.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 
@@ -2385,6 +2403,9 @@ func _advance_client_visit() -> void:
 	if change == "walking":
 		_listen_for_client()
 	elif change == "leave" and not _client_meeting_open:
+		var scope_request := _client_visits.scope_request_id
+		if scope_request != &"":
+			scope_changes.cancel_negotiation(scope_request)
 		_send_client_away()
 
 
