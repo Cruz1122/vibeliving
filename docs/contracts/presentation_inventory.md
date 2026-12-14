@@ -4,6 +4,8 @@ New furniture placements must fit entirely inside the Freelancer home, Startup o
 
 The preview's clearance check ignores characters (the player and any NPC `CharacterBody3D`); walls, solid props and other furniture still block it, and the support probes sample the floor under the model's real footprint (its AABB centre), not its node origin.
 
+A chair preview (`silla`, `silla_gaming`) within 1.5 m of a table (`mesa_reuniones`, `escritorio`) on the same floor turns to face that table's closest edge; the player's quarter turns apply on top. Far from any table it keeps the player's view yaw.
+
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (the in-game inventory, `game/app/session/session_flow.gd`). State sources, always through R1: R2 (`@joseDanielRestrepoOrozco`) inventory and counts; R3 (`@juanDiegoR63`) item models.**
