@@ -2592,10 +2592,16 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 	return model
 
 
-func _batch_placed_furniture(model: Node3D) -> void:
-	if not is_instance_valid(model) or not model.is_inside_tree() or model.is_queued_for_deletion():
+## Runs deferred, so the furniture may already be stored or replaced and freed. The
+## argument stays a Variant: a typed Node3D parameter rejects a freed object before
+## the validity check below can run.
+func _batch_placed_furniture(model: Variant) -> void:
+	if not is_instance_valid(model):
 		return
-	StaticMeshBatcher.batch(model, {
+	var furniture := model as Node3D
+	if furniture == null or not furniture.is_inside_tree() or furniture.is_queued_for_deletion():
+		return
+	StaticMeshBatcher.batch(furniture, {
 		"cell_size": FURNITURE_BATCH_CELL_SIZE,
 		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
 		"ignore_hidden_ancestors": true,
