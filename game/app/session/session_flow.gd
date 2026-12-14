@@ -85,7 +85,6 @@ const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
 const FurnitureFeedback := preload("res://game/app/session/furniture_feedback.gd")
-const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 # «Crea tu personaje» (R4): a new game picks the protagonist's sex and hair before S01.
@@ -2332,7 +2331,7 @@ func _inventory_entry(id: StringName, title: String, description: String, count:
 		placeable: bool, product: StringName = id) -> Dictionary:
 	return {"id": id, "display_name": title, "description": description, "count": count,
 		"placeable": placeable and count > 0, "model": _product_model(product),
-		"icon_kind": _product_icon(product)}
+		"stand_flat": product == &"papas"}
 
 
 func _product_description(product: StringName) -> String:
@@ -2346,37 +2345,31 @@ func _product_description(product: StringName) -> String:
 
 
 func _product_model(product: StringName) -> Resource:
-	var file := ""
-	if product == &"phone" or String(product).begins_with("celular_nivel_"):
-		file = "phone_tier1.glb"
-	elif product == &"vaper" or String(product).begins_with("vaper_nivel_"):
-		file = "vape_tier1.glb"
-	else:
-		match product:
-			&"papas":
-				file = "potato_chips.glb"
-			&"speedmin":
-				file = "speedmin.glb"
-			&"wastestation":
-				file = "waste_station.glb"
-	if not file.is_empty():
-		return load(PRODUCT_MODELS + file)
+	match product:
+		&"phone":
+			return SLOT_MODELS.get(_physical_phone_item, SLOT_MODELS[&"phone_tier1"])
+		&"celular_nivel_2":
+			return SLOT_MODELS[&"phone_tier2"]
+		&"celular_nivel_3":
+			return SLOT_MODELS[&"phone_tier3"]
+		&"vaper":
+			var tier := _current_vaper_tier()
+			return SLOT_MODELS.get(StringName("vape_tier%d" % maxi(tier, 1)), SLOT_MODELS[&"vape_tier1"])
+		&"vaper_nivel_1":
+			return SLOT_MODELS[&"vape_tier1"]
+		&"vaper_nivel_2":
+			return SLOT_MODELS[&"vape_tier2"]
+		&"vaper_nivel_3":
+			return SLOT_MODELS[&"vape_tier3"]
+		&"papas":
+			return SLOT_MODELS[&"potato_chips"]
+		&"speedmin":
+			return SLOT_MODELS[&"speedmin"]
+		&"wastestation":
+			return load(PRODUCT_MODELS + "waste_station.glb")
 	if _world.has_method(&"furniture_model"):
 		return _world.furniture_model(product)
 	return null
-
-
-func _product_icon(product: StringName) -> int:
-	if product == &"phone" or String(product).begins_with("celular_nivel_"):
-		return HudIcon.Kind.PHONE
-	if product == &"vaper" or String(product).begins_with("vaper_nivel_"):
-		return HudIcon.Kind.VAPER
-	match product:
-		&"papas":
-			return HudIcon.Kind.PAPAS
-		&"speedmin":
-			return HudIcon.Kind.SPEEDMIN
-	return -1
 
 
 func _assign_quick_item(index: int, product: StringName) -> void:
@@ -3736,24 +3729,16 @@ func _refresh_quick_inventory() -> void:
 		var product: StringName = items[index] if index < items.size() else &""
 		var count := _inventory.available_units(product).size()
 		var show_count := true
-		var icon := HudIcon.Kind.FURNITURE
 		match product:
 			&"":
-				icon = HudIcon.Kind.EMPTY
 				show_count = false
-			&"papas":
-				icon = HudIcon.Kind.PAPAS
-			&"speedmin":
-				icon = HudIcon.Kind.SPEEDMIN
 			&"phone", &"celular_nivel_2", &"celular_nivel_3":
-				icon = HudIcon.Kind.PHONE
 				count = 1 if product == &"phone" else count
 				show_count = false
 			&"vaper", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
-				icon = HudIcon.Kind.VAPER
 				count = vapers if product == &"vaper" else count
 				show_count = false
-		hud.configure_quick_slot(slots[index], _quick_item_name(product), icon, show_count)
+		hud.configure_quick_slot(slots[index], _quick_item_name(product), show_count, product == &"papas")
 		hud.set_quick_slot_count(slots[index], count)
 	_refresh_slot_previews()
 
@@ -3847,7 +3832,7 @@ func _process_item_wheel(delta: float) -> void:
 		return
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
-	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	hud.open_item_wheel(options, _wheel_current(_wheel_slot))
 	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
@@ -3879,14 +3864,20 @@ func _wheel_options(slot: StringName) -> Array:
 	if _slot_kind(slot) == &"vaper":
 		for tier in _owned_vaper_tiers():
 			var id := StringName("vape_tier%d" % tier)
-			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": SLOT_MODELS.get(id)})
+			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": _wheel_model(id, &"vape_tier1")})
 	elif _slot_kind(slot) == &"phone":
 		for tier: PhoneTierData in _phone_tiers:
 			if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
 				for feature: String in tier.unlocked_features:
 					if feature.begins_with("phone_tier"):
-						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": SLOT_MODELS.get(StringName(feature))})
+						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": _wheel_model(StringName(feature), &"phone_tier1")})
 	return options
+
+
+## Model of a wheel cell: the variant's own, else the base model of its kind, so a tier
+## missing from [constant SLOT_MODELS] never draws an empty cell.
+func _wheel_model(id: StringName, fallback: StringName) -> Resource:
+	return SLOT_MODELS.get(id, SLOT_MODELS[fallback])
 
 
 func _wheel_current(slot: StringName) -> StringName:
@@ -3900,16 +3891,31 @@ func is_item_wheel_open() -> bool:
 	return not _wheel_slot.is_empty()
 
 
-## Each slot spins the model of what it holds; an empty slot keeps its drawn icon.
+## Each slot spins the 3D model of what it holds; an empty or unowned slot draws nothing.
 func _refresh_slot_previews() -> void:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var items := _inventory.quick_items()
 	for index in slots.size():
 		var product: StringName = items[index] if index < items.size() else &""
-		var model: Resource = _product_model(product) if _is_placeable(product) \
-				else SLOT_MODELS.get(_product_item(product))
+		var model: Resource = _slot_preview_model(product)
 		if hud.get_slot_preview(slots[index]) != model:
 			hud.set_slot_preview(slots[index], model)
+
+
+func _slot_preview_model(product: StringName) -> Resource:
+	if product == &"":
+		return null
+	if _is_placeable(product):
+		return _product_model(product) if not _inventory.available_units(product).is_empty() else null
+	match product:
+		&"phone":
+			return _product_model(&"phone")
+		&"vaper":
+			return _product_model(&"vaper") if _current_vaper_tier() > 0 else null
+		&"celular_nivel_2", &"celular_nivel_3", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3", \
+				&"papas", &"speedmin":
+			return _product_model(product) if _inventory.count_owned(product) > 0 else null
+	return _product_model(product) if not _inventory.available_units(product).is_empty() else null
 
 
 ## Product of a quick slot ("phone", "vaper", a tier or a consumable).

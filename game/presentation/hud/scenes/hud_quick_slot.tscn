@@ -1,7 +1,6 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_quick_slot.gd" id="1_slot"]
-[ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_icon.gd" id="2_icon"]
 [ext_resource type="Script" path="res://game/presentation/hud/scripts/hud_quick_shape.gd" id="3_shape"]
 [ext_resource type="Script" path="res://game/presentation/theme/scripts/key_cap.gd" id="4_key"]
 
@@ -22,11 +21,6 @@ offset_bottom = 100.0
 pivot_offset = Vector2(45, 45)
 mouse_filter = 2
 script = ExtResource("3_shape")
-
-[node name="Icon" type="Control" parent="Shape"]
-layout_mode = 0
-mouse_filter = 2
-script = ExtResource("2_icon")
 
 [node name="Preview" type="TextureRect" parent="Shape"]
 visible = false
