@@ -22,8 +22,7 @@ func _initialize() -> void:
 	var hud: Control = HudScene.instantiate()
 	holder.add_child(hud)
 	await process_frame
-	var slot: StringName = hud.get_quick_slot_ids()[0]
-	hud.open_item_wheel(slot, OPTIONS, &"berry")
+	hud.open_item_wheel(OPTIONS, &"berry")
 	var wheel: Control = hud.get_node("ItemWheel")
 	_check(hud.is_item_wheel_open() and wheel.get_option_count() == 4, "the wheel opens with one segment per option")
 	_check(hud.get_item_wheel_hovered() == &"berry", "the current option starts pointed")
@@ -46,7 +45,7 @@ func _initialize() -> void:
 		if cell.has_method(&"get_shape_node"):
 			_check(is_zero_approx(cell.get_shape_node().self_modulate.a), "the cells hide their own figure: the band is the only shape")
 			var content: Vector2 = cell.get_shape_node().get_content_rect().size
-			var icon: Control = cell.get_shape_node().get_node("Icon")
+			var icon: Control = cell.get_shape_node().get_node("Preview")
 			_check(is_equal_approx(icon.size.x, content.x * 1.2) and is_equal_approx(icon.size.y, content.y * 1.2),
 				"the wheel shows its content 1.2x bigger than the quick bar (%s vs %s)" % [icon.size, content])
 			break
