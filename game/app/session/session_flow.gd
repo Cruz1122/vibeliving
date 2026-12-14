@@ -257,6 +257,7 @@ var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
 var _daily_seats: Array[Node3D] = []
 var _daily_wait := 0.0
 var _pause_resume_view := View.WORLD
+var _pause_resume_scrolltok := false
 var _office_ready: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
@@ -1738,6 +1739,7 @@ func _quit_game() -> void:
 func _pause_game() -> void:
 	if _view != View.PAUSE:
 		_pause_resume_view = _view
+		_pause_resume_scrolltok = _view == View.PHONE and _scrolltok
 	_pause.set_can_load_game(session.save_service.can_continue())
 	_pause.show_main()
 	_set_view(View.PAUSE)
@@ -1766,9 +1768,22 @@ func _resume() -> void:
 	if _view != View.PAUSE:
 		return
 	var resume_view: View = _pause_resume_view if _pause_resume_view != View.PAUSE else View.WORLD
+	var resume_scrolltok := _pause_resume_scrolltok
 	_pause_resume_view = View.WORLD
+	_pause_resume_scrolltok = false
 	get_tree().paused = false
-	_set_view(resume_view)
+	match resume_view:
+		View.PHONE:
+			_open_phone()
+			if resume_scrolltok:
+				_set_scrolltok(true)
+		View.WASTE_STATION:
+			_open_waste_station()
+		View.CONSOLE_GESTURE:
+			_set_view(View.WORLD)
+			_on_interaction(&"wastestation", &"resume", null)
+		_:
+			_set_view(resume_view)
 
 
 func _open_phone() -> void:

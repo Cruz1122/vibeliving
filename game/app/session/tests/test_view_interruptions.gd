@@ -160,10 +160,7 @@ func _check_console_gesture_resume(flow: Node) -> void:
 		"resume reopens the WasteStation interaction instead of leaving a dead gesture view")
 	_check(flow._viewmodel.get_equipped_item() == &"waste_station_controller",
 		"resume equips the controller for the restarted gesture")
-	for _frame in 180:
-		if flow._view != flow.View.CONSOLE_GESTURE:
-			break
-		await process_frame
+	await create_timer(2.0).timeout
 	_check(flow._view == flow.View.WASTE_STATION, "the restarted gesture opens the WasteStation")
 	flow._set_view(flow.View.WORLD)
 
