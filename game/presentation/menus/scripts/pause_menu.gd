@@ -1,5 +1,5 @@
 extends Control
-## Pause menu, concept B (7/12): Continuar, Opciones, Controles, Título and Salir as
+## Pause menu, concept B (7/12): Continuar, Opciones, Título and Salir as
 ## the segments of one glass band (menu_ring.gd, weapon-wheel style) over the blurred
 ## game; the middle names the pointed entry. The concept's Guardar is
 ## left out on purpose: the game only saves when sleeping (no manual save, see
@@ -49,7 +49,6 @@ const HINTS: Array = [
 const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."
 
 var _motion_off: bool = false
-var _came_from_controls: bool = false
 var _open_tween: Tween
 var _can_load_game: bool = false
 
@@ -159,18 +158,9 @@ func _request_load_game() -> void:
 
 ## Opens the embedded options screen.
 func show_options() -> void:
-	_came_from_controls = false
 	_options.back_closes_page = false
 	_main.hide()
 	_options.show()
-
-
-## Opens the options straight on the controls page (remapping).
-func show_controls() -> void:
-	show_options()
-	_came_from_controls = true
-	_options.open_page(&"controls")
-	_options.back_closes_page = true
 
 
 ## True while the options screen is open.
