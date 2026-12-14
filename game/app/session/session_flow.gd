@@ -2202,7 +2202,7 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
-		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
+		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2", &"shop_barrio"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		if storable:
@@ -2321,6 +2321,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
+		&"shop_barrio":
+			_open_shop(&"barrio", "Tienda de barrio")
 		&"shop_product":
 			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
@@ -3207,7 +3209,7 @@ func _label_shop_displays() -> void:
 		return
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
-	for shop in [&"d2", &"ntronix"]:
+	for shop in [&"d2", &"ntronix", &"barrio"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
 			products[entry.id] = entry
 	for target: WorldInteractable in get_tree().get_nodes_in_group(&"playtest_shop_product"):

@@ -50,6 +50,8 @@ func _run() -> void:
 	_check(flow.company.get_employees().is_empty(), "nobody is hired yet")
 	for shop_id: StringName in SHOPS:
 		_check_vendor(flow._world, shop_id, SHOPS[shop_id])
+	_check_shop_counters(flow)
+	_check_barrio(flow)
 
 	app.free()
 	await process_frame
@@ -57,11 +59,44 @@ func _run() -> void:
 	if FileAccess.file_exists(_save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(_save_path))
 	if _failures == 0:
-		print("PASS test_shop_vendors: both shops are attended by their catalog vendor in a locked run.")
+		print("PASS test_shop_vendors: both shops are attended by their catalog vendor in a locked run, and the barrio sells papas at the D2 price.")
 		quit(0)
 		return
 	push_error("FAIL test_shop_vendors: %d checks failed" % _failures)
 	quit(1)
+
+
+## The three shops have a counter in the street and none is closed by the stage.
+func _check_shop_counters(flow: Node) -> void:
+	for shop_id: StringName in [&"shop_d2", &"shop_ntronix", &"shop_barrio"]:
+		var counter: WorldInteractable = null
+		for target: WorldInteractable in flow._world.find_children("*", "WorldInteractable", true, false):
+			if target.interactable_id == shop_id:
+				counter = target
+		_check(counter != null, "%s has a counter in the street" % shop_id)
+		if counter != null:
+			_check(counter.interaction_enabled, "%s is open" % shop_id)
+
+
+## WLD-015 / OQ-42 / GDD-D4: the tienda de barrio sells papas only, at the D2 price, in every stage.
+func _check_barrio(flow: Node) -> void:
+	for stage: StringName in [&"freelancer", &"startup", &"enterprise"]:
+		var barrio: Array[Dictionary] = flow._inventory.get_products(&"barrio", stage)
+		var d2_papas := {}
+		for entry: Dictionary in flow._inventory.get_products(&"d2", stage):
+			if entry["id"] == &"papas":
+				d2_papas = entry
+		_check(barrio.size() == 1 and barrio[0]["id"] == &"papas", "%s: the barrio lists papas and nothing else" % stage)
+		_check(not barrio.is_empty() and not d2_papas.is_empty() and barrio[0]["price"] == d2_papas["price"],
+			"%s: papas cost the D2 price in the barrio" % stage)
+		_check(not barrio.is_empty() and not barrio[0]["locked"], "%s: the barrio papas are not stage-locked" % stage)
+	flow.preview_all_shop_items = true  # skip the tutorial lock; the purchase rules are not under test here
+	flow.economy.credit(1000, &"test_funds")
+	var papas_before: int = flow.consumables.get_count(&"papas")
+	_check(flow._purchase_item(&"barrio", &"papas") == &"", "buying papas at the barrio succeeds")
+	_check(flow.consumables.get_count(&"papas") == papas_before + 1, "a barrio purchase adds one papas to the consumables")
+	_check(flow._purchase_item(&"barrio", &"speedmin") == &"unknown_item", "the barrio does not sell speedmin")
+	flow.preview_all_shop_items = false
 
 
 func _check_vendor(world: Node3D, shop_id: StringName, entry: Dictionary) -> void:
