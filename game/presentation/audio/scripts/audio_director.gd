@@ -183,8 +183,14 @@ func _poll_sawing() -> void:
 	if phase == "speak":
 		speak(speaker, str(node.call(&"get_subtitle_text")) if node.has_method(&"get_subtitle_text") else "", false)
 	elif phase == "feedback":
-		var answer: bool = speaker == AudioCatalog.PLAYER_SPEAKER and node.has_method(&"get_reaction_text")
-		speak(speaker, str(node.call(&"get_reaction_text")) if answer else "", false)
+		var text: String = ""
+		if speaker == AudioCatalog.PLAYER_SPEAKER and node.has_method(&"get_reaction_text"):
+			text = str(node.call(&"get_reaction_text"))
+		elif node.has_method(&"get_interlocutor_reaction_text"):
+			text = str(node.call(&"get_interlocutor_reaction_text"))
+		elif node.has_method(&"get_subtitle_text"):
+			text = str(node.call(&"get_subtitle_text"))
+		speak(speaker, text, false)
 
 
 # ---------------------------------------------------------------- sound effects

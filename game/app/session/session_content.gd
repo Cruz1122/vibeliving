@@ -96,7 +96,7 @@ func acquisition_lines(difficulty: int) -> Array[Dictionary]:
 	for phrase: AserradorPhraseData in PHRASES.phrases:
 		if phrase.meeting_subcontext != &"acquisition":
 			continue
-		var line := {"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt}
+		var line := {"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt, "failure_response": phrase.failure_response}
 		all_lines.append(line)
 		if band != null and _in_band(phrase, band):
 			band_lines.append(line)

@@ -97,6 +97,15 @@ func _validate_phrases() -> AserradorPhraseBankData:
 			"phrase vocabulary_level (%d) in %d..%d: %s"
 				% [phrase.vocabulary_level, MIN_VOCAB_LEVEL, MAX_VOCAB_LEVEL, phrase.id]
 		)
+		_check(
+			not phrase.blurt.strip_edges().is_empty(),
+			"phrase has non-empty contextual blurt (ASE-007 / T-530): %s" % phrase.id
+		)
+		var has_fail_resp: bool = "failure_response" in phrase and not str(phrase.get("failure_response")).strip_edges().is_empty()
+		_check(
+			has_fail_resp,
+			"phrase has non-empty team-written failure_response (ASE-010 / T-530): %s" % phrase.id
+		)
 
 	return bank
 

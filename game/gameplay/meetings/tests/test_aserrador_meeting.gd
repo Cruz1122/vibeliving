@@ -141,7 +141,7 @@ func _test_normal_meeting_applies_three_hits() -> void:
 	_check(meeting.get_seconds_per_phrase() == 8.0, "a normal meeting gives 8 seconds per phrase")
 	var lines: Array[Dictionary] = meeting.get_lines()
 	_check(lines.size() == 3, "the view receives one line per phrase")
-	_check(lines[0].has("speaker") and lines[0].has("text") and lines[0].has("word") and lines[0].has("blurt"), "every line carries the view fields")
+	_check(lines[0].has("speaker") and lines[0].has("text") and lines[0].has("word") and lines[0].has("blurt") and lines[0].has("failure_response"), "every line carries the view fields including failure_response")
 	_check(String(lines[0]["word"]) == "clave", "the line carries the bank keyword")
 
 	_check(meeting.resolve_phrase(0, true), "phrase 0 resolves a hit")
@@ -298,6 +298,10 @@ func _test_real_bank_feeds_normal_and_recovery_lines() -> void:
 	_check(normal.start(MEETING, CONTRACT, RulesScript.CONTEXT_ACQUISITION), "the approved bank feeds a normal meeting")
 	_check(normal.get_phrase_count() == 3, "the approved bank has enough acquisition phrases")
 	_check(normal.get_lines().size() == 3, "the normal meeting exposes 3 approved lines")
+	for i: int in normal.get_phrase_count():
+		var phrase: AserradorPhraseData = normal.get_phrase(i)
+		var expected_s: float = 10.0 if phrase.word_length > 8 else 8.0
+		_check(is_equal_approx(normal.get_phrase_seconds(i), expected_s), "normal phrase %d (%s, len %d) gets %.1f s" % [i, phrase.keyword, phrase.word_length, expected_s])
 
 	contracts.advance_day(3)
 	var recovery: AserradorMeeting = MeetingScript.new(contracts)

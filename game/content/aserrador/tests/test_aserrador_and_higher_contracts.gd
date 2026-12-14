@@ -212,6 +212,7 @@ func _validate_phrase_bank() -> void:
 			"phrase text omits trailing ellipsis (minigame appends it): %s" % phrase.id
 		)
 		_check(not phrase.blurt.strip_edges().is_empty(), "phrase has blurt: %s" % phrase.id)
+		_check(not phrase.failure_response.strip_edges().is_empty(), "phrase has failure_response: %s" % phrase.id)
 
 		_check(
 			phrase.vocabulary_level >= 1 and phrase.vocabulary_level <= 5,
@@ -285,11 +286,12 @@ func _validate_phrase_bank() -> void:
 		# Zero Colombian regional stereotypes check.
 		_check_no_regional_stereotypes(
 			"phrase %s" % phrase.id,
-			"%s %s %s %s %s %s" % [
+			"%s %s %s %s %s %s %s" % [
 				phrase.speaker,
 				phrase.text,
 				phrase.keyword,
 				phrase.blurt,
+				phrase.failure_response,
 				phrase.favorable_effect_label,
 				phrase.unfavorable_effect_label,
 			]

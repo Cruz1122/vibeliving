@@ -44,7 +44,7 @@ rules.get_result(&"recovery", 3) # partial
 ```gdscript
 var meeting := AserradorMeeting.new(contracts)
 meeting.start(&"meeting_1", contract_id, &"acquisition")
-meeting.get_lines()              # [{speaker, text, word, blurt}, ...] for R1
+meeting.get_lines()              # [{speaker, text, word, blurt, failure_response}, ...] for R1
 meeting.get_seconds_per_phrase() # 8.0
 meeting.resolve_phrase(0, true)  # one call per line, in any order
 meeting.close()                  # applies every consequence once

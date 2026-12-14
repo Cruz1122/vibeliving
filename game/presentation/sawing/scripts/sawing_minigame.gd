@@ -48,10 +48,6 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const StripScene = preload("res://game/presentation/sawing/sawing_strip.tscn")
 const CONTEXTS: Array[StringName] = [&"project_meeting", &"daily"]
 const ACCENTS: Dictionary[String, String] = {"á": "a", "é": "e", "í": "i", "ó": "o", "ú": "u", "ü": "u", "à": "a", "è": "e", "ì": "i", "ò": "o", "ù": "u"}
-## What the player says on a miss when the line brings no blurt: a word unrelated to
-## software that any Spanish speaker understands (no regional words, team feedback of
-## 1/12). Placeholder, not content. # PROVISIONAL (R5: blurts)
-const BLURTS: PackedStringArray = ["¿Pingüino?", "¡Paraguas!", "¿Trombón?", "¡Bufanda!", "¿Helicóptero?", "¡Jirafa!", "¿Cactus?", "¡Tostadora!"]
 ## Where letters may appear, as fractions of the screen. The bottom limit is set
 ## above the bubbles (see _letter_bottom). The top-left corner is kept free for the
 ## four-bar HUD. # PROVISIONAL (R5: letter layout)
@@ -110,8 +106,12 @@ const STRIP_REACTION_SHARE := 0.9
 ## Turns off the saw strokes, sawdust, letter fades and the typing-in of sentences.
 ## The log still shows hits (split) and misses (red blade, crack), without motion.
 @export var reduce_motion: bool = false
+## Number of successful phrases in a first-time negotiation after which the typing
+## prompt hides automatically (T-307 / A15-008).
+@export_range(1, 10, 1) var tutorial_hint_hits: int = 2
 
-var _player_can_leave: bool = true
+var _player_can_leave: bool = false
+var _first_time_hint: bool = false
 var _phase: Phase = Phase.IDLE
 var _phase_time: float = 0.0
 var _meeting_id: StringName = &""
@@ -180,6 +180,8 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 			"letters": _word_letters(word),
 			"display": _display_letters(word),
 			"blurt": String(line.get("blurt", "")).strip_edges(),
+			"failure_response": String(line.get("failure_response", "")).strip_edges(),
+			"seconds": maxf(float(line.get("seconds", 0.0)), 0.0),
 		})
 	if valid.is_empty():
 		push_warning("SawingMinigame.start_meeting: no valid lines; not started.")
@@ -212,10 +214,28 @@ func start_meeting(meeting_id: StringName, context: StringName, lines: Array,
 	_settle()
 
 
-## Controls whether ui_cancel lets the player leave the meeting (default true).
+## Controls whether ui_cancel lets the player leave the meeting (default false
+## per ASE-002 / GDD-D2; R1 enables it explicitly for meeting types that allow leaving).
 ## Even when false, ui_cancel is still consumed while a meeting runs.
 func set_player_can_leave(enabled: bool) -> void:
 	_player_can_leave = enabled
+
+
+func is_player_can_leave() -> bool:
+	return _player_can_leave
+
+
+## Enables or disables the first-time typing prompt ('Escribe la palabra que falta'
+## plus missing word length). Automatically hides after [member tutorial_hint_hits]
+## successful phrases in the meeting (T-307 / A15-008).
+func set_first_time_hint(enabled: bool) -> void:
+	_first_time_hint = enabled
+	if is_node_ready():
+		_refresh_ui()
+
+
+func is_first_time_hint_enabled() -> bool:
+	return _first_time_hint
 
 
 ## Stops the running meeting: meeting_cancelled(id, &"system"). No effect when idle.
@@ -232,8 +252,10 @@ func show_reaction(meeting_id: StringName, line_index: int, reaction_id: StringN
 		return
 	var caption: String = text.strip_edges()
 	if caption.is_empty():
+		if bool(_reaction.get("from_line", false)) and not String(_reaction.get("text", "")).is_empty():
+			return
 		caption = REACTION_CAPTIONS.get(reaction_id, "(Reacciona)")
-	_reaction = {"speaker": _lines[_index]["speaker"], "text": caption}
+	_reaction = {"speaker": _lines[_index]["speaker"], "text": caption, "from_line": false}
 	_refresh_ui()
 
 
@@ -331,15 +353,22 @@ func get_misses() -> int:
 	return _misses
 
 
-## Seconds allowed for each phrase of the running meeting (as received).
+## Seconds allowed for the active phrase: per-line "seconds" if supplied by R2/R1
+## (X-D4 length tier), otherwise the meeting's seconds_per_phrase.
 func get_word_seconds() -> float:
-	return _seconds_per_phrase if is_running() else 0.0
+	if not is_running():
+		return 0.0
+	if _index >= 0 and _index < _lines.size():
+		var line_seconds: float = float(_lines[_index].get("seconds", 0.0))
+		if line_seconds > 0.0:
+			return line_seconds
+	return _seconds_per_phrase
 
 
 ## Seconds left on the current phrase's clock (the full time until typing starts).
 func get_time_left() -> float:
 	if _phase == Phase.TYPING:
-		return maxf(_seconds_per_phrase - _phase_time, 0.0)
+		return maxf(get_word_seconds() - _phase_time, 0.0)
 	return get_word_seconds()
 
 
@@ -347,6 +376,12 @@ func get_time_left() -> float:
 ## answer is no longer shown on screen (minimal screen, 2/12); the 3D characters react.
 func get_reaction_text() -> String:
 	return _answer
+
+
+## Interlocutor's reaction subtitle for the current feedback pause (team-written
+## failure_response on a miss, or the text sent via show_reaction). Empty if none.
+func get_interlocutor_reaction_text() -> String:
+	return String(_reaction.get("text", "")) if _phase == Phase.FEEDBACK else ""
 
 
 ## Who says the player's answer ("Tú"). Data only, like get_reaction_text().
@@ -382,6 +417,15 @@ func get_active_speaker() -> String:
 ## Wood counter text and cut progress shown in the strip HUD (tests, R1 checks).
 func get_wood_text() -> String:
 	return _strip.get_wood_text()
+
+
+func is_wood_counter_visible() -> bool:
+	return _strip.is_wood_counter_visible()
+
+
+func get_typing_prompt_text() -> String:
+	var prompt: Label = _ui.get("prompt")
+	return prompt.text if prompt != null and prompt.visible else ""
 
 
 func get_cut_progress() -> float:
@@ -463,6 +507,8 @@ func _resolve(hit: bool) -> void:
 	var line: Dictionary = _lines[_index]
 	_answer = ("¡%s!" % String(line["word"]).capitalize()) if hit else _blurt(line)
 	_reaction = {}
+	if not hit and not String(line.get("failure_response", "")).is_empty():
+		_reaction = {"speaker": line["speaker"], "text": String(line["failure_response"]), "from_line": true}
 	_set_phase(Phase.FEEDBACK)
 	var id: StringName = _meeting_id
 	var index: int = _index
@@ -472,9 +518,11 @@ func _resolve(hit: bool) -> void:
 
 
 func _blurt(line: Dictionary) -> String:
-	if not String(line["blurt"]).is_empty():
-		return line["blurt"]
-	return BLURTS[(_stable_hash(String(_meeting_id)) + _index) % BLURTS.size()]
+	var blurt: String = String(line.get("blurt", "")).strip_edges()
+	if not blurt.is_empty():
+		return blurt
+	push_warning("SawingMinigame: line %d missing authored blurt (ASE-007)." % _index)
+	return "…"
 
 
 func _cancel(reason: StringName) -> void:
@@ -548,6 +596,12 @@ func _build() -> void:
 	dialogue.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	add_child(dialogue)
 	_ui["dialogue"] = dialogue
+
+	var prompt := _text_label(FONT_SMALL, Palette.TEXT_MUTED, true)
+	prompt.name = "TypingPrompt"
+	prompt.visible = false
+	dialogue.add_child(prompt)
+	_ui["prompt"] = prompt
 
 	_ui["speech"] = _bubble("SpeechBubble", Palette.PANEL, Palette.PANEL_BORDER, dialogue)
 	var speech: PanelContainer = _ui["speech"]
@@ -628,7 +682,9 @@ func _refresh_ui() -> void:
 	if running and _index < total:
 		target_len = String(_lines[_index]["target"]).length()
 	_cut = float(_typed) / target_len if target_len > 0 and _phase == Phase.TYPING else (1.0 if _phase == Phase.FEEDBACK and _last_hit else 0.0)
-	_strip.set_woods(_hits, total)   # total 0 (idle, no meeting yet) keeps the strip's goal
+	_strip.set_wood_counter_visible(running)
+	if running:
+		_strip.set_woods(_hits, total)
 	_strip.set_progress(_cut)
 	if _phase == Phase.FEEDBACK:
 		_strip.seek_reaction(_phase_time)
@@ -644,8 +700,13 @@ func _refresh_ui() -> void:
 	banner.text = ""
 	if dialogue.visible:
 		_refresh_subtitle()
+	var prompt: Label = _ui["prompt"]
+	var show_prompt: bool = _first_time_hint and _phase == Phase.TYPING and _hits < tutorial_hint_hits and target_len > 0
+	prompt.visible = show_prompt
+	prompt.text = "Escribe la palabra que falta (%d %s)" % [target_len, "letra" if target_len == 1 else "letras"] if show_prompt else ""
 	if timer.visible:
-		timer.value = clampf(get_time_left() / maxf(get_word_seconds(), 0.001), 0.0, 1.0)
+		var total_seconds: float = maxf(_phase_duration(), 0.001)
+		timer.value = clampf(get_time_left() / total_seconds, 0.0, 1.0)
 
 
 ## The subtitle shows the line being said: the sentence (completed with the typed
@@ -657,6 +718,9 @@ func _refresh_subtitle() -> void:
 	if _reaction_showing():
 		speaker = _reaction["speaker"]
 		bbcode = _bb(_reaction["text"])
+	elif _phase == Phase.FEEDBACK and not _last_hit and _phase_time < reaction_delay_seconds and not _answer.is_empty():
+		speaker = PLAYER_NAME
+		bbcode = _bb(_answer)
 	else:
 		var said: String = ""
 		var ending: String = "…"
