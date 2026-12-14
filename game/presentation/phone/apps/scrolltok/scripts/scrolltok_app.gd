@@ -58,6 +58,7 @@ var _clips: ClipView
 var _card: Control
 var _progress: ProgressBar
 var _start: Button
+var _notice: Label   # video mode: why the screen is empty while the feed is not running
 var _media: Array[VideoStream] = []
 var _media_bag: Array[VideoStream] = []
 var _media_history: Array[VideoStream] = []
@@ -156,6 +157,21 @@ func _ready() -> void:
 	_start.offset_bottom = 38
 	_start.pressed.connect(_on_start_pressed)
 	add_child(_start)
+	_notice = Label.new()
+	_notice.name = "UnavailableNotice"
+	_notice.text = "ScrollTok no carga ahora. Prueba de nuevo."
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_notice.offset_left = -160
+	_notice.offset_right = 160
+	_notice.offset_top = -140
+	_notice.offset_bottom = -52
+	_notice.add_theme_color_override(&"font_color", Color.WHITE)
+	_notice.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	add_child(_notice)
 	_refresh()
 
 
@@ -416,9 +432,13 @@ func _refresh() -> void:
 		_video.visible = live_media
 		_backdrop.color = Color.BLACK
 	_place_clip()
-	_start.visible = not _active and not is_instance_valid(_video)
+	# Video mode opens the feed by itself, so a stopped feed means the domain refused
+	# (outage event, feed stopped): say so and offer a retry instead of a black screen.
+	var video_mode := is_instance_valid(_video)
+	_start.visible = not _active
 	_start.disabled = _start_pending
-	_start.text = "Cargando…" if _start_pending else "Empezar a scrollear"
+	_start.text = "Cargando…" if _start_pending else ("Reintentar" if video_mode else "Empezar a scrollear")
+	_notice.visible = video_mode and not _active and not _start_pending
 	_progress.visible = _active and not live_media
 	_progress.value = 0.0 if reduce_motion else clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
 	focus_mode = Control.FOCUS_ALL if _active else Control.FOCUS_NONE

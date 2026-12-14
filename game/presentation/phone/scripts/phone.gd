@@ -342,6 +342,7 @@ func _style_shell() -> void:
 func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true,
 		from_player: bool = false, announce: bool = true) -> void:
 	var is_new: bool = not _messages.has(message_id)
+	var day_field := _day_field(_messages.get(message_id, {}))
 	if is_new:
 		_message_order.push_front(message_id)
 	_messages[message_id] = {
@@ -351,6 +352,7 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 		"from_player": from_player,
 		"seq": _next_seq() if is_new else _messages[message_id]["seq"],
 	}
+	_messages[message_id].merge(day_field)
 	_refresh_badges()
 	_sync_app()
 	if is_new and unread and not from_player and announce:
@@ -373,6 +375,7 @@ func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
 		"body": str(entry.get("body", "—")), "unread": bool(entry.get("unread", true)),
 		"from_player": false, "seq": _next_seq() if is_new else _messages[message_id]["seq"],
 	}
+	message.merge(_day_field(_messages.get(message_id, {})))
 	_messages[message_id] = message
 	while _staff_crews_order.size() > STAFF_CREWS_HISTORY_LIMIT:
 		var oldest: StringName = _staff_crews_order.pop_front()
@@ -415,6 +418,7 @@ func add_chat_message(message_id: StringName, client_name: String, body: String,
 
 func _add_chat(message_id: StringName, client_name: String, body: String, unread: bool, from_player: bool, request: bool, extra: Dictionary = {}) -> void:
 	var is_new: bool = not _chat_messages.has(message_id)
+	var day_field := _day_field(_chat_messages.get(message_id, {}))
 	if is_new:
 		_chat_order.push_front(message_id)
 	_chat_messages[message_id] = {
@@ -426,6 +430,7 @@ func _add_chat(message_id: StringName, client_name: String, body: String, unread
 		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
 	}
 	_chat_messages[message_id].merge(extra)
+	_chat_messages[message_id].merge(day_field)
 	_trim_chat_history()
 	if not from_player:
 		_end_outreach(_chat_messages[message_id]["sender"])
@@ -1804,6 +1809,13 @@ func _trim_chat_history() -> void:
 		_chat_messages.erase(oldest)
 		_reply_options.erase(oldest)
 		_reply_pending.erase(oldest)
+
+
+## `{"day": n}` for a message: the day it already carries, else the current one. Empty
+## while the day is unknown, so the apps show no day label (fallback none).
+func _day_field(old: Dictionary) -> Dictionary:
+	var day: int = old.get("day", _day)
+	return {"day": day} if day >= 0 else {}
 
 
 func _next_seq() -> int:
