@@ -206,6 +206,7 @@ var _sign_labels: Array[Label3D] = []
 var _bold: FontVariation
 var _models: Dictionary = {}  # String id -> PackedScene
 var _protagonist_look: Dictionary = DEFAULT_PROTAGONIST_LOOK.duplicate()
+var _warned_absent: Dictionary = {}  # String id -> true (one warning per missing mannequin)
 
 
 func _ready() -> void:
@@ -254,11 +255,13 @@ func stop() -> void:
 	set_process(false)
 
 
-## R3's models, id -> PackedScene (ids: MODEL_IDS; others are ignored). A
-## missing id falls back to primitives. Sets already built and not on screen
-## are dropped, so they are rebuilt with these models the next time they show.
+## R3's models, id -> PackedScene (ids: MODEL_IDS; others are ignored). Missing
+## prop ids fall back to primitives; people without an injected mannequin stay
+## hidden and are reported in get_absent_ids(). Sets already built and not on
+## screen are dropped, so they are rebuilt with these models next time they show.
 func set_model_library(models: Dictionary) -> void:
 	_models.clear()
+	_warned_absent.clear()
 	for key: Variant in models:
 		var id := String(key)
 		if (_model_ids().has(id) or RIG_IDS.has(id)) and models[key] is PackedScene:
@@ -268,6 +271,7 @@ func set_model_library(models: Dictionary) -> void:
 
 func set_avatar_factory(factory: Script) -> void:
 	_avatar_factory = factory
+	_warned_absent.clear()
 
 
 ## The protagonist's outfit on the modular rig: sex ("male"/"female"), top,
@@ -439,6 +443,20 @@ func get_rigged_actors() -> Array[Dictionary]:
 			var player: AnimationPlayer = actor["player"]
 			out.append({"id": actor["model_id"], "clip": player.current_animation if player else &"",
 				"seated": actor["seated"], "skeleton": actor["skeleton"], "root": actor["root"]})
+	return out
+
+
+## Ids of people in the set on screen whose mannequin was not injected
+## (their roots are hidden; people are never drawn with primitives).
+func get_absent_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	if _set_id == &"":
+		return out
+	for actor: Dictionary in _data[_set_id]["actors"]:
+		if actor.get("absent", false):
+			var id := String(actor["model_id"])
+			if not out.has(id):
+				out.append(id)
 	return out
 
 
@@ -1589,8 +1607,8 @@ func _pane_glow(box: AABB, color: Color, energy: float, inset: float = 0.0, pare
 
 # --- Rigged people (Rig_Humano, 20 bones) ------------------------------------------
 
-## A person of the set: R3's character `id` animated on its skeleton, or the
-## primitive figure with the same clothes when `id` was not injected.
+## A person of the set: R3's character `id` animated on its skeleton, or a
+## hidden absent actor (recorded in get_absent_ids()) when no mannequin was injected.
 func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false, extra: Dictionary = {}) -> Dictionary:
 	var look: Dictionary = (HERO_LOOK if id == "protagonist" else LOOKS.get(id, LOOKS["employee_m1"])).merged(extra, true)
 	var outfit := get_outfit(id)
@@ -1658,7 +1676,10 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 ## Stand-in for a person whose mannequin was not injected: an empty hidden node,
 ## so the set still builds. People are never drawn with primitives.
 func _absent(id: String, look: Dictionary, pos: Vector3, rot_y: float, mode: StringName, seated: bool) -> Dictionary:
-	push_error("Cinematic: no mannequin for '%s'; inject the avatar factory (set_protagonist_look) or the rig scenes (set_model_library)" % id)
+	if not _warned_absent.has(id):
+		_warned_absent[id] = true
+		if DisplayServer.get_name() != "headless":
+			push_warning("Cinematic: no mannequin for '%s'; inject the avatar factory (set_protagonist_look) or the rig scenes (set_model_library)" % id)
 	var root := _node(_into, pos, Vector3(0, rot_y, 0))
 	root.name = id.to_pascal_case()
 	root.visible = false
