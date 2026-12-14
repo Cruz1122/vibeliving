@@ -31,8 +31,8 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 | `finish(reason: StringName = REASON_LEFT) -> bool` | `true` when an active session stopped | Keeps the work and quality already applied. |
 | `is_active() -> bool` | session open | |
 | `get_contract_id() / get_station_id()` | `StringName` | Identify the running session. |
-| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()`: floor `0.08` (the whole bar, centered, in the buff), never wider than the bar. |
-| `get_crossing_seconds() -> float` | seconds one sweep takes now | The ramp, floored at `min_crossing_seconds`, times the state sweep multiplier (`x1.3` in the buff). |
+| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()` on the ramped zone (held at `min_zone_ratio`): floor `0.05` (the whole bar, centered, in the buff), never wider than the bar. |
+| `get_crossing_seconds() -> float` | seconds one sweep takes now | The ramp, floored at `min_crossing_seconds` (0.9 s in the shipped data), times the state sweep multiplier (`x1.3` in the buff). |
 | `get_zone_center() -> float` | center of the zone | Moved inward as needed, so the whole zone always fits in the bar. |
 | `get_zone_bounds() -> Vector2` | inclusive `[start, end]` on the bar | Always inside `[0.0, 1.0]`; use it to draw the zone. |
 | `set_zone_center(center: float) -> bool` | accepted | Rejects values outside the bar. |
@@ -69,7 +69,7 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
    again when a buff starts and when a session starts.
 5. **Ramp.** Every hit multiplies the sweep time by `speed_factor`, floored at
    `min_crossing_seconds`, and multiplies the working zone width by
-   `zone_shrink_factor`, floored at `min_zone_ratio`. The ramp is contract state:
+   `zone_shrink_factor`, floored at `min_zone_ratio` (12 % in the shipped data). A contract listed in the optional `flat_contract_ids` config key (the introduction) never ramps. The state modifiers multiply the ramped zone afterwards and floor the product at 5 % of the bar. The ramp is contract state:
    it survives misses, streak awards, leaving and returning to the computer, and
    only a different contract resets it.
 6. **Completion.** The hit that leaves the contract ready emits

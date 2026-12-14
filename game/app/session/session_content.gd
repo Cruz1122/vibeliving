@@ -116,14 +116,17 @@ func vibecoding_config() -> Dictionary:
 		factors[StringName(str(tool.tier))] = tool.work_factor
 	# OQ-18, OQ-26 and OQ-52. Values still provisional in the GDD catalog.
 	# The sweep starts at the approved 2 s and shortens on every hit; the zone
-	# narrows on every hit. Both ramps are session-long and clamp at their floor.
+	# narrows on every hit. Both ramps are session-long and clamp at their floor
+	# (0.9 s and 12 % of the bar, BAL-D2); wellbeing multiplies the zone after it.
 	return {
 		"zone_ratio": 0.20,
-		"min_zone_ratio": 0.08,
+		"min_zone_ratio": 0.12,
 		"base_crossing_seconds": 2.0,
 		"speed_factor": 0.88,
-		"min_crossing_seconds": 0.6,
+		"min_crossing_seconds": 0.9,
 		"zone_shrink_factor": 0.95,
+		# The introduction contract teaches the bar: no ramp (BAL-D2).
+		"flat_contract_ids": [INTRO.id],
 		"hit_work_units": 1.0,
 		"tool_factors": factors,
 		"team_factors": {1: LAPTOP.equipment_factor},

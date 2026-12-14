@@ -128,6 +128,9 @@ func _initialize() -> void:
 	_test_streak_award_keeps_the_ramp()
 	_test_ramp_persists_for_the_contract()
 	_test_base_zone_below_floor_never_widens()
+	_test_wellbeing_applies_after_the_ramp_floor()
+	_test_zone_never_drops_below_five_percent()
+	_test_flat_contract_keeps_the_base_ramp()
 
 	if _failures == 0:
 		print("PASS test_vibecoding_session")
@@ -483,7 +486,8 @@ func _test_state_modifiers_shape_the_zone() -> void:
 
 	var floored: VibecodingSession = _new_session({"zone_ratio": 0.05})
 	floored.set_state_modifiers(_state({&"stress": 0.95}))
-	_check(is_equal_approx(floored.get_effective_zone_ratio(), 0.08), "the zone never drops below 8 %")
+	# BAL-D2 supersedes the old 8 % floor on the product: the ramp holds 8 %, stress narrows it.
+	_check(is_equal_approx(floored.get_effective_zone_ratio(), 0.08 * 0.70), "a base zone below the ramp floor starts at the floor and stress narrows it")
 
 	_check(not session.set_state_modifiers(null), "a null snapshot is rejected")
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2 * 0.7 * 0.85), "a rejected snapshot keeps the previous one")
@@ -883,6 +887,54 @@ func _test_base_zone_below_floor_never_widens() -> void:
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "a base zone below the floor starts at the floor")
 	_check(session.attempt(0.5), "the first hit resolves")
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the first hit never widens the zone")
+
+
+## BAL-D2: the state modifiers apply after the ramp floor, so stress still bites
+## when the ramp is spent. The old rule floored the product and hid the penalty.
+func _test_wellbeing_applies_after_the_ramp_floor() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"zone_shrink_factor": 0.5})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	for hit: int in range(10):
+		_hit(session)
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the ramp reaches its floor of 8 %")
+	var calm_zone: float = session.get_effective_zone_ratio()
+	session.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), calm_zone * 0.70), "at the ramp floor, stress 0.95 gives a zone 0.70 x narrower")
+	session.set_state_modifiers(_state({&"stress": 0.70, &"sleep": 0.70}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), calm_zone * 0.85 * 0.90), "stress and sleep stack on top of the floor")
+	session.set_state_modifiers(_state({}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), calm_zone), "the zone returns to the floor when the bars calm down")
+
+
+func _test_zone_never_drops_below_five_percent() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"zone_ratio": 0.06, "min_zone_ratio": 0.06})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_state_modifiers(_state({&"stress": 0.95, &"sleep": 0.95}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.05), "a penalized zone never drops below 5 % of the bar")
+	var bounds: Vector2 = session.get_zone_bounds()
+	_check(is_equal_approx(bounds.y - bounds.x, 0.05), "the judged zone has the same 5 % width")
+
+
+## T-405: the introduction contract keeps its base sweep and zone for the whole contract.
+func _test_flat_contract_keeps_the_base_ramp() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"flat_contract_ids": [CONTRACT_ID]})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	for hit: int in range(10):
+		_hit(session)
+	_check(is_equal_approx(session.get_crossing_seconds(), 2.0), "the flat contract keeps the base sweep")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "the flat contract keeps the base zone")
+	session.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2 * 0.70), "the state modifiers still apply to a flat contract")
+
+	var other: VibecodingSession = _new_session({"flat_contract_ids": [CONTRACT_ID]})
+	other.start(CONTRACT_OTHER, STATION, StubContract.new(10000.0), TOOL_I, 1)
+	for hit: int in range(10):
+		_hit(other)
+	_check(other.get_crossing_seconds() < 2.0 and other.get_effective_zone_ratio() < 0.2, "any other contract ramps as before")
+	_check(not VibecodingSessionScript.new(_config_with("flat_contract_ids", "intro")).is_configured(), "flat_contract_ids must be an array")
 
 
 func _hit(session: VibecodingSession) -> bool:

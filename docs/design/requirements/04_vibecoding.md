@@ -79,7 +79,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, Tabla 18, Tabla 33
 - Description: High stress makes vibecoding harder. The game shrinks the effective zone or makes the indicator more demanding. The choice between the two and its magnitude are balance parameters.
 - Acceptance: At maximum stress the measured success window is smaller than at minimum stress.
-- Resolution [OQ-18](16_resolved_questions.md#oq-18-effect-of-stress-on-the-bar): Estrés of 70 or more narrows the zone to x0.85, and 90 or more to x0.7, with a floor of 8 % of the bar.
+- Resolution [OQ-18](16_resolved_questions.md#oq-18-effect-of-stress-on-the-bar): Estrés of 70 or more narrows the zone to x0.85, and 90 or more to x0.7, with a floor of 8 % of the bar. [BAL-D2, 2026-12-13]: the ramp floors are 0.9 s and 12 %, the penalty applies after the ramp floor, and the final zone floors at 5 % of the bar (see 19_state_modifiers.md section 3).
 
 ### VIB-011 Elucubración improves performance
 
