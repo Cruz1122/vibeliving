@@ -22,6 +22,7 @@ a parameter and client data is injected per contract.
 | `apply_quality_delta(contract_id, delta) -> bool` | `true` when quality changed | Active or ready only, clamped to 0..100. |
 | `apply_negotiated_change(contract_id, condition, delta) -> bool` | `true` when accepted | Active, ready or late. `condition`: `price` (lucas), `deadline` (hours, whole days), `work_units` or `quality`. Added work on a ready contract reopens it as active. |
 | `deliver(contract_id, economy) -> bool` | `true` when the price was credited | Only when `can_deliver` holds; pays by quality and lateness and updates esteem. |
+| `deliver_recovered(contract_id, economy, outcome) -> bool` | `true` when the outcome was applied | A late contract with no work left, resolved by a recovery meeting (CON-021, OQ-10). `perfect`: on-time payout and esteem. `partial`: full agreed price, esteem `esteem_late_penalty` (-8). `failed`: lost, pays 0, esteem `esteem_recovery_fail_penalty` (-15). |
 | `can_deliver(contract_id) -> bool` | `true` when deliverable | Ready or late, with no work left. |
 | `advance_day(current_day) -> int` | contracts flipped to late | The deadline day itself is still on time. |
 | `decline_offer(contract_id) -> bool` | `true` when declined | Offer only; closes it as cancelled with `esteem_decline_delta` (free, BUG-D3). |
@@ -55,7 +56,7 @@ Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
 `poor_quality_payout_ratio` (0.5), `graded_payout_floor_ratio` (0.7),
 `quality_tolerance` (25), `esteem_reward` (8),
 `esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
-`esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
+`esteem_late_penalty` (-8), `esteem_recovery_fail_penalty` (-15), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
 
 ## Client esteem (#123)
 

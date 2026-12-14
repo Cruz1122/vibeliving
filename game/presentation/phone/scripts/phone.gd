@@ -61,6 +61,9 @@ signal contract_reject_requested(offer_id: StringName)
 signal delivery_requested(contract_id: StringName)
 ## The player pressed "Cancelar" on a project and confirmed it. Same pending rule.
 signal contract_cancel_requested(contract_id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done. Same
+## pending rule; the domain schedules the recovery meeting and answers with a state.
+signal recovery_requested(contract_id: StringName)
 ## The player pressed "Contratar" on a candidate (#138). Only possible while a station
 ## is free. The candidate waits pending until [method remove_candidate] (hired) or a new
 ## [method show_candidate] for the same id (refused).
@@ -1236,6 +1239,8 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"delivery_requested", _on_contract_requested.bind(&"deliver"))
 	if _app_node.has_signal(&"cancel_requested"):
 		_app_node.connect(&"cancel_requested", _on_contract_requested.bind(&"cancel"))
+	if _app_node.has_signal(&"recovery_requested"):
+		_app_node.connect(&"recovery_requested", _on_contract_requested.bind(&"recover"))
 	if _app_node.has_signal(&"hire_requested"):
 		_app_node.connect(&"hire_requested", _on_hire_requested)
 		_app_node.connect(&"assign_requested", _on_employee_requested.bind(&"assign"))
@@ -1527,6 +1532,8 @@ func _on_contract_requested(contract_id: StringName, action: StringName) -> void
 	_sync_contracts()
 	if action == &"deliver":
 		delivery_requested.emit(contract_id)
+	elif action == &"recover":
+		recovery_requested.emit(contract_id)
 	else:
 		contract_cancel_requested.emit(contract_id)
 

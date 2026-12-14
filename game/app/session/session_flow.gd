@@ -362,7 +362,7 @@ func _ready() -> void:
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
-	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
+	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules, economy)
 	daily_meetings = DailyMeetings.new(contracts, company, SessionContent.PHRASES)
 	appointments = Appointments.new()
 	daily_meetings.meetings_generated.connect(_on_daily_meetings_generated)
@@ -471,6 +471,7 @@ func _ready() -> void:
 	_phone.contract_reject_requested.connect(_reject_contract)
 	_phone.contract_cancel_requested.connect(_cancel_contract)
 	_phone.delivery_requested.connect(_deliver_contract)
+	_phone.recovery_requested.connect(_on_recover_requested)
 	_phone.set_contract_locked(ContractsState.INTRO_CONTRACT_ID, true)
 	_phone.scrolltok_start_requested.connect(_set_scrolltok.bind(true))
 	_phone.scrolltok_stop_requested.connect(_set_scrolltok.bind(false))
@@ -2716,8 +2717,10 @@ func _open_client_visit(target: Node) -> void:
 				_client_meeting_open = _view == View.MEETING
 				return
 	_meeting_contract = project
+	var recovery := appointments.get_context(project) == Appointments.CONTEXT_RECOVERY
 	_client_meeting_open = _begin_sawing_meeting(
-		StringName("negotiation:%s" % project), project, AserradorRules.CONTEXT_ACQUISITION
+		StringName("recovery:%s" % project) if recovery else StringName("negotiation:%s" % project),
+		project, AserradorRules.CONTEXT_RECOVERY if recovery else AserradorRules.CONTEXT_ACQUISITION
 	)
 	if not _client_meeting_open:
 		appointments.retry(project)
@@ -4382,7 +4385,9 @@ func _on_day_changed(day: int) -> void:
 	_client_visits.on_day(day)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
-		contracts.mark_lost(lost_id)
+		# A missed recovery meeting leaves the project late; the player can ask again.
+		if appointments.get_context(lost_id) != Appointments.CONTEXT_RECOVERY:
+			contracts.mark_lost(lost_id)
 		_refresh_contract(lost_id, contracts.get_status(lost_id))
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
@@ -4645,6 +4650,16 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 			var tone := "Quedó." if result == AserradorRules.RESULT_PERFECT else "Pasó raspando, pero quedó."
 			body = "%s El proyecto arranca hoy. Tienes hasta el día %d. Ábrelo en el computador." % [tone, until]
 			flash = "%s: proyecto hasta el día %d. Ábrelo en el computador." % [client, until]
+	elif mode == AserradorRules.CONTEXT_RECOVERY:
+		if result == AserradorRules.RESULT_PERFECT:
+			body = "Salvado: cobras el precio completo y tu clientela confía más en ti."
+			flash = "%s: recuperación perfecta, cobro completo." % client
+		elif result == AserradorRules.RESULT_PARTIAL:
+			body = "Se salvó a medias: cobras el precio completo, pero perdiste 8 de confianza."
+			flash = "%s: cobro completo, -8 de confianza." % client
+		else:
+			body = "No se pudo salvar: el contrato se pierde y perdiste 15 de confianza."
+			flash = "%s: se perdió el contrato." % client
 	elif result == AserradorRules.RESULT_FAILED:
 		body = "Eso no salió. El encargo sigue como estaba. Revisa Mensajes."
 		flash = "La reunión no salió."
@@ -4694,6 +4709,34 @@ func _cancel_contract(id: StringName) -> void:
 func _deliver_contract(id: StringName) -> void:
 	contracts.deliver(id, economy)
 	_phone.set_contract_state(id, contracts.get_status(id))
+
+
+## The player chose to try to save a late project (CON-021): book the recovery
+## meeting and tell them the risk of each outcome. The contract stays late until
+## the meeting resolves it to delivered or lost.
+func _on_recover_requested(id: StringName) -> void:
+	if not _crews_available() \
+			or contracts.get_status(id) != ContractsState.STATUS_LATE \
+			or contracts.get_remaining_work(id) > 0.0:
+		_phone.set_contract_state(id, contracts.get_status(id))
+		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Para recuperar un atraso, termina el trabajo primero.")
+		return
+	if appointments.get_state(id) == Appointments.STATE_SCHEDULED \
+			and appointments.get_context(id) == Appointments.CONTEXT_RECOVERY:
+		_phone.set_contract_state(id, contracts.get_status(id))
+		_flash_prompt("Ya pediste la reunión de recuperación.")
+		return
+	var when := appointments.schedule_recovery(id, session.clock.get_day() + 1)
+	_phone.set_contract_state(id, contracts.get_status(id))
+	if when < 1:
+		return
+	var data := _content.get_contract(id)
+	var client := "El cliente" if data == null else _content.client_name(data.client_id)
+	_phone.add_chat_message(
+		StringName("recovery_booked:%s" % id), client,
+		"Intentemos salvarlo. Ganas la reunión y cobras el precio completo; sale a medias y cobras completo pero pierdes 8 de confianza; fracasa y se pierde el contrato y 15 de confianza. Nos vemos el día %d a las 9." % when
+	)
+	_flash_prompt("Reunión de recuperación el día %d a las 9." % when)
 
 
 func _refresh_contract(id: StringName, state: StringName) -> void:

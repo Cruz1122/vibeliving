@@ -13,6 +13,8 @@ signal accept_pressed(id: StringName)
 signal reject_pressed(id: StringName)
 ## The player pressed "Entregar" on a project that is ready.
 signal deliver_pressed(id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done.
+signal recover_pressed(id: StringName)
 ## The player pressed "Cancelar" and confirmed it.
 signal cancel_confirmed(id: StringName)
 
@@ -35,7 +37,7 @@ const STATE_TEXT: Dictionary[StringName, String] = {
 const STATE_ACTIONS: Dictionary[StringName, Array] = {
 	&"active": [&"cancel"],
 	&"ready": [&"cancel", &"deliver"],
-	&"late": [&"cancel", &"deliver"],
+	&"late": [&"cancel", &"deliver", &"recover"],
 }
 ## Chip behind each state; its text (light) names the state. Ready is the one actionable
 ## state, so it takes the action green.
@@ -69,6 +71,7 @@ var _confirm_box: VBoxContainer
 var _accept: Button
 var _reject: Button
 var _deliver: Button
+var _recover: Button
 var _cancel: Button
 var _keep: Button
 var _confirm: Button
@@ -129,7 +132,7 @@ func dismiss_confirmation() -> void:
 
 ## First button that can be pressed now, or null.
 func get_first_button() -> Button:
-	for button in [_accept, _deliver, _keep, _cancel, _reject]:
+	for button in [_accept, _deliver, _recover, _keep, _cancel, _reject]:
 		if button != null and button.is_visible_in_tree() and not button.disabled:
 			return button
 	return null
@@ -155,6 +158,8 @@ func _allows(action: StringName) -> bool:
 	if _kind == OFFER:
 		return action == &"accept" or action == &"reject"
 	if action == &"deliver" and get_state() == &"late" and not _work_complete():
+		return false
+	if action == &"recover" and (get_state() != &"late" or not _work_complete()):
 		return false
 	return STATE_ACTIONS.get(get_state(), []).has(action)
 
@@ -187,6 +192,10 @@ func _refresh_actions() -> void:
 	_deliver.text = "Enviando…" if pending == &"deliver" else ("Espera" if pending != &"" else "Entregar")
 	_cancel.text = "Enviando…" if pending == &"cancel" else ("Espera" if pending != &"" else "Cancelar")
 	_cancel.visible = not _entry.get("locked", false)
+	if _recover != null:
+		_recover.disabled = not _allows(&"recover")
+		_recover.text = "Espera" if pending != &"" else "Pedir recuperación"
+		_recover.visible = not _entry.get("locked", false)
 	_confirm_box.visible = _confirming
 	_actions_row.visible = not _confirming and STATE_ACTIONS.has(get_state())
 
@@ -305,8 +314,10 @@ func _build() -> void:
 		_accept.pressed.connect(func() -> void: _press(&"accept", accept_pressed))
 		return
 	_cancel = _button("Cancel", "Cancelar", true, _actions_row)
+	_recover = _button("Recover", "Pedir recuperación", true, _actions_row)
 	_deliver = _button("Deliver", "Entregar", false, _actions_row)
 	_cancel.pressed.connect(_on_cancel)
+	_recover.pressed.connect(func() -> void: _press(&"recover", recover_pressed))
 	_deliver.pressed.connect(func() -> void: _press(&"deliver", deliver_pressed))
 	_confirm_box = VBoxContainer.new()
 	_confirm_box.name = "ConfirmRow"

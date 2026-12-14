@@ -15,6 +15,8 @@ func _initialize() -> void:
 	_test_no_show_and_future()
 	_test_interrupted_meeting()
 	_test_negotiation_save_and_win_deadline()
+	_test_recovery_context_round_trips()
+	_test_recovery_rebooks_over_a_finished_appointment()
 	if _failures == 0:
 		print("PASS test_appointments")
 	else:
@@ -87,3 +89,43 @@ func _check(condition: bool, label: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FAIL: ", label)
+
+
+func _test_recovery_context_round_trips() -> void:
+	var board: Appointments = AppointmentsScript.new()
+	_check(board.schedule(&"a", 1, &"freelancer") == 2, "an acquisition appointment books")
+	_check(board.schedule_recovery(&"b", 3) == 3, "a recovery appointment books on the asked day")
+	_check(board.get_context(&"a") == AppointmentsScript.CONTEXT_ACQUISITION, "an acquisition appointment is tagged acquisition")
+	_check(board.get_context(&"b") == AppointmentsScript.CONTEXT_RECOVERY, "a recovery appointment is tagged recovery")
+
+	var restored: Appointments = AppointmentsScript.new()
+	_check(restored.from_save(board.to_save()), "a section with a context loads")
+	_check(restored.get_context(&"b") == AppointmentsScript.CONTEXT_RECOVERY, "the recovery context comes back")
+	_check(restored.get_context(&"a") == AppointmentsScript.CONTEXT_ACQUISITION, "the acquisition context comes back")
+
+	var legacy: Dictionary = {"appointments": [
+		{"contract_id": &"c", "day": 2, "state": &"scheduled", "next_phrase": 0, "hits": []},
+	]}
+	var legacy_board: Appointments = AppointmentsScript.new()
+	_check(legacy_board.from_save(legacy), "a v1.0.0-shaped row without a context loads")
+	_check(legacy_board.get_context(&"c") == AppointmentsScript.CONTEXT_ACQUISITION, "a legacy row defaults to acquisition")
+
+
+func _test_recovery_rebooks_over_a_finished_appointment() -> void:
+	var board: Appointments = AppointmentsScript.new()
+	board.schedule(&"worked", 1, &"freelancer")
+	board.begin(&"worked")
+	board.finish(&"worked")
+	_check(board.schedule_recovery(&"worked", 5) == 5, "a worked project books its recovery after the acquisition meeting")
+	_check(board.get_context(&"worked") == AppointmentsScript.CONTEXT_RECOVERY, "the rebooked appointment is a recovery")
+	_check(board.get_state(&"worked") == AppointmentsScript.STATE_SCHEDULED, "the rebooked appointment is scheduled")
+	_check(board.schedule_recovery(&"worked", 6) == -1, "a scheduled recovery cannot be booked twice")
+	board.begin(&"worked")
+	_check(board.schedule_recovery(&"worked", 6) == -1, "a running recovery cannot be booked again")
+
+	var missed: Appointments = AppointmentsScript.new()
+	missed.schedule_recovery(&"late", 3)
+	_check(missed.lose_expired(4) == [&"late"], "a recovery that was not attended is lost")
+	_check(missed.schedule_recovery(&"late", 6) == 6, "a missed recovery can be asked again")
+	_check(missed.due(6, AppointmentsScript.HOUR) == [&"late"], "the new recovery is due on its day")
+	_check(missed.schedule_recovery(&"", 6) == -1, "an empty id is refused")

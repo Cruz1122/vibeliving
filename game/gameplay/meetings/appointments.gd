@@ -11,6 +11,11 @@ const STATE_IN_PROGRESS: StringName = &"in_progress"
 const STATE_RESOLVED: StringName = &"resolved"
 const STATE_LOST: StringName = &"lost"
 const HOUR: int = 9
+## Appointment contexts: an acquisition meeting opens the project; a recovery
+## meeting resolves a late project (CON-021, OQ-10).
+const CONTEXT_ACQUISITION: StringName = &"acquisition"
+const CONTEXT_RECOVERY: StringName = &"recovery"
+const CONTEXTS: Array[StringName] = [CONTEXT_ACQUISITION, CONTEXT_RECOVERY]
 const CAPS: Dictionary = {
 	&"freelancer": 3,
 	&"startup": 3,
@@ -33,6 +38,30 @@ func schedule(contract_id: StringName, accept_day: int, stage: StringName) -> in
 		"state": STATE_SCHEDULED,
 		"next_phrase": 0,
 		"hits": [],
+		"context": CONTEXT_ACQUISITION,
+	}
+	_order.append(contract_id)
+	return day
+
+
+## Books a recovery meeting for a late project on [param day], without the
+## acquisition cap. A project that was already worked carries its resolved
+## acquisition appointment, and a recovery meeting that was missed is lost; both
+## give way to the new booking. Returns the booked day, or -1 for an empty id, a
+## past day or a contract whose appointment is still scheduled or running.
+func schedule_recovery(contract_id: StringName, day: int) -> int:
+	if contract_id == &"" or day < 1:
+		return -1
+	if _items.has(contract_id):
+		if get_state(contract_id) not in [STATE_RESOLVED, STATE_LOST]:
+			return -1
+		_order.erase(contract_id)
+	_items[contract_id] = {
+		"day": day,
+		"state": STATE_SCHEDULED,
+		"next_phrase": 0,
+		"hits": [],
+		"context": CONTEXT_RECOVERY,
 	}
 	_order.append(contract_id)
 	return day
@@ -46,6 +75,13 @@ func get_day(contract_id: StringName) -> int:
 func get_state(contract_id: StringName) -> StringName:
 	var item: Dictionary = _items.get(contract_id, {})
 	return item.get("state", &"")
+
+
+## Meeting context of the appointment: acquisition (the default, also for a
+## save written before recovery existed) or recovery.
+func get_context(contract_id: StringName) -> StringName:
+	var item: Dictionary = _items.get(contract_id, {})
+	return item.get("context", CONTEXT_ACQUISITION)
 
 
 ## Includes resolved and missed appointments: the offer was already accepted.
@@ -140,6 +176,7 @@ func to_save() -> Dictionary:
 			"state": item["state"],
 			"next_phrase": int(item["next_phrase"]),
 			"hits": item["hits"].duplicate(),
+			"context": item.get("context", CONTEXT_ACQUISITION),
 		})
 	return {"appointments": rows}
 
@@ -157,11 +194,17 @@ func from_save(data: Dictionary) -> bool:
 		var state: StringName = row.get("state", &"")
 		if contract_id == &"" or state not in [STATE_SCHEDULED, STATE_IN_PROGRESS, STATE_RESOLVED, STATE_LOST]:
 			return false
+		# A save written before recovery existed carries no context; it is an
+		# acquisition meeting.
+		var context: StringName = row.get("context", CONTEXT_ACQUISITION)
+		if context not in CONTEXTS:
+			return false
 		items[contract_id] = {
 			"day": int(row.get("day", -1)),
 			"state": state,
 			"next_phrase": int(row.get("next_phrase", 0)),
 			"hits": row.get("hits", []),
+			"context": context,
 		}
 		order.append(contract_id)
 	_items = items
