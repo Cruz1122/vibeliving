@@ -239,6 +239,7 @@ var _daily_staff: Dictionary[StringName, OfficeWorker] = {}
 var _daily_seats: Array[Node3D] = []
 var _daily_wait := 0.0
 var _office_ready: Dictionary = {}
+var _office_station_computers: Dictionary = {}
 var _office_markers: Dictionary = {}
 var _office_video: OfficeScrolltok
 var _active_computer_station: StringName = &"computer"
@@ -3913,11 +3914,14 @@ func _refresh_office_layout() -> void:
 		if is_instance_valid(computer) and is_instance_valid(chair):
 			OfficeLayout.face_chair(computer, chair)
 	_office_ready = {}
+	_office_station_computers = {}
 	for unit: int in _office_layout.desks:
 		var desk: Dictionary = _office_layout.desks[unit]
 		var stage := StringName(String(desk.room).get_slice("_", 0))
 		if desk.missing.is_empty() and progression.has_reached(stage):
-			_office_ready[_office_station_id(unit)] = desk.room
+			var station_id := _office_station_id(unit)
+			_office_ready[station_id] = desk.room
+			_office_station_computers[station_id] = _inventory.item_product(int(desk.computer))
 	var billing_mapping: Dictionary = {&"computer": OfficeBilling.PERSONAL_UNIT}
 	for station: StringName in _office_ready:
 		var unit := String(station).trim_prefix("desk_unit_").to_int()
@@ -3947,7 +3951,7 @@ func _enterprise_furniture_missing() -> String:
 
 func _sync_office_team() -> void:
 	_sync_office_banner()
-	company.sync_workstations(_office_ready)
+	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
@@ -4949,6 +4953,11 @@ func _project_progress(id: StringName) -> float:
 	return contracts.get_work_done(id) / total if total > 0.0 else 0.0
 
 
+func _active_computer_tier() -> int:
+	var product: StringName = _inventory.item_product(_active_computer_unit) if _active_computer_unit > 0 else &""
+	return CompanyState.computer_tier_for_product(product)
+
+
 func _open_computer(unit := 0, watch_only := false) -> void:
 	_active_computer_unit = unit
 	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
@@ -4979,7 +4988,7 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 		_current_project = active[0]
 		var data := _content.get_contract(_current_project)
 		_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), 1):
+		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
 			_sync_computer_zone()
 			_refresh_computer()
 			_computer.set_session_active(true)
@@ -4999,10 +5008,6 @@ func _on_attempt_requested(indicator_position: float, crossing_index: int) -> vo
 
 
 func _on_attempt_resolved(hit: bool, _work_added: float) -> void:
-	if hit and not _physical_doors.is_empty():
-		var tier := _office_billing.get_tool_tier(_active_computer_station, company.get_tool_tier(_active_computer_station))
-		if not events.is_ai_outage_active() and tier > CompanyState.BASE_TIER:
-			contracts.apply_quality_delta(_current_project, 0.08 * float(tier - CompanyState.BASE_TIER))
 	_refresh_computer()
 	_computer.show_attempt_result(hit)
 	_sync_computer_zone()
