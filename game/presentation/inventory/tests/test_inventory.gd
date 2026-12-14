@@ -187,6 +187,45 @@ func _test_hotbar_requests() -> void:
 	var before: int = requests.size()
 	inv.get_hotbar_slot(3).pressed.emit()
 	_check(requests.size() == before, "clicking with nothing selected asks nothing")
+	_check(inv.get_detail_description().contains("Elige un objeto") and inv.get_detail_description().contains("asignar"),
+		"clicking a hotbar slot with nothing selected explains how to assign (got '%s')" % inv.get_detail_description())
+	inv.set_items(_items())
+	_check(inv.get_selected_item() == &"", "refreshing items keeps an explicit empty selection")
+
+	# Real mouse drag shows a drag preview ghost following the cursor (A18-013 / Req 3).
+	inv.set_reduce_motion(true)
+	await process_frame
+	var drag_slot: Control = inv.get_slot(2)
+	var start_pos: Vector2 = drag_slot.get_global_rect().get_center()
+	var previews: Array[Node] = []
+	var on_added := func(node: Node) -> void:
+		if node is Control and node.get_parent() == inv:
+			previews.append(node)
+	node_added.connect(on_added)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = start_pos
+	press.global_position = start_pos
+	root.push_input(press, true)
+	await process_frame
+	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	drag.position = start_pos + Vector2(30, 0)
+	drag.global_position = start_pos + Vector2(30, 0)
+	drag.relative = Vector2(30, 0)
+	root.push_input(drag, true)
+	await process_frame
+	_check(root.gui_is_dragging() and not previews.is_empty(),
+		"dragging an occupied inventory slot creates a drag preview")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = start_pos + Vector2(30, 0)
+	release.global_position = start_pos + Vector2(30, 0)
+	root.push_input(release, true)
+	await process_frame
+	node_added.disconnect(on_added)
 	inv.free()
 
 
