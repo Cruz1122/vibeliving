@@ -1,6 +1,6 @@
 # Module contract: world_interaction
 
-- Status: **proposed**
+- Status: **approved**
 - Implementation owner: **R1 (`@Cruz1122`) for `game/core/interaction/` and `game/app/player/`; R3 (`@juanDiegoR63`) for `game/world/interactables/`**
 - Known consumers: **R3 (`game/world/interactables/`), R4 (`game/presentation/` HUD interaction prompt and diegetic views via R1), R2 (`game/gameplay/` domain systems via R1)**
 - Technical approval: **R1 (`@Cruz1122`) + R3 (`@juanDiegoR63`) + R4 (`@GuzGuz0208`) (with R2 `@joseDanielRestrepoOrozco` as downstream domain consumer)**
@@ -32,7 +32,9 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | `interactable_id` | `StringName` | R3 (configured per prop scene) | **Required** (non-empty) | `&""` | Stable semantic identifier of the world object (e.g., `&"computer"`, `&"phone"`, `&"bed"`, `&"door"`). |
 | `interaction_kind` | `StringName` | R3 (configured per prop scene) | Optional | `&"default"` | Optional interaction category tag (e.g., `&"workstation"`, `&"device"`, `&"sleep"`, `&"portal"`). |
 | `prompt_text` | `String` | R3 / R5 (provisional label) | Optional | `""` | Provisional human-readable action prompt displayed by R4's HUD when focused (e.g., `"Use computer"`, `"Sleep"`). Falls back to `String(interactable_id)` if empty. |
+| `prompt_price` | `int` | R3 / R1 | Optional | `0` | Optional price in lukas shown after the prompt text with the money icon; `0` shows none. |
 | `interaction_enabled` | `bool` | R3 (initial) / R1 (runtime toggle) | Optional | `true` | Whether the object can currently be focused and activated by the interaction raycast. |
+| `interaction_max_distance` (metadata) | `float` (`get_meta(&"interaction_max_distance")`) | R1 (`game/app/`) | Optional | `0.0` (uses `interaction_distance`) | Per-target reach override in meters (e.g., `8.0` for meeting tables and seated meeting clients). Only targets declaring this metadata receive extended reach; every other target uses `FpsController.interaction_distance`. |
 
 ### 2. Interactable public methods (`WorldInteractable`)
 
@@ -49,8 +51,11 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | Action / Event | Type | Owner | Required / Optional | Description |
 |---|---|---|---|---|
 | `move_forward`, `move_backward`, `move_left`, `move_right` | `InputEventAction` | R1 (`project.godot`) | **Required** | Horizontal movement plane input relative to controller yaw. |
+| `run` | `InputEventAction` | R1 (`project.godot`) | Optional | Sprints at `run_speed` while grounded and not moving backward. |
+| `jump` | `InputEventAction` | R1 (`project.godot`) | Optional | Starts a jump from the ground at `jump_speed` and emits `jumped`. |
 | `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. |
-| `interact` | `InputEventAction` | R1 (`project.godot`) | **Required** | Triggers `request_interaction(self)` on the currently focused `WorldInteractable`. |
+| `interact` | `InputEventAction` | R1 (`project.godot`) | **Required** | Triggers `request_interaction(self)` on the currently focused `WorldInteractable`, or starts a hold interaction when the target defines `hold_seconds > 0`. |
+| `use_item` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Uses or activates the currently equipped quick-slot item in `game/app/session/`. |
 | `open_phone`, `pause` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Shortcut intents routed by R1 to toggle R4 overlays and controller input state. |
 
 #### Controller configuration & runtime control (`FpsController`)
@@ -58,10 +63,23 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | Name / Method | Type | Owner | Required / Optional | Default (Provisional) | Description |
 |---|---|---|---|---|---|
 | `move_speed` | `float` (`@export`) | R1 / R5 | Optional | `4.5` (m/s) | Provisional horizontal walking speed until R5 specifies movement feel. |
-| `mouse_sensitivity` | `float` (`@export`) | R1 / R5 | Optional | `0.002` (rad/px) | Provisional mouse look sensitivity. |
-| `interaction_distance` | `float` (`@export`) | R1 / R5 | Optional | `2.5` (m) | Provisional raycast reach along the camera forward axis (`-Z`). |
+| `run_speed` | `float` (`@export`) | R1 / R5 | Optional | `7.0` (m/s) | Provisional sprint speed while `run` is held. |
+| `jump_speed` | `float` (`@export`) | R1 / R5 | Optional | `2.7` (m/s) | Provisional vertical jump impulse. |
+| `mouse_sensitivity` | `float` (`@export`) | R1 / R5 | Optional | `0.001` (rad/px) | Provisional mouse look sensitivity (`DEFAULT_MOUSE_SENSITIVITY`). |
+| `key_look_speed` | `float` (`@export`) | R1 / R5 | Optional | `2.0` (rad/s) | Provisional look speed for secondary `look_*` key actions. |
+| `max_pitch_degrees` | `float` (`@export`) | R1 / R5 | Optional | `85.0` (deg) | Pitch clamp above/below the horizon. |
+| `invert_look_y` | `bool` (`@export`) | R1 | Optional | `false` | Inverts vertical look when `true`. |
+| `interaction_distance` | `float` (`@export`) | R1 / R5 | Optional | `2.5` (m) | Default raycast reach along the camera forward axis (`-Z`). Targets without `interaction_max_distance` metadata must be within this distance; targets declaring `interaction_max_distance` (up to `MEETING_INTERACTION_DISTANCE = 8.0` m) use their per-target reach without changing `interaction_distance`. |
 | `input_enabled` | `bool` (`@export`) | R1 | Optional | `true` | Controls whether movement, camera look, and raycast interaction processing are active. |
 | `set_input_enabled(enabled: bool) -> void` | Method | R1 (`game/app/`) | **Required** | — | Enables or disables player locomotion/look and updates mouse capture mode (`MOUSE_MODE_CAPTURED` vs `MOUSE_MODE_VISIBLE`) when R4 modal UI opens or closes. |
+| `ignore_interaction(body: CollisionObject3D, ignored: bool) -> void` | Method | R1 (`game/app/`) | Optional | — | Adds or removes a persistent ray exception tracked by ObjectID/RID. |
+| `clear_interaction_exceptions() -> void` | Method | R1 (`game/app/`) | Optional | — | Removes every exception previously added via `ignore_interaction()` (even if a collider was freed) without removing the controller's own self exception. |
+| `get_interaction_exception_count() -> int` | Method | R1 / tests | Optional | — | Returns the number of currently tracked interaction exceptions. |
+| `sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, furniture: Node3D = null) -> void` / `stand_up() -> void` | Methods | R1 (`game/app/`) | Optional | — | Places the controller in a seated pose (with optional swivel chair pivot and furniture reference) or stands up. Also exposes `is_seated()`, `is_sitting_on(furniture)`, and `get_seated_furniture()`. |
+| `lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void` / `wake_up() -> void` / `set_sleeping(active: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Enters/exits bed sleep pose with look/movement disabled. Also exposes `is_lying()` and `is_sleeping()`. |
+| `look_at_world(world_point: Vector3) -> void` / `turn_to_world(world_point: Vector3, seconds := 0.55) -> void` | Methods | R1 (`game/app/`) | Optional | — | Aims yaw/pitch directly or eased via tween toward a world point. |
+| `set_field_of_view(degrees: float) -> void` / `set_run_fov_active(active: bool) -> void` / `set_invert_look_y(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Applies options FOV, sprint FOV multiplier state, and Y-axis look inversion. Read-only getters: `get_configured_field_of_view()`, `get_field_of_view()`, `is_run_fov_active()`, `get_head_pitch()`, `is_running()`. |
+| `try_interact() -> bool` / `has_interaction_focus() -> bool` / `get_focused_interactable() -> WorldInteractable` / `get_focused_prompt_price() -> int` / `reset_pose(spawn: Transform3D) -> void` | Methods | R1 (`game/app/`) | Optional | — | Focus queries, programmatic interaction trigger, and full pose reset. |
 
 ## Outputs, events, and signals
 
@@ -78,6 +96,9 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | `interactable_focused(interactable_id: StringName, interaction_kind: StringName, prompt_text: String)` | Emitted once when the interaction raycast transitions from no target (or a different target) to a valid `WorldInteractable` where `can_interact() == true`. | If switching directly from target `A` to target `B`, `interactable_unfocused(A)` is emitted strictly before `interactable_focused(B, ...)`. | R1 connects this to R4's HUD prompt display to show the interaction hint. |
 | `interactable_unfocused(interactable_id: StringName)` | Emitted once when the previously focused `WorldInteractable` leaves the raycast, becomes disabled (`can_interact() == false`), or `FpsController.set_input_enabled(false)` is called. | Always precedes any subsequent `interactable_focused` emission. | R1 connects this to R4's HUD prompt display to hide the interaction hint. |
 | `interaction_triggered(interactable_id: StringName, interaction_kind: StringName, target: Node)` | Emitted when `input_enabled == true`, the player presses `interact`, and the currently focused `WorldInteractable.request_interaction(self)` returns `true`. | Emitted immediately after `target`'s `interaction_requested(interactable_id, self)` signal finishes firing. | R1 connects this in `game/app/` to dispatch domain commands to R2 and/or open diegetic views in R4. |
+| `walked(distance: float)` | Emitted during grounded movement with horizontal distance traveled (m). | Per physics step while moving on supported ground. | R1 forwards to audio footstep cadence (`AudioDirector.notify_walked`) and mission tracking. |
+| `looked(amount: Vector2)` | Emitted when view rotation changes via mouse or keyboard look (radians, yaw + pitch). | Per non-zero view rotation. | R1 forwards to mission look-around objectives. |
+| `jumped` | Emitted when the player starts a jump from supported ground. | Once per jump impulse. | R1 / mission or audio consumers. |
 
 ### 3. Who connects the signals (Composition responsibility)
 
@@ -114,7 +135,7 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
    - Each R3 prop exports its `interactable_id`, `interaction_kind`, and provisional `prompt_text` in the inspector.
    - R1 connects `FpsController` signals (`interactable_focused`, `interactable_unfocused`, `interaction_triggered`) and any world prop signals in the composition root (`game/app/`).
 3. **Use:**
-   - During `_physics_process`, when `input_enabled == true`, `FpsController` updates movement and checks its `RayCast3D` collider for a `WorldInteractable` (either on the collider node itself or via a direct child/metadata reference defined by `WorldInteractable`), emitting focus/unfocus signals on state changes.
+   - During `_physics_process`, when `input_enabled == true`, `FpsController` updates movement and resolves the first enabled `WorldInteractable` along its `RayCast3D` within that target's allowed reach (`maxf(interaction_distance, interaction_max_distance)` when the metadata is positive, otherwise `interaction_distance`). Non-interactable colliders and disabled interactables are skipped via temporary ray exceptions for up to `MAX_INTERACTION_RECASTS` (`3`) re-casts and restored immediately after resolution. Focus/unfocus signals emit on state changes.
    - On `interact` action press, `FpsController` calls `request_interaction(self)` on the focused `WorldInteractable`, which emits `interaction_requested` followed by `FpsController.interaction_triggered`.
 4. **Release and reset:**
    - Calling `set_input_enabled(false)` immediately clears any active focus (emitting `interactable_unfocused` if a target was focused) and zeroes velocity input.
@@ -126,7 +147,7 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 |---|---|---|
 | `WorldInteractable` has an empty `interactable_id` (`&""`) | `push_warning()` on `_ready()` and `can_interact()` returns `false`; `request_interaction()` returns `false` and emits no signal. | `FpsController` ignores the object as non-interactable; R3 test scene catches the missing ID during verification. |
 | `request_interaction()` called while `interaction_enabled == false` | Returns `false` without emitting `interaction_requested`. | `FpsController` does not emit `interaction_triggered`. |
-| Raycast hits non-interactable geometry (walls, floor, static furniture) | Treated as no interactable target; if an interactable was previously focused, emits `interactable_unfocused(previous_id)`. | R4 HUD hides the interaction prompt. |
+| Raycast hits non-interactable geometry or a disabled interactable | Re-casts up to `MAX_INTERACTION_RECASTS` (`3`) times with temporary exceptions to find an enabled `WorldInteractable` within reach behind it; if none is found, clears focus and emits `interactable_unfocused(previous_id)`. | R4 HUD updates to the resolved target or hides the prompt. |
 | Headless execution in CI (`--headless`) | `FpsController` and `WorldInteractable` initialize, process simulated calls (`request_interaction`), and exit cleanly without requiring a physical mouse device or window focus. | Automated smoke and isolated scene tests pass in CI. |
 
 ## Acceptance tests
@@ -151,6 +172,7 @@ Attached to or extended by a `CollisionObject3D` (`StaticBody3D`, `Area3D`, or `
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-11-16 | Initial contract proposal for FPS controller and generic 3D world interaction (`#32`). | TBD (branch `docs/32-fps-controller-and-interaction-contract`) | Pending `@juanDiegoR63` (R3), `@GuzGuz0208` (R4) |
+| 2026-12-13 | Align contract with shipped API (`approved` status, `0.001` mouse sensitivity, run/jump/use_item, sit/bed/look/FOV APIs, bounded ray re-cast, per-target `interaction_max_distance`, and `clear_interaction_exceptions`). | `fix/t-119-interaction-ray-reach` | R1 (`@Cruz1122`) |
 
 ## Hold interactions
 
