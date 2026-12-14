@@ -11,6 +11,7 @@ is_intro = false
 title = "Dashboard corporativo total de Grupo Industrial Vértice"
 description = "Elena solicita el dashboard maestro para toda la junta directiva de Grupo Industrial Vértice: energía, producción, logística y márgenes consolidados en una sola pantalla digna de portada de revista empresarial."
 difficulty = 5
+expected_quality = 90.0
 base_price = 64000
 deadline_days = 8
 work_units = 4000

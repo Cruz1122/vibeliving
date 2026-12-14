@@ -80,6 +80,7 @@ const INVENTORY_UI := preload("res://game/presentation/inventory/inventory.tscn"
 const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
+const FurnitureFeedback := preload("res://game/app/session/furniture_feedback.gd")
 const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
@@ -154,6 +155,7 @@ var attributes := ProtagonistAttributes.new()
 var aserrador_rules := AserradorRules.new({"unlock_day": GameClock.FIRST_DAY})
 var aserrador_meeting: AserradorMeeting
 var events: UnexpectedEvents
+var _event_effects: EventEffects
 var daily_meetings: DailyMeetings
 var appointments: Appointments
 var scope_changes: ScopeChanges
@@ -360,6 +362,9 @@ func _ready() -> void:
 	_vibecoding.session_finished.connect(_on_work_finished)
 
 	events = UnexpectedEvents.new(EVENTS_CONFIG, session.clock, progression, company, contracts, RandomNumberGenerator.new())
+	# A load replaces this with the saved seed; a new game keeps the random one.
+	events.set_run_seed(randi() & 0x7FFFFFFF)
+	_event_effects = EventEffects.new(events, company, contracts)
 	events.event_started.connect(_on_event_started)
 	events.event_ended.connect(_on_event_ended)
 	aserrador_meeting = AserradorMeeting.new(contracts, SessionContent.PHRASES, aserrador_rules)
@@ -372,6 +377,7 @@ func _ready() -> void:
 	scope_changes.negotiation_requested.connect(_on_scope_negotiation_requested)
 	scope_changes.request_answered.connect(_on_scope_request_answered)
 	policies = EnterprisePolicies.new(company, contracts)
+	policies.set_difficulty_source(_contract_difficulty)
 	policies.policy_changed.connect(_on_policy_changed)
 
 	var continue_after_reload := _continue_after_reload
@@ -390,6 +396,7 @@ func _ready() -> void:
 		&"inventory": _inventory,
 		&"milestones": _milestones,
 		&"events": events,
+		&"event_effects": _event_effects,
 		&"aserrador": aserrador_rules,
 		&"meetings": daily_meetings,
 		&"appointments": appointments,
@@ -640,8 +647,7 @@ func _process(delta: float) -> void:
 				_furniture_hint.text = "%s · Colocar   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
 					% [_furniture_place_glyph, _furniture_left_glyph, _furniture_right_glyph]
 			else:
-				var restriction := "Busca un espacio libre" if _furniture_placement.inside_furnishing_area \
-					else "Coloca solo dentro de Freelancer, Startup o Enterprise"
+				var restriction := FurnitureFeedback.placement_hint(_furniture_placement.reason)
 				_furniture_hint.text = "%s   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
@@ -705,7 +711,10 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 		elif event.is_action_released(&"assign") and _office_hold_unit != 0:
+			# A tap shorter than the assign hold is the use_item press it shares F with (A04-014).
 			_cancel_office_hold()
+			_use_selected_item(true)
+			_use_selected_item(false)
 			get_viewport().set_input_as_handled()
 			return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
@@ -864,6 +873,7 @@ func _begin_play() -> void:
 		_sync_daily_meetings()
 		_sync_scope_changes()
 		_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
+		_event_effects.adopt_active_events()
 		for event_id: StringName in events.get_active_events():
 			hud.show_event_started(event_id, events.get_event_detail(event_id))
 		_complete_profile_scene()
@@ -1814,16 +1824,26 @@ func _on_focus(id: StringName, _kind: StringName, text: String) -> void:
 			text = "Mantén %s · Asignar empleado" % action_glyph_on(&"assign", InputBindings.KEYBOARD)
 		else:
 			text = ""
+		text = _with_store_hint(text)
 		hud.clear_reticle_focus()
 	else:
 		if _focused_office_desk() != 0:
 			text = "%s  |  Mantén %s · Asignar empleado" % [text, action_glyph_on(&"assign", InputBindings.KEYBOARD)]
+		text = _with_store_hint(text)
 		hud.set_reticle_focus(text)
 	_focus_id = id
 	_focus_text = text
 	_focus_price = _player.get_focused_prompt_price()
 	_refresh_focus_prompt()
 	_prompt.visible = _view == View.WORLD and not text.is_empty()
+
+
+## Placed furniture that holding interact stores says so in its prompt (A04-004).
+func _with_store_hint(text: String) -> String:
+	var target: WorldInteractable = _player.get_focused_interactable()
+	if target == null or not target.has_meta(&"hold_seconds") or not target.has_meta(&"furniture_unit"):
+		return text
+	return FurnitureFeedback.with_store_hint(text, action_glyph(&"interact"))
 
 
 func _refresh_focus_prompt() -> void:
@@ -1922,6 +1942,7 @@ func _mount_furnishing() -> void:
 	_world.add_child(_furniture_placement)
 	_furniture_placement.setup(_world, _player, _player_camera)
 	_furniture_placement.confirmed.connect(_confirm_furniture)
+	_furniture_placement.rejected.connect(func(_reason: StringName) -> void: _audio.play_cue(&"ui_error"))
 	_furniture_hint = _mount(PROMPT) as Label
 	_furniture_hint.offset_top += 36
 	_furniture_hint.offset_bottom += 36
@@ -2170,6 +2191,7 @@ func _on_hold_completed(_id: StringName, _kind: StringName, target: Node) -> voi
 ## Shop displays are never tagged.
 func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var is_meeting_table := _inventory.item_product(unit) == &"mesa_reuniones"
+	var storable := FurnitureFeedback.can_hold_to_store(_inventory.item_product(unit))
 	var table: bool = is_meeting_table and _world.has_method(&"office_room_at") \
 		and _world.office_room_at(model.global_position + Vector3.UP * 0.18) != &""
 	var pickup_id := &"daily_table" if table else &"pickup"
@@ -2179,7 +2201,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
-		target.set_meta(&"hold_seconds", 0.8)
+		if storable:
+			target.set_meta(&"hold_seconds", FurnitureFeedback.HOLD_STORE_SECONDS)
 		if is_meeting_table:
 			target.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 		tagged += 1
@@ -2194,7 +2217,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		pickup.collision_mask = 0
 		pickup.monitoring = false
 		pickup.set_meta(&"furniture_unit", unit)
-		pickup.set_meta(&"hold_seconds", 0.8)
+		if storable:
+			pickup.set_meta(&"hold_seconds", FurnitureFeedback.HOLD_STORE_SECONDS)
 		if is_meeting_table:
 			pickup.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 		body.add_child(pickup)
@@ -2202,7 +2226,8 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 		var pickup: WorldInteractable = _world._target(model, _world._bounds(model), pickup_id,
 			pickup_prompt, Vector3(0.2, 0.2, 0.2))
 		pickup.set_meta(&"furniture_unit", unit)
-		pickup.set_meta(&"hold_seconds", 0.8)
+		if storable:
+			pickup.set_meta(&"hold_seconds", FurnitureFeedback.HOLD_STORE_SECONDS)
 		if is_meeting_table:
 			pickup.set_meta(FpsController.INTERACTION_MAX_DISTANCE_META, FpsController.MEETING_INTERACTION_DISTANCE)
 
@@ -4474,6 +4499,8 @@ func _run_office_operations() -> void:
 	for decision: Dictionary in policies.run_operations(session.clock.get_day(), SessionContent.INTRO.id):
 		if decision.assigned_to != &"":
 			_publish_staff_assignment(decision.assigned_to, decision.offer_id)
+	if policies.take_operations_idle_notice(session.clock.get_day()):
+		_announce_after_fade("Operaciones no acepta contratos: activa una política en Equipo.")
 
 
 ## Feeds the phone the hours left on every contract it shows, so its deadline
@@ -5361,6 +5388,12 @@ func _sync_policy(policy_id: StringName) -> void:
 		_phone.set_policy(policy_id, int(current["value"]), bool(current["enabled"]))
 
 
+## Canonical difficulty for the max-difficulty policy; contract records omit it.
+func _contract_difficulty(contract_id: StringName) -> int:
+	var data := _content.get_contract(contract_id)
+	return data.difficulty if data != null else EnterprisePolicies.UNKNOWN_DIFFICULTY
+
+
 func _sync_all_policies() -> void:
 	for policy_id: StringName in EnterprisePolicies.POLICY_IDS:
 		_sync_policy(policy_id)
@@ -5382,6 +5415,7 @@ func _sync_offer_policy_match(offer_id: StringName) -> void:
 		"id": offer_id,
 		"agreed_price": record.get("agreed_price", 0),
 		"deadline_days": record.get("deadline_days", 0),
+		"work_required": record.get("work_required", 0.0),
 		"difficulty": data.difficulty if data != null else 1,
 	}
 	_phone.set_offer_policy_match(offer_id, policies.matches_policies(offer_dict))

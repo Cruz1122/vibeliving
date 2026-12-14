@@ -28,6 +28,7 @@ provisional employee rates, experience and quality values (#166).
 
 | Member | Returns | Notes |
 |---|---|---|
+| `use_event_effects(ai_outage, employee_absent)` | | Callables from the events module (`EventEffects` wires them). An outage works every station at the contingency factor with no tool quality bonus; an absent employee adds no work, is idle and cannot take a project, but is still paid. |
 | `add_player_station(station_id, room_id) -> bool` | `true` when placed | The player's station: level I, first renewal 5 days later (day 6 in a new game), never free for a hire. |
 | `add_station(station_id, room_id) -> bool` | `true` when placed | A bought and placed staff station. No tool (contingency) until `change_tool`. |
 | `change_tool(station_id, tier: int) -> bool` | `true` when bought | `tier` 1 to 4 is level I to IV. Charges the full price and restarts the 5 days. Rejects the current tier and tiers locked by the stage. |
@@ -44,6 +45,7 @@ provisional employee rates, experience and quality values (#166).
 | `get_employees_by_role(role) -> Array[Dictionary]` | Employees of one role | Hire order. |
 | `get_free_developers() -> Array[Dictionary]` | Developers without a project | Includes off-shift staff and stations without a tool. |
 | `get_eligible_developers() -> Array[Dictionary]` | Free developers on shift at a station with level I or more | The one list policies use to keep the `station_reserve` and to assign (#124, A06-011). |
+| `estimate_offer_hours(employee_id, work_units) -> float` | Hours the developer would need | `-1.0` when it cannot produce. Works before assignment; `estimate_project_hours` is the same estimate for an assigned project. Policies use it for `min_profit` and `viable_deadline` (AUT-002). |
 | `get_employee_bars(employee_id) -> Dictionary[StringName, float]` | Four bar values in `[0, 1]` | Snapshot keyed by `dopamine`, `sleep`, `stress`, `rumination`. |
 | `get_employee_bar_value(employee_id, bar_id) -> float` | One value in `[0, 1]` | Unknown employee warns and returns `0.0`. |
 | `get_employee_experience(employee_id) -> float` | Experience points | Grows only during worked hours (EMP-011). |
