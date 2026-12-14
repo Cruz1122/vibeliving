@@ -71,6 +71,8 @@ func write(key: StringName, value: Variant) -> void:
 	if key == &"quality_preset":
 		_config.set_value(SECTION, &"quality_auto", false)
 		_config.set_value(SECTION, &"quality_adapter", "")
+	elif key == &"shadow_quality" and int(value) > 0:
+		_config.set_value(SECTION, &"shadows_enabled", true)
 	_save()
 
 

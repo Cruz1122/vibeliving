@@ -26,6 +26,7 @@ func _test_defaults() -> void:
 	_check(prefs.read(&"quality_preset") == &"medium", "the default preset is Medio")
 	_check(prefs.read(&"msaa") == 1, "the default MSAA is 2x")
 	_check(is_equal_approx(prefs.read(&"shadow_distance"), 60.0), "the default shadow distance is 60 m")
+	_check(prefs.read(&"shadow_distance") > 40.0, "the default shadow distance stays above 40 m")
 	_check(prefs.read(&"shadow_quality") == 1, "the default shadow quality is medium")
 	_check(is_equal_approx(prefs.read(&"render_scale"), 0.92), "the default render scale is 0.92")
 	_check(prefs.read(&"shadows_enabled"), "shadows are enabled by default")
@@ -117,6 +118,12 @@ func _test_persistence() -> void:
 	var custom := PlayerPreferences.new(_path)
 	_check(custom.read(&"quality_preset") == PlayerPreferences.CUSTOM_PRESET, "the custom marker survives save/reload")
 	_check(is_equal_approx(custom.read(&"shadow_distance"), 92.5), "a hand-tuned value survives even with a custom preset")
+	var low := PlayerPreferences.new(_path)
+	_check(low.write_preset(&"low"), "the integrated preset can be selected before tuning shadows")
+	_check(not low.read(&"shadows_enabled"), "the low preset turns shadows off")
+	low.write(&"shadow_quality", 1)
+	var raised_shadows := PlayerPreferences.new(_path)
+	_check(raised_shadows.read(&"shadows_enabled"), "raising shadow quality by hand turns shadows back on")
 
 
 func _remove(path: String) -> void:
