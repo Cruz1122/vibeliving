@@ -34,10 +34,14 @@ func _run() -> void:
 
 	flow.economy.credit(50000, &"equip_toggle_fixture")
 	_check(flow._inventory.purchase(&"d2", &"papas", &"freelancer") == &"", "buy a chips packet")
-	_check(flow._purchase_item(&"ntronix", &"sofa_tres_puestos") == &"", "buy a sofa")
+	_check(flow._inventory.purchase(&"ntronix", &"sofa_tres_puestos", &"freelancer") == &"", "buy a sofa")
+	var hud: Control = ui.get_node("Hud")
+	# New games start with an empty hotbar, so each slot the test presses gets its item first.
+	_check(hud.get_quick_slot_ids() == [&"phone", &"vaper", &"papas", &"speedmin"], "the quick slots keep their order")
+	flow._assign_quick_item(0, &"phone")
+	flow._assign_quick_item(2, &"papas")
 	flow._assign_quick_item(3, &"sofa_tres_puestos")
 	flow._refresh_quick_inventory()
-	var hud: Control = ui.get_node("Hud")
 	var view: CanvasLayer = flow._viewmodel
 
 	hud.quick_slot_select_requested.emit(&"papas")
