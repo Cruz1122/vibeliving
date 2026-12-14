@@ -39,6 +39,12 @@ const DEBUFF_FADE: float = 0.35
 ## Seconds for the capacity limit to slide to a new value, and for its flash to fade.
 const CAPACITY_SLIDE: float = 0.6
 const CAPACITY_FLASH: float = 0.9
+## Compact rows draw their name and percentage inside the bar, and a danger glyph at its
+## right end that is not colour (UIX-010). The percentage keeps clear of the glyph.
+const LABEL_INSET: float = 6.0
+const ALERT_SLOT: float = 36.0
+const ALERT_INSET: float = 14.0
+const ALERT_GLYPH: String = "!"
 
 @export var display_name: String = ""
 @export var icon_kind: BarIcon.Kind = BarIcon.Kind.BRAIN
@@ -75,6 +81,10 @@ var _capacity: float = 1.0
 var _capacity_shown: float = 1.0
 var _capacity_flash: float = 0.0
 var _capacity_tween: Tween
+var _labels_left: float = 0.0
+var _pulse_hz: float = 0.0
+var _labels_pinned: bool = false
+var _alert_glyph: Label
 
 @onready var _icon: Control = $Icon
 @onready var _name_label: Label = $Name
@@ -93,8 +103,7 @@ func _ready() -> void:
 	# The panel rows hold the percentage inside the bar: a denser glass keeps it legible.
 	_material.set_shader_parameter(&"glass_alpha", 0.9 if show_labels else 0.62)
 	if not show_labels:
-		_name_label.visible = false
-		_percent_label.visible = false
+		_setup_compact_labels()
 		add_theme_constant_override(&"separation", -COMPACT_OVERLAP)
 		_icon.custom_minimum_size = Vector2.ONE * COMPACT_ICON
 		_icon.z_index = 1
@@ -109,12 +118,52 @@ func _ready() -> void:
 	_apply(_shown)
 
 
+## The name and the percentage live inside the bar of a compact row, hidden until the HUD
+## asks for them; the alert glyph sits at the bar's right end.
+func _setup_compact_labels() -> void:
+	_name_label.reparent(_bar, false)
+	_name_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_name_label.custom_minimum_size = Vector2.ZERO
+	_name_label.add_theme_constant_override(&"outline_size", 3)
+	_percent_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_percent_label.offset_right = -ALERT_SLOT
+	_percent_label.add_theme_constant_override(&"outline_size", 3)
+	_alert_glyph = Label.new()
+	_alert_glyph.name = "AlertGlyph"
+	_alert_glyph.text = ALERT_GLYPH
+	_alert_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alert_glyph.theme_type_variation = &"BoldLabel"
+	_alert_glyph.add_theme_color_override(&"font_color", Palette.TEXT)
+	_alert_glyph.add_theme_color_override(&"font_outline_color", Palette.OUTLINE)
+	_alert_glyph.add_theme_constant_override(&"outline_size", 4)
+	_alert_glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_alert_glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_alert_glyph.visible = false
+	_bar.add_child(_alert_glyph)
+	_alert_glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_alert_glyph.offset_right = -ALERT_INSET
+	_apply_label_font(16)
+	_refresh_labels()
+
+
+func _apply_label_font(size: int) -> void:
+	for label: Label in [_name_label, _percent_label]:
+		label.add_theme_font_size_override(&"font_size", size)
+	if _alert_glyph != null:
+		_alert_glyph.add_theme_font_size_override(&"font_size", size + 4)
+
+
 ## Applies the shared HUD style (font size, effect parameters).
 func apply_style(style: HudStyle) -> void:
 	_style = style
 	if is_node_ready():
 		_icon.reduce_motion = style.reduce_motion
-		_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
+		if show_labels:
+			_percent_label.add_theme_font_size_override(&"font_size", style.percent_font_size)
+		else:
+			_apply_label_font(style.bar_labels_font_size)
 		if effect == Effect.RAINBOW:
 			var texture: GradientTexture1D = style.make_iridescent_texture()
 			_material.set_shader_parameter(&"fill_gradient", texture)
@@ -136,10 +185,13 @@ func show_value(target: float, duration: float) -> void:
 	_tween.tween_method(_apply, _shown, target, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
-## Alert level of a danger bar (kept for R2/R5). It changes nothing on screen (user
-## decisions of 2/12: sleep and stress keep their first colors and original icons).
+## Alert level of a danger bar. The colours and icons stay as decided on 2/12; a compact
+## row adds a "!" at the right end of its bar, a cue that does not rely on colour.
 func set_alert(alert: bool) -> void:
 	_alert = alert
+	if _alert_glyph != null:
+		_alert_glyph.visible = alert
+		_refresh_labels()
 
 
 ## Critical level (stress at 100 %, as before 1/12): the bar takes critical_color.
@@ -154,6 +206,39 @@ func is_critical() -> bool:
 
 func is_alert() -> bool:
 	return _alert
+
+
+## True while the "!" of a danger bar above its threshold is drawn (compact rows).
+func is_alert_glyph_shown() -> bool:
+	return _alert_glyph != null and _alert_glyph.visible
+
+
+## Shows the name and percentage of a compact row for [param seconds] (UX-D7). A newer
+## call restarts the time.
+func flash_labels(seconds: float) -> void:
+	_labels_left = maxf(seconds, 0.0)
+	_refresh_labels()
+
+
+## Keeps the labels of a compact row on while [param pinned] (always-on option, or the
+## inventory open) and hands them back to the timer when it turns off.
+func set_labels_pinned(pinned: bool) -> void:
+	_labels_pinned = pinned
+	_refresh_labels()
+
+
+func are_labels_shown() -> bool:
+	return _labels_pinned or _labels_left > 0.0
+
+
+func _refresh_labels() -> void:
+	if show_labels or _alert_glyph == null:
+		return
+	var shown: bool = are_labels_shown()
+	_name_label.visible = shown
+	_percent_label.visible = shown
+	# The percentage keeps clear of the "!" only while that is drawn.
+	_percent_label.offset_right = -ALERT_SLOT if _alert_glyph.visible else -LABEL_INSET
 
 
 ## Shows (or hides) a debuff on this bar: dark stripes and chevrons flowing backwards
@@ -270,6 +355,11 @@ func get_percent_text() -> String:
 	return _percent_label.text
 
 
+## Beats per second of this row's stress pulse right now (tests).
+func get_current_pulse_hz() -> float:
+	return _pulse_hz
+
+
 ## Current strength (0-1) of this row's animated effect.
 func get_effect_intensity() -> float:
 	return _intensity
@@ -281,6 +371,10 @@ func get_current_fill_color() -> Color:
 
 
 func _process(delta: float) -> void:
+	if _labels_left > 0.0:
+		_labels_left = maxf(_labels_left - delta, 0.0)
+		if _labels_left == 0.0:
+			_refresh_labels()
 	if _debuff != _debuff_target or _debuff > 0.0 or is_capped():
 		_debuff = move_toward(_debuff, _debuff_target, delta / DEBUFF_FADE)
 		# The same clock drives the drain chevrons and the creeping affliction bands.
@@ -315,7 +409,8 @@ func _process_pulse(delta: float) -> void:
 		return
 	_time += delta
 	_intensity = _ramp(_style.stress_pulse_start)
-	_phase += delta * lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
+	_pulse_hz = lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
+	_phase += delta * _pulse_hz
 	var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
 	# A heartbeat, not a stretch: the bar swells in thickness only, so its length (and
 	# the value it shows) never changes (user, 8/12).
@@ -443,6 +538,7 @@ func _refresh_notch() -> void:
 		return
 	var center: Vector2 = _icon.position + _icon.size * 0.5 - _bar.position
 	var radius: float = minf(_icon.size.x, _icon.size.y) * 0.5 + NOTCH_GAP
+	_name_label.offset_left = maxf(center.x + radius, 0.0) + LABEL_INSET
 	_material.set_shader_parameter(&"notch_center", center)
 	_material.set_shader_parameter(&"notch_radius", radius)
 	_material.set_shader_parameter(&"lead_px", maxf(center.x + radius, 0.0))

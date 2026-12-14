@@ -24,6 +24,7 @@ func _initialize() -> void:
 		for ui_scale in scales:
 			await _test_layout(container_size, ui_scale)
 	await _test_proportional()
+	await _test_notice_placement_once_per_frame()
 	if _failures == 0:
 		print("PASS test_hud_scale")
 	quit(1 if _failures > 0 else 0)
@@ -125,6 +126,36 @@ func _test_proportional() -> void:
 		var big: Vector2 = sizes[1.0][i]
 		var small: Vector2 = sizes[0.6][i]
 		_check(small.is_equal_approx(big * 0.6), "group %d shrinks to 60%% (%s vs %s)" % [i, small, big])
+
+
+## A resize of any group used to re-enter the placement chain; one event notice must
+## lay the notices out at most once per frame, and settle (A12-016).
+func _test_notice_placement_once_per_frame() -> void:
+	var box := Control.new()
+	box.size = Vector2(1920, 1080)
+	root.add_child(box)
+	var hud: Control = HudScene.instantiate()
+	box.add_child(hud)
+	hud.set_ui_scale(1.25)
+	hud.set_balance(-1234567)
+	await process_frame
+	await process_frame
+	var detail: String = "Marta no vendrá hoy; vuelve mañana por la mañana y deja sus tareas pendientes para el resto del equipo."
+	var per_frame: Array[int] = []
+	var before: int = hud.get_notice_placement_count()
+	hud.show_event_started(&"employee_absence", detail)
+	for i in 4:
+		await process_frame
+		var now: int = hud.get_notice_placement_count()
+		per_frame.append(now - before)
+		before = now
+	for count: int in per_frame:
+		_check(count <= 1, "the notices are placed at most once per frame (%s)" % [per_frame])
+	var settled: int = hud.get_notice_placement_count()
+	await process_frame
+	await process_frame
+	_check(hud.get_notice_placement_count() == settled, "placement settles after the event notice appears (%d -> %d)" % [settled, hud.get_notice_placement_count()])
+	box.free()
 
 
 func _rect(hud: Control, path: String) -> Rect2:

@@ -2,7 +2,7 @@
 Notable changes to VibeLiving since the 1.0.0 baseline. Format follows Keep a Changelog.
 Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 
-<!-- changelog-synced-through: afd751104843a479cab1b6b92ec102df8715b78b -->
+<!-- changelog-synced-through: 6dc9df30ccea4a20a797392968ab3c313d831e66 -->
 
 ## [1.1.0] - Unreleased
 
@@ -24,6 +24,9 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - "Tienda de barrio" street stand sells papas at the D2 price, and shop signs and facade windows are lit at night. ([#413](https://github.com/Cruz1122/vibeliving/pull/413), [#415](https://github.com/Cruz1122/vibeliving/pull/415))
 - Employees resign from extreme stress at day change; Enterprise candidates are filled with developers and the Startup pool varies by run seed. ([#420](https://github.com/Cruz1122/vibeliving/pull/420), [#421](https://github.com/Cruz1122/vibeliving/pull/421))
 - Perf tooling: interleaved A/B runs and an acceptance matrix. ([#332](https://github.com/Cruz1122/vibeliving/pull/332))
+- Graphics options: FPS limit, render scale, shadow quality and distance, and window size. ([#399](https://github.com/Cruz1122/vibeliving/pull/399))
+- Redactar lists the clients you met (OQ-08 contacts) and they answer your outreach with an offer when a slot is open. ([#407](https://github.com/Cruz1122/vibeliving/pull/407))
+- Enterprise automation decisions and errors show in Crews, in a short policy log; only wrong decisions raise an alert, once per hour. ([#412](https://github.com/Cruz1122/vibeliving/pull/412))
 
 ### Changed
 - Declining an offer is free; the tutorial contract is locked against reject and cancel. ([#345](https://github.com/Cruz1122/vibeliving/pull/345), [#343](https://github.com/Cruz1122/vibeliving/pull/343))
@@ -35,6 +38,7 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Daily quality is settled per project, keeping room-entry distraction; events change staff work and quality on absence, requirements change and AI outage. ([#381](https://github.com/Cruz1122/vibeliving/pull/381), [#387](https://github.com/Cruz1122/vibeliving/pull/387))
 - Hour events end at the day change and their roll is seeded from the run seed and day. ([#385](https://github.com/Cruz1122/vibeliving/pull/385))
 - Automation operations require an enabled policy, defer unknown difficulty and decline rejected offers. ([#384](https://github.com/Cruz1122/vibeliving/pull/384))
+- Phone apps have one owner each: Crews hosts the team, candidates, policies, meetings and staff notices such as a missed pay box; Mensajes hosts client change requests. ([#400](https://github.com/Cruz1122/vibeliving/pull/400))
 
 ### Fixed
 - FpsController startup setup restored; interaction ray is recast, tracks exceptions and uses per-target reach; characters and non-player bodies no longer trigger rooms, doors, kill plane or block furniture placement. ([#313](https://github.com/Cruz1122/vibeliving/pull/313), [#334](https://github.com/Cruz1122/vibeliving/pull/334), [#380](https://github.com/Cruz1122/vibeliving/pull/380), [#377](https://github.com/Cruz1122/vibeliving/pull/377))
@@ -63,10 +67,15 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Employee workday starts at 09:00 in both office modes; unpaid pay boxes warn at 09:00 and the newest one resigns per day; departures follow the OQ-34 discipline thresholds. ([#418](https://github.com/Cruz1122/vibeliving/pull/418), [#416](https://github.com/Cruz1122/vibeliving/pull/416), [#419](https://github.com/Cruz1122/vibeliving/pull/419))
 - The office daily boost is granted only after a won meeting. ([#375](https://github.com/Cruz1122/vibeliving/pull/375))
 - A lost scope negotiation costs 1 esteem. ([#379](https://github.com/Cruz1122/vibeliving/pull/379))
+- Crews notification stress is charged once per batch, also while Crews is open. ([#402](https://github.com/Cruz1122/vibeliving/pull/402))
 
 ### Performance
 - Arcade: no idle HUD refits, 2D enemy allocations or Doom menu redraws; the TV catalog blur renders once and stops idle reduce-motion redraws. ([#333](https://github.com/Cruz1122/vibeliving/pull/333), [#368](https://github.com/Cruz1122/vibeliving/pull/368))
 - Phone ended projects and chat history are bounded over a long run; the economy keeps only today's and yesterday's movement ids. ([#349](https://github.com/Cruz1122/vibeliving/pull/349), [#366](https://github.com/Cruz1122/vibeliving/pull/366))
+- Interiors are culled per building with distance hysteresis, so far shops and offices stop rendering. ([#390](https://github.com/Cruz1122/vibeliving/pull/390))
+- Interior and street lights are budgeted to the nearest stable set. ([#392](https://github.com/Cruz1122/vibeliving/pull/392))
+- Static meshes with equivalent materials, and placed furniture, are batched into fewer draw calls; looked-up meshes (computer screens, keyboards) stay separate. ([#393](https://github.com/Cruz1122/vibeliving/pull/393))
+- Walls and characters share collision layers, and visiting clients walk through the office door passage. ([#403](https://github.com/Cruz1122/vibeliving/pull/403))
 
 ### Development
 - Test, tooling and docs follow-ups: full v1.0.0 checkpoint load through SessionFlow, hotbar, sound board, creator drag, pedestrian network, missions glossary, balance abuse probe and vibecoding attempt tests, round-trip employee project, plus a restored T-142 catalog note ([#356](https://github.com/Cruz1122/vibeliving/pull/356), [#325](https://github.com/Cruz1122/vibeliving/pull/325), [#317](https://github.com/Cruz1122/vibeliving/pull/317), [#323](https://github.com/Cruz1122/vibeliving/pull/323), [#328](https://github.com/Cruz1122/vibeliving/pull/328), [#336](https://github.com/Cruz1122/vibeliving/pull/336), [#352](https://github.com/Cruz1122/vibeliving/pull/352), [#342](https://github.com/Cruz1122/vibeliving/pull/342), [#376](https://github.com/Cruz1122/vibeliving/pull/376), [#423](https://github.com/Cruz1122/vibeliving/pull/423))

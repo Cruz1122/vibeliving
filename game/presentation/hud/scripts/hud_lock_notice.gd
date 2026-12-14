@@ -4,6 +4,9 @@ extends PanelContainer
 ## (docs/contracts/presentation_hud.md).
 
 const TIME_KEY: String = "time"
+const KEY_KEY: String = "key"
+const INTERACT_ACTION: StringName = &"interact"
+const DEFAULT_KEY: String = "E"
 
 var _locked: bool = false
 var _time_text: String = ""
@@ -56,5 +59,18 @@ func get_text() -> String:
 func _refresh_text() -> void:
 	if not is_node_ready() or _style == null:
 		return
-	_title.text = _style.lock_notice_title.format({TIME_KEY: _time_text})
-	_body.text = _style.lock_notice_body.format({TIME_KEY: _time_text})
+	var values: Dictionary = {TIME_KEY: _time_text, KEY_KEY: interact_key_text()}
+	_title.text = _style.lock_notice_title.format(values)
+	_body.text = _style.lock_notice_body.format(values)
+
+
+## First keyboard key bound to the interact action, or "E" when it has none, so the text
+## follows a rebinding.
+static func interact_key_text() -> String:
+	if InputMap.has_action(INTERACT_ACTION):
+		for event: InputEvent in InputMap.action_get_events(INTERACT_ACTION):
+			if event is InputEventKey:
+				var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+				if code != KEY_NONE:
+					return OS.get_keycode_string(code)
+	return DEFAULT_KEY

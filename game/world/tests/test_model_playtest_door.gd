@@ -10,6 +10,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/world/tests/test_model_playtest_door.gd
 
 const DoorScript: GDScript = preload("res://game/world/environment/model_playtest_door.gd")
+const CollisionLayers: GDScript = preload("res://game/core/physics/collision_layers.gd")
 
 ## The leaf is 0.9 m wide, hinged at x = -0.45, and swings 90 degrees towards -z.
 const LEAF_SIZE := Vector3(0.9, 2.1, 0.05)
@@ -161,6 +162,7 @@ func _target_of(door: Node3D) -> WorldInteractable:
 
 func _body(at: Vector3, is_player: bool) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	if is_player:
 		body.add_to_group(WorldInteractable.PLAYER_GROUP)
 	var shape := CollisionShape3D.new()
