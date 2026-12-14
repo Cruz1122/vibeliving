@@ -31,6 +31,7 @@ const FORMAT_ID: String = "vibeliving.save"
 const DEFAULT_SAVE_PATH: String = "user://save_game.save"
 const TEMP_SUFFIX: String = ".tmp"
 const BACKUP_SUFFIX: String = ".bak"
+const CORRUPT_SUFFIX: String = ".corrupt"
 
 const _WARNING_PREFIX: String = "SaveService"
 const _PROVIDER_METHODS: Array[StringName] = [&"to_save", &"from_save"]
@@ -66,11 +67,15 @@ class _Snapshot extends RefCounted:
 	var status: Status
 	var reason: String
 	var sections: Dictionary
+	var source: StringName = &"primary"
 
 	func _init(new_status: Status, new_reason: String, new_sections: Dictionary = {}) -> void:
 		status = new_status
 		reason = new_reason
 		sections = new_sections
+
+	func is_valid() -> bool:
+		return status == Status.READY or status == Status.FINISHED
 
 
 ## Adds a module to the save. [param provider] must implement
@@ -108,6 +113,10 @@ func get_status() -> Status:
 ## True when the menu must show Continue.
 func can_continue() -> bool:
 	return get_status() == Status.READY
+
+
+func get_checkpoint_source() -> StringName:
+	return _read().source
 
 
 ## Writes the state of every provider as one transaction. The file on disk is
@@ -260,23 +269,34 @@ func _replace_file(text: String) -> Error:
 ## it.
 func _retire_previous_save() -> bool:
 	var backup_path: String = save_path + BACKUP_SUFFIX
-	var previous: Status = _parse(FileAccess.get_file_as_string(save_path)).status
-	# A damaged save must not take the place of a backup that is still valid.
-	if previous != Status.READY and previous != Status.FINISHED:
-		return DirAccess.remove_absolute(save_path) == OK
+	if not _read_file(save_path).is_valid():
+		var archive: String = save_path + CORRUPT_SUFFIX
+		var index: int = 1
+		while FileAccess.file_exists(archive):
+			archive = "%s%s.%d" % [save_path, CORRUPT_SUFFIX, index]
+			index += 1
+		return DirAccess.rename_absolute(save_path, archive) == OK
 	if FileAccess.file_exists(backup_path) and DirAccess.remove_absolute(backup_path) != OK:
 		return false
 	return DirAccess.rename_absolute(save_path, backup_path) == OK
 
 
 func _read() -> _Snapshot:
-	var path: String = save_path
+	var primary: _Snapshot = _read_file(save_path)
+	if primary.is_valid():
+		return primary
+	var backup: _Snapshot = _read_file(save_path + BACKUP_SUFFIX)
+	if backup.status == Status.READY or (primary.status == Status.NO_SAVE and backup.status != Status.NO_SAVE):
+		backup.source = &"backup"
+		return backup
+	return primary
+
+
+func _read_file(path: String) -> _Snapshot:
 	if not FileAccess.file_exists(path):
-		path = save_path + BACKUP_SUFFIX
-		if not FileAccess.file_exists(path):
-			return _Snapshot.new(Status.NO_SAVE, "there is no save at %s." % save_path)
+		return _Snapshot.new(Status.NO_SAVE, "there is no save at %s." % path)
 	var snapshot: _Snapshot = _parse(FileAccess.get_file_as_string(path))
-	if snapshot.status != Status.READY and snapshot.status != Status.FINISHED:
+	if not snapshot.is_valid():
 		return snapshot
 	if not _has_registered_sections(snapshot.sections):
 		return _Snapshot.new(
