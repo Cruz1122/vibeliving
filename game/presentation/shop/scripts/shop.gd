@@ -1,6 +1,6 @@
 extends Control
-## Physical purchase: text floating next to an item on display (name, "$" badge with the
-## price and a "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
+## Physical purchase: text floating next to an item on display (name, the price in
+## words (CurrencyFormat, no "$" badge) and a "Mantén E para comprar" button), with no panel behind it. Holding the key fills the button
 ## and, when it is full, emits the purchase intent; letting go earlier cancels without
 ## emitting. A short line of text gives the answer. It paints the data it receives and
 ## emits intents. It never decides prices, never compares price and balance and never
@@ -43,6 +43,9 @@ var _notice_text: String = ""
 var _notice_error: bool = false
 var _notice_anchor := Vector2.ZERO
 var _motion_off: bool = false
+var _invalid_id: StringName = &""  # last invalid item and its data: the same input warns once
+var _invalid_raw: Dictionary = {}
+var _warnings: int = 0
 
 @onready var _prompt: Control = %Prompt
 @onready var _name: Label = %PromptName
@@ -72,8 +75,8 @@ func _ready() -> void:
 ## Shows the label of [param item_id] next to [param screen_position], the point of the
 ## object on screen in the coordinates of the canvas this scene is drawn on (for example
 ## `Camera3D.unproject_position`). Call it again every frame to follow the object: the same
-## id and data only move it. Fields: `display_name`, `price` (int lucas, shown as a "$"
-## badge and the number), `locked` (dims the button, writes no line) and the optional
+## id and data only move it. Fields: `display_name`, `price` (int lucas, shown in words
+## with CurrencyFormat), `locked` (dims the button, writes no line) and the optional
 ## `affordable` (computed by R1/R2; false writes "Saldo insuficiente").
 func show_item_prompt(item_id: StringName, data: Dictionary, screen_position: Vector2) -> void:
 	var anchor: Vector2 = _to_local(screen_position)
@@ -197,22 +200,41 @@ func is_notice_error() -> bool:
 
 
 func _validate(item_id: StringName, data: Dictionary) -> Dictionary:
-	var warn: bool = item_id != _prompt_id or data != _prompt_raw  # once, not every frame
+	# Once per change: neither the item on screen nor the last rejected input warns again.
+	var warn: bool = (item_id != _prompt_id or data != _prompt_raw) and (item_id != _invalid_id or data != _invalid_raw)
 	var price: Variant = data.get("price")
 	if item_id == &"":
+		_remember_invalid(item_id, data)
 		if warn:
-			push_warning("Shop.show_item_prompt: empty item_id; nothing shown.")
+			_warn("Shop.show_item_prompt: empty item_id; nothing shown.")
 		return {}
 	if typeof(price) != TYPE_INT or price < 0:
+		_remember_invalid(item_id, data)
 		if warn:
-			push_warning("Shop.show_item_prompt: '%s' needs a non-negative integer price; nothing shown." % item_id)
+			_warn("Shop.show_item_prompt: '%s' needs a non-negative integer price; nothing shown." % item_id)
 		return {}
+	_remember_invalid(&"", {})
 	var entry: Dictionary = data.duplicate(true)
 	if not entry.has("locked"):
 		if warn:
-			push_warning("Shop.show_item_prompt: '%s' has no `locked`; it shows locked." % item_id)
+			_warn("Shop.show_item_prompt: '%s' has no `locked`; it shows locked." % item_id)
 		entry["locked"] = true
 	return entry
+
+
+func _remember_invalid(item_id: StringName, data: Dictionary) -> void:
+	_invalid_id = item_id
+	_invalid_raw = data.duplicate(true)
+
+
+func _warn(message: String) -> void:
+	_warnings += 1
+	push_warning(message)
+
+
+## Warnings pushed so far (tests).
+func get_warning_count() -> int:
+	return _warnings
 
 
 func _refresh_prompt() -> void:
@@ -307,13 +329,7 @@ func _fade_in(box: Control) -> void:
 
 
 func _interact_key_text() -> String:
-	if InputMap.has_action(interact_action):
-		for event in InputMap.action_get_events(interact_action):
-			if event is InputEventKey:
-				var code: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
-				if code != KEY_NONE:
-					return OS.get_keycode_string(code)
-	return "E"
+	return ShopRow.key_text_of(interact_action)
 
 
 func _to_local(screen_position: Vector2) -> Vector2:
@@ -333,7 +349,6 @@ func _apply_tokens() -> void:
 	_prompt.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
 	_prompt.get_node("Gap").hide()
 	_prompt.get_node("PriceLine").add_theme_constant_override(&"separation", UiTokens.SPACE_2)
-	_prompt.get_node("PriceLine/PromptCurrency").custom_minimum_size = Vector2(UiTokens.BODY, UiTokens.BODY)
 	_name.add_theme_font_size_override(&"font_size", UiTokens.SUBTITLE)
 	_price.add_theme_font_size_override(&"font_size", UiTokens.BODY)
 	_notice.add_theme_font_size_override(&"font_size", UiTokens.BODY)
