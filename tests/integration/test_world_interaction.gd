@@ -21,7 +21,7 @@ const PHONE_NODE_NAME: String = "Phone"
 const PHONE_ID: StringName = &"phone"
 const PHONE_KIND: StringName = &"device"
 const PHONE_EMPTY_PROMPT: String = ""
-const PHONE_FALLBACK_PROMPT: String = "phone"
+const PHONE_NO_PROMPT: String = ""
 const PHONE_POSITION: Vector3 = Vector3(1.5, 1.6, 0.0)
 const PHONE_SIZE: Vector3 = Vector3(0.6, 0.6, 0.6)
 
@@ -37,7 +37,7 @@ const EXPECTED_FOCUSED_COMPUTER: String = "focused:computer:workstation:Use comp
 const EXPECTED_REQUESTED_COMPUTER: String = "requested:computer:FpsController"
 const EXPECTED_TRIGGERED_COMPUTER: String = "triggered:computer:workstation"
 const EXPECTED_UNFOCUSED_COMPUTER: String = "unfocused:computer"
-const EXPECTED_FOCUSED_PHONE: String = "focused:phone:device:phone"
+const EXPECTED_FOCUSED_PHONE: String = "focused:phone:device:"
 const EXPECTED_UNFOCUSED_PHONE: String = "unfocused:phone"
 
 const PASS_MESSAGE: String = "[test_world_interaction] PASS: all contract assertions succeeded."
@@ -103,8 +103,8 @@ func _run_async() -> void:
 	phone_interactable.add_child(phone_shape)
 	root_3d.add_child(phone_interactable)
 	_assert(
-		phone_interactable.get_prompt_text() == PHONE_FALLBACK_PROMPT,
-		"Empty prompt_text should fall back to String(interactable_id)"
+		phone_interactable.get_prompt_text() == PHONE_NO_PROMPT,
+		"Empty prompt_text must show no prompt, never String(interactable_id) (T-325)"
 	)
 
 	# 5. Instantiate FpsController at origin looking toward -Z
