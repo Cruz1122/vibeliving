@@ -36,10 +36,10 @@ func _test_lists() -> void:
 	for id in [&"k1", &"k2", &"k3"]:
 		_check(view.get_card(&"candidate", id) != null, "candidate %s is listed" % id)
 	var candidate: Node = view.get_card(&"candidate", &"k1")
-	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lukas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
+	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lucas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
 		_check(_has_text(candidate, text), "the candidate shows '%s'" % text)
 	var employee: Node = view.get_card(&"employee", &"e1")
-	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lukas/día"]:
+	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lucas/día"]:
 		_check(_has_text(employee, text), "the employee shows '%s'" % text)
 	var idle: Node = view.get_card(&"employee", &"e2")
 	_check(_has_text(idle, "Estación: Estación 3") and _has_text(idle, "Proyecto: Sin proyecto"), "an employee with no project says so, and still shows the station")

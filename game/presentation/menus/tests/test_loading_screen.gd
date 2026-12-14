@@ -17,9 +17,16 @@ func _run() -> void:
 	await process_frame
 	screen.climb_seconds = 0.4
 	screen.hold_seconds = 0.0
-	screen.fade_in_seconds = 0.0
 	screen.fade_out_seconds = 0.05
 
+	screen.fade_in_seconds = 1.0
+	screen.start_loading("Fundiendo")
+	screen._process(1.0)
+	var default_fade_alpha: float = screen.get_node(^"Root").modulate.a
+	_check(default_fade_alpha > 0.0 and default_fade_alpha < 0.05,
+		"the default fade uses fade_in_seconds (alpha %.3f)" % default_fade_alpha)
+
+	screen.fade_in_seconds = 0.0
 	screen.start_loading("Construyendo")
 	screen.set_progress(80.0, "Preparando")
 	await create_timer(0.2).timeout
@@ -46,6 +53,13 @@ func _run() -> void:
 		"the game receives the mouse once the bar is full")
 	await create_timer(0.25).timeout
 	_check(not screen.visible and not screen.is_loading(), "the screen leaves after the bar reaches 100")
+
+	screen.climb_seconds = 2.4
+	screen.start_loading("Terminando")
+	screen.finish_loading()
+	await create_timer(0.49).timeout
+	_check(screen.get_shown_progress() >= 100.0,
+		"finish_loading reaches 100 within 0.5 s (shown %.1f)" % screen.get_shown_progress())
 
 	screen.set_reduce_motion(true)
 	screen.fade_out_seconds = 0.05

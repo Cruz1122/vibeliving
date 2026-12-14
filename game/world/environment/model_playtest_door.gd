@@ -26,7 +26,7 @@ var locked_prompt := "":
 	set(value):
 		locked_prompt = value
 		_sync_prompts()
-## Price in lukas shown with the money icon next to [member locked_prompt]; 0 shows none.
+## Price in lucas shown with the money icon next to [member locked_prompt]; 0 shows none.
 var locked_price := 0:
 	set(value):
 		locked_price = value
