@@ -4148,6 +4148,8 @@ func _mount_physical_offices() -> void:
 
 func _refresh_office_layout() -> void:
 	_meeting_setup_cache.clear()
+	if _world.has_method(&"invalidate_office_navigation"):
+		_world.invalidate_office_navigation()  # Placed or stored furniture changes the walkable cells.
 	if _physical_doors.is_empty():
 		_sync_office_banner()
 		return

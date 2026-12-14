@@ -16,6 +16,8 @@ const VANISH_DISTANCE := 9.0
 const POSE_DISTANCE := 20.0
 ## Seconds between checks of whether a seated worker is in view.
 const WATCH_INTERVAL := 0.25
+## Seconds between steering rays and door checks of a walking worker (5 per second).
+const STEER_INTERVAL := 0.2
 ## Failed desk routes after the daily before the worker snaps back to its seat.
 const MAX_ROUTE_RETRIES := 5
 const REQUIRED_CLIPS: Array[StringName] = [SIT, &"Caminar", &"Reposo", &"CelularSentado", &"Pillado"]
@@ -42,6 +44,10 @@ var _bones: Dictionary[String, int] = {}
 ## True while the player could see the seated worker; refreshed every WATCH_INTERVAL.
 var _watched := true
 var _watch_timer := 0.0
+var _steer_timer := 0.0
+var _steer_for := Vector3.INF
+var _steer_point := Vector3.ZERO
+var _door_blocked := false
 ## Typing geometry, valid while the desk and the keyboard keep this position and facing.
 var _geometry_key: Array[Vector3] = []
 var _geometry_ready := false
@@ -440,12 +446,20 @@ func _walk(delta: float) -> void:
 			_play(&"Reposo", true)
 		return
 	var point := _path[_waypoint]
-	if _world.has_method(&"steer_walk"):
-		point = _world.steer_walk(global_position, point)
+	# The rays of steer_walk and the door lookup are the cost of a walking worker: redo
+	# them 5 times per second, or at once when the waypoint changes.
+	_steer_timer -= delta
+	var refresh := _steer_timer <= 0.0 or _steer_for != point
+	if refresh:
+		_steer_timer = STEER_INTERVAL
+		_steer_for = point
+		_steer_point = _world.steer_walk(global_position, point) if _world.has_method(&"steer_walk") else point
+		_door_blocked = _world.staff_passage_doors(global_position, _room)
+	point = _steer_point
 	if point.distance_to(global_position) < 0.2:
 		_waypoint += 1
 		return
-	if _world.staff_passage_doors(global_position, _room):
+	if _door_blocked:
 		return
 	var direction := (point - global_position).slide(Vector3.UP)
 	if direction.length_squared() > 0.005:

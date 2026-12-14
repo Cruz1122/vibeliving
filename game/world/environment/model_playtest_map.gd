@@ -220,6 +220,10 @@ var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
 var _room_buildings: Dictionary[StringName, StringName] = {}
 var _interior_culling_ready := false
+## Walk graphs of the office floors for walkers without a body to ignore, built on the first
+## request and dropped when furniture changes (A20-002). Key: office name and floor height.
+var _office_walk_graphs: Dictionary[String, AStar3D] = {}
+var _office_walk_graph_builds := 0
 var _cull_viewer: Node3D = null
 var _cull_elapsed := 0.0
 var _last_cull_pos := Vector3(INF, INF, INF)
@@ -1591,11 +1595,25 @@ func _append_office_stairs(
 	return true
 
 
+## Drops the cached office walk graphs. Call it whenever furniture is placed, moved or stored.
+func invalidate_office_navigation() -> void:
+	_office_walk_graphs.clear()
+
+
+## How many office walk graphs have been built so far (tests).
+func office_walk_graph_builds() -> int:
+	return _office_walk_graph_builds
+
+
 func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float, walker := RID()) -> bool:
 	var start := route[route.size() - 1]
 	if _office_walk_clear(start, target, walker) and _office_staff_has_floor(start, target):
 		route.append(target)
 		return true
+	if not walker.is_valid():
+		return _append_cached_office_walk(route, target, office, front)
+	# A walker with a body excludes only itself from the rays, so what blocks an edge
+	# depends on who is standing where: that graph is not cached.
 	var graph := AStar3D.new()
 	graph.add_point(0, start)
 	graph.add_point(1, target)
@@ -1624,6 +1642,64 @@ func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Nod
 				if point.distance_squared_to(endpoint) < 0.90 and _office_walk_clear(point, endpoint, walker):
 					graph.connect_points(id, end)
 	var path := graph.get_point_path(0, 1)
+	if path.is_empty():
+		return false
+	route.append_array(path.slice(1))
+	return true
+
+
+## Floor graph of [param office] at the height of [param y] (local): one point per walkable
+## cell, joined to its left and upper neighbours when the straight line is clear.
+func _office_walk_graph(office: Node3D, front: float, y: float) -> AStar3D:
+	var key := "%s:%d" % [office.name, roundi(y * 20.0)]
+	if _office_walk_graphs.has(key):
+		return _office_walk_graphs[key]
+	_office_walk_graph_builds += 1
+	var graph := AStar3D.new()
+	var grid := {}
+	var step := 0.52
+	var width := 5.0 if front > 4.0 else 3.4
+	var level := roundi(y * 20.0) / 20.0
+	for row in range(-ceili(front / step), ceili(front / step)):
+		for column in range(-ceili(width / step), ceili(width / step)):
+			var local := Vector3(column * step, level, row * step)
+			if absf(local.x) > width or absf(local.z) > front - 0.25:
+				continue
+			var point := office.to_global(local)
+			var floor_at := _office_staff_ground(point)
+			if absf(floor_at.y - point.y) > 0.08:
+				continue
+			var cell := Vector2i(column, row)
+			var id := graph.get_available_point_id()
+			graph.add_point(id, point)
+			grid[cell] = id
+			for previous in [cell + Vector2i.LEFT, cell + Vector2i.UP]:
+				if grid.has(previous) and _office_staff_clear(point, graph.get_point_position(grid[previous])):
+					graph.connect_points(id, grid[previous])
+	_office_walk_graphs[key] = graph
+	return graph
+
+
+## Walk through the cached floor graph. The start and the target are joined to the cells
+## around them for this request only.
+func _append_cached_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float) -> bool:
+	var start := route[route.size() - 1]
+	var graph := _office_walk_graph(office, front, office.to_local(target).y)
+	var start_id := graph.get_available_point_id()
+	graph.add_point(start_id, start)
+	var target_id := graph.get_available_point_id()
+	graph.add_point(target_id, target)
+	for endpoint_id: int in [start_id, target_id]:
+		var endpoint := graph.get_point_position(endpoint_id)
+		for id in graph.get_point_ids():
+			if id == start_id or id == target_id:
+				continue
+			var point := graph.get_point_position(id)
+			if point.distance_squared_to(endpoint) < 0.90 and _office_staff_clear(point, endpoint):
+				graph.connect_points(id, endpoint_id)
+	var path := graph.get_point_path(start_id, target_id)
+	graph.remove_point(start_id)
+	graph.remove_point(target_id)
 	if path.is_empty():
 		return false
 	route.append_array(path.slice(1))
@@ -2598,6 +2674,7 @@ func bounds_excluding(node: Node3D, prefixes: Array[String]) -> AABB:
 
 
 func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := false) -> Node3D:
+	invalidate_office_navigation()
 	var holder := _furnished_holder_for(pose.origin)
 	var model := make_furniture(holder, product, Vector3.ZERO)
 	model.global_transform = pose
