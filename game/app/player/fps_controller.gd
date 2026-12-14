@@ -44,6 +44,9 @@ const STEP_HEIGHT := 0.30
 const STEP_EDGE_INSET := 0.02
 const STEP_CAMERA_MIN_DROP := 0.06
 const STEP_CAMERA_RESPONSE := 18.0
+const STAND_FRONT_OFFSET: float = 0.65
+const STAND_PROBE_LIFT: float = 0.05
+const STAND_WALL_RAY_HEIGHT: float = 1.4
 
 const ACTION_MOVE_LEFT: StringName = &"move_left"
 const ACTION_MOVE_RIGHT: StringName = &"move_right"
@@ -105,6 +108,7 @@ var _ignored_interaction_rids: Dictionary[int, RID] = {}
 var _sleeping := false
 var _seated_eye := 1.15
 var _stand_pose := Transform3D.IDENTITY
+var _exit_anchor := Transform3D.IDENTITY
 var _lie_tween: Tween
 var _look_turn: Tween
 var _holding := false
@@ -194,11 +198,14 @@ func turn_to_world(world_point: Vector3, seconds := 0.55) -> void:
 		_apply_look(target)
 		return
 	# Aim at the nearest equivalent yaw so the head never spins the long way round.
-	var yaw := rotation.y + angle_difference(rotation.y, target.x)
+	var delta_yaw := angle_difference(rotation.y, target.x)
+	var yaw := rotation.y + delta_yaw
 	_look_turn = create_tween().set_parallel(true) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_look_turn.tween_property(self, ^"rotation:y", yaw, seconds)
 	_look_turn.tween_property(_head, ^"rotation:x", target.y, seconds)
+	if _seated and not _sleeping and is_instance_valid(_seat_swivel):
+		_look_turn.tween_property(_seat_swivel, ^"rotation:y", _seat_swivel.rotation.y + delta_yaw, seconds)
 
 
 ## Yaw (x) and clamped pitch (y) that face the point at [param to].
@@ -209,7 +216,10 @@ func _angles_for(to: Vector3) -> Vector2:
 
 
 func _apply_look(angles: Vector2) -> void:
+	var delta_yaw := angle_difference(rotation.y, angles.x)
 	rotation.y = angles.x
+	if _seated and not _sleeping and is_instance_valid(_seat_swivel):
+		_seat_swivel.rotate_y(delta_yaw)
 	_head.rotation.x = angles.y
 
 
@@ -241,6 +251,8 @@ func reset_pose(spawn: Transform3D) -> void:
 	_lie_tween = null
 	_release_look_turn()
 	_body_shape.disabled = false
+	_stand_pose = spawn
+	_exit_anchor = spawn
 	global_transform = spawn
 	reset_physics_interpolation()
 	velocity = Vector3.ZERO
@@ -257,6 +269,7 @@ func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, f
 	if _seated:
 		return
 	_stand_pose = global_transform
+	_exit_anchor = seat_pose
 	_seated = true
 	_seat_swivel = swivel
 	_seat_furniture = furniture
@@ -280,7 +293,8 @@ func stand_up() -> void:
 	_seat_swivel = null
 	_seat_furniture = null
 	_body_shape.disabled = false
-	global_transform = _stand_pose
+	global_transform = _resolve_stand_pose()
+	reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
@@ -306,6 +320,9 @@ func lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void:
 		return
 	if not _seated:
 		_stand_pose = global_transform
+	_exit_anchor = Transform3D(pose.basis, Vector3(pose.origin.x, _stand_pose.origin.y, pose.origin.z))
+	_seat_swivel = null
+	_seat_furniture = null
 	_seated = true
 	_sleeping = true
 	velocity = Vector3.ZERO
@@ -335,11 +352,69 @@ func wake_up() -> void:
 	_seat_swivel = null
 	_seat_furniture = null
 	_body_shape.disabled = false
-	global_transform = _stand_pose
+	global_transform = _resolve_stand_pose()
+	reset_physics_interpolation()
 	velocity = Vector3.ZERO
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
 	_clear_focus()
+
+
+func _resolve_stand_pose() -> Transform3D:
+	var facing := Basis(Vector3.UP, _exit_anchor.basis.get_euler().y)
+	var forward := -facing.z
+	forward.y = 0.0
+	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.FORWARD
+	var right := facing.x
+	right.y = 0.0
+	right = right.normalized() if right.length_squared() > 0.0001 else Vector3.RIGHT
+	var anchor_origin := Vector3(_exit_anchor.origin.x, _stand_pose.origin.y, _exit_anchor.origin.z)
+	var candidates: Array[Transform3D] = [
+		Transform3D(facing, anchor_origin + forward * STAND_FRONT_OFFSET),
+		Transform3D(facing, anchor_origin + forward * 0.95),
+		Transform3D(facing, anchor_origin + forward * 1.25),
+		Transform3D(facing, anchor_origin + right * 0.85),
+		Transform3D(facing, anchor_origin - right * 0.85),
+		Transform3D(facing, anchor_origin + right * 1.15),
+		Transform3D(facing, anchor_origin - right * 1.15),
+		Transform3D(facing, anchor_origin - forward * 0.85),
+		Transform3D(facing, anchor_origin + (forward + right).normalized() * 0.95),
+		Transform3D(facing, anchor_origin + (forward - right).normalized() * 0.95),
+		Transform3D(facing, anchor_origin + (-forward + right).normalized() * 0.95),
+		Transform3D(facing, anchor_origin + (-forward - right).normalized() * 0.95),
+		_stand_pose,
+		Transform3D(facing, anchor_origin + forward * 1.65),
+		Transform3D(facing, anchor_origin + right * 1.55),
+		Transform3D(facing, anchor_origin - right * 1.55),
+		Transform3D(facing, anchor_origin - forward * 1.35),
+	]
+	if not is_inside_tree():
+		return candidates[0]
+	for candidate in candidates:
+		if _is_stand_pose_clear(candidate, anchor_origin):
+			return candidate
+	var collision := KinematicCollision3D.new()
+	var probe := _stand_pose.translated(Vector3.UP * STAND_PROBE_LIFT)
+	if test_move(probe, Vector3.ZERO, collision, safe_margin, true):
+		var push := collision.get_normal()
+		push.y = 0.0
+		if push.length_squared() > 0.0001:
+			return Transform3D(_stand_pose.basis, _stand_pose.origin + push.normalized() * (collision.get_depth() + 0.1))
+	return _stand_pose
+
+
+func _is_stand_pose_clear(pose: Transform3D, anchor_origin: Vector3) -> bool:
+	var probe := pose.translated(Vector3.UP * STAND_PROBE_LIFT)
+	if test_move(probe, Vector3.ZERO, null, safe_margin, true):
+		return false
+	var world := get_world_3d()
+	if world != null and anchor_origin.distance_squared_to(pose.origin) > 0.0004:
+		var from := anchor_origin + Vector3.UP * STAND_WALL_RAY_HEIGHT
+		var to := pose.origin + Vector3.UP * STAND_WALL_RAY_HEIGHT
+		var query := PhysicsRayQueryParameters3D.create(from, to, collision_mask, [get_rid()])
+		if not world.direct_space_state.intersect_ray(query).is_empty():
+			return false
+	return true
 
 
 func is_lying() -> bool:
@@ -360,6 +435,7 @@ func set_sleeping(active: bool) -> void:
 	if _sleeping:
 		return
 	_stand_pose = global_transform
+	_exit_anchor = global_transform
 	_sleeping = true
 	velocity = Vector3.ZERO
 	_clear_focus()
