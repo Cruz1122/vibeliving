@@ -96,6 +96,7 @@ This file lists the requirements for hired staff, the Enterprise policies, and t
 - Description: The contract transitions say that work by the player or by an assigned employee produces progress and possible changes of quality. The GDD does not define how an employee raises or lowers the quality of a project.
 - Acceptance: The data and the rules state how employee work changes quality, and a test covers the rule.
 - Resolution [OQ-38](16_resolved_questions.md#oq-38-employee-effect-on-quality): Per workday and employee: quality -2 after a mostly distracted or stressed day, +1 for a calm senior, otherwise 0.
+- Amendment (BAL-D5 A, 2026-12-14): Employee working hours add no per-tier AI quality bonus; project quality changes from staff work occur exclusively through the OQ-38 day-close settlement.
 
 ## Behavior
 

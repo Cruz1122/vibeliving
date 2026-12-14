@@ -233,9 +233,9 @@ func get_tool_tier(station_id: StringName) -> int:
 
 
 ## Connects the unexpected events to staff work. During an AI outage every
-## station works at the contingency factor and earns no tool quality bonus; an
-## absent employee adds no work, is idle and cannot take a project, but is still
-## paid. Passing invalid callables removes the effects.
+## station works at the contingency factor; an absent employee adds no work, is
+## idle and cannot take a project, but is still paid. Passing invalid callables
+## removes the effects.
 func use_event_effects(ai_outage: Callable, employee_absent: Callable) -> void:
 	_ai_outage = ai_outage
 	_employee_absent = employee_absent
@@ -1019,10 +1019,6 @@ func _work(employee: EmployeeState, id: StringName, elapsed_minutes: float = MIN
 	var productive_hours := hours + boost_hours * (DAILY_BOOST_FACTOR - 1.0)
 	var work: float = productive_hours * employee.work_units_per_hour * tool.work_factor * EQUIPMENT_FACTOR \
 		* _productivity_factor(employee) * factor * multiplier
-	if _physical_offices and not was_distracted and not outage and tier > BASE_TIER and work > 0.0:
-		var accepted_fraction: float = minf(1.0, _contracts.get_remaining_work(employee.project_id) / work)
-		_contracts.apply_quality_delta(employee.project_id,
-			0.12 * float(tier - BASE_TIER) * hours * accepted_fraction * _productivity_factor(employee))
 	_contracts.add_work(employee.project_id, work)
 	employee.finish_work_hour(_vitals_config, was_distracted, late_project, hours)
 	if _physical_offices and _contracts.get_remaining_work(employee.project_id) <= 0.0:
