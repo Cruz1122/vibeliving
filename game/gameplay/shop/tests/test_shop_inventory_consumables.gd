@@ -11,6 +11,18 @@ const EconomyStateScript: GDScript = preload("res://game/gameplay/economy/econom
 
 const PAPAS: ShopItemData = preload("res://game/content/balance/shop/d2_papas.tres")
 const SPEEDMIN: ShopItemData = preload("res://game/content/balance/shop/d2_speedmin.tres")
+const PAPAS_EFFECT: ConsumableEffectData = preload("res://game/content/balance/leisure/consumables/consumable_papas.tres")
+const SPEEDMIN_EFFECT: ConsumableEffectData = preload("res://game/content/balance/leisure/consumables/consumable_speedmin.tres")
+const TOOL_BY_STAGE: Dictionary[StringName, ToolTierData] = {
+	&"freelancer": preload("res://game/content/balance/tools/tool_tier_1_optical_studio.tres"),
+	&"startup": preload("res://game/content/balance/tools/tool_tier_2_openvibe.tres"),
+	&"enterprise": preload("res://game/content/balance/tools/tool_tier_3_vibex.tres"),
+}
+## Hits per real second of an aimed player (finding A28-010 model).
+const MODEL_HITS_PER_SECOND: float = 0.83
+## One real second is two game minutes.
+const GAME_MINUTES_PER_REAL_SECOND: float = 2.0
+const MIN_PRICE_SHARE: float = 0.2
 
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
@@ -29,6 +41,9 @@ func _initialize() -> void:
 	_test_legacy_save_without_uses_refills()
 	_test_new_quickbar_starts_empty_and_legacy_load_keeps_defaults()
 	_test_one_phone_and_vaper_per_tier()
+	_test_consumable_prices_scale_with_the_stage()
+	_test_item_without_stage_prices_charges_its_single_price()
+	_test_stage_price_is_at_least_a_fifth_of_the_modelled_extra_work()
 
 	if _failures == 0:
 		print("PASS test_shop_inventory_consumables")
@@ -196,6 +211,80 @@ func _asset_for(inventory: ShopInventory, product: StringName) -> StringName:
 		if entry["display_name"] == String(product):
 			return entry["asset_id"]
 	return &""
+
+
+func _test_consumable_prices_scale_with_the_stage() -> void:
+	var expected: Dictionary[StringName, Array] = {
+		&"papas": [35, 120, 375],
+		&"speedmin": [70, 240, 750],
+	}
+	var stages: Array[StringName] = [&"freelancer", &"startup", &"enterprise"]
+	for id: StringName in expected:
+		for index: int in stages.size():
+			var stage: StringName = stages[index]
+			var price: int = expected[id][index]
+			var listed: int = _listed_price(_new_inventory(100000), id, stage)
+			_check(listed == price, "%s is listed at %d in %s (got %d)" % [id, price, stage, listed])
+			var economy: EconomyState = EconomyStateScript.new(100000)
+			var inventory: ShopInventory = ShopInventoryScript.new(economy, _catalog())
+			_check(inventory.purchase(&"d2", id, stage) == &"", "%s is bought in %s" % [id, stage])
+			_check(economy.get_balance() == 100000 - price, "%s charges %d in %s (got %d)" % [id, price, stage, 100000 - economy.get_balance()])
+	var poor: ShopInventory = ShopInventoryScript.new(EconomyStateScript.new(100), _catalog())
+	_check(poor.purchase(&"d2", &"papas", &"startup") == &"insufficient_balance", "100 lucas do not buy Startup papas")
+	var entries: Array[Dictionary] = poor.get_products(&"d2", &"startup")
+	for entry: Dictionary in entries:
+		if entry["id"] == &"papas":
+			_check(not entry["affordable"], "Startup papas are listed as unaffordable at 100 lucas")
+
+
+func _test_item_without_stage_prices_charges_its_single_price() -> void:
+	for stage: StringName in [&"freelancer", &"startup", &"enterprise"]:
+		var economy: EconomyState = EconomyStateScript.new(1000)
+		var inventory: ShopInventory = ShopInventoryScript.new(economy, _catalog())
+		_check(inventory.purchase(&"ntronix", &"computer_basic_laptop", stage) == &"", "the laptop is bought in %s" % stage)
+		_check(economy.get_balance() == 700, "the laptop costs 300 in %s" % stage)
+
+
+## Finding A28-010: a unit must stay a real decision. The model is the extra
+## work of one use: (multiplier - 1) x real seconds x hits per second x work per
+## hit of the stage's tool x lucas per work unit of the stage's contracts.
+func _test_stage_price_is_at_least_a_fifth_of_the_modelled_extra_work() -> void:
+	var pairs: Array[Array] = [[PAPAS, PAPAS_EFFECT], [SPEEDMIN, SPEEDMIN_EFFECT]]
+	for pair: Array in pairs:
+		var item: ShopItemData = pair[0]
+		var effect: ConsumableEffectData = pair[1]
+		for stage: StringName in TOOL_BY_STAGE:
+			var value: float = (effect.work_multiplier - 1.0) \
+				* effect.duration_game_minutes / GAME_MINUTES_PER_REAL_SECOND \
+				* MODEL_HITS_PER_SECOND * TOOL_BY_STAGE[stage].work_factor \
+				* _lucas_per_work_unit(stage)
+			var price: int = _listed_price(_new_inventory(100000), item.id, stage)
+			_check(value > 0.0, "%s has a positive modelled value in %s" % [item.id, stage])
+			_check(float(price) >= MIN_PRICE_SHARE * value,
+				"%s in %s costs %d, below 20%% of its modelled extra work %.0f" % [item.id, stage, price, value])
+
+
+func _listed_price(inventory: ShopInventory, id: StringName, stage: StringName) -> int:
+	for entry: Dictionary in inventory.get_products(&"d2", stage):
+		if entry["id"] == id:
+			return entry["price"]
+	return -1
+
+
+## Mean base price per work unit of the stage's non-intro contracts.
+func _lucas_per_work_unit(stage: StringName) -> float:
+	var directory: String = "res://game/content/contracts/%s/" % stage
+	var total: float = 0.0
+	var count: int = 0
+	for file: String in ResourceLoader.list_directory(directory):
+		if not file.ends_with(".tres"):
+			continue
+		var contract := load(directory + file) as ContractData
+		if contract == null or contract.is_intro:
+			continue
+		total += float(contract.base_price) / float(contract.work_units)
+		count += 1
+	return total / float(count) if count > 0 else 0.0
 
 
 func _new_inventory(balance: int) -> ShopInventory:

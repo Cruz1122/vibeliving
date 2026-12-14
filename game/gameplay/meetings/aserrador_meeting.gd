@@ -50,6 +50,7 @@ var _phrases: Array[AserradorPhraseData] = []
 var _results: Dictionary[int, bool] = {}
 var _meeting_id: StringName = EMPTY_ID
 var _contract_id: StringName = EMPTY_ID
+var _extra_contract_ids: Array[StringName] = []
 var _context: StringName = &""
 var _result: StringName = AserradorRules.RESULT_NONE
 var _hits: int = 0
@@ -138,11 +139,16 @@ func get_phrase(index: int) -> AserradorPhraseData:
 ## context, so the same seed always presents the same lines. Returns false,
 ## without opening, for an empty id, an unknown context, a contract that is not
 ## accepted or a bank without enough phrases for the context.
+##
+## [param also_contract_ids] lists further accepted contracts that take the same
+## phrase consequences: the one team daily covers every pending project. Unknown,
+## closed or repeated ids are ignored.
 func start(
 	meeting_id: StringName,
 	contract_id: StringName,
 	context: StringName,
 	seed: int = 0,
+	also_contract_ids: Array[StringName] = [],
 ) -> bool:
 	if not is_configured():
 		push_warning("%s: the meeting needs contracts and a phrase bank" % WARNING_PREFIX)
@@ -172,6 +178,7 @@ func start(
 
 	_meeting_id = meeting_id
 	_contract_id = contract_id
+	_extra_contract_ids = _eligible_extras(contract_id, also_contract_ids)
 	_context = context
 	_phrases = selected
 	_results.clear()
@@ -268,9 +275,21 @@ func _select_phrases(context: StringName, seed: int) -> Array[AserradorPhraseDat
 	return selected
 
 
+func _eligible_extras(primary: StringName, candidates: Array[StringName]) -> Array[StringName]:
+	var extras: Array[StringName] = []
+	for id: StringName in candidates:
+		if id != primary and id != EMPTY_ID and not extras.has(id) \
+				and _contracts.has_contract(id) \
+				and StringName(_contracts.get_status(id)) in MEETING_STATUSES:
+			extras.append(id)
+	return extras
+
+
 func _apply_phrase_effects() -> void:
 	for index: int in _phrases.size():
 		var phrase: AserradorPhraseData = _phrases[index]
 		var hit: bool = bool(_results.get(index, false))
 		var delta: float = phrase.favorable_delta if hit else phrase.unfavorable_delta
 		_contracts.apply_negotiated_change(_contract_id, phrase.affected_condition, delta)
+		for extra: StringName in _extra_contract_ids:
+			_contracts.apply_negotiated_change(extra, phrase.affected_condition, delta)

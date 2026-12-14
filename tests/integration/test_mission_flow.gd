@@ -158,13 +158,15 @@ func _run() -> void:
 	flow.contracts.add_work(intro_id, flow.contracts.get_work_required(intro_id))
 	flow._deliver_contract(intro_id)
 	_check(flow.contracts.get_status(intro_id) == ContractsState.STATUS_DELIVERED
-		and flow.economy.get_balance() == EconomyState.STARTING_BALANCE + 120,
-		"the first low-quality project pays 120, enough for Speedmin after the initial debt")
+		and flow.economy.get_balance() == EconomyState.STARTING_BALANCE + ContractsState.INTRO_MIN_PAYOUT
+		and flow.economy.get_balance() == flow.consumables.get_price(&"speedmin"),
+		"the first low-quality project pays the floor, exactly one Speedmin after the initial debt")
 	_check(flow._purchase_item(&"d2", &"papas") == &"tutorial_locked"
-		and flow.economy.get_balance() == 40, "the tutorial protects the Speedmin budget even when papas are affordable")
+		and flow.economy.get_balance() == flow.consumables.get_price(&"speedmin"),
+		"the tutorial protects the Speedmin budget even when papas are affordable")
 	flow.economy.charge_obligation(20, &"simulate_legacy_intro_payout")
 	flow._restore_tutorial_speedmin_budget()
-	_check(flow.economy.get_balance() == 40, "a loaded run paid the old amount can still afford a Speedmin")
+	_check(flow.economy.get_balance() == flow.consumables.get_price(&"speedmin"), "a loaded run paid the old amount can still afford a Speedmin")
 
 	await _check_speedmin_in_any_slot(flow, manager, tracker)
 

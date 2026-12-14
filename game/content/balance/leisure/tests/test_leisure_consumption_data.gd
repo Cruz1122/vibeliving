@@ -275,7 +275,7 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 	_check(not by_shop_id.has(&"human"), "retired Human consumable is absent from leisure consumables")
 
 	var expected_order: Array[StringName] = [&"papas", &"speedmin"]
-	var expected_prices: Array[int] = [15, 40]
+	var expected_prices: Array[int] = [35, 70]
 	var expected_work_multipliers: Array[float] = [1.25, 1.5]
 	var expected_end_stress: Array[float] = [0.0, 10.0]
 	var expected_durations: Array[float] = [120.0, 120.0]
@@ -303,7 +303,7 @@ func _test_consumables(consumables: Array[ConsumableEffectData], shop_by_id: Dic
 			_check(shop_item.shop_id == &"d2", "D2 consumable shop_id is d2: %s" % shop_id)
 			_check(consumable.price == shop_item.price, "consumable %s price matches #146 d2_%s.tres" % [shop_id, shop_id])
 
-	_check(actual_prices == expected_prices, "consumable prices are [15, 40], got %s" % str(actual_prices))
+	_check(actual_prices == expected_prices, "consumable prices are [35, 70], got %s" % str(actual_prices))
 
 
 func _test_streak_config(streak_configs: Array[StreakConfigData]) -> void:

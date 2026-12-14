@@ -47,12 +47,13 @@ Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done
 | `work_required` | `float` | yes | Positive. |
 | `agreed_price` | `int` | yes | Positive; paid on delivery. |
 | `deadline_days` | `int` | yes | At least 1. |
-| `quality_expected` | `float` | no | 0..100, defaults to `starting_quality`. |
+| `quality_expected` | `float` | no | 0..100, defaults to `default_quality_expected`. |
 | `client_esteem` | `float` | no | 0..100, defaults to `default_client_esteem`. |
 
 Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
-(default 80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
-`poor_quality_payout_ratio` (0.5), `quality_tolerance` (25), `esteem_reward` (8),
+(default 85), `default_quality_expected` (80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
+`poor_quality_payout_ratio` (0.5), `graded_payout_floor_ratio` (0.7),
+`quality_tolerance` (25), `esteem_reward` (8),
 `esteem_minor_penalty` (-3), `esteem_major_penalty` (-10),
 `esteem_late_penalty` (-8), `esteem_cancel_penalty` (-12), `esteem_decline_delta` (0).
 
@@ -64,7 +65,7 @@ consumer can reach it through `get_clients()`.
 | Situation | Payout | Esteem |
 |---|---|---|
 | On time, quality >= expected | 100 % | +8 |
-| On time, quality up to 25 below expected | 100 % | -3 |
+| On time, quality up to 25 below expected | linear from 100 % (at expected) to 70 % (25 below) | -3 |
 | On time, quality more than 25 below expected | 50 % | -10 |
 | Late (with or without quality) | 60 % | -8 |
 | Cancelled after accepting | 0 | -12 |
@@ -86,7 +87,8 @@ board.roll_day(day, active_projects, seed)
 
 | Method | Returns | Notes |
 |---|---|---|
-| `roll_day(day, active_projects = 0, seed = 0) -> Array` | published offers | 3 per day in Freelancer and Startup, 4 in Enterprise. Active projects never block an offer. Same day and seed reproduce the same board. |
+| `roll_day(day, active_projects = 0, seed = 0) -> Array` | published offers | 3 per day in Freelancer and Startup, 4 in Enterprise. Active projects never block an offer. Repeated rolls on the same day advance the per-day offer index so generated ids remain unique. |
+| `get_offers_per_day(stage = &"") -> int` | configured daily offer count | Reads `offers_per_day` from board config (defaults to current stage). |
 | `set_stage(stage) -> bool` | accepted | `freelancer`, `startup` or `enterprise`. |
 | `is_fame_active() -> bool` | fame flag | On only in Enterprise. |
 | `get_client_of_day() -> Dictionary` | the waiting client | At most one, 09:00 to 17:00. |
@@ -100,6 +102,17 @@ reputation is not used for the weight. `required_tool_level` and
 `required_team_level` are stripped from every published offer.
 
 Signals: `offers_rolled(day, offers)` and `client_of_day_changed(client)`.
+
+## Offer supply cadence (X-D5, BAL-D3)
+
+`OfferSupply` owns stage-aware offer publishing rules outside `SessionFlow`:
+
+| Method | Returns | Notes |
+|---|---|---|
+| `slots_to_publish(contracts, board, day, stage, tutorial_cap_active = false) -> int` | offers to publish now | Day 1 returns 0. Freelancer before `m06` (`tutorial_cap_active = true`) caps at `tutorial_open_limit` (1) excluding `late`; after `m06` caps at `freelancer_open_limit` (3) including `late`. Startup/Enterprise top up to `board.get_offers_per_day(stage)` minus waiting `offer` contracts even while negotiations are pending. |
+| `publish(contracts, board, day, stage, tutorial_cap_active = false, seed = 0) -> Array` | published offers | Rolls and registers offers via `contracts.add_offer`, called at day start and after a Freelancer delivery. |
+| `publish(...)` price | catalog price | A published offer keeps the catalog price of its contract. Past deliveries add no factor (BAL-D4). |
+| `count_open_freelancer(contracts, tutorial_cap_active = false) -> int` | open contract count | Excludes `late` while `tutorial_cap_active` is true; includes `late` afterwards. |
 
 ## Scope changes (#163)
 

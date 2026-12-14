@@ -38,6 +38,7 @@ const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
 const SHOP_TUTORIAL_MISSION: StringName = &"m03_basic_consumerism"
+const OFFER_TUTORIAL_MISSION: StringName = &"m06_boss_does_not_love_you"
 const SHOP_TUTORIAL_MESSAGE := "Disponible al terminar el tutorial"
 const PHONE := preload("res://game/presentation/phone/phone.tscn")
 const COMPUTER := preload("res://game/presentation/computer/computer_screen.tscn")
@@ -129,6 +130,9 @@ var preview_all_shop_items := false
 var skip_intro_after_creation := false
 ## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
 static var debug_tools_gate := Callable()
+## Pause > Cargar partida (A01-004): the save the next flow continues from after
+## the scene reloads. One-shot: that flow clears it in _ready().
+static var _continue_after_reload := ""
 var waste_station_model: PackedScene = WASTE_MODEL:
 	set(value):
 		waste_station_model = value
@@ -160,6 +164,7 @@ var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
+var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
 var _work_source: WorkMultiplierSource
@@ -369,6 +374,10 @@ func _ready() -> void:
 	policies = EnterprisePolicies.new(company, contracts)
 	policies.policy_changed.connect(_on_policy_changed)
 
+	var continue_after_reload := _continue_after_reload
+	_continue_after_reload = ""
+	if not continue_after_reload.is_empty():
+		save_path = continue_after_reload
 	session.save_service.save_path = save_path
 	var providers := {
 		&"economy": economy,
@@ -541,6 +550,8 @@ func _ready() -> void:
 	_fade.hide()
 	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
+	if not continue_after_reload.is_empty():
+		_continue_from_reload.call_deferred()
 
 
 func get_debug_console() -> DebugConsole:
@@ -658,7 +669,7 @@ func _process(delta: float) -> void:
 		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
 	var talking := is_instance_valid(_npc_talk) and _npc_talk.visible
 	if _view in [View.WORLD, View.PHONE, View.COMPUTER, View.SHOP, View.WASTE_STATION, View.MEETING] \
-			and not talking and not is_instance_valid(_daily_table):
+			and not talking:
 		_wellbeing.advance_real_time(delta)
 		_refresh_clock()
 
@@ -809,13 +820,20 @@ func _prepare_new() -> void:
 	_start_loading(10.0)
 
 
-func _prepare_continue() -> void:
+func _prepare_continue() -> bool:
 	if session.save_service.load_game() != OK:
 		_title.set_save_status(&"CORRUPT")
 		_title.reset_title()
-		return
+		return false
 	_new_game = false
 	_start_loading(25.0)  # the save is already read
+	return true
+
+
+## The title's Continue path, without waiting for the title's exit transition.
+func _continue_from_reload() -> void:
+	if _prepare_continue():
+		_begin_play()
 
 
 ## Covers the title's exit and the synchronous world build below. The build runs
@@ -839,6 +857,7 @@ func _begin_play() -> void:
 		# Saves are only written after the introduction (on sleep), so a loaded run
 		# has seen S01 even when its section predates the scene record.
 		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
+		_phone.set_linkedout_profile_text(_milestones.profile_name, _milestones.profile_headline)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		for id: StringName in contracts.get_contract_ids():
 			_refresh_contract(id, contracts.get_status(id))
@@ -1101,9 +1120,10 @@ func _finish_story(_id: StringName) -> void:
 func _begin_sawing_meeting(
 	meeting_id: StringName,
 	contract_id: StringName,
-	context: StringName
+	context: StringName,
+	also_contract_ids: Array[StringName] = []
 ) -> bool:
-	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day()):
+	if not aserrador_meeting.start(meeting_id, contract_id, context, session.clock.get_day(), also_contract_ids):
 		push_warning("SessionFlow: could not start meeting '%s' for '%s'" % [meeting_id, contract_id])
 		return false
 	var lines := aserrador_meeting.get_lines()
@@ -1159,7 +1179,7 @@ func _finish_negotiation(_meeting_id: StringName, _hits: int, _misses: int) -> v
 	elif result == AserradorRules.RESULT_FAILED:
 		_shift_bar(&"stress", EVENTS_CONFIG.meeting_failed_stress_delta)
 	if mode == AserradorRules.CONTEXT_DAILY and is_instance_valid(_daily_table):
-		_finish_office_daily()
+		_finish_office_daily(result)
 	else:
 		_tell_meeting_result(mode, result)
 	if mode == AserradorRules.CONTEXT_ACQUISITION:
@@ -1237,6 +1257,13 @@ func _finish_ending() -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 
+## Keeps the saved D2 shelves (A20-014) equal to the world's at every change,
+## so the autosave never needs to ask the world.
+func _record_d2_stock() -> void:
+	if _world.has_method(&"get_d2_stock_state"):
+		_milestones.d2_stock = _world.get_d2_stock_state()
+
+
 func _mount_world() -> void:
 	_world = world_scene.instantiate() as Node3D
 	if _world.has_signal(&"door_motion"):
@@ -1245,7 +1272,11 @@ func _mount_world() -> void:
 	if _world.has_method(&"office_entrance"):
 		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):
+		# The saved shelves first, so a restock day that has come refills them.
+		if _world.has_method(&"set_d2_stock_state"):
+			_world.set_d2_stock_state(_milestones.d2_stock)
 		_world.restock_d2(session.clock.get_day())
+		_record_d2_stock()
 	_purchase_notice = _mount(PROMPT) as Label
 	_purchase_notice.offset_top += 38
 	_purchase_notice.offset_bottom += 38
@@ -1687,49 +1718,22 @@ func _pause_game() -> void:
 	get_tree().paused = true
 
 
+## Reloads the scene and continues from the save through the title's Continue
+## path, so furniture, stations, the player, ScrollTok and the clock are rebuilt
+## exactly as a Continue builds them. If the load then fails, the player lands
+## on the title with the save marked as damaged, as after a failed Continue.
 func _load_game_from_pause() -> void:
 	if _view != View.PAUSE:
 		return
-	if session.save_service.load_game() != OK:
+	if not session.save_service.can_continue():
 		_pause.set_can_load_game(false)
 		return
-	_new_game = false
-	_refresh_after_pause_load()
-	_resume()
-
-
-func _refresh_after_pause_load() -> void:
-	_release_daily_staff()
-	_set_meeting_ray_clearance(false)
-	_client_visits.clear()
-	appointments.retry_interrupted(session.clock.get_day())
-	# Save providers restore without emitting every presentation signal; refresh the
-	# live consumers that are already mounted before resuming the restored run.
-	_configure_stage()
-	_sync_doors()
-	_phone.set_day(session.clock.get_day())
-	for id: StringName in contracts.get_contract_ids():
-		_refresh_contract(id, contracts.get_status(id))
-	_sync_daily_meetings()
-	_sync_scope_changes()
-	_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
-	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
-	for event_id: StringName in events.get_active_events():
-		hud.show_event_started(event_id, events.get_event_detail(event_id))
-	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
-	hud.set_balance(economy.get_balance())
-	_last_clock_minute = -1
-	_refresh_clock()
-	_sync_waste_console()
-	_sync_phone_appearance()
-	_refresh_quick_inventory()
-	_refresh_office_layout()
-	_team.refresh()
-	_briefing_read = null
-	_mission_manager.restore_or_bootstrap()
-	_restore_tutorial_speedmin_budget()
-	_label_shop_displays()
-	_wellbeing.refresh_psychosis()
+	_continue_after_reload = save_path
+	get_tree().paused = false
+	if get_tree().reload_current_scene() != OK:
+		_continue_after_reload = ""
+		get_tree().paused = true
+		_pause.set_can_load_game(false)
 
 
 func _resume() -> void:
@@ -1772,8 +1776,11 @@ func _on_phone_flashlight_requested(on: bool) -> void:
 	_audio.play_cue(&"ui_click")
 
 
-func _submit_profile() -> void:
+## The defaults keep zero-argument emitters (older tests and tools) working.
+func _submit_profile(display_name := "", headline := "") -> void:
 	_milestones.profile_submitted = true
+	_milestones.profile_name = display_name
+	_milestones.profile_headline = headline
 	_phone.set_linkedout_profile_sent(true)
 	_complete_profile_scene()
 
@@ -3247,6 +3254,7 @@ func _buy_display_product(target: WorldInteractable) -> void:
 		&"":
 			if target.has_meta(&"d2_stock_unit"):
 				_world.take_d2_unit(target)
+				_record_d2_stock()
 			_purchase_notice.text = "Compraste %s" % product_name
 			_purchase_notice.remove_theme_color_override(&"font_color")
 			_label_shop_displays()
@@ -4365,6 +4373,8 @@ func _configure_stage() -> void:
 	_team.refresh()
 	_sync_all_policies()
 	_sync_offer_policy_matches()
+	# Promotion pays the fee (and relabels) before the stage changes; shelf prices are per stage.
+	_label_shop_displays()
 
 
 func to_save() -> Dictionary:
@@ -4407,6 +4417,8 @@ func _advance_office_work(whole_minutes := false) -> void:
 
 
 func _on_day_changed(day: int) -> void:
+	# First, so the day's charges below are recorded under the new day.
+	economy.begin_day(day)
 	_phone.set_day(day)
 	if day > GameClock.FIRST_DAY:
 		aserrador_rules.on_sleep(day - 1)
@@ -4420,6 +4432,7 @@ func _on_day_changed(day: int) -> void:
 	daily_meetings.expire_before(day)
 	if is_instance_valid(_world) and _world.has_method(&"restock_d2"):
 		_world.restock_d2(day)
+		_record_d2_stock()
 	contracts.advance_day(day)
 	contracts.get_clients().recover_day()
 	company.advance_day(day)
@@ -4690,44 +4703,20 @@ func _tell_meeting_result(mode: StringName, result: StringName) -> void:
 	_flash_prompt(flash)
 
 
-## The morning board stays quiet while an offer or a meeting is still waiting.
-## A freelancer holds a single contract: nothing new arrives until that one is
-## delivered, lost, cancelled or late. Later stages keep the board's own count.
+## Publishes offers according to the stage supply rules owned by OfferSupply:
+## tutorial 1-contract cap until m06 (excluding LATE, X-D5), then up to 3 open
+## Freelancer contracts, or daily top-up to offers_per_day in later stages.
 func _publish_daily_offers(day: int) -> void:
-	if day <= 1:
-		return
-	var freelancer := progression.get_stage() == &"freelancer"
-	if freelancer and _freelancer_has_open_contract():
-		return
-	if not freelancer and not contracts.get_ids_with_status(ContractsState.STATUS_OFFER).is_empty():
-		return
-	if not freelancer and not contracts.get_ids_with_status(ContractsState.STATUS_NEGOTIATION).is_empty():
-		return
-	var rolled_offers := _offers.roll_day(day)
-	var cap := 1 if freelancer else rolled_offers.size()
-	var published: Array[Dictionary] = []
-	var price_factor := 1.0 + 0.08 * float(contracts.get_ids_with_status(ContractsState.STATUS_DELIVERED).size())
-	for index: int in mini(cap, rolled_offers.size()):
-		var offer: Dictionary = rolled_offers[index]
-		offer["agreed_price"] = roundi(float(offer["agreed_price"]) * price_factor)
-		if contracts.add_offer(offer):
-			published.append(offer)
+	var published: Array[Dictionary] = _offer_supply.publish(
+		contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active()
+	)
 	if not published.is_empty():
 		policies.run_day(day, published)
 
 
-## Offer, meeting, or on-time project still on the freelancer's plate. A late
-## project never counts toward the tutorial cap, so it cannot stop the offers (X-D5).
-func _freelancer_has_open_contract() -> bool:
-	for status: StringName in [
-		ContractsState.STATUS_OFFER,
-		ContractsState.STATUS_NEGOTIATION,
-		ContractsState.STATUS_ACTIVE,
-		ContractsState.STATUS_READY,
-	]:
-		if not contracts.get_ids_with_status(status).is_empty():
-			return true
-	return false
+func _offer_tutorial_cap_active() -> bool:
+	return is_instance_valid(_mission_manager) \
+		and not _mission_manager.get_completed_missions().has(OFFER_TUTORIAL_MISSION)
 
 
 func _say_self(line: String) -> void:
@@ -4813,6 +4802,8 @@ func _on_delivered(id: StringName, amount: int) -> void:
 	attributes.register_delivery()
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 	_phone.add_delivery_reply(StringName("delivery:%s" % id), id, "Pago recibido: %s." % CurrencyFormat.format(amount))
+	if progression.get_stage() == OfferBoard.STAGE_FREELANCER:
+		_publish_daily_offers(session.clock.get_day())
 
 
 func _deadline(id: StringName) -> String:
@@ -4997,10 +4988,7 @@ func _team_meeting_pending() -> bool:
 	if progression.get_stage() == CompanyProgression.STAGE_FREELANCER \
 			or hour < DailyMeetings.OPEN_HOUR or hour >= DailyMeetings.DUE_HOUR:
 		return false
-	for meeting: DailyMeetings.DailyMeeting in daily_meetings.get_meetings():
-		if meeting.get_day() == clock.get_day() and meeting.get_state() == DailyMeetings.STATE_ATTENDED:
-			return false
-	return true
+	return not daily_meetings.is_team_meeting_done(clock.get_day())
 
 
 ## The office banner only shows when a team meeting is pending, the company has
@@ -5098,7 +5086,9 @@ func _update_daily_gathering(delta: float) -> void:
 	var meeting := _daily_pending
 	_daily_pending = null
 	_meeting_contract = meeting.get_project_id()
-	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY):
+	# One table meeting covers every pending project (BUG-D5).
+	var also := daily_meetings.get_team_project_ids(session.clock.get_day())
+	if not _begin_sawing_meeting(meeting.get_id(), _meeting_contract, AserradorRules.CONTEXT_DAILY, also):
 		_end_meeting()
 
 
@@ -5111,9 +5101,14 @@ func _daily_attendees() -> Array[StringName]:
 	return seated
 
 
-func _finish_office_daily() -> void:
+## The team always counts as having met; the productivity boost is the reward for
+## winning the meeting (BAL-D8 A), so a failed one gives none and says so.
+func _finish_office_daily(result: StringName) -> void:
 	var attendees := _daily_attendees()
 	daily_meetings.attend_team(session.clock.get_day())
+	if result == AserradorRules.RESULT_FAILED:
+		_flash_prompt("Reunión fallida · %d asistentes: sin bonus de productividad" % attendees.size())
+		return
 	company.boost_daily_attendees(attendees)
 	_flash_prompt("Reunión lista · %d asistentes: +25 %% de productividad durante 2 horas" % attendees.size())
 
@@ -5185,12 +5180,10 @@ func _daily_meeting_is_open(meeting: DailyMeetings.DailyMeeting) -> bool:
 	return not (meeting.get_day() == session.clock.get_day() and hour >= GameClock.WAKE_HOUR and hour < 9)
 
 
+## Crews Atender starts the Aserrador meeting even in a physical office, without
+## the table and its +25 % boost (OQ-25, X-D8). The meeting counts as attended
+## only once it has started, so a failed start leaves the card pending.
 func _on_meeting_attend_requested(meeting_id: StringName) -> void:
-	if not _physical_doors.is_empty():
-		if _view == View.PHONE:
-			_close_overlay()
-		_flash_prompt("Mira la mesa de reuniones y pulsa %s de 09:00 a 13:00." % action_glyph(&"interact"))
-		return
 	if _refuse_closed_meeting(meeting_id):
 		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING]:
@@ -5198,15 +5191,22 @@ func _on_meeting_attend_requested(meeting_id: StringName) -> void:
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Termina lo que estás haciendo primero.")
 		return
 	var meeting := daily_meetings.get_meeting(meeting_id)
-	if meeting == null or not daily_meetings.attend(meeting_id):
+	if meeting == null or not meeting.is_pending():
 		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("Esa reunión ya no está disponible.")
 		return
 	if _view == View.PHONE:
 		_close_overlay()
-	if not _begin_sawing_meeting(meeting_id, meeting.get_project_id(), AserradorRules.CONTEXT_DAILY):
+	# A table gathering in progress is abandoned: the card starts the meeting.
+	_release_daily_staff()
+	# The result message is filed under this project; _end_meeting clears it (also on a failed start).
+	_meeting_contract = meeting.get_project_id()
+	if not _begin_sawing_meeting(meeting_id, _meeting_contract, AserradorRules.CONTEXT_DAILY):
 		_end_meeting()
+		_sync_daily_meeting_state(meeting_id)
 		_flash_prompt("La reunión no pudo empezar. Inténtalo de nuevo.")
+		return
+	daily_meetings.attend(meeting_id)
 
 
 func _on_meeting_skip_requested(meeting_id: StringName) -> void:

@@ -109,7 +109,7 @@ This file lists the requirements for offers, projects, quality, esteem, contract
 - Source: §2.2, Tabla 9, §2.3, §2.5, §4.3, §5.1
 - Description: Quality measures the result of the work on a proposed scale of 0 to 100. Quality is not the percentage of progress. Decisions and errors change quality. Quality does not raise speed. The interface shows quality and progress as two separate values.
 - Acceptance: A project can show 100 % progress with quality below 50, and both values appear side by side.
-- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 80 and each miss lowers it by 0.5.
+- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 85, five points above the expected quality of 80, and each miss lowers it by 0.5.
 
 ### CON-015 Change requests
 
@@ -150,7 +150,7 @@ This file lists the requirements for offers, projects, quality, esteem, contract
 - Source: §2.3, §5.1
 - Description: A complete project with very low quality is paid in part and harms the personal or company esteem. The payment formula and the quality threshold are not defined in the GDD.
 - Acceptance: A delivery with quality far below the expected value pays less than the agreed price and lowers the client esteem.
-- Resolution [OQ-10](16_resolved_questions.md#oq-10-payment-and-esteem-amounts): Quality at or above expected pays 100 %. More than 25 points below pays 50 %. A late penalty pays 60 %. Esteem changes run from +8 to -15.
+- Resolution [OQ-10](16_resolved_questions.md#oq-10-payment-and-esteem-amounts): Quality at or above expected pays 100 %. Up to 25 points below, the share falls linearly from 100 % to 70 %. More than 25 points below pays 50 %. A late penalty pays 60 %. Esteem changes run from +8 to -15.
 
 ### CON-020 Late delivery with a penalty
 
@@ -185,7 +185,7 @@ This file lists the requirements for offers, projects, quality, esteem, contract
 - Source: §2.2, Tabla 9, §2.3, §2.5, Tabla 41
 - Description: Esteem is the commercial trust of one client in the protagonist or in the company, depending on the stage. The value runs from 0 to 100 per client and is stored in `client_estimate`. Quality, compliance, cancellations, and recoveries change it. A later delivery of good quality repairs a damaged relationship. The rule that switches esteem from the person to the company is not defined in the GDD.
 - Acceptance: A client whose esteem fell after a cancellation regains esteem after a quality delivery.
-- Resolution [OQ-10](16_resolved_questions.md#oq-10-payment-and-esteem-amounts): Quality at or above expected pays 100 %. More than 25 points below pays 50 %. A late penalty pays 60 %. Esteem changes run from +8 to -15.
+- Resolution [OQ-10](16_resolved_questions.md#oq-10-payment-and-esteem-amounts): Quality at or above expected pays 100 %. Up to 25 points below, the share falls linearly from 100 % to 70 %. More than 25 points below pays 50 %. A late penalty pays 60 %. Esteem changes run from +8 to -15.
 - Resolution [OQ-11](16_resolved_questions.md#oq-11-esteem-target-reputation-and-fame): One esteem value per client, relabeled from person to company at Startup. Reputation is the mean esteem. Fame is a flag set at Enterprise.
 - Resolution [OQ-15](16_resolved_questions.md#oq-15-name-of-the-esteem-field): The field is named `client_esteem` in data.
 

@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_client_below_twenty_does_not_appear()
 	_test_reputation_is_the_average_esteem()
 	_test_rolls_are_deterministic_with_a_seed()
+	_test_repeated_rolls_on_same_day_produce_unique_ids()
 
 	if _failures == 0:
 		print("PASS test_offer_board")
@@ -220,6 +221,20 @@ func _test_rolls_are_deterministic_with_a_seed() -> void:
 	var second_ids: Array = _roll(second.roll_day(4, 0, 99))
 
 	_check(first_ids == second_ids, "the same day and seed produce the same offers")
+
+
+func _test_repeated_rolls_on_same_day_produce_unique_ids() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0)])
+	var contracts: ContractsState = ContractsStateScript.new()
+
+	var first_batch: Array = board.roll_day(2)
+	var second_batch: Array = board.roll_day(2)
+	var seen: Dictionary = {}
+	for offer: Dictionary in first_batch + second_batch:
+		var offer_id: StringName = offer["id"]
+		_check(not seen.has(offer_id), "repeated roll on same day produces unique id: %s" % offer_id)
+		seen[offer_id] = true
+		_check(contracts.add_offer(offer), "every offer from repeated rolls registers cleanly: %s" % offer_id)
 
 
 func _check(condition: bool, label: String) -> void:

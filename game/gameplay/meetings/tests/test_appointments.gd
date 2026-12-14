@@ -25,10 +25,12 @@ func _initialize() -> void:
 
 func _test_freelancer_queue() -> void:
 	var board: Appointments = AppointmentsScript.new()
-	_check(board.schedule(&"a", 1, &"freelancer") == 2, "first freelancer appointment is day 2")
-	_check(board.schedule(&"b", 1, &"freelancer") == 3, "second freelancer appointment is day 3")
+	_check(board.schedule(&"a", 1, &"freelancer") == 2, "freelancer slot 1 is day 2")
+	_check(board.schedule(&"b", 1, &"freelancer") == 2, "freelancer slot 2 is day 2")
+	_check(board.schedule(&"c", 1, &"freelancer") == 2, "freelancer slot 3 is day 2")
+	_check(board.schedule(&"d", 1, &"freelancer") == 3, "freelancer overflow is day 3")
 	_check(board.due(2, 8).is_empty(), "08:00 is before the meeting")
-	_check(board.due(2, 9) == [&"a"], "09:00 opens the first appointment")
+	_check(board.due(2, 9) == [&"a", &"b", &"c"], "09:00 opens the three day-2 appointments")
 
 
 func _test_startup_cap() -> void:
@@ -42,7 +44,7 @@ func _test_startup_cap() -> void:
 func _test_no_show_and_future() -> void:
 	var board: Appointments = AppointmentsScript.new()
 	board.schedule(&"a", 1, &"freelancer")
-	board.schedule(&"b", 1, &"freelancer")
+	board.schedule(&"b", 2, &"freelancer")
 	_check(board.lose_expired(2).is_empty(), "entering day 2 does not lose day 2")
 	_check(board.lose_expired(3) == [&"a"], "entering day 3 loses the missed day-2 appointment")
 	_check(board.get_state(&"b") == AppointmentsScript.STATE_SCHEDULED, "the later appointment stays")
