@@ -43,7 +43,7 @@ func _test_eight_data() -> void:
 	for text in ["Gladys", BRIEF, "Pago 1,18 palos", "Entrega: Día 3, 18:00", "Trabajo: 30 uds.", "Calidad esperada: 80", "Dificultad: 2", "Oferta"]:
 		_check(_has_text(offer, text), "offer shows '%s' before accepting" % text)
 	var project: Node = view.get_card(&"contract", &"c1")
-	for text in ["Camila", "Pago 200 lukas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
+	for text in ["Camila", "Pago 200 lucas", "Entrega: Día 4, 10:00", "Trabajo: 5 / 20 uds.", "Calidad esperada: 70", "Dificultad: 1", "Activo"]:
 		_check(_has_text(project, text), "project shows '%s'" % text)
 	phone.go_back()
 	_check(phone.get_current_app() == &"chateo" and not _app(phone).is_contracts_open(), "Back closes the contracts view and stays in Chateo")
@@ -268,7 +268,7 @@ func _test_view_decides_nothing() -> void:
 	_check(phone.get_contracts()[0]["state"] == &"ready", "a passed deadline does not make the project late: the domain says it")
 	phone.show_contract(&"c5", "", "", -7, "", -1, -1, -1, -1, &"active")
 	var card: Node = view.get_card(&"contract", &"c5")
-	_check(_has_text(card, "Pago −7 lukas") and _has_text(card, "—"), "payment shown with real minus and empty texts as a dash")
+	_check(_has_text(card, "Pago −7 lucas") and _has_text(card, "—"), "payment shown with real minus and empty texts as a dash")
 	phone.free()
 
 

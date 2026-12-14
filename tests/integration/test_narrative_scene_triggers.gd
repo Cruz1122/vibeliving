@@ -61,6 +61,7 @@ func _run() -> void:
 func _test_new_run_and_reload() -> void:
 	var app := _open_game()
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	var title: Control = ui.get_node("TitleMenu")
 	var hud: Control = ui.get_node("Hud")
@@ -119,6 +120,7 @@ func _test_new_run_and_reload() -> void:
 func _test_first_meeting() -> void:
 	var app := _continue_game(PHYSICAL_MAIN)
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	var hud: Control = ui.get_node("Hud")
 	var player: FpsController = app.world_mount.get_node("FpsController")
@@ -238,6 +240,7 @@ func _walk_visitor(visitor: CharacterBody3D, arriving: bool) -> void:
 func _test_office_negotiations() -> void:
 	var app := _continue_game(PHYSICAL_MAIN)
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	var player: FpsController = app.world_mount.get_node("FpsController")
 	var day: int = flow.session.clock.get_day()
@@ -317,6 +320,7 @@ func _test_office_negotiations() -> void:
 func _test_office_and_ending() -> void:
 	var app := _continue_game()
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	flow.economy.credit(20000, &"narrative_fixture")
 	_check(flow.progression.try_promote(&"startup", flow.session.clock.get_day()), "the fixture buys Startup")
@@ -378,6 +382,7 @@ func _test_legacy_section() -> void:
 	_remove_save()
 	var app := _open_game()
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	ui.get_node("TitleMenu").new_game_requested.emit()
 	ui.get_node("TitleMenu").exit_transition_finished.emit()

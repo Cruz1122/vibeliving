@@ -50,7 +50,11 @@ func _initialize() -> void:
 	_test_tool_levels_follow_the_stage()
 	_test_hiring_needs_startup_and_a_free_station()
 	_test_three_stations_hire_three()
+	_test_enterprise_candidates_fill_with_developers_after_policy_roles()
+	_test_seeded_startup_candidates_vary_and_avoid_clones()
 	_test_employee_works_inside_the_workday()
+	_test_physical_office_workday_starts_at_nine()
+	_test_departure_times_follow_oq34_thresholds()
 	_test_finished_project_leaves_the_employee_idle()
 	_test_precise_work_advancement_is_idempotent()
 	_test_level_scale_and_no_high_dependency_penalty()
@@ -62,6 +66,9 @@ func _initialize() -> void:
 	_test_distraction_and_startle()
 	_test_payroll_once_and_before_renewals()
 	_test_resignation_keeps_work_and_frees_station()
+	_test_pay_box_resignation_newest_one_per_day()
+	_test_stress_resignation_at_day_change()
+	_test_stress_resignation_deterministic_and_combined()
 	_test_fire_frees_station_and_stops_salary()
 	_test_assignment_needs_an_active_project()
 	_test_legacy_admin_roles_migrate()
@@ -309,6 +316,154 @@ func _test_three_stations_hire_three() -> void:
 	_check(company.hire(fourth) == &"employee_4", "a new station takes the fourth")
 
 
+## T-419 (A06-020, A28-019): Enterprise lists unhired policy roles first, then
+## fills remaining slots up to CANDIDATES_PER_DAY (3) with rotating developers.
+func _test_enterprise_candidates_fill_with_developers_after_policy_roles() -> void:
+	_check(CompanyState.CANDIDATES_PER_DAY == 3, "CANDIDATES_PER_DAY is 3")
+	var company: CompanyState = _new_company(100000, &"enterprise")
+	for i in 6:
+		company.add_station(StringName("desk_%d" % i), OFFICE)
+
+	# Day 1, no policy roles hired: 2 administrative + 1 developer = 3.
+	var day1: Array[Dictionary] = company.get_candidates()
+	_check(day1.size() == 3, "Enterprise day 1 lists 3 candidates, got %d" % day1.size())
+	var coord_id: StringName = &""
+	for c: Dictionary in day1:
+		if String(c["id"]).contains("coordinador_reuniones"):
+			coord_id = c["id"]
+	_check(coord_id != &"", "Enterprise day 1 offers coordination role")
+	var coord_emp: StringName = company.hire(coord_id)
+	_check(coord_emp != &"", "coordination role hired")
+	_check(company.get_candidates().size() == 2, "hiring 1 candidate leaves 2 remaining today")
+
+	# Reassigning admin_duty on the coordinator (to operations or NONE) must NOT
+	# bring back the coordinator candidate or hide the unhired acquisition expert.
+	_check(company.assign_admin_duty(coord_emp, CompanyState.DUTY_OPERATIONS), "coordinator reassigned to operations")
+	company.advance_day(2)
+	var day2: Array[Dictionary] = company.get_candidates()
+	_check(day2.size() == 3, "Enterprise day 2 keeps 3 candidates, got %d" % day2.size())
+	var day2_admins: int = 0
+	var day2_devs: int = 0
+	var acq_id: StringName = &""
+	var coord_reappeared := false
+	for c: Dictionary in day2:
+		if String(c["id"]).contains("coordinador_reuniones"):
+			coord_reappeared = true
+		if c["role"] == CompanyState.ROLE_ADMINISTRATIVE:
+			day2_admins += 1
+			if String(c["id"]).contains("experto_parecer_productivo"):
+				acq_id = c["id"]
+		elif c["role"] == CompanyState.ROLE_DEVELOPMENT:
+			day2_devs += 1
+	_check(not coord_reappeared, "reassigned coordinator does not reappear as a candidate")
+	_check(day2_admins == 1 and acq_id != &"", "day 2 still offers only the unhired acquisition role (got %d admins)" % day2_admins)
+	_check(day2_devs == 2, "day 2 replaces coordination slot with a second developer (got %d devs)" % day2_devs)
+	_check(company.assign_admin_duty(coord_emp, &""), "coordinator reassigned to NONE")
+	var day2_none_admins := company.get_candidates().filter(func(c: Dictionary) -> bool:
+		return c["role"] == CompanyState.ROLE_ADMINISTRATIVE)
+	_check(day2_none_admins.size() == 1 and String(day2_none_admins[0]["id"]).contains("experto_parecer_productivo"),
+		"coordinator with NONE duty still stays hidden and acquisition stays offered")
+
+	var acq_emp: StringName = company.hire(acq_id)
+	_check(acq_emp != &"", "acquisition role hired")
+	_check(company.assign_admin_duty(acq_emp, &"crews"), "acquisition expert reassigned to crews duty")
+	# Save/load preserves archetype_id across duty reassignments.
+	var reassigned_save: Dictionary = company.to_save()
+	var reloaded_ent: CompanyState = _new_company(100000, &"enterprise")
+	_check(reloaded_ent.from_save(reassigned_save), "enterprise save with archetype_id loads")
+	company = reloaded_ent
+
+	# Day 3, both policy roles hired (even with swapped duties): 0 administrative + 3 rotating developers.
+	company.advance_day(3)
+	var day3: Array[Dictionary] = company.get_candidates()
+	_check(day3.size() == 3, "Enterprise day 3 keeps 3 candidates, got %d" % day3.size())
+	var day3_devs: int = 0
+	for c: Dictionary in day3:
+		if c["role"] == CompanyState.ROLE_DEVELOPMENT:
+			day3_devs += 1
+	_check(day3_devs == 3, "day 3 fills all 3 slots with developers (got %d)" % day3_devs)
+	# All 3 developer slots on day 3 can be hired, then the list is empty.
+	for c: Dictionary in day3:
+		_check(company.hire(c["id"]) != &"", "Enterprise day 3 developer %s is hireable" % c["id"])
+	_check(company.get_candidates().is_empty(), "after hiring all 3 candidates today's list is empty")
+
+	# Firing coordination restores the coordination slot on the next day.
+	_check(company.fire(coord_emp), "coordination employee fired")
+	company.advance_day(4)
+	var day4: Array[Dictionary] = company.get_candidates()
+	_check(day4.size() == 3, "Enterprise day 4 keeps 3 candidates")
+	var coord_back: bool = day4.any(func(c: Dictionary) -> bool: return String(c["id"]).contains("coordinador_reuniones"))
+	_check(coord_back, "firing coordination restores it to the candidate pool")
+
+	# v1.0.0 employee record without archetype_id still loads cleanly.
+	var legacy_arch_save: Dictionary = company.to_save()
+	for emp_record: Dictionary in legacy_arch_save["employees"].values():
+		emp_record.erase("archetype_id")
+	var legacy_ent: CompanyState = _new_company(100000, &"enterprise")
+	_check(legacy_ent.from_save(legacy_arch_save), "v1.0.0 employee records without archetype_id load")
+
+
+## T-419 handoff A06-021: seeded Startup candidate pools vary by day and hired
+## employees are distinct (unique display names + seeded +/-10% attribute jitter),
+## while v1.0.0 saves without run_seed load cleanly.
+func _test_seeded_startup_candidates_vary_and_avoid_clones() -> void:
+	_check(is_equal_approx(CompanyState.CANDIDATE_ATTRIBUTE_JITTER, 0.10), "candidate attribute jitter is 10 %")
+	var company: CompanyState = _new_company(100000, &"startup")
+	company.set_run_seed(1337)
+	for i in 6:
+		company.add_station(StringName("desk_%d" % i), OFFICE)
+
+	var seen_signatures: Dictionary = {}
+	var hired_names: Dictionary = {}
+	var hired_attr_sets: Dictionary = {}
+	for day in range(1, 6):
+		if day > 1:
+			company.advance_day(day)
+		var daily: Array[Dictionary] = company.get_candidates()
+		_check(daily.size() == 3, "seeded Startup day %d has 3 candidates" % day)
+		var sig_parts: PackedStringArray = []
+		for c: Dictionary in daily:
+			sig_parts.append("%s:%s:%s" % [c["display_name"], c["level"], str(c["attributes"])])
+		seen_signatures["|".join(sig_parts)] = true
+		var emp_id: StringName = company.hire(daily[0]["id"])
+		_check(emp_id != &"", "hired seeded candidate on day %d" % day)
+		var emp: Dictionary = _employee(company, emp_id)
+		_check(emp["attributes"] == daily[0]["attributes"], "hired employee keeps candidate card attributes")
+		_check(not hired_names.has(emp["display_name"]),
+			"hired employee display_name '%s' is unique" % emp["display_name"])
+		hired_names[emp["display_name"]] = true
+		hired_attr_sets[str(emp["attributes"])] = true
+	_check(seen_signatures.size() >= 3, "Startup candidate pool varies across days (saw %d distinct days)" % seen_signatures.size())
+	_check(hired_attr_sets.size() >= 3, "hires are not identical attribute clones (saw %d distinct sets)" % hired_attr_sets.size())
+
+	# Same run seed reproduces identical day 1 candidates, and hiring slot 0 leaves
+	# the remaining candidates' display names unchanged.
+	var twin_a: CompanyState = _new_company(100000, &"startup")
+	twin_a.set_run_seed(4242)
+	twin_a.add_station(&"desk_0", OFFICE)
+	var twin_b: CompanyState = _new_company(100000, &"startup")
+	twin_b.set_run_seed(4242)
+	var before_hire: Array[Dictionary] = twin_a.get_candidates()
+	_check(before_hire == twin_b.get_candidates(), "same run_seed produces deterministic candidates")
+	_check(twin_a.hire(before_hire[0]["id"]) != &"", "setup: hire first seeded candidate")
+	var after_hire: Array[Dictionary] = twin_a.get_candidates()
+	_check(after_hire.size() == 2 and after_hire[0]["display_name"] == before_hire[1]["display_name"]
+		and after_hire[1]["display_name"] == before_hire[2]["display_name"],
+		"hiring one candidate does not shift remaining candidates' display names")
+
+	# Save round-trip preserves run_seed; v1.0.0 save without run_seed loads cleanly.
+	var saved: Dictionary = company.to_save()
+	_check(saved.get("run_seed") == 1337, "to_save stores run_seed")
+	var restored: CompanyState = _new_company(100000, &"startup")
+	_check(restored.from_save(saved) and restored.get_run_seed() == 1337, "from_save restores run_seed")
+	var legacy: Dictionary = saved.duplicate(true)
+	legacy.erase("run_seed")
+	var legacy_company: CompanyState = _new_company(100000, &"startup")
+	legacy_company.set_run_seed(999)
+	_check(legacy_company.from_save(legacy) and legacy_company.get_run_seed() == CompanyState.NO_RUN_SEED,
+		"v1.0.0 save without run_seed loads with NO_RUN_SEED")
+
+
 func _test_employee_works_inside_the_workday() -> void:
 	var company: CompanyState = _staffed_company()
 	company.assign(&"employee_1", _active_project())
@@ -329,6 +484,64 @@ func _test_employee_works_inside_the_workday() -> void:
 	_check(_employee(company)["status"] == &"off_shift", "after 18:30 the junior is off shift")
 	_hours(company, [20, 21, 22, 23, 0, 1, 2, 3, 4])
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 42.91375), "from 19:01 nobody adds work")
+
+
+## Both office modes share WORK_START_MINUTE = 09:00 (BAL-D6, OQ-34, T-415).
+## Between 08:00 and 09:00 employees are off shift and produce zero work.
+func _test_physical_office_workday_starts_at_nine() -> void:
+	_check(CompanyState.WORK_START_MINUTE == 9 * 60, "WORK_START_MINUTE is 09:00 (540)")
+	var company: CompanyState = _new_company(100000)
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"startup_f0_front")
+	company.sync_workstations({&"desk_unit_0": &"startup_f0_front"})
+	var emp: StringName = company.hire(_candidate(company, &"junior"))
+	_check(company.assign_workstation(emp, &"desk_unit_0"), "setup: junior seated")
+	_check(company.deposit_pay(emp, int(_employee(company, emp)["salary"])), "setup: pay box funded")
+	_check(company.change_tool(&"desk_unit_0", 1), "setup: tool tier I bought")
+	var project: StringName = _active_project()
+	_check(company.assign(emp, project), "setup: project assigned")
+
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_OFF_SHIFT, "physical 08:00 is off_shift")
+	company.advance_work_to(8 * 60 + 30)
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_OFF_SHIFT, "physical 08:30 is off_shift")
+	_check(_contracts.get_work_done(project) == 0.0, "physical 08:00-08:30 adds no work")
+	company.advance_work_to(CompanyState.WORK_START_MINUTE)
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_WORKING, "physical 09:00 is working")
+	_check(_contracts.get_work_done(project) == 0.0, "physical 08:00-09:00 adds no work")
+	company.advance_work_to(10 * 60)
+	_check(_employee(company, emp)["status"] == CompanyState.STATUS_WORKING, "physical 10:00 is working")
+	_check(_contracts.get_work_done(project) > 0.0, "physical 09:00-10:00 adds work")
+
+
+## Departure thresholds match OQ-34 exactly (T-519, A06-023):
+## <20 -> 17:00, >=20 -> 17:30, >=40 -> 18:00, >=60 -> 18:30, >=80 -> 19:00.
+func _test_departure_times_follow_oq34_thresholds() -> void:
+	_check(CompanyState.EARLIEST_DEPARTURE_MINUTE == 17 * 60, "earliest departure is 17:00")
+	_check(CompanyState.DEPARTURE_STEP_MINUTES == 30, "departure step is 30 min")
+	_check(CompanyState.DEPARTURE_STEPS == 4, "4 departure steps reach 19:00")
+	_check(CompanyState.DEPARTURE_DISCIPLINE_STEP == 20, "each step spans 20 discipline points")
+	var cases: Array[Dictionary] = [
+		{"discipline": 0.00, "expected": 17 * 60},
+		{"discipline": 0.19, "expected": 17 * 60},
+		{"discipline": 0.20, "expected": 17 * 60 + 30},
+		{"discipline": 0.39, "expected": 17 * 60 + 30},
+		{"discipline": 0.40, "expected": 18 * 60},
+		{"discipline": 0.59, "expected": 18 * 60},
+		{"discipline": 0.60, "expected": 18 * 60 + 30},
+		{"discipline": 0.79, "expected": 18 * 60 + 30},
+		{"discipline": 0.80, "expected": 19 * 60},
+		{"discipline": 1.00, "expected": 19 * 60},
+	]
+	var company: CompanyState = _staffed_company()
+	for case_data: Dictionary in cases:
+		var saved: Dictionary = company.to_save()
+		saved["employees"][&"employee_1"]["discipline"] = case_data["discipline"]
+		_check(company.from_save(saved), "setup: load discipline %.2f" % case_data["discipline"])
+		var departure: int = int(_employee(company)["departure_minute"])
+		_check(departure == int(case_data["expected"]),
+			"discipline %.2f leaves at %d min (expected %d)" % [
+				case_data["discipline"], departure, int(case_data["expected"]),
+			])
 
 
 ## A project with no work left no longer needs development, so its developer
@@ -486,6 +699,9 @@ func _test_employee_work_hours_do_not_add_tier_quality_bonus() -> void:
 	var project: StringName = _active_project(5000.0)
 	_check(company.assign(senior, project), "setup: senior assigned to project")
 	company.set_player_room(&"enterprise_f0_front")
+	# Quality starts at 100 and clamps there (OQ-52 amended in 1.1), so lower it
+	# first to leave room for the +1 the calm senior adds at day close.
+	_check(_contracts.apply_quality_delta(project, -5.0), "setup: project quality lowered below 100")
 	var starting_quality: float = _contracts.get_quality(project)
 
 	_hours(company, range(10, 15))
@@ -775,6 +991,221 @@ func _test_resignation_keeps_work_and_frees_station() -> void:
 	_check(_contracts.get_work_done(PROJECT) == done, "the resignation keeps the work done")
 	_check(_station(company, &"desk_2")["free"], "the resignation frees the station")
 	_check(company.get_employees().size() == 1, "the first hire stays")
+
+
+## Physical-office pay boxes (GDD-D1, ECO-014, OQ-04): when multiple seated
+## employees stay unpaid across day changes, only the most recently hired unpaid
+## employee resigns per day, keeping project work and freeing their station.
+func _test_pay_box_resignation_newest_one_per_day() -> void:
+	_check(CompanyState.PAY_BOX_WARNING_HOUR == 9, "pay-box warning fires at 09:00")
+	_check(CompanyState.MAX_PAY_BOX_RESIGNATIONS_PER_DAY == 1, "at most 1 unpaid employee resigns per day")
+	var company: CompanyState = _new_company(100000)
+	company.use_physical_offices()
+	company.add_station(&"desk_unit_0", &"startup_f0_front")
+	company.add_station(&"desk_unit_1", &"startup_f0_front")
+	company.sync_workstations({
+		&"desk_unit_0": &"startup_f0_front",
+		&"desk_unit_1": &"startup_f0_front",
+	})
+	var candidates: Array[Dictionary] = company.get_candidates()
+	var emp_1: StringName = company.hire(candidates[0]["id"])
+	var emp_2: StringName = company.hire(candidates[1]["id"])
+	_check(company.assign_workstation(emp_1, &"desk_unit_0"), "first hire seated")
+	_check(company.assign_workstation(emp_2, &"desk_unit_1"), "second hire seated")
+	_check(company.change_tool(&"desk_unit_0", 1) and company.change_tool(&"desk_unit_1", 1), "tools active")
+	# Both start unpaid on day 1; query lists both in hire order.
+	var unpaid_day1: Array[Dictionary] = company.get_unpaid_pay_boxes()
+	_check(unpaid_day1.size() == 2 and unpaid_day1[0]["id"] == emp_1 and unpaid_day1[1]["id"] == emp_2,
+		"get_unpaid_pay_boxes lists seated unpaid employees in hire order, got %s" % [unpaid_day1])
+	# Deposit 1 luca (less than salary) into newest employee's box to verify refund on resignation.
+	_check(company.deposit_pay(emp_2, 1), "partial deposit accepted")
+	var balance_before_resign: int = _economy.get_balance()
+
+	# Unpaid day 1 (day change 1 -> 2): both marked missed, nobody resigns yet.
+	company.advance_day(2)
+	_check(_resigned.is_empty(), "first unpaid day change keeps both employees")
+	_check(company.get_pay_box(emp_1)["missed"] == 2 and company.get_pay_box(emp_2)["missed"] == 2,
+		"both boxes record missed day 2")
+
+	# Unpaid day 2 (day change 2 -> 3): only the newest unpaid employee resigns.
+	company.advance_day(3)
+	_check(_resigned == [emp_2], "second unpaid day change resigns only newest unpaid (%s), got %s" % [emp_2, _resigned])
+	_check(company.get_employees().size() == 1 and company.get_employees()[0]["id"] == emp_1,
+		"older unpaid employee stays after day 2")
+	_check(_station(company, &"desk_unit_1")["free"], "resigned employee's station is free")
+	_check(_economy.get_balance() == balance_before_resign + 1, "partial pay-box balance is refunded")
+
+	# Unpaid day 3 (day change 3 -> 4): the remaining unpaid employee resigns.
+	company.advance_day(4)
+	_check(_resigned == [emp_2, emp_1], "third unpaid day change resigns the remaining unpaid employee, got %s" % [_resigned])
+	_check(company.get_employees().is_empty(), "no employees left after third unpaid day")
+	_check(_station(company, &"desk_unit_0")["free"], "remaining station is free")
+
+
+## Extreme-stress resignation at day change before overnight recovery (T-509,
+## EMP-017, OQ-39): stress < 85 stays, 85..99 resigns at 50 % (injectable roll),
+## 100 always resigns; project work_done is preserved and the station is freed.
+func _test_stress_resignation_at_day_change() -> void:
+	_check(is_equal_approx(CompanyState.STRESS_RESIGN_THRESHOLD, 85.0), "stress resignation starts at 85")
+	_check(is_equal_approx(CompanyState.STRESS_RESIGN_CERTAIN_THRESHOLD, 100.0), "stress 100 resigns certainly")
+	_check(is_equal_approx(CompanyState.STRESS_RESIGN_CHANCE, 0.5), "stress 85..99 resignation chance is 50 %")
+	for physical: bool in [false, true]:
+		var mode: String = "physical" if physical else "non-physical"
+		var cases: Array[Dictionary] = [
+			{"stress": 0.84, "roll": 0.0, "expect_resign": false, "label": "stress 84 stays"},
+			{"stress": 0.85, "roll": 0.6, "expect_resign": false, "label": "stress 85 with roll 0.6 stays"},
+			{"stress": 0.85, "roll": 0.4, "expect_resign": true, "label": "stress 85 with roll 0.4 resigns"},
+			{"stress": 0.92, "roll": 0.99, "expect_resign": false, "label": "stress 92 with roll 0.99 stays"},
+			{"stress": 0.92, "roll": 0.4, "expect_resign": true, "label": "stress 92 with roll 0.4 resigns"},
+			{"stress": 1.00, "roll": 0.99, "expect_resign": true, "label": "stress 100 always resigns"},
+		]
+		for case_data: Dictionary in cases:
+			var company: CompanyState
+			var station_id: StringName
+			var emp_id: StringName
+			if physical:
+				company = _new_company(100000)
+				company.use_physical_offices()
+				station_id = &"desk_unit_0"
+				company.add_station(station_id, &"startup_f0_front")
+				company.sync_workstations({station_id: &"startup_f0_front"})
+				emp_id = company.hire(_candidate(company, &"junior"))
+				_check(company.assign_workstation(emp_id, station_id), "%s setup: seated" % mode)
+				var salary: int = int(_employee(company, emp_id)["salary"])
+				_check(company.deposit_pay(emp_id, salary * 3), "%s setup: pay box funded" % mode)
+				_check(company.change_tool(station_id, 1), "%s setup: tool tier I" % mode)
+			else:
+				company = _staffed_company(1)
+				station_id = &"desk_1"
+				emp_id = &"employee_1"
+			var project: StringName = _active_project(100.0)
+			_check(company.assign(emp_id, project), "%s setup: assigned" % mode)
+			company.advance_hour(10)
+			var done: float = _contracts.get_work_done(project)
+			_check(done > 0.0, "%s setup: employee produced work" % mode)
+			var saved: Dictionary = company.to_save()
+			saved["employees"][emp_id]["vitals"]["bars"][&"stress"] = case_data["stress"]
+			_check(company.from_save(saved), "%s setup: load stress %.2f" % [mode, case_data["stress"]])
+			var roll_value: float = float(case_data["roll"])
+			company.set_stress_resignation_roll(func() -> float: return roll_value)
+			_resigned.clear()
+			company.advance_day(2)
+			var expect_resign: bool = bool(case_data["expect_resign"])
+			if expect_resign:
+				_check(_resigned == [emp_id], "%s (%s): resigned=%s" % [mode, case_data["label"], _resigned])
+				_check(company.get_employees().is_empty(), "%s (%s): employee removed" % [mode, case_data["label"]])
+				_check(_station(company, station_id)["free"], "%s (%s): station freed" % [mode, case_data["label"]])
+				_check(is_equal_approx(_contracts.get_work_done(project), done),
+					"%s (%s): work_done unchanged" % [mode, case_data["label"]])
+			else:
+				_check(_resigned.is_empty(), "%s (%s): stayed, resigned=%s" % [mode, case_data["label"], _resigned])
+				_check(company.get_employees().size() == 1, "%s (%s): employee remains" % [mode, case_data["label"]])
+
+
+## T-509 review fixes:
+## 1. 85..99 stress resignation is deterministic across save/load per (run_seed, day, employee_id).
+## 2. Multiple stressed employees all resign in one day change (independent of 1/day pay-box cap).
+## 3. Pay-box resignation + stress resignation can happen on the same day with distinct reasons.
+func _test_stress_resignation_deterministic_and_combined() -> void:
+	# Find one run_seed that resigns and one that stays at stress 90 on day 2.
+	var resign_seed: int = -1
+	var stay_seed: int = -1
+	for candidate_seed in range(1, 50):
+		var probe: CompanyState = _staffed_company(1)
+		probe.set_run_seed(candidate_seed)
+		var saved_probe: Dictionary = probe.to_save()
+		saved_probe["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.90
+		_check(probe.from_save(saved_probe), "probe load")
+		_resigned.clear()
+		probe.advance_day(2)
+		if _resigned == [&"employee_1"] and resign_seed == -1:
+			resign_seed = candidate_seed
+		elif _resigned.is_empty() and stay_seed == -1:
+			stay_seed = candidate_seed
+		if resign_seed != -1 and stay_seed != -1:
+			break
+	_check(resign_seed != -1 and stay_seed != -1,
+		"seeded stress roll produces both resign (%d) and stay (%d) outcomes across seeds" % [resign_seed, stay_seed])
+
+	# Reloading the saved 08:00 state produces the exact same outcome (never rerolls).
+	for check_seed: int in [resign_seed, stay_seed]:
+		var expect_resign: bool = check_seed == resign_seed
+		var original: CompanyState = _staffed_company(1)
+		original.set_run_seed(check_seed)
+		var saved: Dictionary = original.to_save()
+		saved["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.90
+		for attempt in 3:
+			var reloaded: CompanyState = _new_company(100000)
+			_check(reloaded.from_save(saved), "reload %d succeeds" % attempt)
+			_check(reloaded.get_run_seed() == check_seed, "run_seed preserved across reload")
+			_resigned.clear()
+			reloaded.advance_day(2)
+			_check((_resigned == [&"employee_1"]) == expect_resign,
+				"seed %d reload %d keeps deterministic outcome (expect_resign=%s, got=%s)" % [
+					check_seed, attempt, expect_resign, _resigned,
+				])
+
+	# v1.0.0 save without run_seed loads with NO_RUN_SEED and stays deterministic across reloads.
+	var legacy_src: CompanyState = _staffed_company(1)
+	var legacy_save: Dictionary = legacy_src.to_save()
+	legacy_save.erase("run_seed")
+	legacy_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 0.90
+	var first_legacy_outcome: Array[StringName] = []
+	for attempt in 2:
+		var loaded: CompanyState = _new_company(100000)
+		loaded.set_run_seed(999)
+		_check(loaded.from_save(legacy_save), "v1.0.0 save without run_seed loads")
+		_check(loaded.get_run_seed() == CompanyState.NO_RUN_SEED, "missing run_seed defaults to NO_RUN_SEED")
+		_resigned.clear()
+		loaded.advance_day(2)
+		if attempt == 0:
+			first_legacy_outcome = _resigned.duplicate()
+		else:
+			_check(_resigned == first_legacy_outcome, "legacy save without run_seed stays deterministic across reloads")
+
+	# Two employees at stress 100 on the same day both resign (emission count == 2).
+	var pair: CompanyState = _staffed_company(1)
+	pair.add_station(&"desk_2", OFFICE)
+	pair.change_tool(&"desk_2", 1)
+	var second: StringName = pair.hire(pair.get_candidates()[0]["id"])
+	var pair_save: Dictionary = pair.to_save()
+	pair_save["employees"][&"employee_1"]["vitals"]["bars"][&"stress"] = 1.0
+	pair_save["employees"][second]["vitals"]["bars"][&"stress"] = 1.0
+	_check(pair.from_save(pair_save), "setup: both employees at stress 100")
+	_resigned.clear()
+	pair.advance_day(2)
+	_check(_resigned.size() == 2 and _resigned.has(&"employee_1") and _resigned.has(second),
+		"two employees at stress 100 both resign on the same day, got %s" % [_resigned])
+
+	# Combined: 1 overdue pay-box resignation + 1 stress resignation on the same day
+	# (stress resignations are independent of MAX_PAY_BOX_RESIGNATIONS_PER_DAY = 1).
+	var combined: CompanyState = _new_company(100000)
+	combined.use_physical_offices()
+	combined.add_station(&"desk_unit_0", &"startup_f0_front")
+	combined.add_station(&"desk_unit_1", &"startup_f0_front")
+	combined.sync_workstations({
+		&"desk_unit_0": &"startup_f0_front",
+		&"desk_unit_1": &"startup_f0_front",
+	})
+	var cands: Array[Dictionary] = combined.get_candidates()
+	var paid_stressed: StringName = combined.hire(cands[0]["id"])
+	var unpaid_calm: StringName = combined.hire(cands[1]["id"])
+	_check(combined.assign_workstation(paid_stressed, &"desk_unit_0"), "setup: stressed emp seated")
+	_check(combined.assign_workstation(unpaid_calm, &"desk_unit_1"), "setup: unpaid emp seated")
+	_check(combined.deposit_pay(paid_stressed, int(_employee(combined, paid_stressed)["salary"]) * 3),
+		"setup: stressed emp pay box funded")
+	combined.advance_day(2)
+	var comb_save: Dictionary = combined.to_save()
+	comb_save["employees"][paid_stressed]["vitals"]["bars"][&"stress"] = 1.0
+	_check(combined.from_save(comb_save), "setup: paid employee set to stress 100")
+	_resigned.clear()
+	combined.advance_day(3)
+	_check(_resigned.size() == 2 and _resigned.has(unpaid_calm) and _resigned.has(paid_stressed),
+		"overdue pay-box resignation and stress resignation both occur on day 3, got %s" % [_resigned])
+	_check(combined.get_last_resignation(unpaid_calm).get("reason") == CompanyState.RESIGN_REASON_UNPAID,
+		"pay-box resignation records reason 'unpaid'")
+	_check(combined.get_last_resignation(paid_stressed).get("reason") == CompanyState.RESIGN_REASON_STRESS,
+		"stress resignation records reason 'stress'")
 
 
 func _test_fire_frees_station_and_stops_salary() -> void:

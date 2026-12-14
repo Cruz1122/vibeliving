@@ -143,10 +143,10 @@ func _test_consumables_and_continue(app: AppRoot) -> void:
 
 	# Buy Speedmin from real D2 shop, drink via HUD quick slot + viewmodel, verify multiplier & Continue.
 	await _interact(app, &"shop_d2")
-	var shop: Control = ui.get_node("ShopCatalog")
-	_check(shop.visible, "D2 opens shop catalog")
-	shop.purchase_requested.emit(&"speedmin")
-	shop.purchase_requested.emit(&"speedmin")
+	var shop: Control = ui.get_node("SellPanel")
+	_check(shop.visible, "the D2 counter opens the sell panel")
+	flow._purchase_item(&"d2", &"speedmin")
+	flow._purchase_item(&"d2", &"speedmin")
 	shop.close_requested.emit()
 	_check(flow._inventory.count_owned(&"speedmin") == 2, "D2 purchase adds 2 Speedmin to ShopInventory")
 	_check(flow.consumables.get_count(&"speedmin") == 2, "D2 purchase adds 2 Speedmin to ConsumablesInventory")
@@ -391,6 +391,7 @@ func _test_scope_restore_and_enterprise_policies(app: AppRoot) -> void:
 
 func _hire_enterprise_roles(app: AppRoot) -> void:
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var needed_roles: Array[StringName] = [
 		CompanyState.ROLE_COORDINATION,
 		CompanyState.ROLE_ACQUISITION,
