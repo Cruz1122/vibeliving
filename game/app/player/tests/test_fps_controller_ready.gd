@@ -30,6 +30,7 @@ func _run() -> void:
 	_check(is_equal_approx(player.floor_snap_length, FpsController.STEP_HEIGHT), "ready enables step-height floor snap")
 	_check(ray.collide_with_areas and ray.collide_with_bodies, "ready enables ray collisions with areas and bodies")
 	_check(ray.target_position.is_equal_approx(Vector3.FORWARD * 4.0), "ready applies the configured ray reach")
+	_check(player.is_in_group(WorldInteractable.PLAYER_GROUP), "ready joins the player group world props check")
 
 	var collider := StaticBody3D.new()
 	root.add_child(collider)

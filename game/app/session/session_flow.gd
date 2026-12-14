@@ -1257,7 +1257,8 @@ func _mount_world() -> void:
 			continue
 		var interaction := WorldInteractable.new()
 		interaction.interactable_id = StringName(target.get_meta(&"interactable_id"))
-		interaction.prompt_text = String(target.get_meta(&"prompt_text", interaction.interactable_id))
+		# No id fallback: a target without prompt_text shows nothing (T-325, A04-013).
+		interaction.prompt_text = String(target.get_meta(&"prompt_text", ""))
 		interaction.interaction_kind = StringName(target.get_meta(&"interaction_kind", &"default"))
 		target.add_child(interaction)
 		match interaction.interactable_id:

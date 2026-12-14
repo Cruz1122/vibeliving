@@ -15,17 +15,27 @@ const DEFAULT_INTERACTION_KIND: StringName = &"default"
 const DEFAULT_PROMPT_TEXT: String = ""
 const DEFAULT_INTERACTION_ENABLED: bool = true
 const EMPTY_ID_WARNING_TEMPLATE: String = "WorldInteractable at %s has an empty interactable_id; it will be ignored."
+const EMPTY_PROMPT_WARNING_TEMPLATE: String = "WorldInteractable at %s has no prompt_text; it shows no prompt."
+## Group that the first-person player body joins, so a world prop can tell the player apart
+## from NPCs (employees, clients, pedestrians are also CharacterBody3D). See
+## `docs/contracts/world_interaction.md`.
+const PLAYER_GROUP: StringName = &"player"
 
 ## Stable semantic id (e.g. &"computer", &"phone", &"bed", &"door"). Required, non-empty.
 @export var interactable_id: StringName = DEFAULT_INTERACTABLE_ID
 ## Optional category tag (e.g. &"workstation", &"device", &"sleep", &"portal").
 @export var interaction_kind: StringName = DEFAULT_INTERACTION_KIND
-## Provisional prompt shown by R4's HUD. Falls back to String(interactable_id) when empty.
+## Prompt shown by R4's HUD. A prompt is required: when it is empty the HUD shows nothing and
+## the world logs one warning, so a raw id never reaches the player (T-325, A04-013).
 @export var prompt_text: String = DEFAULT_PROMPT_TEXT
 ## Price in lukas the prompt shows after its text with the money icon; 0 shows none.
 @export var prompt_price: int = 0
 ## Whether the interaction ray may focus and activate this object.
 @export var interaction_enabled: bool = DEFAULT_INTERACTION_ENABLED
+
+## Ids already reported for a missing prompt, so a furniture-sized family of silent
+## hold targets warns once instead of once per node.
+static var _warned_prompt_ids: Dictionary[StringName, bool] = {}
 
 
 func _ready() -> void:
@@ -37,8 +47,20 @@ func can_interact() -> bool:
 	return interaction_enabled and not interactable_id.is_empty()
 
 
+## Returns the authored prompt, or an empty string when it is missing. The empty string hides
+## the prompt in the HUD; [method String] of the id is never a fallback.
 func get_prompt_text() -> String:
-	return prompt_text if not prompt_text.is_empty() else String(interactable_id)
+	if not prompt_text.is_empty():
+		return prompt_text
+	if not _warned_prompt_ids.has(interactable_id):
+		_warned_prompt_ids[interactable_id] = true
+		push_warning(EMPTY_PROMPT_WARNING_TEMPLATE % _path_label())
+	return ""
+
+
+## Path for a warning, safe before the node enters the tree.
+func _path_label() -> String:
+	return str(get_path()) if is_inside_tree() else String(name)
 
 
 func request_interaction(interactor: Node = null) -> bool:
