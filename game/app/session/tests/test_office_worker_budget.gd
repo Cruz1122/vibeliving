@@ -1,0 +1,179 @@
+extends SceneTree
+## A seated office worker does no repeated scans and pauses its pose out of view
+## (T-217: A02-006).
+##
+## - After sitting, the desk top and keyboard heights are cached: 60 frames cost no
+##   desk-bounds scan, and the hands still move.
+## - A seated worker that the player cannot see (far away or behind the camera) keeps
+##   its pose and its clip until it is in view again.
+##
+## Run with:
+##   godot --headless --path . -s res://game/app/session/tests/test_office_worker_budget.gd
+
+const WorkerScript: GDScript = preload("res://game/app/session/office_worker.gd")
+const STEP := 0.5
+const MAX_STEPS := 80
+const FRAME := 1.0 / 60.0
+const SEATED := 3
+
+var _failures := 0
+var _world: Node3D
+var _camera: Camera3D
+
+
+func _initialize() -> void:
+	await process_frame
+	_world = Node3D.new()
+	_world.set_script(_stub_world_script())
+	root.add_child(_world)
+	_camera = Camera3D.new()
+	root.add_child(_camera)
+	_camera.current = true
+	await _test_seated_worker_does_not_rescan()
+	await _test_unseen_worker_pauses_pose()
+	if _failures == 0:
+		print("PASS test_office_worker_budget")
+	else:
+		printerr("FAIL test_office_worker_budget: %d failure(s)" % _failures)
+	quit(1 if _failures > 0 else 0)
+
+
+func _test_seated_worker_does_not_rescan() -> void:
+	var worker := _seat_worker(true)
+	_watch_from(Vector3(0.0, 1.6, 2.5))
+	var before := _hand_position(worker)
+	_world.set(&"bounds_calls", 0)
+	var moved := false
+	for frame in 60:
+		worker._process(FRAME)
+		moved = moved or not _hand_position(worker).is_equal_approx(before)
+	_check(int(_world.get(&"bounds_calls")) == 0,
+		"a seated worker scans the desk bounds 0 times in 60 frames (got %d)" % int(_world.get(&"bounds_calls")))
+	_check(moved, "a seated worker in view still moves its hands")
+	worker.update_shift(true, true, true)  # Distracted: the phone path used to scan the desk too.
+	_world.set(&"bounds_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(int(_world.get(&"bounds_calls")) == 0,
+		"a distracted seated worker scans the desk bounds 0 times in 60 frames (got %d)" % int(_world.get(&"bounds_calls")))
+	var desk: Node3D = worker.get("_desk")
+	desk.global_position += Vector3(0.0, 0.1, 0.0)
+	_world.set(&"bounds_calls", 0)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(int(_world.get(&"bounds_calls")) == 1,
+		"moving the desk refreshes the cached geometry once (got %d scans)" % int(_world.get(&"bounds_calls")))
+	worker.get_parent().free()
+
+
+func _test_unseen_worker_pauses_pose() -> void:
+	var worker := _seat_worker(true)
+	_watch_from(Vector3(0.0, 1.6, 2.5))
+	for frame in 30:
+		worker._process(FRAME)
+	_watch_from(Vector3(0.0, 1.6, 80.0))  # Far from the worker.
+	for frame in 30:  # Past the 0.25 s check interval.
+		worker._process(FRAME)
+	var pose := _hand_position(worker)
+	var clip_time := _clip_time(worker)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(_hand_position(worker).is_equal_approx(pose), "a seated worker far from the camera keeps its pose")
+	_check(is_equal_approx(_clip_time(worker), clip_time), "a seated worker far from the camera does not advance its clip")
+	_camera.global_position = worker.global_position + Vector3(0.0, 1.6, 2.5)
+	_camera.look_at(worker.global_position + Vector3(0.0, 1.0, 0.0))
+	for frame in 60:
+		worker._process(FRAME)
+	_check(not _hand_position(worker).is_equal_approx(pose), "the worker types again once it is in view")
+	# Behind the camera counts as unseen too.
+	_camera.global_position = worker.global_position + Vector3(0.0, 1.6, 2.5)
+	_camera.look_at(worker.global_position + Vector3(0.0, 1.6, 10.0))
+	for frame in 30:
+		worker._process(FRAME)
+	pose = _hand_position(worker)
+	for frame in 60:
+		worker._process(FRAME)
+	_check(_hand_position(worker).is_equal_approx(pose), "a seated worker behind the camera keeps its pose")
+	worker.get_parent().free()
+
+
+## A worker already sitting at its desk, typing.
+func _seat_worker(working: bool) -> Node3D:
+	var desk := _prop(Vector3(0.0, 0.0, -0.8))
+	var chair := _prop(Vector3.ZERO)
+	var marker := Node3D.new()
+	marker.set_meta(&"employee", "employee_0")
+	_world.add_child(marker)
+	var worker: Node3D = WorkerScript.new()
+	worker.name = "SeatedEmployee"
+	marker.add_child(worker)
+	worker.set_process(false)
+	var computer := Node3D.new()
+	desk.add_child(computer)
+	var look := preload("res://game/world/characters/mannequins/mannequin_avatar.gd").normalize({"sex": "male"})
+	worker.setup(_world, desk, chair, computer, &"startup_f0_front", look, null)
+	worker.update_shift(true, false, working)
+	_watch_from(Vector3(0.0, 1.6, 2.5))
+	for step in MAX_STEPS:
+		if worker.get("_state") == SEATED:
+			break
+		worker._process(STEP)
+	_check(worker.get("_state") == SEATED, "the worker reaches its desk seat")
+	return worker
+
+
+func _watch_from(at: Vector3) -> void:
+	_camera.global_position = at
+	_camera.look_at(Vector3(0.0, 1.0, 0.0))
+
+
+func _hand_position(worker: Node3D) -> Vector3:
+	var rig: Skeleton3D = worker.get("_rig")
+	return rig.get_bone_global_pose(rig.find_bone("hand.R")).origin
+
+
+func _clip_time(worker: Node3D) -> float:
+	var animation: AnimationPlayer = worker.get("_animation")
+	return animation.current_animation_position
+
+
+func _prop(at: Vector3) -> Node3D:
+	var prop := Node3D.new()
+	_world.add_child(prop)
+	prop.global_position = at
+	return prop
+
+
+func _stub_world_script() -> GDScript:
+	var script := GDScript.new()
+	script.source_code = """extends Node3D
+
+var bounds_calls := 0
+
+
+func meeting_walk(_office: StringName, _start: Vector3, goal: Vector3, _skip: RID) -> PackedVector3Array:
+	return PackedVector3Array([goal])
+
+
+func office_staff_route(_room: StringName, chair_root: Vector3, forward: Vector3) -> PackedVector3Array:
+	return PackedVector3Array([chair_root, chair_root - forward * 1.0])
+
+
+func staff_passage_doors(_position: Vector3, _room: StringName) -> bool:
+	return false
+
+
+func _bounds(_node: Node3D) -> AABB:
+	bounds_calls += 1
+	return AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 0.75, 0.6))
+"""
+	script.reload()
+	return script
+
+
+func _check(condition: bool, label: String) -> void:
+	if condition:
+		print("  ok  ", label)
+	else:
+		_failures += 1
+		printerr("FAIL: ", label)
