@@ -44,6 +44,7 @@ func _run() -> void:
 		for exit_id: StringName in _exits():
 			_check_exit(map, works, exit_id, messages)
 		_check(messages.size() == _exits().size(), "each exit has its own message (%d distinct)" % messages.size())
+		_check_sign_text_sizes(works)
 	map.free()
 	if _failures.is_empty():
 		print("PASS test_map_boundaries")
@@ -82,6 +83,23 @@ func _check_exit(map: Node3D, works: Node3D, exit_id: StringName, messages: Dict
 		"%s message has a setup and a punchline line (got '%s')" % [exit_id, label.text.replace("\n", " / ")])
 	_check(label.text.replace("\n", "").length() >= MIN_MESSAGE_LETTERS,
 		"%s message is more than a bare notice (got '%s')" % [exit_id, label.text.replace("\n", " / ")])
+
+
+## The joke must not shrink the north board's text: its auto-fitted size stays within 10 % of the
+## smallest closure board (a 20-character line used to cut it to about 60 % of the others).
+func _check_sign_text_sizes(works: Node3D) -> void:
+	var north := works.get_node_or_null("RoadWorksSign") as Label3D
+	_check(north != null, "the north construction board exists")
+	if north == null:
+		return
+	var smallest_other := INF
+	for index in range(1, 4):
+		var other := works.get_node_or_null("RoadClosureSign%d" % index) as Label3D
+		if other != null:
+			smallest_other = minf(smallest_other, other.pixel_size)
+	_check(smallest_other < INF, "the closure boards exist to compare against")
+	_check(north.pixel_size >= smallest_other * 0.9,
+		"the north board text is not smaller than the other boards (%.5f vs %.5f)" % [north.pixel_size, smallest_other])
 
 
 ## A walker heading out at three lateral offsets across the carriageway hits a solid closure.

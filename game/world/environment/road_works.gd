@@ -51,7 +51,8 @@ const ARM_OUTWARD := {
 const CLOSURE_REACH := 8.0
 const CLOSURE_HEIGHT := 2.2
 const ROCK_SINK := 0.05
-const SIGN_BOARD := Vector2(2.2, 0.9)
+## Taller than wide-and-short so the four-line joke keeps the text size of the other boards.
+const SIGN_BOARD := Vector2(2.2, 1.3)
 
 const CONE_SITES := [
 	Vector2(-4.6, -55.2), Vector2(-3.0, -55.6), Vector2(-1.4, -55.9), Vector2(0.2, -56.0),
@@ -112,7 +113,7 @@ func _build_mesh() -> ArrayMesh:
 		_append_cone(surface, _on_road(site.x, site.y))
 	for x: float in BARRICADE_XS:
 		_append_barricade(surface, _on_road(x, BARRICADE_Z))
-	_append_sign(surface, _on_road(SIGN_SITE.x, SIGN_SITE.y), "VÍA EN CONSTRUCCIÓN\n(ENTREGA: ALGÚN DÍA)", SIGN_BOARD)
+	_append_sign(surface, _on_road(SIGN_SITE.x, SIGN_SITE.y), "VÍA EN\nCONSTRUCCIÓN\n(ENTREGA:\nALGÚN DÍA)", SIGN_BOARD)
 	_append_gravel(surface, Transform3D(Basis.IDENTITY, GRAVEL_SITE))
 	_append_landslide(surface, arm_frame(&"south"))
 	_append_broken_bridge(surface, arm_frame(&"east"))
