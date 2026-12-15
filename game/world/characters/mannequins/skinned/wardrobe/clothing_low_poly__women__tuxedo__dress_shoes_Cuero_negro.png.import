@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c7g8pfew7t3hq"
-path="res://.godot/imported/clothing_low_poly__women__skirts__skirt_02_pleated_Tela · skirt_02_pleated.png-93495674a72a42c502fe9c9994abb8f9.ctex"
+uid="uid://2nytrko2ek3g"
+path="res://.godot/imported/clothing_low_poly__women__tuxedo__dress_shoes_Cuero_negro.png-56f63c8503b28b6e355c4d9a99987055.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "69a444b5fdddbebb93fc1cd7cf223891"
+"md5": "8d291660605bd922deb99fe47093cb4c"
 }
 
 [deps]
 
-source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__women__skirts__skirt_02_pleated_Tela · skirt_02_pleated.png"
-dest_files=["res://.godot/imported/clothing_low_poly__women__skirts__skirt_02_pleated_Tela · skirt_02_pleated.png-93495674a72a42c502fe9c9994abb8f9.ctex"]
+source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__women__tuxedo__dress_shoes_Cuero_negro.png"
+dest_files=["res://.godot/imported/clothing_low_poly__women__tuxedo__dress_shoes_Cuero_negro.png-56f63c8503b28b6e355c4d9a99987055.ctex"]
 
 [params]
 
