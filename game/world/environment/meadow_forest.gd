@@ -10,6 +10,11 @@ extends Node3D
 
 const SEED := 20261212
 const CELL_SIZE := 64.0
+## Default sun shadow cutoff (matches medium preset shadow_distance); outer cells
+## whose entire AABB sits beyond this radius skip directional shadow casting.
+const DEFAULT_SHADOW_DISTANCE := 60.0
+## Far forest cells cull once beyond this distance from the camera.
+const CELL_VISIBILITY_RANGE_END := 160.0
 ## Candidate area: the content rectangle plus the flat canyon meadow ring, minus the north hillside.
 const PLANT_MIN := Vector2(-82.0, -34.0)
 const PLANT_MAX := Vector2(82.0, 66.0)
@@ -175,8 +180,26 @@ func _build_visuals() -> void:
 		visual.name = "MeadowForestCell_%d_%d" % [cell.x, cell.y]
 		visual.mesh = (surfaces[cell] as SurfaceTool).commit()
 		visual.material_override = material
+		visual.visibility_range_end = CELL_VISIBILITY_RANGE_END
 		add_child(visual)
 		_cells.append(visual)
+	apply_shadow_distance(DEFAULT_SHADOW_DISTANCE)
+
+
+## Disables directional shadow casting on forest cells whose entire XZ footprint
+## lies beyond [param max_distance] metres from the street core.
+func apply_shadow_distance(max_distance: float) -> void:
+	var cutoff := maxf(max_distance, 0.0)
+	for visual: MeshInstance3D in _cells:
+		if not is_instance_valid(visual) or visual.mesh == null:
+			continue
+		var aabb := visual.mesh.get_aabb()
+		var nearest_x := clampf(0.0, aabb.position.x, aabb.end.x)
+		var nearest_z := clampf(0.0, aabb.position.z, aabb.end.z)
+		var distance := Vector2(nearest_x, nearest_z).length()
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
+			if cutoff > 0.0 and distance <= cutoff \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _build_collision() -> void:

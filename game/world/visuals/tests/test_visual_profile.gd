@@ -57,8 +57,10 @@ func _check_profile() -> void:
 		_assert(sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 			"the sun uses two shadow splits instead of four")
 		_assert(sun.shadow_bias >= 0.08, "the sun bias is high enough to avoid shadow acne")
-		_assert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")) >= 4096,
-			"the directional shadow atlas is at least 4096")
+		_assert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")) >= 2048,
+			"the default directional shadow atlas is at least 2048 (epic raises it to 4096 at runtime)")
+		_assert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size")) >= 2048,
+			"the positional shadow atlas is explicitly set to at least 2048")
 		var sky_code := (load("res://game/world/visuals/sky.gdshader") as Shader).code
 		var stars_start := sky_code.find("void add_stars(")
 		var stars_end := sky_code.find("\n}\n", stars_start)

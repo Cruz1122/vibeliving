@@ -46,6 +46,7 @@ func _run() -> void:
 	var spawn := (map.get_node("Spawn") as Node3D).global_position
 	var targets: Array[Dictionary] = map.call("interaction_points")
 	_check_count(forest, sites)
+	_check_shadow_policy(forest)
 	_check_exclusions(sites, buildings, spawn, targets)
 	_check_entrances(sites, _entrances(map))
 	_check_determinism()
@@ -123,6 +124,37 @@ func _check_count(forest: Node3D, sites: PackedVector3Array) -> void:
 	for variant in forest.call("get_tree_variants"):
 		variants[variant] = true
 	_check(variants.size() == 4, "all four tree styles appear (%d)" % variants.size())
+
+
+func _check_shadow_policy(forest: Node3D) -> void:
+	var cells: Array = forest.call("get_cell_meshes")
+	var cutoff := float(MeadowForestScript.DEFAULT_SHADOW_DISTANCE)
+	var near_casters := 0
+	var far_non_casters := 0
+	for cell: MeshInstance3D in cells:
+		var aabb := cell.mesh.get_aabb()
+		var nearest_x := clampf(0.0, aabb.position.x, aabb.end.x)
+		var nearest_z := clampf(0.0, aabb.position.z, aabb.end.z)
+		var dist := Vector2(nearest_x, nearest_z).length()
+		if dist > cutoff:
+			_check(cell.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"far forest cell %s (%.1f m > %.1f m) disables shadow casting" % [cell.name, dist, cutoff])
+			far_non_casters += 1
+		else:
+			_check(cell.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
+				"near forest cell %s (%.1f m <= %.1f m) keeps shadow casting" % [cell.name, dist, cutoff])
+			near_casters += 1
+		_check(cell.visibility_range_end > 0.0,
+			"forest cell %s sets visibility_range_end > 0" % cell.name)
+	_check(near_casters > 0, "at least one near forest cell casts shadows (%d)" % near_casters)
+	_check(far_non_casters > 0, "at least one far forest cell skips shadow casting (%d)" % far_non_casters)
+	forest.call(&"apply_shadow_distance", 0.0)
+	var remaining := 0
+	for cell: MeshInstance3D in cells:
+		if cell.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			remaining += 1
+	_check(remaining == 0, "apply_shadow_distance(0.0) disables shadows on every forest cell (got %d)" % remaining)
+	forest.call(&"apply_shadow_distance", cutoff)
 
 
 func _check_exclusions(sites: PackedVector3Array, buildings: Array[Rect2], spawn: Vector3, targets: Array[Dictionary]) -> void:

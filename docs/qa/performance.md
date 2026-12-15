@@ -202,6 +202,45 @@ godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street 
 | B4 (UHD 630, street, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | UHD 630 empty-frame floor (environment/sky A/B) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-205 measurement status
+
+Shadow-pass draw-call counts and B1/B2/B3 before/after benchmarks (plus noon/18:00 office and street visual comparison) are pending, blocked by host thermal limits. Deterministic tests in `game/world/tests/test_shadow_casters.gd` and `game/world/tests/test_meadow_forest.gd` prove 0 shadow casters in D2/Ntronix/House interiors and placed furniture, far forest cells disabled beyond `60 m`, and explicit 2048 default + per-preset directional/positional shadow atlas sizes. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t205
+mkdir -p "$OUT"
+# B1, B2 (GTX 1650, high) and B3 (UHD 630, auto) — 3 interleaved runs each, before and after
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 16.7 --out "$OUT/B1-$RUN.json"
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-$RUN.json"
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 33.3 --out "$OUT/B3-$RUN.json"
+done
+# Shadow-pass delta on GTX 1650 (office and street)
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view office \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition shadows --out "$OUT/t205-office-shadows-ab.json"
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition shadows --out "$OUT/t205-street-shadows-ab.json"
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 (GTX 1650, office, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 (GTX 1650, street, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B3 (UHD 630, office, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| Shadow A/B delta (office & street) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.

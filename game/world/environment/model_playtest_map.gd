@@ -793,6 +793,7 @@ func _batch_static_scene() -> void:
 			&"empty_shelf_d2", &"FurnishedItems", &"Interior", &"Furniture",
 		],
 	})
+	_disable_interior_shadows()
 	var interior_targets: Array[Array] = [
 		[$D2/d2/Interior, {"cell_size": BATCH_CELL_SIZE, "excluded_names": [&"empty_shelf_d2"]}],
 		[$Ntronix/ntronix/Interior/UpperShell, {"cell_size": BATCH_CELL_SIZE}],
@@ -812,6 +813,29 @@ func _batch_static_scene() -> void:
 	_interior_culling_ready = true
 	refresh_interior_culling()
 	StartupTrace.section("static_batching", _trace_batch)
+
+
+## Interior props and furniture sit under solid roofs; disabling shadow casting
+## before batching removes their shadow draw calls and shadow-proxy batches
+## while exterior shells (including Ntronix UpperShell) keep casting shadows.
+func _disable_interior_shadows() -> void:
+	_disable_shadows($D2/d2/Interior)
+	_disable_shadows($House/Furniture)
+	var nt_interior := get_node_or_null(^"Ntronix/ntronix/Interior") as Node3D
+	if nt_interior != null:
+		for child in nt_interior.get_children():
+			if child.name == &"UpperShell":
+				continue
+			_disable_shadows(child)
+
+
+func _disable_shadows(root_node: Node) -> void:
+	if root_node == null:
+		return
+	if root_node is GeometryInstance3D:
+		(root_node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in root_node.find_children("*", "GeometryInstance3D", true, false):
+		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The session mounts this console after the map is built and may replace it on a
@@ -880,6 +904,7 @@ func _rebatch_waste_station() -> void:
 	_waste_batched_console_id = 0
 	if console_id == 0:
 		return
+	_disable_shadows(_waste_spot)
 	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
 	_waste_batched_console_id = console_id
 
@@ -2683,6 +2708,7 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 	var holder := _furnished_holder_for(pose.origin)
 	var model := make_furniture(holder, product, Vector3.ZERO)
 	model.global_transform = pose
+	_disable_shadows(model)
 	if product in SCREEN_PRODUCTS:
 		set_screen_mounted(model, wall_mounted)
 	if product == &"ducha":
@@ -2728,6 +2754,7 @@ func _batch_placed_furniture(model: Variant) -> void:
 	var furniture := model as Node3D
 	if furniture == null or not furniture.is_inside_tree() or furniture.is_queued_for_deletion():
 		return
+	_disable_shadows(furniture)
 	StaticMeshBatcher.batch(furniture, {
 		"cell_size": FURNITURE_BATCH_CELL_SIZE,
 		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,

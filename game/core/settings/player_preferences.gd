@@ -47,6 +47,9 @@ const SHADOW_MODE_BY_QUALITY: Array[int] = [
 	DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 ]
 const SHADOW_BLUR_BY_QUALITY: Array[float] = [0.0, 0.8, 1.5]
+## Directional and positional shadow atlas sizes (px) for quality 0/1/2.
+const DIRECTIONAL_SHADOW_SIZE_BY_QUALITY: Array[int] = [1024, 2048, 4096]
+const POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY: Array[int] = [1024, 2048, 2048]
 
 var _path: String
 var _config := ConfigFile.new()
@@ -179,6 +182,22 @@ func write_preset(preset: StringName) -> bool:
 	return true
 
 
+static func directional_shadow_size_for_quality(shadow_quality: int) -> int:
+	var quality := clampi(shadow_quality, 0, DIRECTIONAL_SHADOW_SIZE_BY_QUALITY.size() - 1)
+	return DIRECTIONAL_SHADOW_SIZE_BY_QUALITY[quality]
+
+
+static func positional_shadow_atlas_size_for_quality(shadow_quality: int) -> int:
+	var quality := clampi(shadow_quality, 0, POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY.size() - 1)
+	return POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY[quality]
+
+
+static func _apply_shadow_atlas_sizes(viewport: Viewport, quality: int) -> void:
+	RenderingServer.directional_shadow_atlas_set_size(DIRECTIONAL_SHADOW_SIZE_BY_QUALITY[quality], true)
+	if viewport != null:
+		viewport.positional_shadow_atlas_size = POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY[quality]
+
+
 ## Applies a graphics profile. [param viewport] is the 3D viewport of the game
 ## (MSAA and render scale); [param lights] are the shadow-casting sun and moon.
 static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D], msaa: int, shadow_distance: float, shadow_quality: int, render_scale: float, shadows_enabled: bool = true) -> void:
@@ -186,6 +205,7 @@ static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D]
 		viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
 		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
 	var quality := clampi(shadow_quality, 0, SHADOW_MODE_BY_QUALITY.size() - 1)
+	_apply_shadow_atlas_sizes(viewport, quality)
 	for light: DirectionalLight3D in lights:
 		if not is_instance_valid(light):
 			continue
@@ -213,6 +233,7 @@ static func apply_graphics_setting(viewport: Viewport, lights: Array[Directional
 					light.directional_shadow_max_distance = clampf(float(value), 10.0, 200.0)
 		&"shadow_quality":
 			var quality := clampi(int(value), 0, SHADOW_MODE_BY_QUALITY.size() - 1)
+			_apply_shadow_atlas_sizes(viewport, quality)
 			for light: DirectionalLight3D in lights:
 				if is_instance_valid(light):
 					if quality > 0:
