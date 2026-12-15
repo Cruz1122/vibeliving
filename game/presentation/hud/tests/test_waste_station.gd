@@ -152,9 +152,11 @@ func _test_integration_sources() -> void:
 	_check(screen._taco.get_menu_data()["title"] == "Taco Express", "cartridge 0 is the Taco Express module")
 	_check(screen._doom.get_menu_data()["icon_draw_key"] == "horned_crt", "cartridge 4 is the Infernal Resources module")
 	screen.open_menu(4)
-	_check(screen.get_cartridge_module() == screen._doom, "the Doom menu exposes its module")
+	var doom = screen._doom   # building it is explicit: the accessor never builds
+	_check(screen.get_cartridge_module() == doom, "the Doom menu exposes its module")
 	screen.open_menu(0)
-	_check(screen.get_cartridge_module() == screen._taco, "the Taco menu exposes its module")
+	var taco = screen._taco
+	_check(screen.get_cartridge_module() == taco, "the Taco menu exposes its module")
 	screen.get_parent().free()
 	await process_frame
 

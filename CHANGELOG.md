@@ -2,7 +2,7 @@
 Notable changes to VibeLiving since the 1.0.0 baseline. Format follows Keep a Changelog.
 Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 
-<!-- changelog-synced-through: b0a13c9641482832c39a0f8d06c7a10758d38ab9 -->
+<!-- changelog-synced-through: f6701eb5d5e18cdaf9f33009343fea19449f4258 -->
 
 ## [1.1.0] - Unreleased
 
@@ -33,6 +33,8 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - A street client appears each day and offers a contract. ([#446](https://github.com/Cruz1122/vibeliving/pull/446))
 - You can choose which project to vibecode at a station. ([#443](https://github.com/Cruz1122/vibeliving/pull/443))
 - Crews shows a hypothetical project ETA in days, experience in hours and unique hire labels; the office shows tool details, actionable payroll and admin duties in Spanish. ([#432](https://github.com/Cruz1122/vibeliving/pull/432), [#431](https://github.com/Cruz1122/vibeliving/pull/431))
+- Title screen shows a one-time skippable content warning card and a scrollable «Créditos» menu entry with team and third-party attributions. ([#472](https://github.com/Cruz1122/vibeliving/pull/472))
+- Controls and accessibility options: gamepad look sensitivity («Sensibilidad del mando», 0.25×–3× with quadratic stick curve) and «Alternar en vez de mantener» to toggle run, interact, desk assign and item use instead of holding. ([#465](https://github.com/Cruz1122/vibeliving/pull/465))
 
 ### Changed
 - Declining an offer is free; the tutorial contract is locked against reject and cancel. ([#345](https://github.com/Cruz1122/vibeliving/pull/345), [#343](https://github.com/Cruz1122/vibeliving/pull/343))
@@ -47,6 +49,10 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Phone apps have one owner each: Crews hosts the team, candidates, policies, meetings and staff notices such as a missed pay box; Mensajes hosts client change requests. ([#400](https://github.com/Cruz1122/vibeliving/pull/400))
 - A new run starts with only the phone; inventory slots show the 3D model of what you own and stay empty otherwise. Purchased carried items go to a free quick slot, and an empty slot explains why. ([#456](https://github.com/Cruz1122/vibeliving/pull/456), [#430](https://github.com/Cruz1122/vibeliving/pull/430))
 - El Aserrador and scope changes unlock only after S04. ([#447](https://github.com/Cruz1122/vibeliving/pull/447))
+- Office employee monitors display per-tier live progress dashboards; tier IV computer screens use a more saturated gradient, and the north road closure sign carries a new notice. ([#472](https://github.com/Cruz1122/vibeliving/pull/472))
+- Field of view now uses horizontal degrees (70°–110°, default 90°), converting saved v1.0.0 vertical FOV values automatically. ([#465](https://github.com/Cruz1122/vibeliving/pull/465))
+- First-person movement is interpolated between physics ticks for smoother motion on high-refresh displays without adding mouse look latency. ([#466](https://github.com/Cruz1122/vibeliving/pull/466))
+- Jump tuning: higher jump apex (~0.73 m), 0.1 s coyote time and jump buffer, and capped mid-air acceleration that keeps takeoff walk or run speed. ([#468](https://github.com/Cruz1122/vibeliving/pull/468))
 
 ### Fixed
 - FpsController startup setup restored; interaction ray is recast, tracks exceptions and uses per-target reach; characters and non-player bodies no longer trigger rooms, doors, kill plane or block furniture placement. ([#313](https://github.com/Cruz1122/vibeliving/pull/313), [#334](https://github.com/Cruz1122/vibeliving/pull/334), [#380](https://github.com/Cruz1122/vibeliving/pull/380), [#377](https://github.com/Cruz1122/vibeliving/pull/377))
@@ -69,6 +75,11 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Event notices queue and show one after another instead of replacing each other; a reloaded event shows only its chip. ([#428](https://github.com/Cruz1122/vibeliving/pull/428))
 - HUD notices are placed at most once per frame; the reticle has an outline, and full-screen flashes are capped at two per second (stress edge pulse, dopamine flash). ([#426](https://github.com/Cruz1122/vibeliving/pull/426), [#429](https://github.com/Cruz1122/vibeliving/pull/429))
 - ScrollTok reports player swipes with reduce motion on and in the 3D feed. ([#460](https://github.com/Cruz1122/vibeliving/pull/460))
+- First-person controls: office desk assignment now respects interaction reach, «Alternar en vez de mantener» latches only sustained holds (Speedmin, vaper) and clears across view changes, and WasteStation TV framing snaps camera smoothing cleanly. ([#473](https://github.com/Cruz1122/vibeliving/pull/473))
+- Sleeping ignores duplicate bed use during the fade, ages active consumables overnight so Speedmin crashes before waking, and caps the doze eyelid without forced sleep. ([#469](https://github.com/Cruz1122/vibeliving/pull/469))
+- Scheduled client visits whose route begins before 08:00 wake-up spawn partway along the sidewalk so they still arrive on time. ([#478](https://github.com/Cruz1122/vibeliving/pull/478))
+- Debug console vitals output and reset messages now refer to the rumination bar as "Elucubración". ([#479](https://github.com/Cruz1122/vibeliving/pull/479))
+- Session lifecycle hardening: failed endings and stalled console gestures recover to world view (with Escape cancel), teardown disconnects signals and frees stale portraits and overlays, and exit leaks in debug commands, dialogue options and audio players are fixed. ([#471](https://github.com/Cruz1122/vibeliving/pull/471))
 
 ### Balance
 - Consumable prices scale with the company stage. ([#369](https://github.com/Cruz1122/vibeliving/pull/369))
@@ -79,6 +90,10 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - The office daily boost is granted only after a won meeting. ([#375](https://github.com/Cruz1122/vibeliving/pull/375))
 - A lost scope negotiation costs 1 esteem. ([#379](https://github.com/Cruz1122/vibeliving/pull/379))
 - Crews notification stress is charged once per batch, also while Crews is open. ([#402](https://github.com/Cruz1122/vibeliving/pull/402))
+- The shower buff now applies once per wake cycle and resets after sleeping, with a notice if you have already showered. ([#469](https://github.com/Cruz1122/vibeliving/pull/469))
+- ScrollTok now uses the shared leisure rules with dopamine resistance (×0.8 per pulse down to ×0.2, reset by sleep) and keeps clock speed within ×1–×2.5 instead of the removed ×5 immersion boost. ([#469](https://github.com/Cruz1122/vibeliving/pull/469))
+- Consumables refuse another portion when the same effect is already at full duration so bites are not wasted. ([#469](https://github.com/Cruz1122/vibeliving/pull/469))
+- The Elucubración productivity buff now drains smoothly by elapsed game minutes (60 minutes per fill) instead of whole-hour ticks, while remaining compatible with v1.0.0 integer saves. ([#469](https://github.com/Cruz1122/vibeliving/pull/469))
 
 ### Performance
 - Arcade: no idle HUD refits, 2D enemy allocations or Doom menu redraws; the TV catalog blur renders once and stops idle reduce-motion redraws. ([#333](https://github.com/Cruz1122/vibeliving/pull/333), [#368](https://github.com/Cruz1122/vibeliving/pull/368))
@@ -90,7 +105,16 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Client visits cache their route and entrance door and no longer restart the walk animation every tick; computer setters are idempotent and the screen pointer caches its mesh arrays. ([#434](https://github.com/Cruz1122/vibeliving/pull/434), [#436](https://github.com/Cruz1122/vibeliving/pull/436))
 - Hidden title, menus, inventory and idle sawing stop processing; far pedestrians sleep and skip idle head look and laptop glow; item previews render on change and only the selected one spins. ([#435](https://github.com/Cruz1122/vibeliving/pull/435), [#442](https://github.com/Cruz1122/vibeliving/pull/442), [#437](https://github.com/Cruz1122/vibeliving/pull/437))
 - Seated office workers cache bones and typing geometry and pause posing out of view; each floor reuses one walk graph and workers steer 5 times per second. ([#439](https://github.com/Cruz1122/vibeliving/pull/439), [#441](https://github.com/Cruz1122/vibeliving/pull/441))
+- WasteStation cartridges build lazily on first play instead of at boot, and furniture and mission models warm up while loading. ([#461](https://github.com/Cruz1122/vibeliving/pull/461))
+- Character creator preview draws only the avatar and the house instead of the whole city. ([#462](https://github.com/Cruz1122/vibeliving/pull/462))
+- Player controller queries the interaction ray once per tick with cached interactable lookups, probes stair step-ups only at walls, and updates viewmodel FOV from cached materials. ([#470](https://github.com/Cruz1122/vibeliving/pull/470))
+- Session polling and UI updates: missions evaluate on signals or at 4 Hz instead of every frame, pause menu reads cached save status, office schedule and prompts skip work outside world view, and `team_changed` / phone team view rebuilds are coalesced and deferred while hidden. ([#471](https://github.com/Cruz1122/vibeliving/pull/471))
+- World rendering: disabled unused sky reflections, turned off sun shadow casting on interiors, placed furniture and far forest trees (updated dynamically on preset changes), lowered default shadow atlas size to 2048, split the grass field into culled 28 m chunks, cached street lamp writes and raised sun/moon aim cadence to 5 Hz. ([#477](https://github.com/Cruz1122/vibeliving/pull/477))
+- HUD rendering: status bars share one shader material via instance uniforms, and HUD shapes and icons cache their meshes instead of rebuilding geometry each frame (stopping balance hexagon spin immediately when Reduce Motion is enabled). ([#477](https://github.com/Cruz1122/vibeliving/pull/477))
 
 ### Development
 - Test, tooling and docs follow-ups: full v1.0.0 checkpoint load through SessionFlow, hotbar, sound board, creator drag, pedestrian network, missions glossary, balance abuse probe and vibecoding attempt tests, round-trip employee project, plus a restored T-142 catalog note ([#356](https://github.com/Cruz1122/vibeliving/pull/356), [#325](https://github.com/Cruz1122/vibeliving/pull/325), [#317](https://github.com/Cruz1122/vibeliving/pull/317), [#323](https://github.com/Cruz1122/vibeliving/pull/323), [#328](https://github.com/Cruz1122/vibeliving/pull/328), [#336](https://github.com/Cruz1122/vibeliving/pull/336), [#352](https://github.com/Cruz1122/vibeliving/pull/352), [#342](https://github.com/Cruz1122/vibeliving/pull/342), [#376](https://github.com/Cruz1122/vibeliving/pull/376), [#423](https://github.com/Cruz1122/vibeliving/pull/423)); the four baseline integration failures are fixed and slow tests get scoped timeouts ([#424](https://github.com/Cruz1122/vibeliving/pull/424))
 - Docs: GDD rules audit from static evidence, phone and vibecoding requirements aligned with the shipped design, stale F1 help row and help_dismiss removed, cinematics and shop contracts synced, and an itch.io page draft with an ending-spoiler check in validate_structure. ([#449](https://github.com/Cruz1122/vibeliving/pull/449), [#450](https://github.com/Cruz1122/vibeliving/pull/450), [#451](https://github.com/Cruz1122/vibeliving/pull/451), [#453](https://github.com/Cruz1122/vibeliving/pull/453), [#454](https://github.com/Cruz1122/vibeliving/pull/454))
+- Boot profiling behind `--startup-trace` attributes startup time per subsystem. ([#459](https://github.com/Cruz1122/vibeliving/pull/459))
+- Balance tunables (vibecoding, contract rules, wellbeing rates) moved into `.tres` resources with `18_balance_baseline.md` regenerated from shipped data; `validate_structure` warns on `game/app` scripts over 1500 lines, and ADR 0006 records SessionFlow extraction. ([#469](https://github.com/Cruz1122/vibeliving/pull/469), [#471](https://github.com/Cruz1122/vibeliving/pull/471))
+- Repo hygiene and release prep: added proprietary `LICENSE` and Windows export copyright with the five team holders' full names, per-folder asset licence inventories, orphan `.uid` and ASCII filename checks in `validate_structure`, logo contrast check, and 1.1 issue triage report. ([#464](https://github.com/Cruz1122/vibeliving/pull/464), [#476](https://github.com/Cruz1122/vibeliving/pull/476), [#480](https://github.com/Cruz1122/vibeliving/pull/480))

@@ -392,6 +392,9 @@ const MISSION_MODEL_PATHS := {
 	&"furniture_box": "res://game/world/first_person/models/furniture_box.tscn",
 }
 var _model_warmup := ModelWarmup.new()
+## True while a threaded warm-up request is still loading: `_process` keeps
+## collecting until the last one is taken.
+var _warmup_polling := false
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
 var _debug_console: DebugConsole
@@ -805,10 +808,13 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _exit_tree() -> void:
+	_model_warmup.finish()
 	_preferences.flush()
 
 
 func _process(delta: float) -> void:
+	if _warmup_polling:
+		_warmup_polling = _model_warmup.collect() > 0
 	_advance_office_work(true)
 	_process_item_wheel(delta)
 	_update_office_hold(delta)
@@ -1150,7 +1156,7 @@ func _begin_play() -> void:
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
-	_model_warmup.collect()
+	_warmup_polling = _model_warmup.collect() > 0
 	_loading.finish_loading()
 	# After the first frame: the deferred static batch already ran, so the trace
 	# can close the book on the boot and record the boot-to-first-frame total.
