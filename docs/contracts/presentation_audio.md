@@ -50,11 +50,11 @@ Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía
 
 | Firma | Quién llama | Descripción |
 |---|---|---|
-| `play_cue(cue: StringName, world_position: Variant = null) -> bool` | R1 | Suena el cue. Si se proporciona un `Vector3`, el sonido se reproduce en esa posición con atenuación por distancia. Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
+| `play_cue(cue: StringName, world_position: Variant = null) -> bool` | R1 | Suena el cue. Si se proporciona un `Vector3`, el sonido se reproduce en esa posición con atenuación por distancia, en un grupo acotado de `AudioStreamPlayer3D` (`POSITIONAL_POOL_SIZE` = 8) que se reutiliza: pasado el límite, el cue nuevo toma el jugador más antiguo. Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
 | `play_purchase_result(accepted: bool) -> bool` | R1 | Junto a `shop.show_purchase_result`: caja registradora si R2 aceptó, aviso de error si no. **Nunca** con la intención `purchase_requested`. |
 | `play_meeting_result(won: bool) -> bool` | R1 | Victoria o derrota de El Aserrador según el veredicto de R2. |
 | `play_interaction(interaction_kind: StringName) -> bool` | R1 o `bind_avatar` | `workstation`, `seat`, `meeting` → sentarse; `stand` → levantarse; `device`, `consumable`, `leisure`, `sleep` → usar objeto; `portal` → puerta. Otros tipos: silencio y `false`. `# PROVISIONAL (R1/R3: tipos de interacción)` |
-| `notify_walked(distance: float) -> void` | R1 (cada frame) | Metros caminados desde la llamada anterior. Suena un paso cada `step_distance`. `0`, negativo o NaN: silencio. |
+| `notify_walked(distance: float) -> void` | R1 (cada frame) | Metros caminados desde la llamada anterior. Suena un paso cada `step_distance`, como máximo 2 por llamada (`MAX_STEPS_PER_NOTIFICATION`); el resto de una distancia grande (salto, teletransporte) se descarta. `0`, negativo o NaN: silencio. |
 | `reset_steps() -> void` | R1 | Olvida el paso a medias (tras sentarse, cruzar una puerta o teletransportar). |
 | `set_notifications_muted(muted: bool) -> void` / `is_notifications_muted() -> bool` | R1 | El silencio del celular (decidido por R1/R2). Los demás sonidos siguen. |
 | `apply_volumes(volumes: Dictionary) -> int` | R1 (#153) | Lineal 0.0-1.0 por canal; devuelve cuántos aplicó. Claves `StringName` o `String`. 0.0 silencia el bus; mayor que 1 se recorta. |
@@ -86,9 +86,9 @@ Los bucles de ambiente van por `Ambience` y la música (lugar y Stopify) por `Mu
 
 | Firma | Quién llama | Descripción |
 |---|---|---|
-| `speak(speaker: String, text: String, show_subtitle: bool = true) -> float` | R1 (compras, diálogos), `bind_sawing` | No suena nada: calcula la duración de la línea (`ceil(len / chars_per_syllable)` acotado entre `min_syllables` y `max_syllables`, por `syllable_interval`, más 0.2 s), emite `line_spoken` y, si los subtítulos están activos y `show_subtitle`, `subtitle_requested`. Sin hablante: aviso y `0.0`. Devuelve los segundos de la línea. |
+| `speak(speaker: String, text: String, show_subtitle: bool = true) -> float` | R1 (compras, diálogos), `bind_sawing` | Calcula la duración de la línea (`ceil(len / chars_per_syllable)` acotado entre `min_syllables` y `max_syllables`, por `syllable_interval`, más 0.2 s), emite `line_spoken` y, si los subtítulos están activos y `show_subtitle`, `subtitle_requested`. Una línea con texto toca además un blip generado por sílaba en el bus `Voices` (uno cada `syllable_interval`, tono propio de cada hablante; sin archivos de voz, AST-041) y cualquier línea nueva reemplaza la anterior; emite `voice_blip_played(speaker, index)` por cada blip. Sin hablante: aviso y `0.0`. Devuelve los segundos de la línea. |
 | `set_subtitles_enabled(enabled: bool) -> void` / `is_subtitles_enabled() -> bool` | R1 (reenvía `subtitles_change_requested` de #177) | Apagado: no se piden subtítulos y se borra el visible (`subtitle_requested("", "", 0.0)`); Por defecto, activados. |
-| `stop_voices() -> void` | R1 | Sin efecto; se conserva para no romper a quien lo llama. |
+| `stop_voices() -> void` | R1 | Silencia los blips pendientes de la línea en curso. |
 
 `bind_sawing(node)` además observa el estado de solo lectura de El Aserrador (`get_phase_name`, `get_line_index`, `get_active_speaker`, `get_subtitle_text`, `get_reaction_text`), porque no tiene señal de inicio de línea: cada frase nueva hace hablar a quien la dice, la respuesta hace hablar al jugador y la reacción a quien reacciona. Lo hace con `show_subtitle = false`. Guarda una referencia débil: una reunión liberada se ignora.
 
@@ -99,6 +99,7 @@ Los bucles de ambiente van por `Ambience` y la música (lugar y Stopify) por `Mu
 | Escena | `res://game/presentation/audio/subtitle_bar.tscn`: `Control` a pantalla completa que ignora el ratón, con el tema compartido. |
 | Montaje | R1 la añade a `PresentationMount` y conecta `director.subtitle_requested` a `show_line`. |
 | `show_line(speaker: String, text: String, seconds: float) -> void` | Muestra quién habla (texto en negrita, no solo color) y qué dice, abajo al centro, sobre un panel oscuro con borde. Se oculta sola tras `seconds + hold_seconds`. Texto vacío: borra. |
+| `set_ui_scale(ui_scale: float) -> void` | Escala el texto con la opción «Escala del HUD» (nunca por debajo de 24 px). R1 la llama al cargar y al cambiar la opción. |
 | `clear()`, `is_showing()`, `get_speaker_text()`, `get_line_text()`, `get_panel_rect()` | Borrar y lectura (pruebas). |
 | Exports `# PROVISIONAL (R5)` | `hold_seconds = 1.5`, `max_width = 1200`, `font_size = 30`. |
 
@@ -130,7 +131,7 @@ Los cinco tipos de AUD-002 existen: calle (`amb_street`), pasos (`step`), puerta
 
 De #187 (R5): `syllable_interval = 0.12`, `chars_per_syllable = 6`, `min_syllables = 2`, `max_syllables = 14`.
 
-De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_layer_from = 4`, `keys_quiet_db = -18`, `keys_full_db = 0`, `fans_quiet_db = -6`, `fans_full_db = 4`.
+De #186 (R5): `fade_seconds = 1.5`, `full_density_employees = 12`, `second_keys_layer_from = 4`, `keys_quiet_db = -2` (con un empleado el teclado ya suena 6 dB sobre el murmullo de la oficina tranquila), `keys_full_db = 0`, `fans_quiet_db = -6`, `fans_full_db = 4`.
 
 ## Salidas, eventos y señales
 

@@ -7,6 +7,9 @@ const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
+## Depth of the trigger around the doorway of an automatic door: 1.25 m each side, so a
+## pedestrian on the sidewalk in front of the shop does not open it (A20-016).
+const AUTOMATIC_PASSAGE_DEPTH := 2.5
 
 const OPEN_PROMPT := "Abrir o cerrar puerta"
 const BLOCKED_PROMPT := "Sal del marco para cerrar"
@@ -120,7 +123,7 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 	_passage.body_entered.connect(_entered)
 	_passage.body_exited.connect(_exited)
 	add_child(_passage)
-	var passage_size := Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
+	var passage_size := Vector3(doorway.size.x, doorway.size.y, AUTOMATIC_PASSAGE_DEPTH if automatic else 0.54)
 	_sound_center = doorway.get_center()
 	_add_box(_passage, AABB(doorway.get_center() - passage_size * 0.5, passage_size))
 

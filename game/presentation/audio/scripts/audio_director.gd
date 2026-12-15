@@ -20,7 +20,24 @@ signal line_spoken(speaker: String, text: String, seconds: float)
 ## "clear the subtitle" (sent when subtitles are turned off). Connect a subtitle_bar here.
 signal subtitle_requested(speaker: String, text: String, seconds: float)
 
+## A vocalization blip of a line sounded (speaker, index of the syllable). For tests.
+signal voice_blip_played(speaker: String, index: int)
+
 const SILENT_DB := -60.0
+## Footsteps one walk notification may play. A bigger delta is a teleport or a hitch, not
+## a run of steps, so the rest of the distance is dropped.
+const MAX_STEPS_PER_NOTIFICATION := 2
+## Positioned cues share this many players; a new cue past it takes the oldest one.
+const POSITIONAL_POOL_SIZE := 8
+const POSITIONAL_MAX_DISTANCE := 14.0
+## Vocalization blips: the base pitch, how many semitones a speaker or a syllable can move
+## it, and the loudness on the Voices bus. # PROVISIONAL (R5: mix)
+const BLIP_BASE_HZ := 220.0
+const BLIP_RATE := 22050
+const BLIP_SECONDS := 0.07
+const BLIP_DB := -14.0
+const BLIP_SPEAKER_SEMITONES := 8
+const BLIP_SYLLABLE_SEMITONES := 4
 
 ## Metres walked per footstep. # PROVISIONAL (R5: step length; R1 sends the distance)
 @export var step_distance: float = 0.75
@@ -38,8 +55,9 @@ const SILENT_DB := -60.0
 ## Working employees from which a second keyboard layer joins. # PROVISIONAL (R5)
 @export var second_keys_layer_from: int = 4
 ## Keyboard layers with one employee and at full density, in dB over their catalog gain.
+## One employee already types 6 dB above the quiet room tone (A17-008).
 ## # PROVISIONAL (R5: office mix)
-@export var keys_quiet_db: float = -18.0
+@export var keys_quiet_db: float = -2.0
 @export var keys_full_db: float = 0.0
 ## Computer fans with an empty and a full office, in dB over their catalog gain.
 @export var fans_quiet_db: float = -4.0
@@ -69,6 +87,16 @@ var _stopify: AudioStreamPlayer
 var _song: int = -1
 var _song_playing: bool = false
 
+var _positional_pool: Array[AudioStreamPlayer3D] = []
+var _positional_next: int = 0
+var _voice_player: AudioStreamPlayer
+var _blip_streams: Dictionary[int, AudioStreamWAV] = {}
+var _blip_speaker: String = ""
+var _blips_left: int = 0
+var _blip_index: int = 0
+var _blip_clock: float = 0.0
+var _blips_played: int = 0
+
 var _subtitles_enabled: bool = true
 var _sawing: WeakRef
 var _saw_key: String = ""
@@ -82,6 +110,11 @@ func _exit_tree() -> void:
 	for player: AudioStreamPlayer in _loop_players.values():
 		_release_player(player)
 	_release_player(_stopify)
+	_release_player(_voice_player)
+	for player: AudioStreamPlayer3D in _positional_pool:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
 
 
 func _release_players(list: Array) -> void:
@@ -118,6 +151,12 @@ func _ready() -> void:
 	_stopify.bus = &"Music"
 	add_child(_stopify)
 	_stopify.finished.connect(_on_song_finished)
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.name = "Voice"
+	_voice_player.bus = &"Voices"
+	_voice_player.volume_db = BLIP_DB
+	_voice_player.max_polyphony = max_polyphony
+	add_child(_voice_player)
 
 
 ## Back in the tree after being taken out (R1 re-parenting it): the loops that were
@@ -127,15 +166,18 @@ func _enter_tree() -> void:
 		_refresh_soundscape.call_deferred()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_poll_sawing()
+	_process_blips(delta)
 
 
 # ---------------------------------------------------------------- lines and subtitles
 
 ## [param speaker] says [param text]: line_spoken and, if subtitles are on and
-## [param show_subtitle], subtitle_requested. No sound (the characters have no voices).
-## Returns the seconds the line lasts (longer text, longer line).
+## [param show_subtitle], subtitle_requested. A non-empty line also plays one short
+## stylized blip per syllable on the Voices bus for as long as the line lasts (AST-041);
+## the blips are generated, there is no voice file. Returns the seconds the line lasts
+## (longer text, longer line).
 func speak(speaker: String, text: String, show_subtitle: bool = true) -> float:
 	if speaker.strip_edges().is_empty():
 		push_warning("AudioDirector: a line without speaker is ignored.")
@@ -145,6 +187,12 @@ func speak(speaker: String, text: String, show_subtitle: bool = true) -> float:
 	line_spoken.emit(speaker, text, seconds)
 	if show_subtitle and _subtitles_enabled:
 		subtitle_requested.emit(speaker, text, seconds)
+	stop_voices()
+	if not text.strip_edges().is_empty():
+		_blip_speaker = speaker
+		_blips_left = count
+		_blip_index = 0
+		_blip_clock = 0.0
 	return seconds
 
 
@@ -160,9 +208,68 @@ func is_subtitles_enabled() -> bool:
 	return _subtitles_enabled
 
 
-## Kept for R1 (cinematics call it): there is nothing to silence any more.
+## Silences the vocalization of the line that is playing (a new line, a skipped cinematic).
 func stop_voices() -> void:
-	pass
+	_blips_left = 0
+	if is_instance_valid(_voice_player):
+		_voice_player.stop()
+
+
+## Syllable blips still to play for the current line (tests).
+func get_pending_blips() -> int:
+	return _blips_left
+
+
+## Blips played since the scene started (tests).
+func get_blip_count() -> int:
+	return _blips_played
+
+
+func _process_blips(delta: float) -> void:
+	if _blips_left <= 0:
+		return
+	_blip_clock -= delta
+	if _blip_clock > 0.0:
+		return
+	_blip_clock += maxf(syllable_interval, 0.02)
+	_play_blip(_blip_speaker, _blip_index)
+	_blip_index += 1
+	_blips_left -= 1
+
+
+func _play_blip(speaker: String, index: int) -> void:
+	if not is_inside_tree() or not is_instance_valid(_voice_player):
+		return
+	# The same speaker keeps a pitch of their own; syllables wander a few semitones around it.
+	var semitones: int = (hash(speaker) & 0x7fffffff) % (BLIP_SPEAKER_SEMITONES + 1)
+	semitones += ((index * 7) % (BLIP_SYLLABLE_SEMITONES * 2 + 1)) - BLIP_SYLLABLE_SEMITONES
+	_voice_player.stream = _blip_stream(semitones)
+	_voice_player.play()
+	_blips_played += 1
+	voice_blip_played.emit(speaker, index)
+
+
+## A short decaying triangle wave, cached per semitone. Procedural so the game ships no
+## voice recording (and no licence to track).
+func _blip_stream(semitones: int) -> AudioStreamWAV:
+	if _blip_streams.has(semitones):
+		return _blip_streams[semitones]
+	var hz: float = BLIP_BASE_HZ * pow(2.0, semitones / 12.0)
+	var samples: int = int(BLIP_RATE * BLIP_SECONDS)
+	var data := PackedByteArray()
+	data.resize(samples * 2)
+	for i in samples:
+		var phase: float = fposmod(hz * i / BLIP_RATE, 1.0)
+		var triangle: float = 4.0 * absf(phase - 0.5) - 1.0
+		var envelope: float = minf(i / 80.0, 1.0) * (1.0 - float(i) / samples)
+		data.encode_s16(i * 2, int(triangle * envelope * 0.6 * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = BLIP_RATE
+	stream.stereo = false
+	stream.data = data
+	_blip_streams[semitones] = stream
+	return stream
 
 
 ## El Aserrador has no "line started" signal: watch its read-only state (bound by
@@ -210,14 +317,11 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	_next_variant[cue] = (index + 1) % list.size()
 	var player := list[index] as AudioStreamPlayer
 	if world_position is Vector3:
-		var spatial := AudioStreamPlayer3D.new()
+		var spatial: AudioStreamPlayer3D = _next_positional_player()
 		spatial.stream = player.stream
 		spatial.bus = player.bus
 		spatial.volume_db = player.volume_db
-		spatial.max_distance = 14.0
-		add_child(spatial)
 		spatial.global_position = world_position
-		spatial.finished.connect(spatial.queue_free)
 		spatial.play()
 	else:
 		player.play()
@@ -225,6 +329,30 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	_last_cue = cue
 	cue_played.emit(cue)
 	return true
+
+
+## A free player from the positional pool, or the oldest one when all are busy. The pool
+## grows up to POSITIONAL_POOL_SIZE and is then reused, so a burst of positioned cues
+## never allocates a node per cue (A17-005).
+func _next_positional_player() -> AudioStreamPlayer3D:
+	for player: AudioStreamPlayer3D in _positional_pool:
+		if not player.playing:
+			return player
+	if _positional_pool.size() < POSITIONAL_POOL_SIZE:
+		var created := AudioStreamPlayer3D.new()
+		created.name = "Positional_%d" % (_positional_pool.size() + 1)
+		created.max_distance = POSITIONAL_MAX_DISTANCE
+		add_child(created)
+		_positional_pool.append(created)
+		return created
+	var oldest: AudioStreamPlayer3D = _positional_pool[_positional_next]
+	_positional_next = (_positional_next + 1) % _positional_pool.size()
+	return oldest
+
+
+## Players in the positional pool (tests).
+func get_positional_pool_size() -> int:
+	return _positional_pool.size()
 
 
 func has_cue(cue: StringName) -> bool:
@@ -272,9 +400,13 @@ func notify_walked(distance: float) -> void:
 	if is_nan(distance) or distance <= 0.0 or step_distance <= 0.0:
 		return
 	_walked += distance
-	while _walked >= step_distance:
+	var steps: int = 0
+	while _walked >= step_distance and steps < MAX_STEPS_PER_NOTIFICATION:
 		_walked -= step_distance
 		play_cue(&"step")
+		steps += 1
+	if _walked >= step_distance:
+		_walked = fmod(_walked, step_distance)   # a hitch or a teleport is not a run of steps
 
 
 ## Forgets the partial step (after a teleport, a door or sitting down).
@@ -402,6 +534,8 @@ func play_stopify(track_index: int) -> bool:
 	if track_index < 0 or track_index >= get_stopify_titles().size():
 		push_warning("AudioDirector: Stopify track %d is not available." % track_index)
 		return false
+	if track_index == _song and _song_playing and not _stopify.stream_paused:
+		return true   # already playing it: keep the position instead of restarting
 	if track_index == _song and _stopify.stream_paused:
 		_stopify.stream_paused = false
 	else:

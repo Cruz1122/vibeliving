@@ -38,6 +38,7 @@ var _subtitles: Array = []
 func _initialize() -> void:
 	_test_files()
 	await _test_speak()
+	await _test_blips()
 	await _test_subtitles_and_bar()
 	await _test_sawing_lines()
 	await _test_playground()
@@ -73,6 +74,47 @@ func _test_speak() -> void:
 	director.stop_voices()
 	_check(director.speak("  ", "Hola") == 0.0, "no speaker, no line")
 	_check(_spoken.size() == 3, "one line_spoken per line")
+	director.queue_free()
+	await process_frame
+
+
+## T-536 (AST-041): a non-empty line plays one generated blip per syllable on the Voices
+## bus, spread over the line; stop_voices() silences the rest.
+func _test_blips() -> void:
+	var director := _make_director()
+	await process_frame
+	director.syllable_interval = 0.03
+	var voice: AudioStreamPlayer = director.get_node("Voice")
+	_check(voice.bus == &"Voices", "the vocalization plays on the Voices bus")
+	var played: Array = []
+	director.voice_blip_played.connect(func(speaker: String, index: int) -> void: played.append([speaker, index]))
+	var text := "Necesito que la plataforma sea escalable"
+	var syllables: int = clampi(ceili(text.length() / float(director.chars_per_syllable)), director.min_syllables, director.max_syllables)
+	director.speak("Cliente", text)
+	_check(director.get_pending_blips() == syllables, "a line queues one blip per syllable (%d)" % syllables)
+	for i in 40:
+		await process_frame
+		if director.get_pending_blips() == 0:
+			break
+		await create_timer(0.03).timeout
+	_check(played.size() == syllables and director.get_blip_count() == syllables, "N syllables play N blips (%d of %d)" % [played.size(), syllables])
+	_check(played.all(func(entry: Array) -> bool: return entry[0] == "Cliente"), "every blip carries its speaker")
+	_check(voice.stream is AudioStreamWAV and (voice.stream as AudioStreamWAV).data.size() > 0, "the blip is a generated stream, not a file")
+	var counted: int = director.get_blip_count()
+	director.speak("Cliente", "Otra línea bastante larga para que alcance a quedarse a medias.")
+	await process_frame
+	director.stop_voices()
+	_check(director.get_pending_blips() == 0 and not voice.playing, "stop_voices silences the line")
+	await create_timer(0.2).timeout
+	_check(director.get_blip_count() <= counted + 1, "no blip after stop_voices (%d)" % (director.get_blip_count() - counted))
+	var before: int = director.get_blip_count()
+	director.speak("Cliente", "   ")
+	director.speak("Cliente", "")
+	await create_timer(0.1).timeout
+	_check(director.get_blip_count() == before, "an empty line makes no sound")
+	director.speak("Gerente", "Hola")
+	director.speak("Gerente", "Hola de nuevo")
+	_check(director.get_pending_blips() <= director.max_syllables, "a new line replaces the one in progress")
 	director.queue_free()
 	await process_frame
 

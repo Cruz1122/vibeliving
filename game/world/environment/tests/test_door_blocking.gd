@@ -29,6 +29,10 @@ var _failures: int = 0
 func _initialize() -> void:
 	await process_frame
 	await _test_passage()
+	# T-332 (A20-016): an automatic door reaches 1.25 m out, not the whole 3.5 m of the old
+	# trigger that touched the sidewalk of the shop.
+	_check(DoorScript.AUTOMATIC_PASSAGE_DEPTH <= 2.5 and DoorScript.AUTOMATIC_PASSAGE_DEPTH > 0.54,
+		"the automatic door trigger is 1.25 m deep on each side")
 	if _failures == 0:
 		print("PASS test_door_blocking")
 	else:

@@ -127,6 +127,12 @@ func _test_office_density() -> void:
 		previous_keys = keys
 		previous_fan = fan
 		previous_count = director.get_active_layers().size()
+	# T-422 (A17-008): one typing employee is already clearly above the quiet room tone.
+	director.set_working_employees(1)
+	var room_floor: float = director.get_layer_db(&"amb_office")
+	var one_employee: float = director.get_layer_db(&"amb_office_active")
+	_check(one_employee >= room_floor + 6.0, "one employee types at least 6 dB over the quiet room (%.1f vs %.1f dB)" % [one_employee, room_floor])
+	director.set_working_employees(12)
 	_check(director.get_active_layers().has(&"amb_keys_b"), "second keyboard layer at full office")
 	director.set_working_employees(2)
 	_check(not director.get_active_layers().has(&"amb_keys_b"), "second layer leaves with fewer people")
@@ -197,6 +203,12 @@ func _test_stopify() -> void:
 	_check(player.stream_paused, "song paused, not lost")
 	director.play_stopify(2)
 	_check(not player.stream_paused and director.get_stopify_state()["playing"], "same song resumes")
+	# T-332 (A17-007): choosing the song that is already playing keeps it going.
+	var stream_before: AudioStream = player.stream
+	var states_before: int = _states.size()
+	_check(director.play_stopify(2), "choosing the playing song succeeds")
+	_check(player.stream == stream_before and player.playing and _states.size() == states_before,
+		"the song already playing keeps its stream and position (no reload, no new state)")
 	director.set_phone_level(3)
 	director.play_stopify(6)
 	director.set_phone_level(1)

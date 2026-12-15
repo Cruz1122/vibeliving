@@ -52,6 +52,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_buses_and_volumes()
+	await _test_positional_cues_reuse_a_pool()
 	await _test_every_cue_has_a_sound()
 	_test_distinct_sounds()
 	_test_phone_app_cues()
@@ -98,6 +99,22 @@ func _test_buses_and_volumes() -> void:
 	_check(not director.set_channel_volume(&"music", NAN), "NaN refused")
 	_check(absf(director.get_channel_volume(&"music") - 1.0) < 0.001, "NaN left music as it was")
 	director.apply_volumes({&"master": 1.0, &"sfx": 1.0, &"crews": 1.0})
+	director.queue_free()
+	await process_frame
+
+
+## T-229 (A17-005): positioned cues reuse a small pool of players instead of a node per cue.
+func _test_positional_cues_reuse_a_pool() -> void:
+	var director := _make_director()
+	await process_frame
+	for i in 50:
+		_check(director.play_cue(&"door", Vector3(float(i), 0.0, 0.0)), "positioned cue %d plays" % i)
+	var spatial: Array[Node] = director.find_children("*", "AudioStreamPlayer3D", false, false)
+	_check(spatial.size() <= director.POSITIONAL_POOL_SIZE, "50 positioned cues use at most %d players (%d)" % [director.POSITIONAL_POOL_SIZE, spatial.size()])
+	_check(director.get_positional_pool_size() == spatial.size(), "the pool is the set of players")
+	_check(director.get_play_count(&"door") == 50, "every cue is counted")
+	var last: AudioStreamPlayer3D = spatial[0]
+	_check(last.bus == director.get_cue_bus(&"door") and last.stream != null, "a pooled player carries the cue bus and stream")
 	director.queue_free()
 	await process_frame
 
@@ -202,11 +219,17 @@ func _test_no_sound_without_action() -> void:
 	_check(director.get_play_count(&"step") == 0, "half a step is silent")
 	director.notify_walked(director.step_distance * 0.6)
 	_check(director.get_play_count(&"step") == 1, "a full step sounds once")
-	director.notify_walked(director.step_distance * 3.0)
-	_check(director.get_play_count(&"step") == 4, "three more steps")
+	director.notify_walked(director.step_distance * 2.0)
+	_check(director.get_play_count(&"step") == 3, "two more steps")
+	# T-332 (A17-004): a long delta is a hitch or a teleport, so it plays at most two steps and
+	# does not leave a debt of steps for the next call.
+	director.notify_walked(director.step_distance * 4.0)
+	_check(director.get_play_count(&"step") == 5, "a 4-step delta plays two steps, not four (%d)" % director.get_play_count(&"step"))
+	director.notify_walked(director.step_distance * 0.1)
+	_check(director.get_play_count(&"step") == 5, "the dropped steps are not paid back later")
 	director.reset_steps()
 	director.notify_walked(director.step_distance * 0.9)
-	_check(director.get_play_count(&"step") == 4, "reset_steps drops the partial step")
+	_check(director.get_play_count(&"step") == 5, "reset_steps drops the partial step")
 
 	_check(not director.play_interaction(&"inspect"), "a kind without sound is silent")
 	_check(director.play_interaction(&"portal") and director.get_last_cue() == &"door", "a portal sounds like a door")
