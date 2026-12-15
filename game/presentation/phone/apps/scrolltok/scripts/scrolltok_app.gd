@@ -236,12 +236,17 @@ func get_clip_counters() -> Dictionary:
 	return counters
 
 
-## Goes to the next clip (only while running).
+## Goes to the next clip (only while running). A call from outside is the player's
+## swipe and is reported with clip_swiped; the feed's own timer advances silently.
 func next_clip() -> void:
+	_next_clip(true)
+
+
+func _next_clip(by_player: bool) -> void:
 	if not _active:
 		return
 	if is_instance_valid(_video):
-		_shift_media(1)
+		_shift_media(1, by_player)
 		return
 	_backdrop.color = CLIPS[_index]["b"]
 	_index = _next_index()
@@ -249,6 +254,8 @@ func next_clip() -> void:
 	_slide = 0.0 if reduce_motion else 1.0
 	_show_clip()
 	_refresh()
+	if by_player:
+		clip_swiped.emit(true)
 
 
 func previous_clip() -> void:
@@ -256,7 +263,7 @@ func previous_clip() -> void:
 		_shift_media(-1)
 
 
-func _shift_media(direction: int) -> void:
+func _shift_media(direction: int, by_player: bool = true) -> void:
 	if _comment_panel.visible or (_media_scroll != null and _media_scroll.is_running()) or _media_position + direction < 0:
 		return
 	_clear_video_taps()
@@ -270,8 +277,11 @@ func _shift_media(direction: int) -> void:
 	if _media_position == _media_history.size():
 		_media_history.append(_draw_media())
 	_play_media()
-	if not reduce_motion:
+	# Reported with or without motion: the m08 swipe task listens to it. Only the slide
+	# below (and the hand animation the session plays) depends on reduce_motion.
+	if by_player:
 		clip_swiped.emit(direction > 0)
+	if not reduce_motion:
 		_slide_media(0.0, direction)
 		_media_scroll = create_tween()
 		_media_scroll.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -371,7 +381,7 @@ func _process(delta: float) -> void:
 	if not reduce_motion:
 		_progress.value = clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
 	if clip_seconds > 0.0 and _clip_time >= clip_seconds:
-		next_clip()
+		_next_clip(false)
 
 
 func _gui_input(event: InputEvent) -> void:
