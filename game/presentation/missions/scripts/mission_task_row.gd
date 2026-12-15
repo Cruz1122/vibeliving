@@ -22,6 +22,7 @@ var _current := 0.0
 var _target := 1.0
 var _completed := false
 var _built := false
+var _compact := false
 var _fill_tween: Tween
 
 
@@ -51,6 +52,14 @@ func set_ui_scale(scale: float) -> void:
 
 func set_reduce_motion(enabled: bool) -> void:
 	_reduce_motion = enabled
+
+
+## Compact rows keep only the status glyph and the task text: no counter, no key caps.
+func set_compact(compact: bool) -> void:
+	_compact = compact
+	if _built:
+		_refresh()
+		_apply_compact()
 
 
 func set_progress(current: float, target: float, completed: bool = false) -> void:
@@ -214,6 +223,7 @@ func _rebuild_keys() -> void:
 		_line.add_child(cap)
 		_line.move_child(cap, insert_at)
 		insert_at += 1
+	_apply_compact()
 
 
 func _action_glyphs() -> PackedStringArray:
@@ -249,7 +259,7 @@ func _refresh() -> void:
 		_counter.text = "(%s/%s%s)" % [
 			_number(_current), _number(_target), (" " + _task.unit) if not _task.unit.is_empty() else "",
 		]
-		_counter.visible = true
+		_counter.visible = not _compact
 	else:
 		_counter.text = ""
 		_counter.visible = false
@@ -259,6 +269,12 @@ func _refresh() -> void:
 	if _material != null:
 		_tween_fill(ratio)
 	_on_text_resized()
+
+
+func _apply_compact() -> void:
+	for child in _line.get_children():
+		if child != _text and child != _counter and child is Control:
+			(child as Control).visible = not _compact
 
 
 func _tween_fill(value: float) -> void:

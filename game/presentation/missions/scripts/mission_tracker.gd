@@ -21,6 +21,9 @@ const PHONE_FADE_OUT_SECONDS: float = 0.12
 const PHONE_FADE_IN_SECONDS: float = 0.20
 ## Narrowest the tracker gets when docked beside a view (it then wraps its text).
 const MIN_DOCKED_WIDTH: float = 160.0
+## Below [constant MIN_DOCKED_WIDTH] the tracker collapses to its title and the current
+## task; below this it hides, so it never overlaps the view it is docked beside.
+const MIN_COMPACT_WIDTH: float = 96.0
 const MIN_SCALE: float = 0.8
 const MAX_SCALE: float = 1.25
 
@@ -38,6 +41,7 @@ var _blocked := true
 var _phone_open := false
 var _glyph_provider: Callable = Callable()
 var _free_width := 0.0
+var _compact := false
 var _transitioning := false
 var _forced_size := Vector2.ZERO
 var _fade_tween: Tween
@@ -56,7 +60,7 @@ var _placement_tween: Tween
 func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.resized.connect(_layout)
-	_root.visible = not _blocked
+	_apply_visibility()
 	_apply_scale()
 	_layout()
 	if _manager != null:
@@ -99,8 +103,7 @@ func set_reduce_motion(enabled: bool) -> void:
 ## Hides the whole tracker in views where objectives should not be visible.
 func set_blocked(blocked: bool) -> void:
 	_blocked = blocked
-	if is_node_ready():
-		_root.visible = not blocked and _mission != null
+	_apply_visibility()
 
 
 ## Moves the tracker out of the phone's content area and fades the transition.
@@ -112,7 +115,9 @@ func set_phone_open(open: bool) -> void:
 ## phone on the right, the inventory or the computer view in the middle), and fades the
 ## transition. The composition picks which views count. [param free_width] is the room
 ## in pixels between the screen edge and that view (0 = no limit): the tracker narrows to
-## fit it and drops its 3D model so it never overlaps the view.
+## fit it and drops its 3D model so it never overlaps the view. When even the narrowest
+## regular form does not fit it collapses to the title and the current task, and when
+## that does not fit either it hides.
 func set_overlay_open(open: bool, free_width: float = 0.0) -> void:
 	var limit: float = free_width if open else 0.0
 	if open == _phone_open and is_equal_approx(limit, _free_width):
@@ -155,6 +160,16 @@ func is_overlay_open() -> bool:
 
 func get_free_width() -> float:
 	return _free_width
+
+
+## True while the tracker shows only its title and the current task.
+func is_compact() -> bool:
+	return _compact
+
+
+## True when the free strip is too narrow for even the compact form.
+func is_hidden_for_lack_of_room() -> bool:
+	return _phone_open and _free_width > 0.0 and _free_width < MIN_COMPACT_WIDTH * _ui_scale
 
 
 ## Where key caps get their text: [param provider] takes an action name and returns the
@@ -314,7 +329,7 @@ func _show_mission(mission: MissionData) -> void:
 	_title.text = mission.title
 	_count.text = "0/%d" % mission.tasks.size()
 	_shown_model = &""
-	_root.visible = not _blocked
+	_apply_visibility()
 	_model_box.modulate.a = 1.0
 	_column.modulate.a = 1.0
 	for task: MissionTaskData in mission.tasks:
@@ -323,6 +338,7 @@ func _show_mission(mission: MissionData) -> void:
 		row.set_glyph_provider(_glyph_provider)
 		row.setup(task, _ui_scale)
 		row.set_reduce_motion(_reduce_motion)
+		row.set_compact(_compact)
 		_tasks.add_child(row)
 		_rows[task.id] = row
 		var current := _manager.get_task_current(task.id) if _manager != null else 0.0
@@ -357,7 +373,7 @@ func _finish_transition() -> void:
 	_clear_rows()
 	_mission = null
 	_transitioning = false
-	_root.visible = false
+	_apply_visibility()
 	if _pending != null:
 		var next := _pending
 		_pending = null
@@ -386,6 +402,7 @@ func _remove_row(task_id: StringName) -> void:
 func _refresh_active() -> void:
 	if _mission == null:
 		return
+	_apply_compact_rows()
 	var active_set := false
 	for task: MissionTaskData in _mission.tasks:
 		var row: MissionTaskRow = _rows.get(task.id)
@@ -429,7 +446,7 @@ func _update_model() -> void:
 		model = entry
 	elif entry is String and not (entry as String).is_empty():
 		model = load(entry as String)
-	var shown := model != null and _free_width <= 0.0
+	var shown := model != null and not _is_limited()
 	if _model_box.visible != shown:
 		_model_box.visible = shown
 		_layout()
@@ -438,6 +455,40 @@ func _update_model() -> void:
 	if model_id != _shown_model:
 		_shown_model = model_id
 		_model_box.set_model(model)
+
+
+func _is_limited() -> bool:
+	return _phone_open and _free_width > 0.0
+
+
+func _apply_visibility() -> void:
+	if is_node_ready():
+		_root.visible = not _blocked and _mission != null and not is_hidden_for_lack_of_room()
+
+
+func _set_compact(compact: bool) -> void:
+	if compact != _compact:
+		_compact = compact
+		_count.visible = not compact
+		for row: MissionTaskRow in _rows.values():
+			row.set_compact(compact)
+	_apply_compact_rows()
+	_apply_visibility()
+
+
+## In the compact form only the task being worked on stays, so the strip keeps the one
+## thing the player needs.
+func _apply_compact_rows() -> void:
+	var active_found := false
+	if _mission == null:
+		return
+	for task: MissionTaskData in _mission.tasks:
+		var row: MissionTaskRow = _rows.get(task.id)
+		if row == null:
+			continue
+		var is_active := not _done.has(task.id) and not active_found
+		active_found = active_found or is_active
+		row.visible = is_active or not _compact
 
 
 func _clear_rows() -> void:
@@ -472,8 +523,12 @@ func _layout() -> void:
 	var model_width := (MODEL_SIDE + ROW_GAP) * _ui_scale if _model_box.visible else 0.0
 	var width := minf((TEXT_WIDTH * _ui_scale) + model_width, viewport.x * 0.62)
 	var panel_width := maxf(width, 220.0 * _ui_scale)
+	var compact := _phone_open and _free_width > 0.0 and _free_width < MIN_DOCKED_WIDTH * _ui_scale
 	if _phone_open and _free_width > 0.0:
-		panel_width = maxf(minf(panel_width, _free_width), MIN_DOCKED_WIDTH * _ui_scale)
+		panel_width = minf(panel_width, _free_width)
+		if not compact:
+			panel_width = maxf(panel_width, MIN_DOCKED_WIDTH * _ui_scale)
+	_set_compact(compact)
 	_margin.offset_top = top
 	if _phone_open:
 		_margin.offset_left = margin - viewport.x
@@ -484,7 +539,8 @@ func _layout() -> void:
 		_margin.offset_right = -margin
 		_row.alignment = BoxContainer.ALIGNMENT_END
 	_margin.offset_bottom = top
-	_column.custom_minimum_size.x = maxf(panel_width - model_width, 180.0 * _ui_scale)
+	_column.custom_minimum_size.x = panel_width - model_width if compact \
+		else maxf(panel_width - model_width, 180.0 * _ui_scale)
 	_row.custom_minimum_size.x = _column.custom_minimum_size.x + model_width
 	for row: MissionTaskRow in _rows.values():
 		row.refresh_layout()

@@ -4,6 +4,7 @@ const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 const OPTIONS_MENU := preload("res://game/presentation/menus/scripts/options_menu.gd")
 const SUBTITLE_BAR := preload("res://game/presentation/audio/subtitle_bar.tscn")
+const COMPUTER_SCREEN_SCRIPT := preload("res://game/presentation/computer/scripts/computer_screen.gd")
 const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
 const OFFICE_LAPTOP_DISPLAY := preload("res://game/app/session/office_laptop_display.gd")
 ## Emitted when the player switches between keyboard/mouse and a gamepad, so the
@@ -2031,16 +2032,30 @@ func _sync_mission_tracker_visibility() -> void:
 	_mission_tracker.set_overlay_open(docked, _tracker_free_width())
 
 
-## Room between the screen edge and the inventory panel, which sits centered; the docked
-## tracker narrows to it. 0 elsewhere (the phone and the computer keep their own side).
+## Room between the screen edge and the view the docked tracker sits beside: the inventory
+## panel or the computer monitor, both centered. The tracker narrows to it, then collapses
+## to a compact form, then hides (see [method MissionTracker.set_overlay_open]).
+## 0 = no limit (the phone keeps its own side).
 func _tracker_free_width() -> float:
+	var screen := get_viewport().get_visible_rect().size.x
+	var ui_scale := clampf(_preferences.read(&"ui_scale"), PlayerPreferences.UI_SCALE_MIN, PlayerPreferences.UI_SCALE_MAX)
+	if _view == View.COMPUTER:
+		return computer_tracker_free_width(screen, ui_scale)
 	if _view != View.INVENTORY or not is_instance_valid(_inventory_ui):
 		return 0.0
 	var panel := _inventory_ui.get_node_or_null(^"Center/Panel") as Control
 	if panel == null:
 		return 0.0
-	var screen := get_viewport().get_visible_rect().size.x
 	return maxf((screen - panel.get_combined_minimum_size().x) * 0.5 - 48.0, 1.0)
+
+
+## Pixels left for the docked tracker between the screen edge and the centered monitor of
+## the computer view, once its own left margin and a gap to the monitor are kept. Never
+## 0, which would mean "no limit": a monitor that fills the screen yields 1.0, and the
+## tracker hides.
+static func computer_tracker_free_width(viewport_width: float, ui_scale: float) -> float:
+	var strip: float = (viewport_width - COMPUTER_SCREEN_SCRIPT.SCREEN_SIZE.x) * 0.5
+	return maxf(strip - (MissionTracker.LEFT_MARGIN + 24.0) * ui_scale, 1.0)
 
 
 ## Key cap text for a tracker task: the binding of the device in use. An action outside
