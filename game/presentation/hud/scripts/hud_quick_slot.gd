@@ -29,6 +29,13 @@ const SHAPE_TOP: float = 10.0
 const NAME_TOP: float = 112.0
 const NAME_HEIGHT: float = 28.0
 const SELECTED_SCALE: float = 1.2
+## Smallest size, in screen pixels, of the name, count and number texts (T-312 C-9): a
+## smaller HUD scale never shrinks them below this. The slot layout is fixed, so the font
+## grows inside it instead.
+const MIN_FONT_PX: float = 14.0
+const NAME_FONT := 18
+const COUNT_FONT := 16
+const NUMBER_FONT := 15
 const GROW_TIME: float = 0.16
 const BORDER: int = UiTokens.BORDER
 const BADGE_BORDER: int = UiTokens.BORDER_THIN
@@ -100,6 +107,7 @@ var _tint_override: Color = Color(0, 0, 0, 0)
 ## Scale of the model inside the figure, around its center. The quick bar keeps
 ## 1.0; the item wheel enlarges its options a little without changing any slot size.
 var content_scale: float = 1.0
+var _hud_scale: float = 1.0
 
 @onready var _shape: QuickShape = $Shape
 @onready var _number_label: Control = $Number
@@ -110,6 +118,7 @@ var content_scale: float = 1.0
 
 func _ready() -> void:
 	_name_label.text = display_name
+	_apply_font_floor()
 	_shape.border_width = BORDER
 	_count_label.add_theme_stylebox_override(&"normal", _make_badge())
 	resized.connect(_layout)
@@ -127,6 +136,38 @@ func apply_style(style: HudStyle) -> void:
 	if _viewport != null:
 		_viewport.size = Vector2i.ONE * _resolution()
 		_request_render()
+
+
+## [param ui_scale] is the scale the HUD applies to the whole quick access. The texts
+## keep their authored size unless that would put them under [constant MIN_FONT_PX] on
+## screen.
+func set_ui_scale(ui_scale: float) -> void:
+	_hud_scale = ui_scale
+	if is_node_ready():
+		_apply_font_floor()
+
+
+func _apply_font_floor() -> void:
+	var floor_size: int = ceili(MIN_FONT_PX / maxf(_hud_scale, 0.01))
+	_name_label.add_theme_font_size_override(&"font_size", maxi(NAME_FONT, floor_size))
+	_count_label.add_theme_font_size_override(&"font_size", maxi(COUNT_FONT, floor_size))
+	_number_label.set(&"font_size", maxi(NUMBER_FONT, floor_size))
+	_layout()
+
+
+## Font size of the name label (tests).
+func get_name_font_size() -> int:
+	return _name_label.get_theme_font_size(&"font_size")
+
+
+## Font size of the count badge (tests).
+func get_count_font_size() -> int:
+	return _count_label.get_theme_font_size(&"font_size")
+
+
+## Font size of the number key cap (tests).
+func get_number_font_size() -> int:
+	return int(_number_label.get(&"font_size"))
 
 
 func set_number(number: int) -> void:

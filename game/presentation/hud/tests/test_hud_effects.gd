@@ -226,6 +226,18 @@ func _test_stress_zone_tick() -> void:
 	await process_frame
 	_check(is_zero_approx(_row(loaded, "StressRow").get_marker_flash()), "a loaded value above the step does not flash")
 	loaded.free()
+	# Review fix: the session binds the vitals to a HUD that is already ready, so the first
+	# value of a save with high stress arrives through set_bar_value, not before _ready.
+	var bound: Control = _make_hud(0.0)
+	root.add_child(bound)
+	await process_frame
+	bound.set_bar_value(&"stress", 0.8)
+	var bound_row: Node = _row(bound, "StressRow")
+	_check(is_zero_approx(bound_row.get_marker_flash()), "the first sync of a high stress after load does not flash the 70% mark")
+	_check(bound.is_stress_zone_marked(), "the zone is still marked after the silent first sync")
+	bound.set_bar_value(&"stress", 0.95)
+	_check(bound_row.get_marker_flash() > 0.99, "a later climb to 90% still flashes")
+	bound.free()
 
 
 ## T-312: Hud.set_reduce_motion swaps the shared default style for a private copy, so

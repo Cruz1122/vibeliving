@@ -17,6 +17,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_api()
 	await _test_scale_before_ready()
+	await _test_quick_slot_font_floor()
 	for container_size in SIZES:
 		var hud: Control = HudScene.instantiate()
 		var scales: Array[float] = [hud.style.ui_scale_min, 0.8, 1.0, 1.25, hud.style.ui_scale_max]
@@ -28,6 +29,27 @@ func _initialize() -> void:
 	if _failures == 0:
 		print("PASS test_hud_scale")
 	quit(1 if _failures > 0 else 0)
+
+
+## T-312 C-9: the quick slot texts never fall under 14 px on screen, whatever the HUD scale.
+func _test_quick_slot_font_floor() -> void:
+	var hud: Control = HudScene.instantiate()
+	root.add_child(hud)
+	await process_frame
+	for ui_scale: float in [0.8, 1.0, 1.25]:
+		hud.set_ui_scale(ui_scale)
+		await process_frame
+		for slot_id: StringName in hud.get_quick_slot_ids():
+			var slot: Control = hud.get_node("QuickAccess").get_slot(slot_id)
+			for entry: Array in [["name", slot.get_name_font_size()], ["count", slot.get_count_font_size()], ["number", slot.get_number_font_size()]]:
+				var on_screen: float = float(entry[1]) * ui_scale
+				_check(on_screen >= 14.0 - 0.001, "%s %s font is %.1f px at scale %.2f (min 14)" % [slot_id, entry[0], on_screen, ui_scale])
+	hud.set_ui_scale(1.0)
+	await process_frame
+	var any_slot: Control = hud.get_node("QuickAccess").get_slot(hud.get_quick_slot_ids()[0])
+	_check(any_slot.get_name_font_size() == 18 and any_slot.get_count_font_size() == 16 and any_slot.get_number_font_size() == 15,
+		"at scale 1 the authored sizes stay")
+	hud.free()
 
 
 func _test_api() -> void:

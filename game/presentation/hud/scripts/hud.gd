@@ -141,6 +141,9 @@ var _panels_shown: bool = true
 var _quick_access_shown: bool = true
 var _psychosis: bool = false
 var _stress_zone_step: int = 0   # 0 below the first zone step, 1 at 70 %, 2 at 90 %
+## False until the stress bar has had its first value: a load that starts at 80 % stress
+## is the state the player left, not a climb, so the first sync never flashes the mark.
+var _stress_zone_seeded: bool = false
 var _psychosis_lift: float = 0.0   # 0-1: how far psychosis holds the eyelids open
 
 
@@ -198,6 +201,7 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 		_labelled_values[bar_id] = clamped   # a value that was already there is no change
 		if bar_id == STRESS_ID:
 			_stress_zone_step = _stress_zone_step_of(clamped)
+			_stress_zone_seeded = true
 		return
 	if absf(clamped - _labelled_values[bar_id]) >= style.bar_labels_change - 0.0001:
 		_labelled_values[bar_id] = clamped
@@ -851,6 +855,7 @@ func _apply_ui_scale() -> void:
 	var quick: Control = _quick()
 	quick.pivot_offset = Vector2(quick.size.x * 0.5, quick.size.y)
 	quick.scale = scale_vector
+	quick.set_ui_scale(_ui_scale)
 	var event_notice: Control = _event_notice()
 	event_notice.pivot_offset = Vector2(event_notice.size.x * 0.5, 0.0)
 	event_notice.scale = scale_vector
@@ -1074,9 +1079,10 @@ func _process_sleep(delta: float) -> void:
 ## its tick when the value climbs to a higher step. Falling back re-arms it silently.
 func _refresh_stress_zone_mark() -> void:
 	var step: int = _stress_zone_step_of(_values[STRESS_ID])
-	if step > _stress_zone_step:
+	if _stress_zone_seeded and step > _stress_zone_step:
 		_rows[STRESS_ID].flash_marker()
 	_stress_zone_step = step
+	_stress_zone_seeded = true
 
 
 func _stress_zone_step_of(value: float) -> int:
