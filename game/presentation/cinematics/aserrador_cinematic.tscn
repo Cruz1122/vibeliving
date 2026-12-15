@@ -84,7 +84,7 @@ own_world_3d = true
 handle_input_locally = false
 msaa_3d = 1
 size = Vector2i(960, 540)
-render_target_update_mode = 4
+render_target_update_mode = 3
 
 [node name="StageWorld" type="Node3D" parent="Stage/Viewport"]
 unique_name_in_owner = true
