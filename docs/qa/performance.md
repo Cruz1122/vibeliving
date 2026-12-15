@@ -268,6 +268,44 @@ done
 | B2 night (GTX 1650, street, `--hour 22`) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | 60 s 5 Hz shadow-shimmer visual capture | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-223 measurement status
+
+B2 (GTX 1650) and B4 (UHD 630) before/after runs and grass-hide A/B isolation (`hide:WorldMount/ModelPlaytestMap/GrassField`, `hide:WorldMount/ModelPlaytestMap/CanyonRim/CanyonGrass`) are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_grass_field.gd` verify that `GrassField.build()` splits tufts into 28 m chunked `MultiMeshInstance3D` cells (`chunk_count > 1`) with `visibility_range_end > 0`, `cast_shadow == OFF`, shared mesh/material, and identical blade density. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t223
+mkdir -p "$OUT"
+# B2 (GTX 1650) and B4 (UHD 630), 3 interleaved runs each, before and after
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-$RUN.json"
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B4-$RUN.json"
+done
+# Grass A/B delta on GTX 1650 and UHD 630
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition hide:WorldMount/ModelPlaytestMap/GrassField \
+  --condition hide:WorldMount/ModelPlaytestMap/CanyonRim/CanyonGrass \
+  --out "$OUT/t223-gtx1650-grass-ab.json"
+godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset auto --expect-adapter 'UHD Graphics' --width 1920 --height 1080 --hour 12 \
+  --condition hide:WorldMount/ModelPlaytestMap/GrassField \
+  --condition hide:WorldMount/ModelPlaytestMap/CanyonRim/CanyonGrass \
+  --out "$OUT/t223-uhd630-grass-ab.json"
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B2 (GTX 1650, street, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B4 (UHD 630, street, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| Grass hide A/B delta (B2 & B4) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.
