@@ -19,7 +19,7 @@ const WEIGHT_EPSILON := 0.002
 @export var positions := PackedVector3Array()
 @export var light_color := Color(1.0, 0.851, 0.541)
 @export_range(0.0, 8.0, 0.05) var light_energy: float = 1.6
-@export_range(1.0, 20.0, 0.5) var omni_range: float = 7.5
+@export_range(1.0, 20.0, 0.5) var omni_range: float = 5.5
 @export_range(0.0, 4.0, 0.1) var omni_attenuation: float = 1.3
 ## Drop the bulb below the head so the pool of light hits the ground.
 @export var head_drop: float = 0.45
@@ -50,6 +50,9 @@ func _ready() -> void:
 		light.omni_range = omni_range
 		light.omni_attenuation = omni_attenuation
 		light.shadow_enabled = false
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 16.0
+		light.distance_fade_length = 8.0
 		add_child(light)
 		_lights.append(light)
 		var head := parent.get_node_or_null("Lamp%dHead" % index) as StaticBody3D

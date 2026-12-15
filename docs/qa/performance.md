@@ -419,3 +419,26 @@ The settled quick-access glass layers and the bar-icon glass badges now combine 
 O1 removes 35 draw calls per frame from the visible HUD in this view. In the O1 child attribution capture, hiding `Margin/Rows` reduced 919 to 862 draw calls with a median p50 delta of -4.20 ms; hiding `QuickAccess` reduced 919 to 875 calls with a median delta of -1.36 ms. Paired frame-time deltas are noisy on this host; all six hide-HUD pairs were negative, while the noop median was +1.24 ms. Treat draw-call reduction as the primary result and the frame-time delta as indicative. The original and post-change JSON are `/tmp/o1-hud-attribution-core.json` and `/tmp/o1-hud-post-total-ab.json` on the measurement host.
 
 Regression checks assert one settled mesh surface per quick-access glass and per bar icon badge. `test_hud_quick_shapes.gd` and `test_hud_bars.gd` also retain their idle redraw checks, and `test_quick_slot_previews.gd` covers viewport update cadence.
+
+### O2: World lights and street lamp pools
+
+The office map contains 4 Startup and 9 Enterprise room `OmniLight3D` nodes, one house ceiling light, 3 D2 lights, and 6 Ntronix lights. The roundabout adds 34 `SpotLight3D` nodes, with at most 6 enabled by the street lamp budget. The visual profile owns the Sun and Moon directionals. Monitor and window glows use emissive materials. The blockout street lamps live under `StreetProps`, which `model_playtest_map.gd` removes before the playtest scene runs.
+
+The office room lights now use a 5.5 m range, no shadows, and distance fade. While the player occupies an office floor, lights on other floors stay hidden. Shop and checkout lights use shorter ranges and distance fade. Street spot ranges are 10 m, with a 12 m center spot. Their bulbs and ground pools remain lit at night. The pools now use two `MultiMeshInstance3D` draw instances, one for 33 street lamps and one for the center lamp.
+
+Before and after attribution used five interleaved `perf_ab.gd` pairs per condition, 0.4 s blocks, Godot 4.7.2, GL Compatibility, GTX 1650, 1920×1080, high preset. Office ran at noon. Street ran at 22:00. Draw calls are the primary result because paired frame times varied widely and the host is thermally constrained.
+
+| View and condition | Before default / condition calls | After default / condition calls | Median p50 delta before / after |
+| --- | ---: | ---: | ---: |
+| Office, `lights:OmniLight3D` | 954 / 954 | 904 / 904 | -1.722 / +1.300 ms |
+| Office, `lights:DirectionalLight3D` | 954 / 781 | 904 / 731 | -1.420 / -1.714 ms |
+| Office, hide Startup room lights | 954 / 954 | 904 / 904 | -0.441 / -1.038 ms |
+| Office, hide Enterprise room lights | 954 / 954 | 904 / 904 | +0.758 / -0.538 ms |
+| Street, `lights:SpotLight3D` | 808 / 808 | 790 / 790 | -4.225 / +0.027 ms |
+| Street, `hide:WorldMount/ModelPlaytestMap/StreetLamps` | 808 / 788 | 790 / 788 | -1.245 / -0.580 ms |
+
+The office conditions show no draw-call change from positional lights or hiding either room-light group in this camera view. Directional lights and their shadows account for the 173-call drop within both interleaved captures; this change leaves preset-controlled directional shadows intact. The default office capture varied from 954 calls before to 904 after, so the 50-call cross-capture change is not attributed to O2. On the street, visible draw calls fell by 18, from 808 to 790. Hiding the lamp bank now removes 2 calls instead of 20. The street lamp pools account for the measured call reduction.
+
+Frame-time deltas are inconclusive. The office `noop` paired deltas ranged from -13.85 to +27.95 ms before and -0.68 to +1.69 ms after. Street `noop` deltas ranged from -11.15 to +7.21 ms before and -0.89 to +0.62 ms after. Treat the p50 deltas above as attribution only, not as a measured speedup.
+
+The captures are `/tmp/o2-office-before.json`, `/tmp/o2-office-final.json`, `/tmp/o2-street-before.json`, and `/tmp/o2-street-after.json` on the measurement host. `test_light_budget.gd` checks office room counts, shadow flags, distance fade, and floor culling. `test_street_lamps.gd` checks local spot ranges, night brightness, fade settings, and the two pooled draw instances.

@@ -24,7 +24,7 @@ const BULB_ON := Color(1.0, 0.90, 0.62)
 const SPOT_ENERGY := 3.4
 const POOL_ENERGY := 0.38
 const POOL_DIAMETER := 18.0
-const SPOT_RANGE := 14.0
+const SPOT_RANGE := 10.0
 const SPOT_ANGLE := 62.0
 const MAX_VISIBLE_SPOTS := 6
 const SPOT_SWAP_HYSTERESIS := 2.0
@@ -34,7 +34,7 @@ const GROUND_LIFT := 0.05
 ## and the beam covers the island grass.
 const CENTER_SCALE := 2.0
 const CENTER_ENERGY := 8.5
-const CENTER_RANGE := 16.0
+const CENTER_RANGE := 12.0
 const CENTER_ANGLE := 40.0
 const CENTER_POOL_DIAMETER := 15.0
 const CENTER_POOL_ENERGY := 0.9
@@ -74,6 +74,9 @@ const WEIGHT_EPSILON := 0.002
 
 var _spots: Array[SpotLight3D] = []
 var _active_spots: Array[SpotLight3D] = []
+var _pool_transforms: Array[Transform3D] = []
+var _center_pool_transform := Transform3D.IDENTITY
+var _center_pool_mesh: PlaneMesh
 var _pool_material: ShaderMaterial
 var _center_pool_material: ShaderMaterial
 var _bulb_material: StandardMaterial3D
@@ -87,6 +90,9 @@ var _state_write_count := 0
 func build(roundabout: Node3D) -> void:
 	_spots.clear()
 	_active_spots.clear()
+	_pool_transforms.clear()
+	_center_pool_transform = Transform3D.IDENTITY
+	_center_pool_mesh = null
 	_spot_budget_elapsed = 0.0
 	_last_applied_weight = -1.0
 	_state_write_count = 0
@@ -114,6 +120,9 @@ func build(roundabout: Node3D) -> void:
 		var origin := bulb.get_center()
 		_add_spot(origin)
 		_add_pool(pool_mesh, origin, _ground_y(roundabout, origin))
+	_add_pool_instances(pool_mesh, _pool_transforms, _pool_material, "StreetLampPools")
+	var center_transforms: Array[Transform3D] = [_center_pool_transform]
+	_add_pool_instances(_center_pool_mesh, center_transforms, _center_pool_material, "CenterLampPool")
 	_apply_weight(1.0)
 	_refresh_spot_budget()
 
@@ -235,12 +244,12 @@ func _spawn_center(roundabout: Node3D) -> void:
 	spot.name = "CenterLampSpot"
 	spot.spot_attenuation = 0.55
 	spot.spot_angle_attenuation = 0.45
-	var plaza := PlaneMesh.new()
-	plaza.orientation = PlaneMesh.FACE_Y
-	plaza.size = Vector2(CENTER_POOL_DIAMETER, CENTER_POOL_DIAMETER)
+	_center_pool_mesh = PlaneMesh.new()
+	_center_pool_mesh.orientation = PlaneMesh.FACE_Y
+	_center_pool_mesh.size = Vector2(CENTER_POOL_DIAMETER, CENTER_POOL_DIAMETER)
 	_center_pool_material = _pool_material.duplicate() as ShaderMaterial
-	var pool := _add_pool(plaza, lit.get_center(), CENTER_POOL_Y)
-	pool.material_override = _center_pool_material
+	_center_pool_transform = global_transform.affine_inverse() * Transform3D(Basis.IDENTITY,
+		Vector3(lit.get_center().x, CENTER_POOL_Y + GROUND_LIFT, lit.get_center().z))
 
 
 ## The posts are meshes. A thin capsule on each shaft stops a walker from
@@ -355,6 +364,9 @@ func _add_spot(
 	spot.light_specular = 0.15
 	spot.shadow_enabled = false
 	spot.spot_range = light_range
+	spot.distance_fade_enabled = true
+	spot.distance_fade_begin = 20.0
+	spot.distance_fade_length = 8.0
 	spot.spot_angle = angle
 	spot.spot_attenuation = 0.85 if energy > SPOT_ENERGY else 1.05
 	spot.spot_angle_attenuation = 0.3 if energy > SPOT_ENERGY else 0.4
@@ -363,16 +375,32 @@ func _add_spot(
 	return spot
 
 
-func _add_pool(mesh: PlaneMesh, origin: Vector3, ground_y: float) -> MeshInstance3D:
-	var pool := MeshInstance3D.new()
-	pool.name = "StreetLampPool"
-	pool.mesh = mesh
-	pool.material_override = _pool_material
+func _add_pool(_mesh: PlaneMesh, origin: Vector3, ground_y: float) -> void:
+	_pool_transforms.append(global_transform.affine_inverse() * Transform3D(Basis.IDENTITY,
+		Vector3(origin.x, ground_y + GROUND_LIFT, origin.z)))
+
+
+func _add_pool_instances(
+	mesh: PlaneMesh,
+	transforms: Array[Transform3D],
+	material: ShaderMaterial,
+	node_name: String,
+) -> void:
+	if mesh == null or transforms.is_empty():
+		return
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = mesh
+	instances.instance_count = transforms.size()
+	for index in transforms.size():
+		instances.set_instance_transform(index, transforms[index])
+	var pool := MultiMeshInstance3D.new()
+	pool.name = node_name
+	pool.multimesh = instances
+	pool.material_override = material
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(pool)
-	pool.global_position = Vector3(origin.x, ground_y + GROUND_LIFT, origin.z)
-	return pool
 
 
 func _ground_y(roundabout: Node3D, at: Vector3) -> float:
