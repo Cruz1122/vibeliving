@@ -5,11 +5,23 @@ extends Node3D
 
 var _materials: Array[Material] = []
 var _phase := 0.0
+var _notifier: VisibleOnScreenNotifier3D
 
 
-func setup(materials: Array[Material], offset: float) -> void:
+## [param seen_box] is the laptop's box in this node's space. The colours only animate while
+## a camera can see it: a laptop off screen costs nothing (A21-018).
+func setup(materials: Array[Material], offset: float, seen_box := AABB()) -> void:
 	_materials = materials
 	_phase = offset
+	if seen_box.size == Vector3.ZERO:
+		return
+	_notifier = VisibleOnScreenNotifier3D.new()
+	_notifier.name = "SeenNotifier"
+	_notifier.aabb = seen_box
+	_notifier.screen_entered.connect(set_process.bind(true))
+	_notifier.screen_exited.connect(set_process.bind(false))
+	add_child(_notifier)
+	set_process(false)  # Until a camera reports it on screen.
 
 
 func _process(delta: float) -> void:

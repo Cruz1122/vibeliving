@@ -37,10 +37,10 @@ func _run() -> void:
 	await _interact(app, &"door_startup")
 	_check(flow.progression.get_stage() == CompanyProgression.STAGE_STARTUP, "Startup unlocks via door interaction")
 
-	# Sleep once to unlock El Aserrador (unlock_day = 1) and roll day 2 Startup offers.
+	# Sleep once to roll day 2 Startup offers; El Aserrador stays locked until S04 (T-543).
 	await _interact(app, &"bed")
 	await process_frame
-	_check(flow.aserrador_rules.is_aserrador_unlocked(), "sleeping on day 1 unlocks El Aserrador rules")
+	_check(not flow.aserrador_rules.is_aserrador_unlocked(), "sleeping on day 1 without S04 keeps El Aserrador rules locked")
 
 	await _test_unexpected_events_and_continue(app)
 
@@ -301,6 +301,10 @@ func _test_scope_changes_and_continue(app: AppRoot) -> void:
 	# Disable policies briefly so Enterprise day change does not auto-alter offers prematurely.
 	for policy_id: StringName in EnterprisePolicies.POLICY_IDS:
 		flow.policies.set_policy(policy_id, int(flow.policies.get_policy(policy_id)["value"]), false)
+
+	# Unlock El Aserrador via S04 milestone so day change rolls scope changes (T-543).
+	flow._milestones.mark_scene(&"S04")
+	flow.aserrador_rules.unlock_from_cinematic()
 
 	await _interact(app, &"bed")
 	await process_frame

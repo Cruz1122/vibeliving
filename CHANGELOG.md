@@ -21,7 +21,7 @@ Baseline: [v1.0.0](https://github.com/Cruz1122/vibeliving/releases/tag/v1.0.0).
 - Furniture holds, placement refusals and the F tap are now explained in game. ([#389](https://github.com/Cruz1122/vibeliving/pull/389))
 - Automation policies `min_profit` and `viable_deadline` compare real profit and deadline viability. ([#388](https://github.com/Cruz1122/vibeliving/pull/388))
 - Station computer equipment factor applies to quality; employee experience and wellbeing feed the shared productivity rate. ([#406](https://github.com/Cruz1122/vibeliving/pull/406), [#408](https://github.com/Cruz1122/vibeliving/pull/408))
-- "Tienda de barrio" street stand sells papas at the D2 price, and shop signs and facade windows are lit at night. ([#413](https://github.com/Cruz1122/vibeliving/pull/413), [#415](https://github.com/Cruz1122/vibeliving/pull/415))
+- Shop signs and facade windows are lit at night. ([#415](https://github.com/Cruz1122/vibeliving/pull/415))
 - Employees resign from extreme stress at day change; Enterprise candidates are filled with developers and the Startup pool varies by run seed. ([#420](https://github.com/Cruz1122/vibeliving/pull/420), [#421](https://github.com/Cruz1122/vibeliving/pull/421))
 - Perf tooling: interleaved A/B runs and an acceptance matrix. ([#332](https://github.com/Cruz1122/vibeliving/pull/332))
 - Graphics options: FPS limit, render scale, shadow quality and distance, and window size. ([#399](https://github.com/Cruz1122/vibeliving/pull/399))
