@@ -87,6 +87,38 @@ func walk_to(
 	_plant()
 
 
+## Places the visitor where a normal walk would be after [param distance] metres.
+## Used once when the visitor appears after leaving before the player wakes.
+func place_along(distance: float) -> void:
+	if _reached or _route.size() < 2:
+		return
+	var left := maxf(distance, 0.0)
+	var from := _route[0]
+	for index in range(1, _route.size()):
+		var to := _route[index]
+		var flat := to - from
+		flat.y = 0.0
+		var segment := flat.length()
+		var last := index == _route.size() - 1
+		if left < segment or last:
+			var travel := minf(left, segment)
+			if segment > 0.001:
+				global_position = from + flat * (travel / segment)
+			else:
+				global_position = to
+			_cursor = index
+			_face(flat, 1.0)
+			if last and left >= segment - ARRIVE:
+				_reached = true
+				global_position = to
+				_cursor = _route.size()
+				_play_loop(&"Reposo")
+			_plant()
+			return
+		left -= segment
+		from = to
+
+
 func expect_door(door: Node3D, doorway: Vector3) -> void:
 	_door = door
 	_doorway = doorway
