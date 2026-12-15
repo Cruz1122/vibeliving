@@ -1,5 +1,6 @@
 extends Node
 
+const StartupTrace := preload("res://game/core/startup_trace.gd")
 const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
@@ -368,6 +369,7 @@ const MissionBriefing := preload("res://game/presentation/missions/scripts/missi
 
 
 func _ready() -> void:
+	StartupTrace.boot()
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	# A pad already plugged in when the game starts counts as in use (user, 7/12).
 	_using_pad = not Input.get_connected_joypads().is_empty()
@@ -468,7 +470,9 @@ func _ready() -> void:
 
 	_audio = AUDIO.instantiate()
 	add_child(_audio)
+	var _trace_title := StartupTrace.mark()
 	_title = _mount(TITLE)
+	StartupTrace.section("title_menu", _trace_title)
 	_title.set_save_status(SaveService.Status.find_key(session.save_service.get_status()))
 	_title.start_requested.connect(_prepare_new)
 	_title.new_game_requested.connect(_prepare_new)
@@ -478,7 +482,9 @@ func _ready() -> void:
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
 
+	var _trace_pause := StartupTrace.mark()
 	_pause = _mount(PAUSE)
+	StartupTrace.section("options_menu", _trace_pause)
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	_pause.resume_requested.connect(_resume)
 	_pause.load_game_requested.connect(_load_game_from_pause)
@@ -553,6 +559,7 @@ func _ready() -> void:
 	_shop = _mount(SHOP)
 	_shop.sale_requested.connect(_sell_item)
 	_shop.close_requested.connect(_close_overlay)
+	var _trace_waste := StartupTrace.mark()
 	if physical_displays:
 		_tv_viewport = _device_viewport(Vector2i(1280, 720))
 		get_viewport().size_changed.connect(_frame_waste_display)
@@ -561,6 +568,7 @@ func _ready() -> void:
 		_waste_screen.enable_tv_catalog()
 	else:
 		_waste_screen = _mount(WASTE_SCREEN)
+	StartupTrace.section("waste_station", _trace_waste)
 	_waste_screen.set_model_library({&"waste_station": waste_station_model})
 	_waste_screen.session_start_requested.connect(_on_waste_session_start_requested)
 	_waste_screen.session_end_requested.connect(_on_waste_session_end_requested)
@@ -1014,6 +1022,9 @@ func _begin_play() -> void:
 	else:
 		_set_view(View.WORLD)
 	_loading.finish_loading()
+	# After the first frame: the deferred static batch already ran, so the trace
+	# can close the book on the boot and record the boot-to-first-frame total.
+	StartupTrace.finish.call_deferred()
 
 
 ## Whether narrative scene [param scene] (`&"S01"` to `&"S11"`) is complete in this
@@ -1354,10 +1365,14 @@ func _record_d2_stock() -> void:
 
 
 func _mount_world() -> void:
+	var _trace_load := StartupTrace.mark()
 	_world = world_scene.instantiate() as Node3D
+	StartupTrace.section("scene_load", _trace_load)
 	if _world.has_signal(&"door_motion"):
 		_world.connect(&"door_motion", _play_door_motion)
+	var _trace_build := StartupTrace.mark()
 	app.world_mount.add_child(_world)
+	StartupTrace.section("map_build", _trace_build)
 	if _world.has_method(&"office_entrance"):
 		_mount_physical_offices()
 	if _world.has_method(&"restock_d2"):

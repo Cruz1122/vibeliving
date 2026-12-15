@@ -20,6 +20,7 @@ const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_coo
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 ## Office walk graphs kept at once (see _office_walk_graph).
 const MAX_OFFICE_WALK_GRAPHS := 8
+const StartupTrace := preload("res://game/core/startup_trace.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -607,7 +608,9 @@ func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
 		var look: Dictionary = person["look"]
 		var own := RandomNumberGenerator.new()
 		own.seed = rng.randi()
+		var _trace_dress := StartupTrace.mark()
 		pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
+		StartupTrace.accumulate("avatar_dressing", _trace_dress)
 
 
 func _is_walkable(label: String) -> bool:
@@ -754,6 +757,7 @@ func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
 func _batch_static_scene() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
+	var _trace_batch := StartupTrace.mark()
 	var total := StaticMeshBatcher.batch(self, {
 		"cell_size": BATCH_CELL_SIZE,
 		# The session-mounted waste station is baked separately so it can be replaced.
@@ -783,6 +787,7 @@ func _batch_static_scene() -> void:
 	_watch_waste_station()
 	_interior_culling_ready = true
 	refresh_interior_culling()
+	StartupTrace.section("static_batching", _trace_batch)
 
 
 ## The session mounts this console after the map is built and may replace it on a
@@ -2947,8 +2952,10 @@ func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void
 	clerk.position = counter.position + (offset if is_d2 else counter.basis * offset)
 	clerk.rotation.y = counter.rotation.y
 	interior.add_child(clerk)
+	var _trace_dress := StartupTrace.mark()
 	clerk.build(look)
 	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
+	StartupTrace.accumulate("avatar_dressing", _trace_dress)
 	clerk.play_loop(&"Reposo")
 
 
