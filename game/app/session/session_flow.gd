@@ -217,7 +217,6 @@ var _current_project: StringName
 var _mission_manager: MissionManager
 var _mission_tracker: CanvasLayer
 var _subtitle_bar: Control
-var _bar_debuffs: Dictionary[StringName, bool] = {}
 ## World marker toward the current objective (TUT-001, UX-D6).
 var _objective_marker: Control
 var _objective_driver := ObjectiveMarkerDriver.new()
@@ -1493,8 +1492,7 @@ func _sync_bar_debuffs() -> void:
 	var debuffed := _wellbeing.get_debuffed_bars()
 	for bar_id: StringName in VitalsState.BAR_IDS:
 		var active: bool = debuffed.has(bar_id)
-		if active != _bar_debuffs.get(bar_id, false):
-			_bar_debuffs[bar_id] = active
+		if active != hud.is_bar_debuffed(bar_id):
 			hud.set_bar_debuff(bar_id, active, 1.0)
 
 
@@ -2031,14 +2029,33 @@ func _sync_mission_tracker_visibility() -> void:
 		(_view != View.WORLD and not docked) or hud.is_employee_panel_open() or console_open
 		or _pending_mission_briefing() != null
 	)
-	_mission_tracker.set_overlay_open(docked)
+	_mission_tracker.set_overlay_open(docked, _tracker_free_width())
 
 
-## Key cap text for a tracker task: the binding of the device in use, or "" when that
-## device has none for the action.
+## Room between the screen edge and the inventory panel, which sits centered; the docked
+## tracker narrows to it. 0 elsewhere (the phone and the computer keep their own side).
+func _tracker_free_width() -> float:
+	if _view != View.INVENTORY or not is_instance_valid(_inventory_ui):
+		return 0.0
+	var panel := _inventory_ui.get_node_or_null(^"Center/Panel") as Control
+	if panel == null:
+		return 0.0
+	var screen := get_viewport().get_visible_rect().size.x
+	return maxf((screen - panel.get_combined_minimum_size().x) * 0.5 - 48.0, 1.0)
+
+
+## Key cap text for a tracker task: the binding of the device in use. An action outside
+## the remappable list, or without a binding on the pad, shows its keyboard or mouse
+## binding from the InputMap, so the sentence never loses its key.
 func _tracker_glyph(action: StringName) -> String:
 	var glyph := action_glyph(action)
-	return "" if glyph == "?" else glyph
+	if glyph != "?":
+		return glyph
+	if InputMap.has_action(action):
+		for event: InputEvent in InputMap.action_get_events(action):
+			if event is InputEventKey or event is InputEventMouseButton:
+				return ControlsRemap.describe(event)
+	return ""
 
 
 func _pending_mission_briefing() -> MissionTaskData:

@@ -46,19 +46,19 @@ func _test_api() -> void:
 	_check(is_equal_approx(hud.get_ui_scale(), high), "a scale above the range is clamped")
 	hud.set_ui_scale(NAN)
 	_check(is_equal_approx(hud.get_ui_scale(), high), "NaN is ignored")
-	hud.set_ui_scale(0.75)
+	hud.set_ui_scale(0.85)
 	for path: String in ["Margin", "BalancePill", "LockNotice", "QuickAccess"]:
-		_check((hud.get_node(path) as Control).scale.is_equal_approx(Vector2(0.75, 0.75)), "%s follows the scale" % path)
+		_check((hud.get_node(path) as Control).scale.is_equal_approx(Vector2(0.85, 0.85)), "%s follows the scale" % path)
 	_check(hud.get_node("DopamineAura").scale == Vector2.ONE, "the full-screen effect does not scale")
 	hud.free()
 
 
 func _test_scale_before_ready() -> void:
 	var hud: Control = HudScene.instantiate()
-	hud.set_ui_scale(0.7)
+	hud.set_ui_scale(0.9)
 	root.add_child(hud)
 	await process_frame
-	_check(is_equal_approx(hud.get_ui_scale(), 0.7) and (hud.get_node("Margin") as Control).scale.is_equal_approx(Vector2(0.7, 0.7)), "a scale set before ready is applied")
+	_check(is_equal_approx(hud.get_ui_scale(), 0.9) and (hud.get_node("Margin") as Control).scale.is_equal_approx(Vector2(0.9, 0.9)), "a scale set before ready is applied")
 	hud.free()
 
 

@@ -31,7 +31,9 @@ const GAP: int = 6
 const FACE_BUTTONS := {"✕": Color(0.49, 0.7, 1.0), "○": Color(1.0, 0.42, 0.45), "□": Color(0.95, 0.55, 0.85), "△": Color(0.35, 0.85, 0.7)}
 const DPAD := {"Cruceta ↑": Vector2.UP, "Cruceta ↓": Vector2.DOWN, "Cruceta ←": Vector2.LEFT, "Cruceta →": Vector2.RIGHT, "Cruceta": Vector2.ZERO}
 const STICKS := {"L3": "L3", "R3": "R3", "Stick izq.": "L", "Stick der.": "R"}
-const SHOULDERS: Array[String] = ["L1", "R1", "L2", "R2"]
+## Shoulder and trigger names of the three controller families, and the small system buttons.
+const SHOULDERS: Array[String] = ["L1", "R1", "L2", "R2", "LB", "RB", "LT", "RT", "ZL", "ZR"]
+const SYSTEM_BUTTONS: Array[String] = ["Options", "Share", "PS", "View", "Menu", "Xbox", "Home"]
 
 @export var glyph: String = "E":
 	set(value):
@@ -179,7 +181,7 @@ func _draw() -> void:
 	var round_cap: bool = FACE_BUTTONS.has(glyph) or STICKS.has(glyph) or DPAD.has(glyph)
 	if round_cap:
 		chamfer = h * 0.3
-	elif SHOULDERS.has(glyph) or glyph in ["Options", "Share", "PS"]:
+	elif SHOULDERS.has(glyph) or glyph in SYSTEM_BUTTONS:
 		chamfer = h * 0.45
 	var top: float = depth * 0.35 if pressed else 0.0
 	draw_colored_polygon(_octagon(Rect2(1.5, 2.0, w - 1.0, h - 1.0), chamfer), SHADOW)

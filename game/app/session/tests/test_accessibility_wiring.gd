@@ -12,6 +12,7 @@ const HudScene: PackedScene = preload("res://game/presentation/hud/hud.tscn")
 const AudioScene: PackedScene = preload("res://game/presentation/audio/audio_director.tscn")
 const SubtitleScene: PackedScene = preload("res://game/presentation/audio/subtitle_bar.tscn")
 const OptionsMenuScript: GDScript = preload("res://game/presentation/menus/scripts/options_menu.gd")
+const Hallucinations := preload("res://game/presentation/hud/psychosis_hallucinations.gd")
 const SETTINGS_PATH := "user://test_accessibility_wiring.cfg"
 
 var _failures := 0
@@ -26,6 +27,7 @@ func _run() -> void:
 	_test_channels()
 	await _test_subtitles_follow_the_director()
 	await _test_debuffs_follow_the_wellbeing_cycle()
+	await _test_psychosis_follows_the_rule()
 	_test_v1_0_save_loads_with_defaults()
 	if _failures == 0:
 		print("PASS test_accessibility_wiring")
@@ -79,6 +81,7 @@ func _test_subtitles_follow_the_director() -> void:
 func _test_debuffs_follow_the_wellbeing_cycle() -> void:
 	var vitals := VitalsState.new()
 	var cycle := WellbeingCycle.new(vitals)
+	cycle.begin_new_game()
 	var hud: Control = HudScene.instantiate()
 	root.add_child(hud)
 	await process_frame
@@ -92,6 +95,36 @@ func _test_debuffs_follow_the_wellbeing_cycle() -> void:
 		hud.set_bar_debuff(bar_id, cycle.get_debuffed_bars().has(bar_id), 1.0)
 	_check(not hud.is_bar_debuffed(&"stress"), "the mark clears when stress falls")
 	hud.free()
+
+
+## T-527 (A24-018): the psychosis visuals (HUD eyelids, figures at the edge of the view) come
+## from WellbeingCycle.psychosis_started / psychosis_ended, which need sleep AND stress at 90 %;
+## extreme sleep alone does not start them.
+func _test_psychosis_follows_the_rule() -> void:
+	var source := FileAccess.get_file_as_string(SESSION_FLOW_PATH)
+	_check(source.contains("_wellbeing.psychosis_started.connect(_sync_psychosis)") and source.contains("_wellbeing.psychosis_ended.connect(_sync_psychosis)"),
+		"the session drives the psychosis visuals from the WellbeingCycle signals")
+	var vitals := VitalsState.new()
+	var cycle := WellbeingCycle.new(vitals)
+	cycle.begin_new_game()
+	var hud: Control = HudScene.instantiate()
+	root.add_child(hud)
+	var ghosts: Node = Hallucinations.new()
+	root.add_child(ghosts)
+	await process_frame
+	var sync := func() -> void:
+		hud.set_psychosis_active(cycle.is_psychotic())
+		ghosts.set_active(cycle.is_psychotic())
+	cycle.psychosis_started.connect(sync)
+	cycle.psychosis_ended.connect(sync)
+	vitals.set_bar_value(&"sleep", 0.95)
+	_check(not hud.is_psychosis_active() and not ghosts.is_active(), "sleep at 95 % with low stress is not psychosis")
+	vitals.set_bar_value(&"stress", 0.95)
+	_check(hud.is_psychosis_active() and ghosts.is_active(), "sleep and stress at 95 % start the visuals")
+	vitals.set_bar_value(&"stress", 0.3)
+	_check(not hud.is_psychosis_active() and not ghosts.is_active(), "they stop when stress falls")
+	hud.free()
+	ghosts.free()
 
 
 ## A v1.0.0 settings file has no ambience key and may hold the old 0.6 HUD scale floor.
