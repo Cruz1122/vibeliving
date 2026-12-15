@@ -23,8 +23,6 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const Cabinet = preload("res://game/presentation/hud/arcade/arcade_cabinet.gd")
 const ArcadeMenu = preload("res://game/presentation/hud/arcade/arcade_menu.gd")
 const ArcadeHud = preload("res://game/presentation/hud/arcade/arcade_hud.gd")
-const TacoRunner = preload("res://game/presentation/hud/arcade/taco_subway_runner.gd")
-const DoomGame = preload("res://game/presentation/hud/arcade/waste_doom_game.gd")
 const MODEL_ID: StringName = &"waste_station"
 const VIEW_CATALOG := &"catalog"
 const VIEW_MENU := &"menu"
@@ -32,9 +30,16 @@ const VIEW_CREDITS := &"credits"
 const VIEW_PLAYING := &"playing"
 const CONSOLE_WHITE := Color(0.93, 0.93, 0.96)
 const ROOM := Color(0.2, 0.145, 0.31)
-const Arena := preload("res://game/presentation/hud/arcade/waste_arena_iso.gd")
-const OrbitGame := preload("res://game/presentation/hud/arcade/waste_orbit_game.gd")
-const FogGame := preload("res://game/presentation/hud/arcade/waste_fog_game.gd")
+## Cartridge scripts by index. They are loaded with `load()` on first use, not
+## preloaded: compiling the five game scripts was ~0.18 s of the boot-time scene
+## load (T-233), paid for cabinets nobody opened.
+const CARTRIDGE_SCRIPTS: Array[String] = [
+	"res://game/presentation/hud/arcade/taco_subway_runner.gd",
+	"res://game/presentation/hud/arcade/waste_arena_iso.gd",
+	"res://game/presentation/hud/arcade/waste_orbit_game.gd",
+	"res://game/presentation/hud/arcade/waste_fog_game.gd",
+	"res://game/presentation/hud/arcade/waste_doom_game.gd",
+]
 const GAME_NAMES: Array[String] = Cabinet.TITLES
 const CARTRIDGE_TACO := 0
 const CARTRIDGE_ARENA := 1
@@ -78,21 +83,21 @@ var _cartridge := 0
 ## Reading a property below builds the module; use `_built_module()` to look
 ## without building.
 var _modules: Array[Node3D] = [null, null, null, null, null]
-var _taco: TacoRunner:
+var _taco:
 	get:
-		return _module(CARTRIDGE_TACO) as TacoRunner
-var _arena: Arena:
+		return _module(CARTRIDGE_TACO)
+var _arena:
 	get:
-		return _module(CARTRIDGE_ARENA) as Arena
-var _orbit_game: OrbitGame:
+		return _module(CARTRIDGE_ARENA)
+var _orbit_game:
 	get:
-		return _module(CARTRIDGE_ORBIT) as OrbitGame
-var _fog_game: FogGame:
+		return _module(CARTRIDGE_ORBIT)
+var _fog_game:
 	get:
-		return _module(CARTRIDGE_FOG) as FogGame
-var _doom: DoomGame:
+		return _module(CARTRIDGE_FOG)
+var _doom:
 	get:
-		return _module(CARTRIDGE_DOOM) as DoomGame
+		return _module(CARTRIDGE_DOOM)
 var _tv_catalog: Control
 
 
@@ -135,19 +140,11 @@ func _module(index: int) -> Node3D:
 	var built := _modules[index]
 	if built != null:
 		return built
-	var module: Node3D
+	var module := (load(CARTRIDGE_SCRIPTS[index]) as GDScript).new() as Node3D
 	match index:
 		CARTRIDGE_TACO:
-			module = TacoRunner.new()
 			module.name = "TacoExpress"
-		CARTRIDGE_ARENA:
-			module = Arena.new()
-		CARTRIDGE_ORBIT:
-			module = OrbitGame.new()
-		CARTRIDGE_FOG:
-			module = FogGame.new()
-		_:
-			module = DoomGame.new()
+		CARTRIDGE_DOOM:
 			module.name = "InfernalResources"
 	# Hidden before it enters the tree, as the eager boot did for these three;
 	# the others hide themselves in `_ready` and show on `start()`.

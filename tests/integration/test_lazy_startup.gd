@@ -12,6 +12,13 @@ const SCREEN := preload("res://game/presentation/hud/waste_station_screen.tscn")
 const PLAYTEST := preload("res://game/app/model_playtest.tscn")
 const MAP_SCRIPT := preload("res://game/world/environment/model_playtest_map.gd")
 const CARTRIDGES := 5
+const CARTRIDGE_SCRIPTS: Array[String] = [
+	"res://game/presentation/hud/arcade/taco_subway_runner.gd",
+	"res://game/presentation/hud/arcade/waste_arena_iso.gd",
+	"res://game/presentation/hud/arcade/waste_orbit_game.gd",
+	"res://game/presentation/hud/arcade/waste_fog_game.gd",
+	"res://game/presentation/hud/arcade/waste_doom_game.gd",
+]
 ## The T-233 / PERF-D7 budget for a lazily built view. Headless runs are slower
 ## than the target laptop, so the assertion keeps a wide margin and the measured
 ## time is printed for the PR.
@@ -40,6 +47,10 @@ func _test_cartridges_build_on_first_open() -> void:
 	var screen := SCREEN.instantiate() as Control
 	root.add_child(screen)
 	await process_frame
+	# The cartridge scripts compile in the first open, not when the game boots
+	# (they were ~0.18 s of the boot-time scene load).
+	for path in CARTRIDGE_SCRIPTS:
+		_check(not ResourceLoader.has_cached(path), "%s is not loaded after boot" % path.get_file())
 	if not screen.has_method(&"is_cartridge_built"):
 		_check(false, "the waste station screen reports which cartridges are built")
 		return
@@ -63,6 +74,8 @@ func _test_cartridges_build_on_first_open() -> void:
 	var elapsed_ms := float(Time.get_ticks_usec() - started) / 1000.0
 	print("[lazy-startup] first_open cartridge 1 %.1f ms" % elapsed_ms)
 	_check(screen.is_cartridge_built(1), "starting a session builds that cartridge")
+	_check(ResourceLoader.has_cached(CARTRIDGE_SCRIPTS[1]) and not ResourceLoader.has_cached(CARTRIDGE_SCRIPTS[4]),
+		"only the opened cartridge's script is loaded")
 	for index in [0, 2, 3, 4]:
 		_check(not screen.is_cartridge_built(index), "cartridge %d stays unbuilt" % index)
 	_check(_cartridge_nodes(screen) == 1, "exactly one cartridge node joined the tree")
