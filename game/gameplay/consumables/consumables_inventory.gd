@@ -38,6 +38,14 @@ signal stress_penalty_requested(amount: float)
 ## load never emits it.
 signal bar_deltas_requested(deltas: Dictionary)
 
+## Emitted when [method use_portion] refuses a portion. [param reason] is
+## [constant REFUSAL_EFFECT_FULL]; nothing was applied and the caller keeps the portion.
+signal portion_refused(item_id: StringName, reason: StringName)
+
+## The active effect of the item already has its full duration left, so another
+## portion would add nothing but its instant bar deltas (A09-005).
+const REFUSAL_EFFECT_FULL: StringName = &"effect_full"
+
 const MAX_UNITS_PER_TYPE: int = 9
 const BASE_WORK_FACTOR: float = 1.0
 const BASE_ZONE_FACTOR: float = 1.0
@@ -207,10 +215,15 @@ func open_unit(item_id: StringName) -> bool:
 ## of its duration and of its end penalty, so N portions equal one [method use].
 ## The first portion starts the effect (replacing another item without its end
 ## penalty); later portions extend it, capped at the full item. The caller owns
-## the portion count of the opened unit. Returns false for an unknown consumable.
+## the portion count of the opened unit. Returns false for an unknown consumable
+## and, with [signal portion_refused], while the effect is already full; callers
+## ask [method is_effect_full] first so they do not spend the portion.
 func use_portion(item_id: StringName) -> bool:
 	if not _has_effect(item_id):
 		push_warning("%s: unknown consumable '%s'" % [WARNING_PREFIX, item_id])
+		return false
+	if is_effect_full(item_id):
+		portion_refused.emit(item_id, REFUSAL_EFFECT_FULL)
 		return false
 	var effect: Dictionary = _effects[item_id]
 	var share: float = 1.0 / get_portions(item_id)
@@ -246,6 +259,15 @@ func advance_game_hours(hours: float) -> void:
 	_remaining_game_hours = maxf(0.0, _remaining_game_hours - hours)
 	if _remaining_game_hours <= TIME_EPSILON:
 		_end_active_effect(true)
+
+
+## True when [param item_id] is the active effect and has its full duration left,
+## so a further portion would be refused.
+func is_effect_full(item_id: StringName) -> bool:
+	if _active_item_id != item_id or not _has_effect(item_id):
+		return false
+	var full_hours: float = float(_effects[item_id]["duration_game_hours"])
+	return _remaining_game_hours >= full_hours - TIME_EPSILON
 
 
 func is_effect_active() -> bool:

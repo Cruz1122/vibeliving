@@ -9,6 +9,8 @@ extends RefCounted
 
 const WARNING_PREFIX: String = "EmployeeState"
 const ATTRIBUTE_SCALE: float = 100.0
+## A buff with less than this left (a float rounding residue) counts as spent.
+const BUFF_EPSILON_HOURS: float = 0.000001
 const ROLE_DEVELOPMENT: StringName = &"development"
 const ROLE_ADMINISTRATIVE: StringName = &"administrative"
 const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_ADMINISTRATIVE]
@@ -30,7 +32,7 @@ const SAVE_FIELDS: Dictionary[String, int] = {
 	"experience": TYPE_FLOAT,
 	"distracted_hours": TYPE_FLOAT,
 	"shift_hours": TYPE_FLOAT,
-	"rumination_buff_hours": TYPE_INT,
+	"rumination_buff_hours": TYPE_FLOAT,
 	"vitals": TYPE_DICTIONARY,
 }
 
@@ -73,7 +75,7 @@ var distracted_hours: float = 0.0
 ## the quality effect of the work already done on the project it was done for.
 var project_hours: Dictionary[StringName, float] = {}
 ## Game hours left in the current rumination buff.
-var rumination_buff_hours: int = 0
+var rumination_buff_hours: float = 0.0
 var vitals: VitalsState
 
 
@@ -193,7 +195,6 @@ func finish_work_hour(
 		config.rumination_buff_hours > 0
 		and (rumination_buff_hours > 0 or is_equal_approx(get_bar_value(&"rumination"), 1.0))
 	)
-	var previous_shift_hours: float = shift_hours
 	shift_hours += hours
 	if project_id != &"":
 		project_hours[project_id] = project_hours.get(project_id, 0.0) + hours
@@ -209,11 +210,13 @@ func finish_work_hour(
 			experience += config.experience_per_hour * hours
 	adjust_bar_value(&"sleep", config.sleep_per_hour_workday * hours)
 	if buff_active:
-		var completed_hours: int = floori(shift_hours) - floori(previous_shift_hours)
-		rumination_buff_hours = maxi(rumination_buff_hours - completed_hours, 0)
-		if rumination_buff_hours == 0:
+		# Elapsed game time, not whole-hour crossings of the shift clock: the buff is
+		# 60 minutes from the fill whatever the step size (A06-028).
+		rumination_buff_hours = maxf(rumination_buff_hours - hours, 0.0)
+		if rumination_buff_hours <= BUFF_EPSILON_HOURS:
+			rumination_buff_hours = 0.0
 			set_bar_value(&"rumination", 0.0)
-	if not was_distracted and rumination_buff_hours == 0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
+	if not was_distracted and rumination_buff_hours == 0.0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
 		rumination_buff_hours = config.rumination_buff_hours
 
 
@@ -260,7 +263,7 @@ func start_new_day() -> void:
 	shift_hours = 0.0
 	distracted_hours = 0.0
 	project_hours.clear()
-	rumination_buff_hours = 0
+	rumination_buff_hours = 0.0
 
 
 func get_attributes() -> Dictionary:
@@ -305,6 +308,10 @@ func to_save() -> Dictionary:
 func from_save(data: Dictionary) -> bool:
 	# "project_hours" and "archetype_id" came after v1.0.0: strip optional fields
 	# before the strict field checks and supply tolerant defaults when absent.
+	# v1.0.0 stored the buff as integer hours; read it as the same number of hours.
+	if data.get("rumination_buff_hours") is int:
+		data = data.duplicate()
+		data["rumination_buff_hours"] = float(data["rumination_buff_hours"])
 	var saved_project_hours: Variant = data.get("project_hours")
 	var saved_archetype_id: Variant = data.get("archetype_id")
 	if data.has("project_hours") or data.has("archetype_id"):
@@ -349,7 +356,7 @@ func from_save(data: Dictionary) -> bool:
 			record["experience"] = 0.0
 			record["distracted_hours"] = 0.0
 			record["shift_hours"] = 0.0
-			record["rumination_buff_hours"] = 0
+			record["rumination_buff_hours"] = 0.0
 	if record["salary"] < 0 or record["rumination_buff_hours"] < 0:
 		return _reject("salary and buff hours cannot be negative")
 	for field: String in ["rate", "productivity", "social", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:

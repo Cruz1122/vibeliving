@@ -34,6 +34,8 @@ func _initialize() -> void:
 	_test_startle_adds_stress()
 	_test_unpaid_day_and_night_stress()
 	_test_rumination_full_boosts_one_hour()
+	_test_rumination_buff_lasts_sixty_minutes_from_the_fill()
+	_test_rumination_buff_loads_from_int_and_float_records()
 	_test_mostly_distracted_day_lowers_quality()
 	_test_calm_senior_day_raises_quality()
 	_test_reassigned_day_settles_quality_per_project()
@@ -237,6 +239,46 @@ func _test_rumination_full_boosts_one_hour() -> void:
 	company.advance_hour(13)
 	_check(is_equal_approx(_contracts.get_work_done(PROJECT), 19.9925),
 		"the boost lasts one game hour (19.9925)")
+
+
+## A06-028: the buff is 60 game minutes from the moment the bar fills, whatever the step
+## size and wherever the shift clock sits inside the hour.
+func _test_rumination_buff_lasts_sixty_minutes_from_the_fill() -> void:
+	var config: EmployeeVitalsConfig = EmployeeVitalsConfigScript.new()
+	config.rumination_per_hour_working = 0.6
+	var minute: float = 1.0 / 60.0
+	for shift_start: float in [0.0, 0.5]:
+		var employee: EmployeeState = EmployeeState.new(config)
+		employee.shift_hours = shift_start
+		employee.set_bar_value(&"rumination", 0.995)
+		employee.finish_work_hour(config, false, false, minute, false)
+		var label: String = "shift at %s h" % shift_start
+		_check(employee.rumination_buff_hours > 0.99, "%s: the fill schedules a full hour, got %s" % [label, employee.rumination_buff_hours])
+		for step: int in range(60):
+			_check(is_equal_approx(employee.get_productivity_multiplier(config), 1.5),
+				"%s: minute %d of the buff still works at x1.5" % [label, step + 1])
+			employee.finish_work_hour(config, false, false, minute, false)
+		_check(is_zero_approx(employee.rumination_buff_hours), "%s: the buff is spent after 60 minutes" % label)
+		_check(is_zero_approx(employee.get_bar_value(&"rumination")), "%s: the bar empties when the buff ends" % label)
+		_check(is_equal_approx(employee.get_productivity_multiplier(config), 1.0), "%s: minute 61 is back to x1.0" % label)
+
+
+## A v1.0.0 save stores the buff as an integer number of hours; 1.1 stores float hours.
+func _test_rumination_buff_loads_from_int_and_float_records() -> void:
+	var employee: EmployeeState = EmployeeState.new()
+	var record: Dictionary = employee.to_save()
+	_check(typeof(record["rumination_buff_hours"]) == TYPE_FLOAT, "the buff is saved as float hours")
+	record["rumination_buff_hours"] = 1
+	var restored: EmployeeState = EmployeeState.new()
+	_check(restored.from_save(record), "a v1.0.0 record with an integer buff loads")
+	_check(is_equal_approx(restored.rumination_buff_hours, 1.0), "the integer buff loads as that many hours")
+	record["rumination_buff_hours"] = 0.25
+	_check(restored.from_save(record), "a float buff loads")
+	_check(is_equal_approx(restored.rumination_buff_hours, 0.25), "the float buff keeps its fraction")
+	record["rumination_buff_hours"] = -1
+	_check(not restored.from_save(record), "a negative buff is rejected")
+	record["rumination_buff_hours"] = "1"
+	_check(not restored.from_save(record), "a non-numeric buff is rejected")
 
 
 func _test_mostly_distracted_day_lowers_quality() -> void:

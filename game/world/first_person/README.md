@@ -18,7 +18,7 @@ Al correr, `fps_controller.gd` interpola el FOV configurado hasta `1.10×` y vue
 
 El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentation/hud/sun_glare.tscn) se dibuja en pantalla cuando la cámara mira al sol. Se apaga de inmediato con paredes, techos o interiores mediante un rayo físico, y su intensidad sigue el ángulo y la energía del sol del shader del cielo.
 
-Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
+Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. `is_use_holding()` indica si de verdad hay una pose sostenida (solo Speedmin y vapeadores); el resto de los objetos termina su uso solo. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
 
 Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot.
 

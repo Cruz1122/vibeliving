@@ -56,6 +56,10 @@ var _bound_callable: Callable = Callable()
 
 
 func _ready() -> void:
+	# The project enables physics interpolation so physics-driven nodes can opt in, but most
+	# of the world is moved from _process or tweens, which the engine would then step at the
+	# physics rate. Everything stays on live transforms; the player smooths its own view.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if hud_scene == null:
 		return
 	var hud: Node = mount_hud(hud_scene.instantiate())

@@ -21,6 +21,7 @@ func _initialize() -> void:
 	await _test_shapes()
 	await _test_shapes_by_distance()
 	await _test_tint_and_spin()
+	await _test_cached_geometry_and_redraws()
 	await _test_layout_inside_slot()
 	await _test_badges()
 	await _test_growth()
@@ -162,6 +163,51 @@ func _test_idle_spin_does_not_redraw() -> void:
 		_check(glass != null and is_equal_approx(glass.rotation, shape.spin_angle), "%s: the drawn glass turns with spin_angle" % SLOT_IDS[i])
 		var preview: Control = shape.get_node("Preview")
 		_check(is_zero_approx(preview.rotation) and is_zero_approx(shape.rotation), "%s: the content never turns" % SLOT_IDS[i])
+	hud.free()
+
+
+## T-203 (P01-009): settled quick-access and balance figures draw from cached meshes
+## without rebuilding AA polylines or running Geometry2D per frame, and skip unnecessary
+## redraws on a spinning figure, the selected circle, and in reduce_motion.
+func _test_cached_geometry_and_redraws() -> void:
+	var hud: Control = await _make_hud()
+	hud.set_balance(-80)
+	hud.set_selected_quick_slot(&"phone")
+	# Wait for morph + selection growth tweens to settle.
+	await create_timer(0.45).timeout
+	await process_frame
+	await process_frame
+	var selected_shape: Control = _slot(hud, &"phone").get_shape_node()
+	var spinning_shape: Control = _slot(hud, &"papas").get_shape_node()
+	var balance_shape: Control = hud.get_node("BalancePill/Row/Shape")
+	var builds_selected_before: int = selected_shape.get_geometry_build_count()
+	var builds_spinning_before: int = spinning_shape.get_geometry_build_count()
+	var builds_balance_before: int = balance_shape.get_geometry_build_count()
+	var redraws_selected_before: int = selected_shape.get_redraw_count()
+	var redraws_spinning_before: int = spinning_shape.get_redraw_count()
+	for i in 20:
+		await process_frame
+	_check(selected_shape.get_polyline_draw_count() == 0 and spinning_shape.get_polyline_draw_count() == 0 and balance_shape.get_polyline_draw_count() == 0,
+		"settled quick-access and balance shapes emit 0 draw_polyline calls")
+	_check(selected_shape.get_geometry_build_count() == builds_selected_before,
+		"settled selected circle does 0 geometry rebuilds across 20 frames")
+	_check(spinning_shape.get_geometry_build_count() == builds_spinning_before,
+		"settled spinning quick slot does 0 geometry rebuilds across 20 frames")
+	_check(balance_shape.get_geometry_build_count() == builds_balance_before,
+		"settled balance hexagon does 0 geometry rebuilds across 20 frames")
+	_check(selected_shape.get_redraw_count() == redraws_selected_before,
+		"settled selected circle performs 0 spin redraws (got %d)" % (selected_shape.get_redraw_count() - redraws_selected_before))
+	_check(spinning_shape.get_redraw_count() == redraws_spinning_before,
+		"spinning hexagon turns by transform without redraws (got %d)" % (spinning_shape.get_redraw_count() - redraws_spinning_before))
+	hud.style.reduce_motion = true
+	await process_frame
+	await process_frame
+	var rm_spinning_before: int = spinning_shape.get_redraw_count()
+	var rm_balance_before: int = balance_shape.get_redraw_count()
+	for i in 12:
+		await process_frame
+	_check(spinning_shape.get_redraw_count() == rm_spinning_before and balance_shape.get_redraw_count() == rm_balance_before,
+		"reduce_motion performs 0 redraws across 12 frames")
 	hud.free()
 
 

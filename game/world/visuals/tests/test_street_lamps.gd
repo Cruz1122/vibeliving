@@ -101,6 +101,8 @@ func _run() -> void:
 	_assert_posts_block(roundabout, bank, expected)
 	var plaza_head := roundabout.find_child("Farola central difusor", true, false) as MeshInstance3D
 	_assert(plaza_head != null and plaza_head.material_override != null, "the centre lamp head glows")
+	_assert_no_redundant_writes(bank)
+	await _assert_street_lamp_lights_cache()
 	if _failures.is_empty():
 		print("OK: street lamps and the surrounding copies throw a downward pool.")
 		quit(0)
@@ -108,6 +110,51 @@ func _run() -> void:
 	for failure in _failures:
 		printerr("FAIL: ", failure)
 	quit(1)
+
+
+func _assert_no_redundant_writes(bank: Node3D) -> void:
+	bank.call(&"apply_hour", 12.0)
+	var day_writes := int(bank.call(&"get_state_write_count"))
+	bank.call(&"apply_hour", 12.0)
+	bank.call(&"apply_hour", 13.5)
+	_assert(int(bank.call(&"get_state_write_count")) == day_writes,
+		"street_lamp_bank skips writes while daytime weight stays 0")
+	bank.call(&"apply_hour", 23.0)
+	var night_writes := int(bank.call(&"get_state_write_count"))
+	_assert(night_writes == day_writes + 1,
+		"street_lamp_bank writes once when transitioning from day to night")
+	bank.call(&"apply_hour", 23.0)
+	bank.call(&"apply_hour", 2.0)
+	_assert(int(bank.call(&"get_state_write_count")) == night_writes,
+		"street_lamp_bank skips writes while nighttime weight stays 1")
+	bank.call(&"apply_hour", 18.0083)
+	_assert(int(bank.call(&"get_state_write_count")) == night_writes + 1,
+		"street_lamp_bank writes during dusk fade transition")
+
+
+func _assert_street_lamp_lights_cache() -> void:
+	var lights_script: GDScript = load("res://game/world/visuals/street_lamp_lights.gd")
+	var parent := Node3D.new()
+	root.add_child(parent)
+	var lights := lights_script.new() as Node3D
+	lights.set("positions", PackedVector3Array([Vector3(0.0, 4.0, 0.0), Vector3(8.0, 4.0, 0.0)]))
+	parent.add_child(lights)
+	await process_frame
+	lights.call(&"apply_hour", 12.0)
+	var day_writes := int(lights.call(&"get_state_write_count"))
+	lights.call(&"apply_hour", 12.0)
+	lights.call(&"apply_hour", 14.0)
+	_assert(int(lights.call(&"get_state_write_count")) == day_writes,
+		"street_lamp_lights skips writes while daytime weight stays 0")
+	lights.call(&"apply_hour", 22.0)
+	var night_writes := int(lights.call(&"get_state_write_count"))
+	_assert(night_writes == day_writes + 1,
+		"street_lamp_lights writes once when transitioning from day to night")
+	lights.call(&"apply_hour", 22.0)
+	lights.call(&"apply_hour", 23.5)
+	_assert(int(lights.call(&"get_state_write_count")) == night_writes,
+		"street_lamp_lights skips writes while nighttime weight stays 1")
+	parent.free()
 
 
 func _assert(condition: bool, message: String) -> void:

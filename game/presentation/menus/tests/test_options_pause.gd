@@ -105,8 +105,8 @@ func _test_settings() -> void:
 	grid.get_node("MouseSensitivitySlider").value = 1.5
 	_check(_events == [[&"mouse_sensitivity_change_requested", 1.5]], "moving the sensitivity emits its intent once")
 	_events.clear()
-	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
-	_check(_events == [[&"fov_change_requested", 90.0]], "moving the field of view emits its intent once, in degrees")
+	options.get_node("%SettingsGrid").get_node("FovSlider").value = 95.0
+	_check(_events == [[&"fov_change_requested", 95.0]], "moving the field of view emits its intent once, in degrees")
 	_events.clear()
 	var subtitles: Button = options.get_node("%Subtitles")
 	_check(subtitles.button_pressed and subtitles.text == "Subtítulos: Sí", "subtitles start on and say it with text")
@@ -554,7 +554,7 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 26, "the options keep eight on/off rows (T-310 adds the bar values, T-306 the objective markers) and eighteen graphics cells")
+	_check(toggles.size() == 27, "the options keep nine on/off rows (T-310 adds the bar values, T-306 the objective markers, T-320 hold/toggle) and eighteen graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat

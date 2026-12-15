@@ -37,6 +37,8 @@ func _initialize() -> void:
 	_check(is_equal_approx(float(config["min_zone_ratio"]), 0.12), "the zone ramp floors at 12 % of the bar")
 	_check(config["flat_contract_ids"] == [INTRO_ID], "only the introduction contract is flat")
 
+	_test_tunables_come_from_the_resource(content)
+
 	var intro := _session(config, INTRO_ID)
 	var other := _session(config, OTHER_ID)
 	var base_sweep: float = intro.get_crossing_seconds()
@@ -58,6 +60,25 @@ func _initialize() -> void:
 	if _failures == 0:
 		print("PASS test_vibecoding_config")
 	quit(0 if _failures == 0 else 1)
+
+
+## ECO-018 / T-539: editing vibecoding_config.tres changes the session config with no code edit,
+## and session_content.gd keeps no literal of those tunables.
+func _test_tunables_come_from_the_resource(content: RefCounted) -> void:
+	var resource := load(SessionContentScript.VIBECODING_PATH) as VibecodingConfigData
+	var shipped_floor: float = resource.min_crossing_seconds
+	var shipped_miss: float = resource.miss_quality_delta
+	resource.min_crossing_seconds = 0.5
+	resource.miss_quality_delta = -2.0
+	var changed: Dictionary = content.vibecoding_config()
+	_check(is_equal_approx(float(changed["min_crossing_seconds"]), 0.5), "a changed sweep floor reaches the config")
+	_check(is_equal_approx(float(changed["miss_quality_delta"]), -2.0), "a changed miss penalty reaches the config")
+	resource.min_crossing_seconds = shipped_floor
+	resource.miss_quality_delta = shipped_miss
+
+	var source: String = FileAccess.get_file_as_string("res://game/app/session/session_content.gd")
+	var literal: RegEx = RegEx.create_from_string('"(zone_ratio|min_zone_ratio|base_crossing_seconds|speed_factor|min_crossing_seconds|zone_shrink_factor|hit_work_units|zone_jump_distance|miss_quality_delta|miss_stress_delta)":\\s*-?[0-9]')
+	_check(literal.search(source) == null, "session_content.gd keeps no vibecoding tunable literal")
 
 
 func _session(config: Dictionary, contract_id: StringName) -> VibecodingSession:

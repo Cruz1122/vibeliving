@@ -57,9 +57,9 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | Action / Event | Type | Owner | Required / Optional | Description |
 |---|---|---|---|---|
 | `move_forward`, `move_backward`, `move_left`, `move_right` | `InputEventAction` | R1 (`project.godot`) | **Required** | Horizontal movement plane input relative to controller yaw. |
-| `run` | `InputEventAction` | R1 (`project.godot`) | Optional | Sprints at `run_speed` while grounded and not moving backward. |
-| `jump` | `InputEventAction` | R1 (`project.godot`) | Optional | Starts a jump from the ground at `jump_speed` and emits `jumped`. |
-| `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. |
+| `run` | `InputEventAction` | R1 (`project.godot`) | Optional | Sprints at `run_speed` while grounded and not moving backward. With `set_hold_toggle(true)` one press starts the sprint and the next (or stopping) ends it. |
+| `jump` | `InputEventAction` | R1 (`project.godot`) | Optional | Starts a jump from the ground at `jump_speed` and emits `jumped`. A press up to `0.1` s after leaving the floor (coyote time) or `0.1` s before landing (jump buffer) still jumps; one jump spends both. In the air the run or walk speed chosen at takeoff is kept and horizontal velocity changes at most `12` m/s² (`AIR_ACCELERATION`). |
+| `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. The stick/keys turn in `_process` (frame delta) at `key_look_speed * pad sensitivity * strength^2` rad/s, so a full tilt keeps `key_look_speed`. |
 | `interact` | `InputEventAction` | R1 (`project.godot`) | **Required** | Triggers `request_interaction(self)` on the currently focused `WorldInteractable`, or starts a hold interaction when the target defines `hold_seconds > 0`. |
 | `use_item` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Uses or activates the currently equipped quick-slot item in `game/app/session/`. |
 | `open_phone`, `pause` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Shortcut intents routed by R1 to toggle R4 overlays and controller input state. |
@@ -70,7 +70,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 |---|---|---|---|---|---|
 | `move_speed` | `float` (`@export`) | R1 / R5 | Optional | `4.5` (m/s) | Provisional horizontal walking speed until R5 specifies movement feel. |
 | `run_speed` | `float` (`@export`) | R1 / R5 | Optional | `7.0` (m/s) | Provisional sprint speed while `run` is held. |
-| `jump_speed` | `float` (`@export`) | R1 / R5 | Optional | `2.7` (m/s) | Provisional vertical jump impulse. |
+| `jump_speed` | `float` (`@export`) | R1 / R5 | Optional | `3.7` (m/s) | Provisional vertical jump impulse; about a 0.7 m apex at 9.8 m/s² gravity (was `2.7`, a 0.37 m hop). |
 | `mouse_sensitivity` | `float` (`@export`) | R1 / R5 | Optional | `0.001` (rad/px) | Provisional mouse look sensitivity (`DEFAULT_MOUSE_SENSITIVITY`). |
 | `key_look_speed` | `float` (`@export`) | R1 / R5 | Optional | `2.0` (rad/s) | Provisional look speed for secondary `look_*` key actions. |
 | `max_pitch_degrees` | `float` (`@export`) | R1 / R5 | Optional | `85.0` (deg) | Pitch clamp above/below the horizon. |
@@ -84,8 +84,9 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | `sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, furniture: Node3D = null) -> void` / `stand_up() -> void` | Methods | R1 (`game/app/`) | Optional | — | Places the controller in a seated pose (with optional swivel chair pivot and furniture reference) or stands up. Also exposes `is_seated()`, `is_sitting_on(furniture)`, and `get_seated_furniture()`. |
 | `lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void` / `wake_up() -> void` / `set_sleeping(active: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Enters/exits bed sleep pose with look/movement disabled. Also exposes `is_lying()` and `is_sleeping()`. |
 | `look_at_world(world_point: Vector3) -> void` / `turn_to_world(world_point: Vector3, seconds := 0.55) -> void` | Methods | R1 (`game/app/`) | Optional | — | Aims yaw/pitch directly or eased via tween toward a world point. |
-| `set_field_of_view(degrees: float) -> void` / `set_run_fov_active(active: bool) -> void` / `set_invert_look_y(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Applies options FOV, sprint FOV multiplier state, and Y-axis look inversion. Read-only getters: `get_configured_field_of_view()`, `get_field_of_view()`, `is_run_fov_active()`, `get_head_pitch()`, `is_running()`. |
-| `try_interact() -> bool` / `has_interaction_focus() -> bool` / `get_focused_interactable() -> WorldInteractable` / `get_focused_prompt_price() -> int` / `reset_pose(spawn: Transform3D) -> void` | Methods | R1 (`game/app/`) | Optional | — | Focus queries, programmatic interaction trigger, and full pose reset. |
+| `set_field_of_view(degrees: float) -> void` / `set_run_fov_active(active: bool) -> void` / `set_invert_look_y(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Applies options FOV (horizontal degrees: the player camera uses `KEEP_WIDTH`, default 90, slider 70-110), sprint FOV multiplier state, and Y-axis look inversion. Read-only getters: `get_configured_field_of_view()`, `get_field_of_view()`, `is_run_fov_active()`, `get_head_pitch()`, `is_running()`. |
+| `set_pad_sensitivity(value: float) -> void` / `set_hold_toggle(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | `1.0` / `false` | Pad look multiplier (clamped to `0.25`-`3.0`) and the «Alternar en vez de mantener» mode: run and the interact hold start on one press and end on the next. Getters: `get_pad_sensitivity()`, `is_hold_toggle()`. |
+| `try_interact() -> bool` / `has_interaction_focus() -> bool` / `get_focused_interactable() -> WorldInteractable` / `get_focused_prompt_price() -> int` / `reset_pose(spawn: Transform3D) -> void` / `snap_view_smoothing() -> void` | Methods | R1 (`game/app/`) | Optional | — | Focus queries (the focused target is limited to the interaction reach), programmatic interaction trigger, full pose reset, and clearing the head's view smoothing offset before the caller places the camera by hand. |
 
 ## Outputs, events, and signals
 
@@ -182,6 +183,10 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | 2026-12-13 | Align contract with shipped API (`approved` status, `0.001` mouse sensitivity, run/jump/use_item, sit/bed/look/FOV APIs, bounded ray re-cast, per-target `interaction_max_distance`, and `clear_interaction_exceptions`). | `fix/t-119-interaction-ray-reach` | R1 (`@Cruz1122`) |
 | 2026-12-13 | A missing `prompt_text` no longer falls back to the id (warns once per id and hides the prompt); adds `PLAYER_GROUP` and the blocked-door prompt rule. | P-32 T-325 | Pending R3, R4 |
 | 2026-12-14 | Rooms, the kill plane and the hinged-door sweep test `PLAYER_GROUP`; staff-opened doors close again; adds the sweep refusal prompt. | P-16 T-128 | Pending R3 |
+| 2026-12-14 | Pad look sensitivity and curve in `_process`, hold/toggle mode, and the horizontal FOV (`KEEP_WIDTH`, default 90, 1.0 vertical values converted once). | P-38 T-320 | Pending R1 |
+| 2026-12-14 | `physics/common/physics_interpolation` is on; the player chain and `AppRoot` stay on live transforms and the player draws its head between the last two physics ticks (yaw/pitch are never delayed); every teleport resets it. | P-38 T-321 | Pending R1 |
+| 2026-12-14 | Jump feel: `jump_speed` `3.7`, 0.1 s coyote time and jump buffer, takeoff speed kept in the air with reduced air control. | P-38 T-423 | Pending R1, R5 |
+| 2026-12-14 | Per-tick cost: the scene `InteractionRay` is disabled and queried once per tick by the controller (`force_raycast_update` only); the focused collider's children are scanned once per collider; the step-up probe runs only after a wall collision in the same tick. No API change. | P-38 T-225 | Pending R1 |
 
 ## Hold interactions
 
@@ -195,3 +200,17 @@ Owned furniture, including the starting house furniture, exposes an optional `ho
 | `hold_cancelled` | `interactable_id: StringName` | The target lost focus, was disabled, or was removed before completion. |
 
 `is_holding()` and `get_hold_progress()` report the current state. The session composition in `game/app/` tags mounted inventory units with `furniture_unit` and `hold_seconds`.
+
+Options keys (`settings.cfg`, read by `game/app/session`): `pad_sensitivity` (default `1.0`),
+`hold_toggle` (default `false`) and `fov` (horizontal degrees, default `90`, range 70-110). A
+1.0 file without the first two reads the defaults; its vertical `fov` is converted once at 16:9
+(marker key `fov_horizontal`). Menu intents: `pad_sensitivity_change_requested`,
+`hold_toggle_change_requested` on the embedded OptionsMenu (Controles and Accesibilidad).
+
+Physics interpolation (T-321): the player sets `physics_interpolation_mode = OFF` on itself and
+smooths only the head position between the last two physics ticks, so mouse and stick look keep
+zero latency. `reset_pose`, `sit_at`, `stand_up`, `lie_on_bed` and `wake_up` reset it, and any move
+made outside a physics tick (a session teleport, the bed tween) is detected and snapped. The
+viewmodel rig follows the smoothed camera. `AppRoot` keeps the rest of the world on live
+transforms; a physics-driven node opts in with `physics_interpolation_mode = ON` and must call
+`reset_physics_interpolation()` after teleporting.

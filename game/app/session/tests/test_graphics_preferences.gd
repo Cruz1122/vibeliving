@@ -88,6 +88,14 @@ func _test_graphics_session_wiring() -> void:
 	var moon: DirectionalLight3D = profile.get_node(^"Moon")
 	_check(flow._cached_shadow_lights.size() == 2 and flow._cached_shadow_lights.has(sun) and flow._cached_shadow_lights.has(moon), "session refreshes its shadow cache after a world rebuild")
 
+	var forest := MeadowForest.new()
+	root.add_child(forest)
+	forest.plant([], PackedVector3Array(), func(_point: Vector2) -> float: return 0.0)
+	flow.call(&"_refresh_shadow_receivers", self)
+	_check(flow._cached_shadow_receivers.has(forest), "session caches MeadowForest as a shadow-distance receiver")
+	var initial_forest_casters := forest.get_shadow_caster_count()
+	_check(initial_forest_casters > 0, "synthetic MeadowForest starts with near shadow casters (%d)" % initial_forest_casters)
+
 	var original_fps_cap := Engine.max_fps
 	var fps_button := title_options.find_child("FpsCap1", true, false) as Button
 	_check(fps_button != null, "the FPS cap choice is available in OptionsMenu")
@@ -99,6 +107,19 @@ func _test_graphics_session_wiring() -> void:
 	if shadows_button != null:
 		shadows_button.button_pressed = false
 		_check(not sun.shadow_enabled and not moon.shadow_enabled, "the shadows-off option reaches the current scene lights")
+		_check(forest.get_shadow_caster_count() == 0, "the shadows-off option disables MeadowForest shadow casters")
+		shadows_button.button_pressed = true
+		_check(forest.get_shadow_caster_count() == initial_forest_casters, "re-enabling shadows restores MeadowForest shadow casters")
+
+	var shadow_distance_slider := title_options.find_child("ShadowDistanceSlider", true, false) as HSlider
+	_check(shadow_distance_slider != null, "the shadow-distance slider is available in OptionsMenu")
+	if shadow_distance_slider != null:
+		shadow_distance_slider.value = 60.0
+		var casters_60 := forest.get_shadow_caster_count()
+		shadow_distance_slider.value = 100.0
+		var casters_100 := forest.get_shadow_caster_count()
+		_check(casters_100 > casters_60,
+			"raising shadow distance through OptionsMenu increases MeadowForest casters (%d -> %d)" % [casters_60, casters_100])
 
 	var render_scale := title_options.find_child("RenderScaleSlider", true, false) as HSlider
 	_check(render_scale != null, "the render-scale slider is available in OptionsMenu")
@@ -118,6 +139,7 @@ func _test_graphics_session_wiring() -> void:
 	title_menu.free()
 	pause_menu.free()
 	profile.free()
+	forest.free()
 	_remove(path)
 	await process_frame
 

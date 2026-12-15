@@ -70,6 +70,8 @@ const SURROUNDING_SITES: Array[Vector2] = [
 	Vector2(-13.00, -8.44), Vector2(-8.44, -13.00),
 ]
 
+const WEIGHT_EPSILON := 0.002
+
 var _spots: Array[SpotLight3D] = []
 var _active_spots: Array[SpotLight3D] = []
 var _pool_material: ShaderMaterial
@@ -78,12 +80,16 @@ var _bulb_material: StandardMaterial3D
 var _cycle: DayNightCycle
 var _spot_budget_elapsed := 0.0
 var _current_night_weight := 1.0
+var _last_applied_weight := -1.0
+var _state_write_count := 0
 
 
 func build(roundabout: Node3D) -> void:
 	_spots.clear()
 	_active_spots.clear()
 	_spot_budget_elapsed = 0.0
+	_last_applied_weight = -1.0
+	_state_write_count = 0
 	_bulb_material = StandardMaterial3D.new()
 	_bulb_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_bulb_material.albedo_color = BULB_ON
@@ -384,14 +390,26 @@ func _ground_y(roundabout: Node3D, at: Vector3) -> float:
 	return ground_y
 
 
+## Count of render-state write batches applied to spots, pools and bulb material (tests).
+func get_state_write_count() -> int:
+	return _state_write_count
+
+
 func _apply_weight(night: float) -> void:
-	_current_night_weight = clampf(night, 0.0, 1.0)
+	var weight := clampf(night, 0.0, 1.0)
+	if _last_applied_weight >= 0.0 and absf(weight - _last_applied_weight) < WEIGHT_EPSILON:
+		return
+	_last_applied_weight = weight
+	_current_night_weight = weight
+	_state_write_count += 1
 	for spot in _spots:
 		if not is_instance_valid(spot):
 			continue
 		var base_energy := float(spot.get_meta(&"base_energy", SPOT_ENERGY))
 		spot.light_energy = base_energy * _current_night_weight
-		spot.visible = _current_night_weight > 0.02 and _active_spots.has(spot)
+		var desired := _current_night_weight > 0.02 and _active_spots.has(spot)
+		if spot.visible != desired:
+			spot.visible = desired
 	if _pool_material != null:
 		_pool_material.set_shader_parameter(&"pool_energy", POOL_ENERGY * _current_night_weight)
 	if _center_pool_material != null:
@@ -444,7 +462,9 @@ func _refresh_spot_budget() -> void:
 		_active_spots = selected
 	for spot in _spots:
 		if is_instance_valid(spot):
-			spot.visible = _current_night_weight > 0.02 and _active_spots.has(spot)
+			var desired := _current_night_weight > 0.02 and _active_spots.has(spot)
+			if spot.visible != desired:
+				spot.visible = desired
 
 
 func _resolve_light_viewer() -> Node3D:
