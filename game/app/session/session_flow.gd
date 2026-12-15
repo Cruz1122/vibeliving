@@ -317,6 +317,8 @@ var _tv_surface: MeshInstance3D
 var _tv_idle_material: Material
 var _physical_phone_mesh: MeshInstance3D
 var _player_camera: Camera3D
+## The viewport whose size_changed reframes the TV camera; held to disconnect it on free.
+var _framed_viewport: Viewport
 var _saved_camera_pose := Transform3D.IDENTITY
 var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
@@ -555,7 +557,8 @@ func _ready() -> void:
 	_shop.close_requested.connect(_close_overlay)
 	if physical_displays:
 		_tv_viewport = _device_viewport(Vector2i(1280, 720))
-		get_viewport().size_changed.connect(_frame_waste_display)
+		_framed_viewport = get_viewport()
+		_framed_viewport.size_changed.connect(_frame_waste_display)
 		_waste_screen = WASTE_SCREEN.instantiate()
 		_tv_viewport.add_child(_waste_screen)
 		_waste_screen.enable_tv_catalog()
@@ -755,6 +758,12 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# Input and the root viewport outlive every reload_current_scene (A23-001, A23-002).
+		if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+			Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
+		if is_instance_valid(_framed_viewport) and _framed_viewport.size_changed.is_connected(_frame_waste_display):
+			_framed_viewport.size_changed.disconnect(_frame_waste_display)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		session.flush_autosave()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and CLOCK_RUNS_IN_VIEW.get(_view, false):
@@ -926,6 +935,8 @@ func _start_loading(progress: float) -> void:
 
 
 func _begin_play() -> void:
+	if is_instance_valid(_world):
+		return  # The title's exit and a Continue reload can both arrive (A01-021).
 	_phone.set_day(session.clock.get_day())
 	_mount_world()
 	_loading.set_progress(60.0, "Preparando la partida")
@@ -2831,10 +2842,12 @@ func _spawn_negotiation_visitor(project: StringName, scope_request: StringName =
 func _listen_for_client() -> void:
 	var visitor := _client_visits.visitor
 	_failed_seat_approaches.clear()
-	visitor.reached_door.connect(_on_client_reached_door)
-	visitor.sat_down.connect(_on_client_sat)
-	visitor.route_blocked.connect(_on_client_route_blocked)
-	visitor.exit_blocked.connect(_on_client_exit_blocked)
+	# The same visitor can be handed over again by the walk tick (A01-022).
+	for pair: Array in [[visitor.reached_door, _on_client_reached_door], [visitor.sat_down, _on_client_sat],
+			[visitor.route_blocked, _on_client_route_blocked], [visitor.exit_blocked, _on_client_exit_blocked]]:
+		var visitor_signal: Signal = pair[0]
+		if not visitor_signal.is_connected(pair[1]):
+			visitor_signal.connect(pair[1])
 	_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
 
 
@@ -4158,7 +4171,7 @@ func _open_waste_station() -> void:
 
 
 func _frame_waste_display() -> void:
-	if not _tv_camera_active or not is_instance_valid(_tv_surface):
+	if not _tv_camera_active or not is_instance_valid(_tv_surface) or not is_instance_valid(_player_camera):
 		return
 	var bounds := _tv_surface.get_aabb()
 	var aspect := _player_camera.get_viewport().get_visible_rect().size.aspect()
@@ -4269,8 +4282,7 @@ func _open_office(stage: StringName) -> void:
 func _mount_physical_offices() -> void:
 	company.use_physical_offices()
 	company.use_office_billing(_office_billing)
-	_office_video = OfficeScrolltok.new()
-	add_child(_office_video)
+	_mount_office_video()
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
 	company.employee_resigned.connect(_on_employee_resigned)
@@ -4298,6 +4310,14 @@ func _mount_physical_offices() -> void:
 	_office_actions.closed.connect(_close_office_actions)
 	_office_actions.action_requested.connect(_on_office_action)
 	company.team_changed.connect(_sync_office_team)
+
+
+## One video pair at a time: each OfficeScrolltok keeps two decoders alive (A02-020).
+func _mount_office_video() -> void:
+	if is_instance_valid(_office_video):
+		_office_video.queue_free()
+	_office_video = OfficeScrolltok.new()
+	add_child(_office_video)
 
 
 func _refresh_office_layout() -> void:
@@ -4356,6 +4376,7 @@ func _sync_office_team() -> void:
 	_sync_office_banner()
 	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
+	_free_departed_portraits(employees)
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
 			_phone.set_reply_options(_pay_messages[employee], PackedStringArray())
@@ -4444,6 +4465,19 @@ func _on_employee_startled(employee: StringName) -> void:
 	# startles still switch the employee back to work, they record nothing.
 	if _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
 		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
+
+
+## A portrait viewport stays only while an employee on the team wears its look (A23-005).
+func _free_departed_portraits(employees: Array[Dictionary]) -> void:
+	var worn := {}
+	for employee: Dictionary in employees:
+		worn[_office_look_index(employee.id)] = true
+	for index: int in _office_portraits.keys():
+		if worn.has(index):
+			continue
+		if is_instance_valid(_office_portraits[index]):
+			_office_portraits[index].queue_free()
+		_office_portraits.erase(index)
 
 
 func _office_portrait(index: int, look: Dictionary) -> Texture2D:
