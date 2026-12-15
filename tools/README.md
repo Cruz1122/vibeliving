@@ -15,6 +15,11 @@ draft: `docs/release/itch_page.md` must exist and must not reveal the ending (no
 Admiria, 14-day interval, or D2). The rule lives in `check_itch_page` and is covered
 by `tools/test_validate_structure.py`.
 
+It also checks the tracked files (`git ls-files`):
+
+- **Asset licences** (`check_asset_licenses`): every folder under `game/` that holds a `.glb`, `.blend`, `.png`, `.ogg` or `.wav` must have its own `LICENSES.md`, or a parent `LICENSES.md` that names the folder path (for example `game/world/LICENSES.md`).
+- **Orphan `.uid` files** (`check_orphan_uid_files`): a tracked `<file>.uid` needs the tracked `<file>` next to it.
+
 ## 1b. Gameplay frame benchmark
 
 ```bash
