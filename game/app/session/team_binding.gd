@@ -87,30 +87,30 @@ func _is_available() -> bool:
 	return not _can_interact.is_valid() or bool(_can_interact.call())
 
 
+# The player's own requests refresh at once, whatever team_changed coalesced this
+# frame: the phone shows the answer to the tap that asked for it.
 func _hire(id: StringName) -> void:
-	if not _is_available() or _company.hire(id) == &"":
-		refresh()
+	if _is_available():
+		_company.hire(id)
+	refresh()
 
 
 func _fire(id: StringName) -> void:
-	if not _is_available() or not _company.fire(id):
-		refresh()
+	if _is_available():
+		_company.fire(id)
+	refresh()
 
 
 func _assign(id: StringName, project: StringName) -> void:
-	if not _is_available():
-		refresh()
-		return
-	if _company.assign(id, project):
-		if project != &"":
-			employee_assigned.emit(id, project)
-	else:
-		refresh()
+	if _is_available() and _company.assign(id, project) and project != &"":
+		employee_assigned.emit(id, project)
+	refresh()
 
 
 func _change_tool(station: StringName, level: int) -> void:
-	if not _is_available() or not _company.change_tool(station, level + 1):
-		refresh()
+	if _is_available():
+		_company.change_tool(station, level + 1)
+	refresh()
 
 
 func _has_entry(entries: Array[Dictionary], id: StringName) -> bool:
