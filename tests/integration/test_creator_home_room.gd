@@ -54,6 +54,9 @@ func _run() -> void:
 	flow._viewmodel.show()  # as when an item is in hand
 	var player_pose: Transform3D = flow._player.global_transform
 	var camera := root.get_camera_3d()
+	_check(camera != null and camera.cull_mask & RenderLayers.CITY != 0,
+		"the main player camera keeps the city layer in its cull mask")
+	_check_office_furniture_on_city_layer(flow._world)
 	await flow._open_wardrobe(wardrobe)
 	creator = ui.get_node_or_null("CharacterCreator") as Control
 	_check(creator != null and creator.is_wardrobe(), "the wardrobe opens the clothes editor")
@@ -100,6 +103,26 @@ func _check_home(creator: Control, flow: Node, label: String) -> Array[Node3D]:
 		_check(flow._placed_furniture.values().has(prop) and not prop.visible,
 			"%s: a hidden piece is the live placed furniture itself" % label)
 	return hidden
+
+
+## Furniture placed after the map loaded in a building other than the house
+## joins the city layer, so the creator preview does not draw it.
+func _check_office_furniture_on_city_layer(world: Node) -> void:
+	var startup := world.get_node("StartupOffice") as Node3D
+	var desk: Node3D = world.mount_furniture(&"escritorio",
+		startup.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.115, 0.0)))
+	var meshes := desk.find_children("*", "GeometryInstance3D", true, false)
+	var off_city := 0
+	for mesh: GeometryInstance3D in meshes:
+		off_city += 0 if mesh.layers & RenderLayers.CITY != 0 else 1
+	_check(not meshes.is_empty() and off_city == 0,
+		"furniture placed in the startup office sits on the city layer (%d of %d off)" % [off_city, meshes.size()])
+	var house_chair: Node3D = world.mount_furniture(&"silla",
+		(world.get_node("House") as Node3D).global_transform * Transform3D(Basis.IDENTITY, Vector3(-2.0, 0.115, 1.5)))
+	var house_on_city := 0
+	for mesh: GeometryInstance3D in house_chair.find_children("*", "GeometryInstance3D", true, false):
+		house_on_city += 1 if mesh.layers & RenderLayers.CITY != 0 else 0
+	_check(house_on_city == 0, "furniture placed in the house stays on the default layer")
 
 
 ## The street, terrain and other buildings sit on the city layer; the house and

@@ -2708,6 +2708,10 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 	var holder := _furnished_holder_for(pose.origin)
 	var model := make_furniture(holder, product, Vector3.ZERO)
 	model.global_transform = pose
+	# Only the house is drawn by the creator preview (T-214); a piece placed in
+	# another building joins the city layer, as `_assign_city_layer` did at load.
+	if holder != _furnished_by_building[&"house"]:
+		_set_city_layer(model)
 	_disable_shadows(model)
 	if product in SCREEN_PRODUCTS:
 		set_screen_mounted(model, wall_mounted)

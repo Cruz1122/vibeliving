@@ -130,12 +130,15 @@ Method: `godot --headless --path . -s res://tests/integration/test_startup_trace
 for the trace, a one-off script that times `load()` of `waste_station_screen.tscn` in a cold
 process, and the `[lazy-startup] first_open` line of `tests/integration/test_lazy_startup.gd`.
 The numbers move about 10 % between runs while other workers share the host.
+The requirement (T-233) is a first open within 250 ms; `test_lazy_startup.gd` asserts it
+(`FIRST_OPEN_BUDGET_MS = 250`) on the headless host. Re-measuring on the target laptop
+is pending, blocked by host thermal limits.
 
 | Metric | Before (T-210 head) | After | Delta |
 | --- | ---: | ---: | ---: |
 | `waste_station` section (ms) | 171.7 | 146.4 | -25 |
 | Scene load of the WasteStation screen (ms) | 315.7 | 119.2 | -196 |
-| First open of a cartridge (ms) | built at boot | 58.5 | within the 250 ms budget |
+| First open of a cartridge (ms) | built at boot | 58.5 | within the 250 ms requirement (headless) |
 
 Measured and left alone: `_mask_body` runs seven times at boot for seven different
 looks (8 ms in total, so a per-look cache saves nothing at boot), the meadow forest
