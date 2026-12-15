@@ -4140,7 +4140,7 @@ func _route_screen_input(event: InputEvent) -> void:
 
 
 func _on_phone_swiped(forward: bool) -> void:
-	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh):
+	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh) and not _preferences.read(&"reduce_motion"):
 		_viewmodel.play_phone_swipe(forward)
 
 
