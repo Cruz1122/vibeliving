@@ -4413,8 +4413,7 @@ func _update_office_schedule() -> void:
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
 					computer.set_meta(&"employee_display", display)
-				var tool := OfficeBilling.TOOLS[_effective_tool(employee.station_id)]
-				display.show_work(tool.display_name, _project_title(employee.project_id), _project_progress(employee.project_id))
+				display.show_work(_effective_tool(employee.station_id), _project_progress(employee.project_id))
 			elif is_instance_valid(display):
 				display.hide()
 		if actor.is_showing_phone() and _within_startle_reach(actor):
