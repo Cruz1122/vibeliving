@@ -25,11 +25,15 @@ const ENTRY_TEXT_SIZE := 28
 const ROLE_TEXT_SIZE := 32
 const SECTION_TEXT_SIZE := 36
 const ROW_WIDTH := 840.0
+## Pixels one ui_up/ui_down press scrolls the list (a held key repeats it).
+const SCROLL_STEP := 72
+
 
 var _entries: Array = []
 var _open_tween: Tween
 
 @onready var _panel: Control = %Panel
+@onready var _scroll: ScrollContainer = %Scroll
 @onready var _list: VBoxContainer = %List
 @onready var _back: Button = %BackButton
 
@@ -83,6 +87,30 @@ func close() -> void:
 
 func is_open() -> bool:
 	return visible
+
+
+## Volver is the only focusable control, so the keyboard and the gamepad scroll the list
+## from here (the viewport would otherwise find no neighbour for ui_up/ui_down).
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	var direction := 0
+	var page := false
+	if event.is_action_pressed(&"ui_down", true):
+		direction = 1
+	elif event.is_action_pressed(&"ui_up", true):
+		direction = -1
+	elif event.is_action_pressed(&"ui_page_down", true):
+		direction = 1
+		page = true
+	elif event.is_action_pressed(&"ui_page_up", true):
+		direction = -1
+		page = true
+	if direction == 0:
+		return
+	get_viewport().set_input_as_handled()
+	var step := int(_scroll.size.y * 0.9) if page else SCROLL_STEP
+	_scroll.scroll_vertical = maxi(0, _scroll.scroll_vertical + direction * step)
 
 
 func _unhandled_input(event: InputEvent) -> void:
