@@ -14,9 +14,8 @@ extends RefCounted
 ##
 ## Save (#207): no section. This class holds no authoritative state. The four
 ## bars and their capacities live in VitalsState, the registered save
-## provider, and every method here writes through it. `_scrolltok_seconds` only
-## accumulates the pulses of a feed that is active right now; closing the feed
-## resets it and a load never resumes a feed, so saving it would invent state.
+## provider, and every method here writes through it. The ScrollTok session curve
+## and its dopamine pulses live in LeisureState (BUG-D8), not here.
 ## The buff, the vaper resistance and the once-per-wake-cycle shower flag are
 ## empty at every save: `sleep_until()` clears all three before the day change
 ## that triggers the autosave.
@@ -76,13 +75,8 @@ const BUFF_EXPIRY_EPSILON: float = 0.0001
 
 const WARNING_PREFIX: String = "WellbeingCycle"
 
-const SCROLLTOK_RAMP_SECONDS := 75.0
-const SCROLLTOK_MAX_TIME_SCALE := 2.5
-const SCROLLTOK_IMMERSED_TIME_SCALE := 5.0
-
 var _vitals: VitalsState
 var _resistance: DopamineResistance = DopamineResistance.new()
-var _scrolltok_seconds: float = 0.0
 var _buff_active: bool = false
 ## True once a shower started the buff since the last sleep (A28-022). Cleared
 ## by sleep and a new game, so it is always false at a save.
@@ -107,7 +101,6 @@ func begin_new_game() -> void:
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
 	_shower_buff_used = false
-	_scrolltok_seconds = 0.0
 	_resistance.reset()
 	refresh_psychosis()
 
@@ -244,23 +237,6 @@ func refresh_psychosis() -> void:
 		psychosis_started.emit()
 	else:
 		psychosis_ended.emit()
-
-
-## Legacy ScrollTok tick kept for the current SessionFlow. LeisureState owns
-## the #160 session curve. This entry point keeps the composition curve, 1x to
-## 2.5x over 75 s, and applies the phone dopamine factor.
-func scrolltok_tick(delta: float, dopamine_factor: float = 1.0, immersion: float = 0.0) -> float:
-	var previous_pulses := floori(_scrolltok_seconds / 30.0)
-	_scrolltok_seconds += delta
-	var pulses := floori(_scrolltok_seconds / 30.0) - previous_pulses
-	if pulses > 0:
-		_shift(BAR_DOPAMINE, pulses * 0.15 * dopamine_factor)
-	var normal_scroll := lerpf(1.0, SCROLLTOK_MAX_TIME_SCALE, smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, _scrolltok_seconds))
-	return lerpf(normal_scroll, SCROLLTOK_IMMERSED_TIME_SCALE, smoothstep(0.78, 1.0, immersion))
-
-
-func stop_scrolltok() -> void:
-	_scrolltok_seconds = 0.0
 
 
 func _vaper_tier(level: int) -> VaperTierData:

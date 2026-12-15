@@ -742,10 +742,8 @@ func _process(delta: float) -> void:
 		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
-	if _scrolltok:
-		var phone_tier := _active_phone_tier()
-		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
-		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
+	if _scrolltok and _leisure != null and _leisure.get_source() == LeisureState.SOURCE_SCROLLTOK:
+		_leisure.tick(delta)
 	if _view == View.WASTE_STATION and _leisure != null and _leisure.is_active() \
 			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
 		_leisure.tick(delta)
@@ -5107,17 +5105,37 @@ func _on_day_locked() -> void:
 	_refresh_clock()
 
 
+## ScrollTok is a LeisureState session (BUG-D8): it owns the x1-x2.5 clock curve
+## and the dopamine pulses with DopamineResistance. The immersion focus is
+## visual only and never raises the clock.
 func _set_scrolltok(active: bool) -> void:
 	if active and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
 		_scrolltok = false
 		_phone.set_scrolltok_active(false)
-		_wellbeing.stop_scrolltok()
-		session.clock.time_scale = 1.0
+		_stop_scrolltok_session()
 		return
 	_scrolltok = active
 	_phone.set_scrolltok_active(active)
-	if not active:
-		_wellbeing.stop_scrolltok()
+	if active:
+		_start_scrolltok_session()
+	else:
+		_stop_scrolltok_session()
+
+
+func _start_scrolltok_session() -> void:
+	if _leisure == null or _leisure.is_active() or session.clock.is_locked():
+		return
+	var phone_tier := _active_phone_tier()
+	if phone_tier != null:
+		_leisure.set_phone_level(phone_tier.level)
+	_leisure.start(LeisureState.SOURCE_SCROLLTOK)
+
+
+func _stop_scrolltok_session() -> void:
+	if _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_SCROLLTOK:
+		_leisure.stop()
+	if _leisure == null or not _leisure.is_active():
 		session.clock.time_scale = 1.0
 
 

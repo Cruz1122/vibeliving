@@ -94,7 +94,6 @@ floors the total of the base, the communication bonus and the state delta.
 | `get_consecutive_uses(source) -> int` | `int` | Uses recorded for a dopamine source since the last sleep. |
 | `is_psychotic() -> bool` | `bool` | Sleep and stress both at or above `0.90`, read live. |
 | `refresh_psychosis() -> void` | — | Emits a missed psychosis edge; bar changes call it already. |
-| `scrolltok_tick(delta) -> float` | `float` | Legacy entry point used by the current `SessionFlow`; the leisure module owns the new session API. |
 
 ## Signals
 
