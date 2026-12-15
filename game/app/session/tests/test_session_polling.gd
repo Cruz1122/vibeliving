@@ -1,7 +1,7 @@
 extends SceneTree
 ## SessionFlow's per-frame office work runs only in the world view and only when
-## the game minute or the team changes; balance changes relabel the shops once a
-## frame (T-216: A01-005, A01-006, A04-006, A01-024).
+## the game minute or the team changes, and the stand-up prompt is cached
+## (T-216: A01-005, A01-006, A04-006).
 ## Run: godot --headless --path . -s res://game/app/session/tests/test_session_polling.gd
 
 const APP := preload("res://game/app/app_root.tscn")
@@ -31,7 +31,6 @@ func _run() -> void:
 
 	_check_office_schedule_gates(flow)
 	_check_stand_prompt_cache(flow)
-	await _check_shop_relabel_coalesces(flow)
 
 	app.free()
 	await process_frame
@@ -77,17 +76,6 @@ func _check_stand_prompt_cache(flow: Node) -> void:
 	flow._using_pad = pad
 	flow._refresh_input_bindings()
 	_check(flow._stand_prompt_text.is_empty(), "new bindings rebuild the stand-up prompt")
-
-
-func _check_shop_relabel_coalesces(flow: Node) -> void:
-	await process_frame
-	var before: int = flow._shop_relabels
-	flow.economy.credit(10, &"test_one")
-	flow.economy.credit(10, &"test_two")
-	flow.economy.credit(10, &"test_three")
-	_check(flow._shop_relabels == before, "balance changes wait for the end of the frame")
-	await process_frame
-	_check(flow._shop_relabels == before + 1, "three balance changes in one frame relabel the shops once")
 
 
 func _next_minute(flow: Node) -> void:

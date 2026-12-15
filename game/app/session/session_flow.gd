@@ -288,9 +288,6 @@ var _office_schedule_refreshes := 0
 ## "<glyph> · Levantarse", built once per device and bindings (A04-006).
 var _stand_prompt_text := ""
 var _stand_prompt_pad := false
-var _shop_labels_queued := false
-## Shop relabels so far; the polling test counts them.
-var _shop_relabels := 0
 var _pay_messages: Dictionary = {}
 ## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
 var _policy_alert_tick := -1
@@ -3628,23 +3625,14 @@ func _restore_tutorial_speedmin_budget() -> void:
 		economy.credit(shortfall, &"tutorial_speedmin_shortfall")
 
 
-## A payroll or a purchase moves the balance several times in one frame; one relabel
-## at its end shows the last balance (A01-024).
 func _on_shop_balance_changed(_balance: int) -> void:
-	if is_instance_valid(_world) and not _shop_labels_queued:
-		_shop_labels_queued = true
-		_flush_shop_labels.call_deferred()
-
-
-func _flush_shop_labels() -> void:
-	_shop_labels_queued = false
-	_label_shop_displays()
+	if is_instance_valid(_world):
+		_label_shop_displays()
 
 
 func _label_shop_displays() -> void:
 	if not is_instance_valid(_world):
 		return
-	_shop_relabels += 1
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
 	for shop in [&"d2", &"ntronix"]:

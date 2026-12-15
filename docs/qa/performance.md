@@ -101,6 +101,7 @@ These optional items depend on a measurement and were not changed:
 
 - T-216: the sun glare ray at 10 Hz (A12-005). The ray runs only outdoors, so it does not affect the office view that C-1 targets. Its test also requires a wall to hide the glare in one update.
 - T-216: `own_world_3d = false` for device viewports and portraits (A23-004).
+- T-216: coalescing shop relabels on `balance_changed` (A01-024). `test_stage_shop_labels.gd` and `test_main_title_startup.gd` read the labels in the same frame as the balance change, so the relabel stays synchronous.
 - T-224: a world snapshot or fewer blur taps while paused (A31-018).
 
 ## Release baseline
