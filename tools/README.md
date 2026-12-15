@@ -15,6 +15,9 @@ draft: `docs/release/itch_page.md` must exist and must not reveal the ending (no
 Admiria, 14-day interval, or D2). The rule lives in `check_itch_page` and is covered
 by `tools/test_validate_structure.py`.
 
+It also prints a warning, without failing, for each `game/app` script over 1500 lines
+(`check_line_budget`, ADR-0006 `docs/adr/0006_session_flow_extraction.md`).
+
 ## 1b. Gameplay frame benchmark
 
 ```bash
