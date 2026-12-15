@@ -86,6 +86,9 @@ func _exit_tree() -> void:
 	for player: AudioStreamPlayer in _loop_players.values():
 		_release_player(player)
 	_release_player(_stopify)
+	for player: AudioStreamPlayer3D in find_children("*", "AudioStreamPlayer3D", true, false):
+		player.stop()
+		player.stream = null
 
 
 func _release_players(list: Array) -> void:
@@ -213,21 +216,18 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	var index: int = _next_variant[cue]
 	_next_variant[cue] = (index + 1) % list.size()
 	var player := list[index] as AudioStreamPlayer
-	# Headless runs have no audio output, and their dummy mixer can retain a
-	# playback object until process shutdown even after its player is freed.
-	if DisplayServer.get_name() != "headless":
-		if world_position is Vector3:
-			var spatial := AudioStreamPlayer3D.new()
-			spatial.stream = player.stream
-			spatial.bus = player.bus
-			spatial.volume_db = player.volume_db
-			spatial.max_distance = 14.0
-			add_child(spatial)
-			spatial.global_position = world_position
-			spatial.finished.connect(spatial.queue_free)
-			spatial.play()
-		else:
-			player.play()
+	if world_position is Vector3:
+		var spatial := AudioStreamPlayer3D.new()
+		spatial.stream = player.stream
+		spatial.bus = player.bus
+		spatial.volume_db = player.volume_db
+		spatial.max_distance = 14.0
+		add_child(spatial)
+		spatial.global_position = world_position
+		spatial.finished.connect(spatial.queue_free)
+		spatial.play()
+	else:
+		player.play()
 	_play_counts[cue] += 1
 	_last_cue = cue
 	cue_played.emit(cue)
@@ -525,9 +525,6 @@ func _loop_player(loop_id: StringName) -> AudioStreamPlayer:
 ## scene tree". The state is kept; _enter_tree resumes the loops if it comes back.
 func _play(player: AudioStreamPlayer) -> bool:
 	if not is_instance_valid(player) or not player.is_inside_tree():
-		return false
-	# Keep loop playbacks out of the headless dummy mixer for the same reason as cues.
-	if DisplayServer.get_name() == "headless":
 		return false
 	player.play()
 	return true
