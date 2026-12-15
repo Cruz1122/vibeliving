@@ -2073,7 +2073,8 @@ func _pause_game() -> void:
 	if _view != View.PAUSE:
 		_pause_resume_view = _view
 		_pause_resume_scrolltok = _view == View.PHONE and _scrolltok
-	_pause.set_can_load_game(session.save_service.can_continue())
+	# The cached verdict: opening the pause must not parse the save (A25-016). Load rechecks the file.
+	_pause.set_can_load_game(session.save_service.get_cached_status() == SaveService.Status.READY)
 	_pause.show_main()
 	_set_view(View.PAUSE)
 	get_tree().paused = true
