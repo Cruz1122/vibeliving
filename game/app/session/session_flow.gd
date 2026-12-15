@@ -4378,6 +4378,8 @@ func _mount_office_video() -> void:
 
 func _refresh_office_layout() -> void:
 	_meeting_setup_cache.clear()
+	if is_instance_valid(_mission_manager):
+		_mission_manager.notify_state_changed()  # Meeting facts are read from this layout.
 	if _world.has_method(&"invalidate_office_navigation"):
 		_world.invalidate_office_navigation()  # Placed or stored furniture changes the walkable cells.
 	if _physical_doors.is_empty():

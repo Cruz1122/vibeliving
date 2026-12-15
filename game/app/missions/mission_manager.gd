@@ -43,6 +43,7 @@ var _state := MissionState.new()
 ## Set by every connected signal and public mutator: the next frame evaluates.
 var _dirty := true
 var _since_evaluate := 0.0
+var _last_volatile: Array = []
 var _chain: MissionChainData = CHAIN
 var _connections: Array[Dictionary] = []
 var _current_view: int = -1
@@ -358,6 +359,10 @@ func _completed_before(index: int) -> Array[StringName]:
 
 func _process(delta: float) -> void:
 	_since_evaluate += delta
+	var volatile := _volatile_state()
+	if volatile != _last_volatile:
+		_last_volatile = volatile
+		_dirty = true
 	if not _dirty and _since_evaluate < EVALUATE_INTERVAL:
 		return
 	_dirty = false
@@ -368,6 +373,30 @@ func _process(delta: float) -> void:
 
 func _mark_dirty() -> void:
 	_dirty = true
+
+
+## Tells the manager that a polled `state:*` fact changed without a signal, such as
+## placed furniture, so the next frame evaluates instead of waiting for the interval.
+func notify_state_changed() -> void:
+	_dirty = true
+
+
+## States a latched task may see for only a frame or two, so the 0.25 s interval
+## alone could miss them: the phone app, the team view, the focused target and the
+## selected quick item. Comparing them is far cheaper than reading every fact.
+func _volatile_state() -> Array:
+	if _preview:
+		return []
+	var app: StringName = &""
+	var team_open := false
+	if _phone != null and _current_view == VIEW_PHONE and _phone.has_method(&"get_current_app"):
+		app = _phone.get_current_app()
+		team_open = _phone.has_method(&"is_team_open") and bool(_phone.call(&"is_team_open"))
+	var focus_id := 0
+	if _player != null:
+		var focus := _player.get_focused_interactable()
+		focus_id = focus.get_instance_id() if focus != null else 0
+	return [app, team_open, focus_id, _selected_quick_item()]
 
 
 func _connect_context() -> void:

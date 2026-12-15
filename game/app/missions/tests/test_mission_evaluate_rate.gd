@@ -22,6 +22,15 @@ class FakeSession:
 	signal view_changed(view: int)
 
 
+## An app open for a single frame must still be seen, like a test or a quick tap.
+class FakePhone:
+	extends Control
+	var current_app: StringName = &""
+
+	func get_current_app() -> StringName:
+		return current_app
+
+
 var _failures := 0
 
 
@@ -47,7 +56,9 @@ func _run() -> void:
 	manager.configure_chain(chain)
 	var session := FakeSession.new()
 	root.add_child(session)
-	manager.bind({"session_flow": session})
+	var phone := FakePhone.new()
+	root.add_child(phone)
+	manager.bind({"session_flow": session, "phone": phone})
 	manager.start_new_run()
 	manager.set_process(false)
 
@@ -74,8 +85,17 @@ func _run() -> void:
 	_check(state.evaluations == before + 1 and manager.get_task_current(&"walk") >= 100.0,
 		"a reported event is evaluated on the next frame")
 
+	session.view_changed.emit(3)  # the phone view
+	manager._process(FRAME_SECONDS)
+	manager._process(FRAME_SECONDS)
+	before = state.evaluations
+	phone.current_app = &"linkedout"
+	manager._process(FRAME_SECONDS)
+	_check(state.evaluations == before + 1, "a phone app opened for one frame is evaluated on that frame")
+
 	manager.free()
 	session.free()
+	phone.free()
 	if _failures == 0:
 		print("PASS test_mission_evaluate_rate")
 	quit(0 if _failures == 0 else 1)
