@@ -24,7 +24,9 @@ const VIEW_MEETING: int = 9
 const FACT_ARG_NONE: int = 0
 const FACT_ARG_STAGE: int = 1
 const FACT_ARG_TIER: int = 2
+const FACT_ARG_FUNDS: int = 3
 const STAGE_AT_LEAST_PREFIX := "state:stage_at_least:"
+const STAGE_FUNDS_PREFIX := "state:stage_funds:"
 const TOOL_TIER_AT_LEAST_PREFIX := "state:tool_tier_at_least:"
 
 var _state := MissionState.new()
@@ -495,6 +497,8 @@ func _read_fact(fact: StringName) -> float:
 		return float(_company.count_seated_employees()) if _company != null else 0.0
 	if fact == &"state:pay_box_funded":
 		return 1.0 if _company != null and _company.has_funded_pay_box() else 0.0
+	if fact == &"state:development_projects":
+		return float(_contracts.count_development_projects()) if _contracts != null else 0.0
 	if not _fact_args.has(fact):
 		_fact_args[fact] = _parse_fact_arg(fact)
 	var arg: Vector2i = _fact_args[fact]
@@ -503,6 +507,11 @@ func _read_fact(fact: StringName) -> float:
 			_warn_unknown_fact(fact)
 			return 0.0
 		return 1.0 if _progression != null and _progression.has_reached(CompanyProgression.STAGES[arg.y]) else 0.0
+	if arg.x == FACT_ARG_FUNDS:
+		if arg.y < 0:
+			_warn_unknown_fact(fact)
+			return 0.0
+		return _stage_funds(CompanyProgression.STAGES[arg.y])
 	if arg.x == FACT_ARG_TIER:
 		if arg.y < 0:
 			_warn_unknown_fact(fact)
@@ -632,10 +641,23 @@ func _parse_fact_arg(fact: StringName) -> Vector2i:
 	if text.begins_with(STAGE_AT_LEAST_PREFIX):
 		var stage := StringName(text.trim_prefix(STAGE_AT_LEAST_PREFIX))
 		return Vector2i(FACT_ARG_STAGE, CompanyProgression.STAGES.find(stage))
+	if text.begins_with(STAGE_FUNDS_PREFIX):
+		var funded := StringName(text.trim_prefix(STAGE_FUNDS_PREFIX))
+		var index := CompanyProgression.STAGES.find(funded)
+		return Vector2i(FACT_ARG_FUNDS, index if CompanyProgression.STAGE_FEES.has(funded) else -1)
 	if text.begins_with(TOOL_TIER_AT_LEAST_PREFIX):
 		var tier := text.trim_prefix(TOOL_TIER_AT_LEAST_PREFIX)
 		return Vector2i(FACT_ARG_TIER, int(tier) if tier.is_valid_int() and int(tier) >= 0 else -1)
 	return Vector2i(FACT_ARG_NONE, 0)
+
+
+## Lucas saved toward buying [param stage]: the balance (never below 0) until
+## the stage is bought, then its full fee, so a savings task met by an earlier
+## purchase never asks for the money again.
+func _stage_funds(stage: StringName) -> float:
+	if _progression != null and _progression.has_reached(stage):
+		return float(CompanyProgression.STAGE_FEES[stage])
+	return maxf(float(_economy.get_balance()), 0.0) if _economy != null else 0.0
 
 
 func _warn_unknown_fact(fact: StringName) -> void:

@@ -42,6 +42,8 @@ func _initialize() -> void:
 	_test_team_view_open()
 	_test_seated_employees_and_pay_box()
 	_test_unknown_fact_warns_once()
+	_test_stage_funds()
+	_test_development_projects()
 	_test_non_latching_task_follows_the_live_value()
 	_test_non_latching_task_is_not_captured_ahead()
 	if _failures == 0:
@@ -113,6 +115,41 @@ func _test_seated_employees_and_pay_box() -> void:
 	_check(_fact(manager, &"state:pay_box_funded") == 0.0, "an empty box is not funded")
 	_check(company.deposit_pay(employee, 50000), "the box receives a deposit")
 	_check(_fact(manager, &"state:pay_box_funded") == 1.0, "a box that covers today's salary is funded")
+	manager.free()
+
+
+## Savings toward a building read the live balance until it is bought, then the
+## full fee: buying it early never strands the savings task.
+func _test_stage_funds() -> void:
+	var fee: int = CompanyProgression.STAGE_FEES[&"startup"]
+	var economy: EconomyState = EconomyStateScript.new(1200)
+	var progression: CompanyProgression = ProgressionScript.new(economy)
+	var manager := _manager({"economy": economy, "progression": progression})
+	_check(_fact(manager, &"state:stage_funds:startup") == 1200.0, "stage_funds reads the balance before buying")
+	economy.credit(fee, &"test_income")
+	progression.try_promote(&"startup", 1)
+	_check(progression.has_reached(&"startup") and _fact(manager, &"state:stage_funds:startup") == float(fee),
+		"after buying Startup its savings read the full fee, whatever is left")
+	_check(_fact(manager, &"state:stage_funds:enterprise") == float(economy.get_balance()),
+		"Enterprise savings follow the balance until it is bought")
+	var debt := _manager({"economy": EconomyStateScript.new(-80), "progression": ProgressionScript.new(economy)})
+	_check(_fact(debt, &"state:stage_funds:enterprise") == 0.0, "a debt counts as no savings")
+	debt.free()
+	_check(_fact(manager, &"state:stage_funds:nowhere") == 0.0, "an unknown stage reads 0")
+	manager.free()
+
+
+func _test_development_projects() -> void:
+	var contracts: ContractsState = ContractsStateScript.new({"sawing_unlock_day": 99})
+	var manager := _manager({"contracts": contracts})
+	_check(_fact(manager, &"state:development_projects") == 0.0, "no contract means no project")
+	contracts.add_offer({"id": &"p1", "client_id": &"c1", "work_required": 1.0, "agreed_price": 300,
+		"deadline_days": 3, "quality_expected": 70.0})
+	_check(_fact(manager, &"state:development_projects") == 0.0, "an offer is not a project yet")
+	contracts.accept(&"p1", 1)
+	_check(_fact(manager, &"state:development_projects") == 1.0, "an accepted contract with work left is a project")
+	contracts.add_work(&"p1", 1.0)
+	_check(_fact(manager, &"state:development_projects") == 0.0, "a finished project needs no developer")
 	manager.free()
 
 

@@ -40,7 +40,7 @@ func _run() -> void:
 	ui.get_node("IntroCinematic").cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "M01 follows S01")
-	_check(tracker.get_task_rows().size() == 5, "M01 shows five tasks")
+	_check(tracker.get_task_rows().size() == 6, "M01 shows six tasks, the last one the inventory")
 	_check(tracker.get_child(0).visible, "the tracker is visible in the world")
 	_check(manager.get_current_mission().id == &"m01_first_steps", "the manager starts at M01")
 	_check(tracker.find_children("*", "PanelContainer", true, false).is_empty(), "the tracker has no panel")
@@ -88,6 +88,21 @@ func _run() -> void:
 	manager.report(&"event:run_m", 4.0)
 	manager.report(&"event:jump", 1.0)
 	manager.report(&"event:interact", 1.0)
+	await create_timer(1.4).timeout
+	var inventory_row: MissionTaskRow = tracker.get_task_row(&"inventory")
+	_check(inventory_row != null and inventory_row.get_key_glyphs() == PackedStringArray(["Tab"]),
+		"the inventory step shows the inventory keycap")
+	_check(manager.get_current_mission().id == &"m01_first_steps" and manager.get_task_current(&"inventory") == 0.0,
+		"M01 waits for the inventory; time alone never completes it")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	_check(flow._view == flow.View.INVENTORY
+		and manager.get_task_progress(&"m01_first_steps", &"inventory") >= 1.0,
+		"opening the inventory with its key completes the M01 inventory step")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
 	await create_timer(1.4).timeout
 	_check(manager.get_current_mission().id == &"m02_phone_unemployment", "M01 advances to M02 after its hold")
 	_check(tracker.get_title_text() == "El celular del desempleo", "M02 appears in the tracker")
