@@ -25,6 +25,8 @@ func _initialize() -> void:
 	await _test_options()
 	await _test_pause()
 	await _test_hidden_pause_keeps_title_focus()
+	await _test_acknowledged_warning_keeps_title_focus()
+	await _test_credits_scroll_with_keyboard()
 	await _test_playground()
 	if _failures == 0:
 		print("test_menus: all checks passed")
@@ -341,6 +343,66 @@ func _test_hidden_pause_keeps_title_focus() -> void:
 	_check(pause.get_node("%ResumeButton").has_focus(), "showing the pause later still selects Reanudar")
 	pause.free()
 	title.free()
+	await process_frame
+
+
+## Regression (integrated game): R1 mounts the card and hides it in the same frame for a player
+## who already acknowledged it. The deferred focus grab must not land on the hidden Entendido,
+## so the first Enter on the title starts the game instead of only refocusing.
+func _test_acknowledged_warning_keeps_title_focus() -> void:
+	var title: Control = _spawn(TITLE_PATH)
+	var card: Control = _spawn(WARNING_PATH)
+	card.set_acknowledged(true)
+	var starts: Array[int] = [0]
+	title.start_requested.connect(func() -> void: starts[0] += 1)
+	await process_frame
+	await process_frame
+	var focused: Control = root.gui_get_focus_owner()
+	_check(not card.get_node("%AcceptButton").has_focus(), "the hidden Entendido does not hold the focus")
+	_check(focused != null and title.is_ancestor_of(focused), "an acknowledged card hidden in the same frame leaves the focus on the title")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	root.push_input(enter)
+	await process_frame
+	_check(starts[0] == 1, "the first Enter on the title starts the game after an acknowledged card")
+	card.free()
+	title.free()
+	await process_frame
+
+
+## Regression: Volver is the only focusable control of the credits, so ui_down / ui_up and the
+## page keys must scroll the list or the licence attributions below the fold are unreachable.
+func _test_credits_scroll_with_keyboard() -> void:
+	var entries: Array[Dictionary] = []
+	for index in 24:
+		entries.append({"role": "Rol %d" % index, "handle": "@sample_%d" % index, "area": "Área de prueba %d" % index})
+	var credits: Control = _spawn("res://game/presentation/menus/credits_panel.tscn")
+	credits.set_entries(entries)
+	credits.open()
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = credits.get_node("%Scroll")
+	_check(scroll.get_v_scroll_bar().max_value > scroll.size.y, "the sample list is taller than the panel")
+	_check(scroll.scroll_vertical == 0, "the credits start at the top")
+	_push_action(&"ui_down")
+	await process_frame
+	var after_down := scroll.scroll_vertical
+	_check(after_down > 0, "ui_down scrolls the credits (%d)" % after_down)
+	_push_action(&"ui_page_down")
+	await process_frame
+	_check(scroll.scroll_vertical > after_down, "ui_page_down scrolls further (%d)" % scroll.scroll_vertical)
+	var after_page := scroll.scroll_vertical
+	_push_action(&"ui_up")
+	await process_frame
+	_check(scroll.scroll_vertical < after_page, "ui_up scrolls back (%d)" % scroll.scroll_vertical)
+	var hidden_scroll := scroll.scroll_vertical
+	credits.close()
+	_push_action(&"ui_down")
+	await process_frame
+	_check(scroll.scroll_vertical == hidden_scroll, "a closed credits panel ignores ui_down")
+	credits.free()
 	await process_frame
 
 
