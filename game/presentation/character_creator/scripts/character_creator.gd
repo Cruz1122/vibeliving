@@ -25,6 +25,7 @@ enum Step { IDENTITY = 0, HAIR = 1 }
 const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfit.gd")
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
+const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
@@ -223,7 +224,9 @@ func get_model_ids() -> PackedStringArray:
 ## block the camera's line to it are hidden until the creator leaves the tree,
 ## when they get their visibility back. [param cull_mask] limits the render layers
 ## the preview camera draws (pass the world camera's mask, so first-person-only
-## layers stay out). Call once, after the creator is in the tree.
+## layers stay out); the city layer is always dropped, so the preview renders the
+## avatar and the house without the street, the neighbours or the terrain (T-214).
+## Call once, after the creator is in the tree.
 func use_live_room(world: World3D, stand: Transform3D, props: Array[Node3D] = [],
 		cull_mask: int = 0xFFFFF) -> void:
 	_restore_hidden_props()
@@ -245,7 +248,7 @@ func use_live_room(world: World3D, stand: Transform3D, props: Array[Node3D] = []
 			# A second WorldEnvironment or sun would relight the shared world.
 			viewport.remove_child(node)
 			node.queue_free()
-	_camera.cull_mask = cull_mask
+	_camera.cull_mask = cull_mask & ~RenderLayers.CITY
 	_stage = Transform3D(stand.basis.orthonormalized(), stand.origin)
 	_pivot.transform = _stage * Transform3D(Basis(Vector3.UP, _pivot.rotation.y), Vector3.ZERO)
 	_apply_camera(_camera_t)
