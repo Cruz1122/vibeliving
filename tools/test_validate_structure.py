@@ -266,5 +266,36 @@ class CheckOrphanUidFilesTest(GitRepoTestCase):
         self.assertEqual(len(self.run_check()), 1)
 
 
+class CheckGameFilenamesTest(GitRepoTestCase):
+    def run_check(self):
+        errors = []
+        vs.check_game_filenames(self.root, errors)
+        return errors
+
+    def test_space_in_a_file_name_fails(self):
+        self.track('game/world/characters/shirt Lona y cordones.png')
+        errors = self.run_check()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('shirt Lona y cordones.png', errors[0])
+
+    def test_non_ascii_in_a_file_name_fails(self):
+        self.track('game/world/characters/skirt_Tela \u00b7 a.png')
+        self.track('game/presentation/menus/m\u00fasica.ogg')
+        self.assertEqual(len(self.run_check()), 2)
+
+    def test_space_in_a_folder_name_fails(self):
+        self.track('game/world/my props/chair.glb')
+        self.assertEqual(len(self.run_check()), 1)
+
+    def test_plain_ascii_names_pass(self):
+        self.track('game/world/props/chair_01-a.v2.glb')
+        self.assertEqual(self.run_check(), [])
+
+    def test_names_outside_game_are_ignored(self):
+        self.track('docs/sources/Mi documento.docx')
+        self.track('docs/qa/m\u00fasica.md')
+        self.assertEqual(self.run_check(), [])
+
+
 if __name__ == '__main__':
     unittest.main()

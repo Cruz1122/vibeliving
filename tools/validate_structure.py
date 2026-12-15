@@ -184,6 +184,24 @@ def check_orphan_uid_files(root, errors):
         errors.append(f'{path} is a .uid sidecar without its tracked script or resource; delete it or restore the file')
 
 
+def check_game_filenames(root, errors):
+    """Tracked paths under game/ must be plain ASCII without spaces (#125).
+
+    Spaces and accents break shell tooling, make Godot extract textures under
+    names that cannot be quoted safely, and differ between Unicode
+    normalisation forms on macOS and Linux.
+    """
+    try:
+        tracked = list_tracked_paths(root)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        stderr = getattr(exc, 'stderr', None) or b''
+        errors.append(f'Filename check could not run: {exc} {stderr.decode(errors="replace").strip()}')
+        return
+    for path in sorted(tracked):
+        if path.startswith(ASSET_ROOT + '/') and (' ' in path or not path.isascii()):
+            errors.append(f'{path} has a space or a non-ASCII character in its path; rename it to ASCII with underscores')
+
+
 def check_itch_page(root, errors):
     """The itch.io page draft must exist and must not reveal the ending (#202).
 
@@ -232,6 +250,7 @@ def main():
     check_lfs_threshold(ROOT, errors)
     check_asset_licenses(ROOT, errors)
     check_orphan_uid_files(ROOT, errors)
+    check_game_filenames(ROOT, errors)
     check_itch_page(ROOT, errors)
     if (ROOT / '.godot').exists():
         print('Notice: .godot/ exists locally; Git should ignore it.')
