@@ -7,6 +7,7 @@ extends PanelContainer
 
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 ## Glass tint while the balance is zero or positive. # PROVISIONAL (R5: bill color)
 const BILL_TINT := Color(0.298, 0.765, 0.353)
 const OUTLINE_SIZE: int = 4
@@ -19,6 +20,8 @@ const DEBT_FONT_SIZE: int = 20
 var _balance: int = 0
 var _has_balance: bool = false
 var _style: HudStyle
+var _debt_fill_mesh: ArrayMesh
+var _debt_rim_mesh: ArrayMesh
 
 @onready var _label: Label = $Row/Value
 @onready var _shape: Control = $Row/Shape
@@ -62,6 +65,7 @@ func _refresh() -> void:
 	var in_debt: bool = _balance < 0
 	_label.add_theme_color_override(&"font_color", debt_color if in_debt else Palette.TEXT)
 	_shape.tint = debt_color if in_debt else BILL_TINT
+	_shape.motion_source = _style
 	_shape.reduce_motion = _style != null and _style.reduce_motion
 	_debt_tag.visible = _has_balance and in_debt
 
@@ -76,16 +80,19 @@ func _build_debt_tag() -> void:
 	_debt_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_debt_tag.add_theme_constant_override(&"separation", 6)
 	_debt_tag.visible = false
+	var triangle := PackedVector2Array([Vector2(0, 0), Vector2(DEBT_MARK.x, 0), Vector2(DEBT_MARK.x * 0.5, DEBT_MARK.y)])
+	_debt_fill_mesh = QuickShape.build_polygon_mesh(triangle)
+	_debt_rim_mesh = QuickShape.build_aa_ribbon_mesh(triangle, 2.0, 0.8)
 	var mark := Control.new()
 	mark.name = "Mark"
 	mark.custom_minimum_size = DEBT_MARK
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mark.draw.connect(func() -> void:
-		var triangle := PackedVector2Array([Vector2(0, 0), Vector2(DEBT_MARK.x, 0), Vector2(DEBT_MARK.x * 0.5, DEBT_MARK.y)])
-		mark.draw_colored_polygon(triangle, Palette.TEXT)
-		triangle.append(triangle[0])
-		mark.draw_polyline(triangle, Palette.TRACK, 2.0))
+		if _debt_fill_mesh != null:
+			mark.draw_mesh(_debt_fill_mesh, null, Transform2D.IDENTITY, Palette.TEXT)
+		if _debt_rim_mesh != null:
+			mark.draw_mesh(_debt_rim_mesh, null, Transform2D.IDENTITY, Palette.TRACK))
 	_debt_tag.add_child(mark)
 	var word := Label.new()
 	word.name = "Word"

@@ -306,6 +306,41 @@ godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street 
 | B4 (UHD 630, street, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | Grass hide A/B delta (B2 & B4) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-203 measurement status
+
+HUD static canvas A/B deltas (`hide:PresentationMount/Hud`, `hide:PresentationMount/Hud/Margin`, `hide:PresentationMount/Hud/QuickAccess`) and B1/B2 before/after runs (plus visual screenshot comparison of the quick-access frames, balance pill, and bars) are pending, blocked by host thermal limits. Deterministic tests in `game/presentation/hud/tests/test_hud_bars.gd` and `game/presentation/hud/tests/test_hud_quick_shapes.gd` prove all 4 HUD bar rows share one `ShaderMaterial` resource (carrying the dopamine `fill_gradient` sampler) with packed per-row `instance uniform`s, idle bar icons emit 0 redraws across 10 frames, settled quick-access and balance figures emit 0 `draw_polyline` calls and 0 geometry rebuilds across 20 frames, and slow-spinning shapes quantize redraws (0 redraws on selected circle and `reduce_motion`). Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t203
+mkdir -p "$OUT"
+# B1 & B2 on GTX 1650 (3 interleaved runs each, before and after)
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 16.7 --out "$OUT/B1-$RUN.json"
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-$RUN.json"
+done
+# HUD hide A/B deltas on GTX 1650 (target <= 2.0 ms/frame p50 hide:Hud delta on B1)
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view office \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition hide:PresentationMount/Hud \
+  --condition hide:PresentationMount/Hud/Margin \
+  --condition hide:PresentationMount/Hud/QuickAccess \
+  --out "$OUT/t203-gtx1650-hud-ab.json"
+```
+
+| Scenario | Before p95 / p50 delta | After p95 / p50 delta | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 (GTX 1650, office, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 (GTX 1650, street, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| `perf_ab.gd` `hide:PresentationMount/Hud` (B1, budget <= 2.0 ms p50) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| `perf_ab.gd` `hide:PresentationMount/Hud/Margin` & `QuickAccess` (B1) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.
