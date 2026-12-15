@@ -53,6 +53,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_buses_and_volumes()
 	await _test_positional_cues_reuse_a_pool()
+	await _test_positional_steal_takes_the_oldest()
 	await _test_every_cue_has_a_sound()
 	_test_distinct_sounds()
 	_test_phone_app_cues()
@@ -115,6 +116,32 @@ func _test_positional_cues_reuse_a_pool() -> void:
 	_check(director.get_play_count(&"door") == 50, "every cue is counted")
 	var last: AudioStreamPlayer3D = spatial[0]
 	_check(last.bus == director.get_cue_bus(&"door") and last.stream != null, "a pooled player carries the cue bus and stream")
+	director.queue_free()
+	await process_frame
+
+
+## Review fix (T-229): with the pool full, the steal takes the cue that started first. A
+## cue that has just started (here: the one that took a freed player) must survive it.
+func _test_positional_steal_takes_the_oldest() -> void:
+	var director := _make_director()
+	await process_frame
+	var size: int = director.POSITIONAL_POOL_SIZE
+	for i in size:
+		director.play_cue(&"door", Vector3(float(i), 0.0, 0.0))
+	var pool: Array[Node] = director.find_children("*", "AudioStreamPlayer3D", false, false)
+	_check(pool.size() == size, "the pool is full (%d of %d)" % [pool.size(), size])
+	var freed: AudioStreamPlayer3D = pool[0]
+	freed.stop()
+	director.play_cue(&"door", Vector3(100.0, 0.0, 0.0))
+	_check(freed.playing and freed.global_position.x == 100.0, "the new cue took the freed player")
+	director.play_cue(&"door", Vector3(200.0, 0.0, 0.0))
+	_check(freed.playing and freed.global_position.x == 100.0, "a steal never cuts the cue that just started")
+	var stolen: AudioStreamPlayer3D = null
+	for player: AudioStreamPlayer3D in pool:
+		if player.global_position.x == 200.0:
+			stolen = player
+	_check(stolen != null and stolen != freed, "the steal reused one of the older players")
+	_check(stolen == pool[1], "the oldest running cue (second started, the first one was freed) is the one stolen")
 	director.queue_free()
 	await process_frame
 

@@ -88,7 +88,10 @@ var _song: int = -1
 var _song_playing: bool = false
 
 var _positional_pool: Array[AudioStreamPlayer3D] = []
-var _positional_next: int = 0
+## Start order of each positional player: the steal takes the lowest, so a new cue is
+## never the one that gets cut.
+var _positional_started: Dictionary[AudioStreamPlayer3D, int] = {}
+var _positional_serial: int = 0
 var _voice_player: AudioStreamPlayer
 var _blip_streams: Dictionary[int, AudioStreamWAV] = {}
 var _blip_speaker: String = ""
@@ -337,17 +340,25 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 func _next_positional_player() -> AudioStreamPlayer3D:
 	for player: AudioStreamPlayer3D in _positional_pool:
 		if not player.playing:
-			return player
+			return _mark_positional_start(player)
 	if _positional_pool.size() < POSITIONAL_POOL_SIZE:
 		var created := AudioStreamPlayer3D.new()
 		created.name = "Positional_%d" % (_positional_pool.size() + 1)
 		created.max_distance = POSITIONAL_MAX_DISTANCE
 		add_child(created)
 		_positional_pool.append(created)
-		return created
-	var oldest: AudioStreamPlayer3D = _positional_pool[_positional_next]
-	_positional_next = (_positional_next + 1) % _positional_pool.size()
-	return oldest
+		return _mark_positional_start(created)
+	var oldest: AudioStreamPlayer3D = _positional_pool[0]
+	for player: AudioStreamPlayer3D in _positional_pool:
+		if _positional_started.get(player, 0) < _positional_started.get(oldest, 0):
+			oldest = player
+	return _mark_positional_start(oldest)
+
+
+func _mark_positional_start(player: AudioStreamPlayer3D) -> AudioStreamPlayer3D:
+	_positional_serial += 1
+	_positional_started[player] = _positional_serial
+	return player
 
 
 ## Players in the positional pool (tests).
