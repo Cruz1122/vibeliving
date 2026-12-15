@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_test_preference_roundtrip()
 	_test_old_settings_file()
 	await _test_options_reach_preferences()
+	await _test_objective_markers_option()
 	_remove(_roundtrip_path)
 	_remove(_wiring_path)
 	if _failures == 0:
@@ -60,6 +61,36 @@ func _test_old_settings_file() -> void:
 	_check(prefs.read(&"bar_values") == false, "a file without bar_values reads it as off")
 	_check(prefs.read(&"subtitles") == false and is_equal_approx(prefs.read(&"master"), 0.3), "the other saved values of that file are kept")
 	_remove(_roundtrip_path)
+
+
+## UX-D6: objective markers are on by default (also for a v1.0.0 settings file)
+## and the Accesibilidad toggle turns them off.
+func _test_objective_markers_option() -> void:
+	_check(PlayerPreferences.DEFAULTS.get(&"objective_markers", false) == true, "objective markers default to on")
+	if not PlayerPreferences.DEFAULTS.has(&"objective_markers"):
+		return
+	var legacy := ConfigFile.new()
+	legacy.set_value(PlayerPreferences.SECTION, "subtitles", false)
+	legacy.save(_wiring_path)
+	_check(PlayerPreferences.new(_wiring_path).read(&"objective_markers") == true,
+		"a settings file without the key shows objective markers")
+	var prefs := PlayerPreferences.new(_wiring_path)
+	var options: Control = (load(OPTIONS_PATH) as PackedScene).instantiate()
+	root.add_child(options)
+	await process_frame
+	_check(options.has_signal(&"objective_markers_change_requested"), "the options screen offers the marker toggle")
+	if options.has_signal(&"objective_markers_change_requested"):
+		options.objective_markers_change_requested.connect(func(v: bool) -> void: prefs.write(&"objective_markers", v))
+		options.set_objective_markers(true)
+		var toggle: Button = options.get_node("%ObjectiveMarkers")
+		_check(toggle.button_pressed and toggle.text.ends_with("Sí"), "the toggle starts on")
+		toggle.button_pressed = false
+		_check(toggle.text.ends_with("No") and not options.is_objective_markers(), "the toggle reads off")
+	options.free()
+	await process_frame
+	_check(PlayerPreferences.new(_wiring_path).read(&"objective_markers") == false,
+		"turning the toggle off stores objective_markers false")
+	_remove(_wiring_path)
 
 
 ## Every visible control of the four groups reaches PlayerPreferences and survives.

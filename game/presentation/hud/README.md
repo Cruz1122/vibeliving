@@ -56,7 +56,7 @@ Cambian lo que piden el GCD y el GDD 1.1.0 y mandan donde chocan:
 - `set_slot_preview(&"papas", modelo)` acepta un `Mesh` o un `PackedScene` cuya raíz sea `Node3D`; `null` devuelve el ícono. El modelo se centra y se encuadra solo con cualquier escala u origen (su caja se centra y se escala a la ranura con margen). Los modelos conservan su orientación original; la bolsa de papas se pone de pie cuando la ranura usa el ícono de Papas. La luz deja el color del modelo tal cual (tonemap lineal, cara frontal a ~1x, brillos suaves y un contraluz para los modelos oscuros).
 - El playground inyecta los sustitutos de R3 de `game/presentation/_models/products/` (`phone_tier1`, `vape_tier1`, `potato_chips`, `speedmin`).
 - Solo las ranuras con modelo crean un `SubViewport` pequeño (`quick_preview_resolution`, 96 px) con mundo 3D propio (`own_world_3d`), cámara ortográfica y luz propias. Se actualiza solo mientras la ranura está visible, así que ocultar el acceso rápido en reuniones también lo detiene.
-- El modelo gira despacio (`quick_preview_spin_speed`, 0,6 rad/s) y se queda quieto con `reduce_motion`.
+- Solo el modelo de la ranura seleccionada gira despacio (`quick_preview_spin_speed`, 0,6 rad/s) y se redibuja como máximo 12 veces por segundo; los demás se dibujan una vez al asignar el modelo. Con `reduce_motion` ninguno gira.
 - Se conservan el número, las unidades, el nombre, la selección (crecimiento y borde claro) y el atenuado de un consumible en `x0`.
 - En el playground los modelos son mallas primitivas (caja, cilindro) de marcador hasta que R3 entregue los reales.
 

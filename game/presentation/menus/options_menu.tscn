@@ -634,6 +634,18 @@ text = "Mostrar valores de barras: No"
 script = ExtResource("6_button")
 neutral = true
 
+[node name="ObjectiveMarkers" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityCenter/AccessibilityToggles"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+toggle_mode = true
+button_pressed = true
+alignment = 0
+text = "Marcadores de objetivo: Sí"
+script = ExtResource("6_button")
+neutral = true
+
 [node name="ReduceMotion" type="Button" parent="Center/Panel/Margin/Stack/AccessibilityPage/AccessibilityCenter/AccessibilityToggles"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 64)

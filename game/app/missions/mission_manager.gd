@@ -11,6 +11,9 @@ signal mission_started(mission: MissionData)
 signal task_changed(mission_id: StringName, task_id: StringName, current: float, target: float, completed: bool)
 signal mission_finished(mission_id: StringName)
 signal chain_finished
+## The long-term goal shown after the chain appeared, moved to a new day, or
+## ended ([param goal] is null). See [method get_long_term_goal].
+signal goal_changed(goal: MissionData)
 
 const CHAIN: MissionChainData = preload("res://game/content/missions/mission_chain.tres")
 ## Kept in sync with SessionFlow.View. The manager only needs the few views it
@@ -20,6 +23,19 @@ const VIEW_PHONE: int = 3
 const VIEW_COMPUTER: int = 4
 const VIEW_INVENTORY: int = 10
 const VIEW_MEETING: int = 9
+## Kinds of parametric facts cached in [member _fact_args].
+const FACT_ARG_NONE: int = 0
+const FACT_ARG_STAGE: int = 1
+const FACT_ARG_TIER: int = 2
+const FACT_ARG_FUNDS: int = 3
+const STAGE_AT_LEAST_PREFIX := "state:stage_at_least:"
+const STAGE_FUNDS_PREFIX := "state:stage_funds:"
+const TOOL_TIER_AT_LEAST_PREFIX := "state:tool_tier_at_least:"
+## Runtime goal of the Enterprise stretch (A30-015). It counts the days held and
+## names no ending or countdown (TUT-010, TUT-012).
+const ENTERPRISE_GOAL_ID: StringName = &"enterprise_goal"
+const ENTERPRISE_GOAL_TITLE := "Enterprise: sostener la empresa"
+const ENTERPRISE_GOAL_TEXT := "Día %d en Enterprise. Paga la nómina en la Caja de nómina y entrega los proyectos"
 
 var _state := MissionState.new()
 var _chain: MissionChainData = CHAIN
@@ -28,6 +44,15 @@ var _current_view: int = -1
 ## Playground mode: facts are simulated here instead of read from the session.
 var _preview := false
 var _preview_facts: Dictionary[StringName, float] = {}
+## Unknown `state:*` names already warned, so a content typo logs once, not per frame.
+var _warned_facts: Dictionary[StringName, bool] = {}
+## Parsed `(kind, value)` of each fact name seen, so polling a parametric fact such
+## as `state:stage_at_least:startup` builds no strings after the first read.
+var _fact_args: Dictionary[StringName, Vector2i] = {}
+var _briefing_keys: Dictionary[MissionTaskData, StringName] = {}
+## Built on first use; never part of the chain, so it is never saved and a
+## finished v1.0 save restores without a new mission id.
+var _goal: MissionData = null
 
 var _session_flow: Object = null
 var _player: FpsController = null
@@ -115,6 +140,8 @@ func restore_or_bootstrap() -> void:
 		var current := _state.get_active_mission()
 		if current != null:
 			mission_started.emit(current)
+		else:
+			_emit_goal()
 		return
 	var index := _bootstrap_index()
 	_state.bootstrap(index, _bootstrap_completed(index), _now())
@@ -146,6 +173,83 @@ func get_completed_missions() -> Array[StringName]:
 
 func is_chain_finished() -> bool:
 	return _state.is_chain_finished()
+
+
+## Goal the tracker shows once the chain is finished: holding Enterprise until
+## the ending fires. Null before the chain ends, outside Enterprise, after the
+## ending, or without a clock and progression.
+func get_long_term_goal() -> MissionData:
+	if not _state.is_chain_finished() or _progression == null or _clock == null:
+		return null
+	if _progression.get_stage() != CompanyProgression.STAGE_ENTERPRISE or _progression.is_ending_triggered():
+		return null
+	if _goal == null:
+		_goal = MissionData.new()
+		_goal.id = ENTERPRISE_GOAL_ID
+		_goal.title = ENTERPRISE_GOAL_TITLE
+		if not _chain.missions.is_empty() and _chain.missions[-1] != null:
+			_goal.model_id = _chain.missions[-1].model_id
+		var task := MissionTaskData.new()
+		task.id = &"hold"
+		task.target = 1.0
+		_goal.tasks.append(task)
+	var days_held := maxi(1, _clock.get_day() - _progression.get_enterprise_day() + 1)
+	_goal.tasks[0].text = ENTERPRISE_GOAL_TEXT % days_held
+	return _goal
+
+
+## Briefing due now: the first unfinished task of the active mission, or the
+## task right after it, whose briefing the player has not read. Looking one
+## task ahead explains a mechanic before the step that starts it (the minigame
+## before sitting at the computer). Null when none is due.
+func pending_briefing() -> MissionTaskData:
+	var mission := _state.get_active_mission()
+	if mission == null:
+		return null
+	var first := -1
+	for i in mission.tasks.size():
+		if not _is_task_done(mission, mission.tasks[i]):
+			first = i
+			break
+	if first < 0:
+		return null
+	for i in range(first, mini(first + 2, mission.tasks.size())):
+		var task: MissionTaskData = mission.tasks[i]
+		if not task.briefing_steps.is_empty() and not _is_task_done(mission, task) \
+				and not _state.has_counter(_briefing_counter(mission, task)):
+			return task
+	return null
+
+
+## Marks [param task]'s briefing read (saved with the mission counters). Only a
+## briefing-only task completes by being read.
+func acknowledge_briefing(task: MissionTaskData) -> void:
+	var mission := _state.get_active_mission()
+	if task == null or mission == null:
+		return
+	_state.report(_briefing_counter(mission, task))
+	if task.briefing_only:
+		_state.report(task.fact, task.target)
+	_persist()
+
+
+func _is_task_done(mission: MissionData, task: MissionTaskData) -> bool:
+	return _state.get_task_progress(mission.id, task.id) >= task.target - MissionState.EPSILON
+
+
+## Counter that records a read briefing, built once per task: the session asks
+## for the due briefing every frame.
+func _briefing_counter(mission: MissionData, task: MissionTaskData) -> StringName:
+	if not _briefing_keys.has(task):
+		_briefing_keys[task] = StringName("event:briefing_read:%s" % MissionState.task_key(mission.id, task.id))
+	return _briefing_keys[task]
+
+
+## Live value of a `state:*` fact as the objectives read it: 0 or 1 for
+## milestones, a count or lucas otherwise, 0 for an unknown name. `event:*`
+## counters live in MissionState and read 0 here.
+func get_fact(fact: StringName) -> float:
+	return _read_fact(fact)
 
 
 # --- Playground (no session) -------------------------------------------------
@@ -270,6 +374,8 @@ func _connect_context() -> void:
 		_connect(_waste_screen, &"session_start_requested", _on_arcade_started)
 	if _progression != null:
 		_connect(_progression, &"ending_triggered", _on_ending_triggered)
+	if _clock != null:
+		_connect(_clock, &"day_changed", _on_day_changed)
 
 
 func _unbind() -> void:
@@ -327,6 +433,16 @@ func _on_state_mission_finished(mission_id: StringName) -> void:
 func _on_state_chain_finished() -> void:
 	chain_finished.emit()
 	_persist()
+	_emit_goal()
+
+
+func _emit_goal() -> void:
+	if _state.is_chain_finished():
+		goal_changed.emit(get_long_term_goal())
+
+
+func _on_day_changed(_day: int) -> void:
+	_emit_goal()
 
 
 func _persist() -> void:
@@ -460,6 +576,7 @@ func _on_arcade_started() -> void:
 
 func _on_ending_triggered() -> void:
 	_state.report(&"event:ending")
+	_emit_goal()
 
 
 ## Live facts (`state:*`) read from the session. Event counters stay in
@@ -467,6 +584,36 @@ func _on_ending_triggered() -> void:
 func _read_fact(fact: StringName) -> float:
 	if _preview:
 		return float(_preview_facts.get(fact, 0.0))
+	if fact == &"state:balance":
+		return float(_economy.get_balance()) if _economy != null else 0.0
+	if fact == &"state:team_view_open":
+		if _phone == null or _current_view != VIEW_PHONE or not _phone.has_method(&"is_team_open"):
+			return 0.0
+		return 1.0 if bool(_phone.call(&"is_team_open")) else 0.0
+	if fact == &"state:seated_employees":
+		return float(_company.count_seated_employees()) if _company != null else 0.0
+	if fact == &"state:pay_box_funded":
+		return 1.0 if _company != null and _company.has_funded_pay_box() else 0.0
+	if fact == &"state:development_projects":
+		return float(_contracts.count_development_projects()) if _contracts != null else 0.0
+	if not _fact_args.has(fact):
+		_fact_args[fact] = _parse_fact_arg(fact)
+	var arg: Vector2i = _fact_args[fact]
+	if arg.x == FACT_ARG_STAGE:
+		if arg.y < 0:
+			_warn_unknown_fact(fact)
+			return 0.0
+		return 1.0 if _progression != null and _progression.has_reached(CompanyProgression.STAGES[arg.y]) else 0.0
+	if arg.x == FACT_ARG_FUNDS:
+		if arg.y < 0:
+			_warn_unknown_fact(fact)
+			return 0.0
+		return _stage_funds(CompanyProgression.STAGES[arg.y])
+	if arg.x == FACT_ARG_TIER:
+		if arg.y < 0:
+			_warn_unknown_fact(fact)
+			return 0.0
+		return 1.0 if _company != null and _company.get_max_tool_tier() >= arg.y else 0.0
 	var text := String(fact)
 	if text == "state:view_phone":
 		return 1.0 if _current_view == VIEW_PHONE else 0.0
@@ -579,7 +726,42 @@ func _read_fact(fact: StringName) -> float:
 	if text.begins_with("state:selected_quick_item:"):
 		var selected := StringName(text.trim_prefix("state:selected_quick_item:"))
 		return 1.0 if not selected.is_empty() and _selected_quick_item() == selected else 0.0
+	if text.begins_with("state:"):
+		_warn_unknown_fact(fact)
 	return 0.0
+
+
+## `(kind, value)` of a parametric fact: the stage index or tool tier it asks for,
+## -1 when the argument is not valid, or FACT_ARG_NONE for any other fact.
+func _parse_fact_arg(fact: StringName) -> Vector2i:
+	var text := String(fact)
+	if text.begins_with(STAGE_AT_LEAST_PREFIX):
+		var stage := StringName(text.trim_prefix(STAGE_AT_LEAST_PREFIX))
+		return Vector2i(FACT_ARG_STAGE, CompanyProgression.STAGES.find(stage))
+	if text.begins_with(STAGE_FUNDS_PREFIX):
+		var funded := StringName(text.trim_prefix(STAGE_FUNDS_PREFIX))
+		var index := CompanyProgression.STAGES.find(funded)
+		return Vector2i(FACT_ARG_FUNDS, index if CompanyProgression.STAGE_FEES.has(funded) else -1)
+	if text.begins_with(TOOL_TIER_AT_LEAST_PREFIX):
+		var tier := text.trim_prefix(TOOL_TIER_AT_LEAST_PREFIX)
+		return Vector2i(FACT_ARG_TIER, int(tier) if tier.is_valid_int() and int(tier) >= 0 else -1)
+	return Vector2i(FACT_ARG_NONE, 0)
+
+
+## Lucas saved toward buying [param stage]: the balance (never below 0) until
+## the stage is bought, then its full fee, so a savings task met by an earlier
+## purchase never asks for the money again.
+func _stage_funds(stage: StringName) -> float:
+	if _progression != null and _progression.has_reached(stage):
+		return float(CompanyProgression.STAGE_FEES[stage])
+	return maxf(float(_economy.get_balance()), 0.0) if _economy != null else 0.0
+
+
+func _warn_unknown_fact(fact: StringName) -> void:
+	if _warned_facts.has(fact):
+		return
+	_warned_facts[fact] = true
+	push_warning("MissionManager: unknown mission fact '%s' reads 0." % fact)
 
 
 ## Product in the selected quick slot. HUD slot ids name positions, not what they

@@ -141,10 +141,12 @@ func _ready() -> void:
 ## Items owned, in display order. Each Dictionary: id (StringName, required),
 ## display_name (String), description (String), count (int), placeable (bool), placed
 ## (bool, the item is out in the world), model (a Mesh or a PackedScene with a Node3D
-## root, or null) and icon_kind (a hud_icon.gd Kind, or -1 for none: then the first
-## letter of the name is drawn) and color (optional Color that tints its hotbar figure;
-## by default it comes from the model's main material, else its icon). Entries without id, or repeating one, are skipped with a
-## warning. The selection is kept while its item is still there.
+## root, or null: the slot then draws nothing and only the name shows, as the slot
+## tooltip and in the detail panel; there are no 2D icons or letters), stand_flat (bool,
+## stands a flat model upright, like the chips), icon_kind (optional hud_icon.gd Kind, only
+## a tint hint when there is no model) and color (optional Color that tints its hotbar
+## figure; by default it comes from the model's main material). Entries without id, or
+## repeating one, are skipped with a warning. The selection is kept while its item is still there.
 func set_items(items: Array) -> void:
 	var had_items: bool = not _items.is_empty()
 	_items.clear()
@@ -466,6 +468,7 @@ func _build_details() -> Control:
 	_big_preview = ItemPreview.new()
 	_big_preview.name = "BigPreview"
 	_big_preview.resolution = 192
+	_big_preview.spinning = true  # The one preview that turns: the selected item.
 	_big_shape.add_child(_big_preview)
 	_detail_name = Label.new()
 	_detail_name.name = "Name"
@@ -591,7 +594,7 @@ func _refresh_details() -> void:
 	if item.id != _shown_id:
 		_shown_id = item.id
 		_pop_details()
-	_big_preview.set_model(item.model, item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
+	_big_preview.set_model(item.model, bool(item.get("stand_flat", false)) or item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
 	_big_preview.reduce_motion = _reduce_motion
 	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
 	_detail_name.text = item.display_name
@@ -725,7 +728,7 @@ func _find(item_id: StringName) -> Dictionary:
 static func _normalize(raw: Dictionary) -> Dictionary:
 	var model: Resource = raw.get("model", null) as Resource
 	if model != null and not ItemPreview.is_valid_model(model):
-		push_warning("Inventory.set_items: the model of '%s' is not a Mesh or a 3D scene; its icon is used." % raw.get("id", ""))
+		push_warning("Inventory.set_items: the model of '%s' is not a Mesh or a 3D scene; skipped." % raw.get("id", ""))
 		model = null
 	var item_id := StringName(str(raw.get("id", "")))
 	return {
@@ -737,6 +740,7 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 		"placed": bool(raw.get("placed", false)),
 		"model": model,
 		"icon_kind": int(raw.get("icon_kind", -1)),
+		"stand_flat": bool(raw.get("stand_flat", false)),
 		"color": raw.get("color", Color(0, 0, 0, 0)) if raw.get("color") is Color else Color(0, 0, 0, 0),
 	}
 
