@@ -241,6 +241,33 @@ prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --vi
 | B3 (UHD 630, office, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | Shadow A/B delta (office & street) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-221 measurement status
+
+B2 day (`--hour 12`) and B2 night (`--hour 22`) before/after runs plus the 60 s 5 Hz aim shadow-shimmer capture are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_street_lamps.gd` and `game/world/visuals/tests/test_day_night_cycle.gd` verify 0 lamp render-state writes while night weight is unchanged, 0 colour/environment rewrites while game hour moves less than `1/240` h, and `>= 5 Hz` sun/moon aim cadence. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t221
+mkdir -p "$OUT"
+# B2 day (--hour 12) and B2 night (--hour 22), 3 interleaved runs each, before and after
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-day-$RUN.json"
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 22 --out "$OUT/B2-night-$RUN.json"
+done
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B2 day (GTX 1650, street, `--hour 12`) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 night (GTX 1650, street, `--hour 22`) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| 60 s 5 Hz shadow-shimmer visual capture | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.

@@ -28,7 +28,8 @@ const FRAME_SECONDS: float = 1.0 / 60.0
 const SAMPLE_FRAMES: int = 180
 const MAX_FRAME_STEP_DEG: float = 0.05
 const MIN_CHANGED_FRAME_RATIO: float = 0.95
-const MAX_SHADOW_AIM_STEPS: int = 2
+const MIN_SHADOW_AIM_STEPS: int = 14
+const MAX_SHADOW_AIM_STEPS: int = 16
 const SHADOW_MIN_DISTANCE: float = 40.0
 const SHADOW_MAX_DISTANCE: float = 160.0
 const SHADOW_DEFAULT_DISTANCE: float = 100.0
@@ -80,6 +81,7 @@ func _run() -> void:
 	_check_shadow_distance(cycle, sun, moon, profile)
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sun, moon, sky_material)
+	_check_color_threshold_and_aim_cadence(cycle, sun, environment, sky_material)
 	_check_shadow_quality(cycle, sun, moon, sky_material)
 	_check_clock_binding(cycle, sun, profile)
 	_check_sunrise_transition(cycle, sun)
@@ -426,8 +428,8 @@ func _check_continuous_motion(
 		"the visible sun moves on at least 30 frames per second at dusk")
 	_assert(dusk_samples["max_step_deg"] > 0.0 and dusk_samples["max_step_deg"] < MAX_FRAME_STEP_DEG,
 		"the visible sun never jumps more than 0.05 deg per frame at dusk (max %.5f)" % dusk_samples["max_step_deg"])
-	_assert(dusk_samples["light_changes"] >= 1 and dusk_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
-		"the shadow aim stays on its bounded cadence at dusk")
+	_assert(dusk_samples["light_changes"] >= MIN_SHADOW_AIM_STEPS and dusk_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
+		"the shadow aim stays on its 5 Hz cadence at dusk (got %d)" % dusk_samples["light_changes"])
 
 	var fast_updates := _count_sky_updates(cycle, clock, sky_material, 1.0 / 240.0, 240)
 	_assert(fast_updates >= 240,
@@ -441,9 +443,58 @@ func _check_continuous_motion(
 		"the visible moon moves on at least 30 frames per second at midnight")
 	_assert(moon_samples["max_step_deg"] > 0.0 and moon_samples["max_step_deg"] < MAX_FRAME_STEP_DEG,
 		"the visible moon never jumps more than 0.05 deg per frame (max %.5f)" % moon_samples["max_step_deg"])
-	_assert(moon_samples["light_changes"] >= 1 and moon_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
-		"the moon shadow aim stays on its bounded cadence")
+	_assert(moon_samples["light_changes"] >= MIN_SHADOW_AIM_STEPS and moon_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
+		"the moon shadow aim stays on its 5 Hz cadence (got %d)" % moon_samples["light_changes"])
 
+	cycle.bind_clock(null)
+	clock.free()
+
+
+func _check_color_threshold_and_aim_cadence(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	environment: Environment,
+	sky_material: ShaderMaterial,
+) -> void:
+	_assert(DayNightCycle.LIGHT_UPDATE_HERTZ >= 5.0,
+		"directional light aim cadence is at least 5 Hz (got %.2f)" % DayNightCycle.LIGHT_UPDATE_HERTZ)
+	var clock: GameClock = GameClockScript.new()
+	_assert(clock.from_save({"day": 1, "elapsed": _elapsed_at_hour(NOON_HOUR)}),
+		"threshold test clock reaches noon")
+	cycle.bind_clock(clock)
+	var writes_before := cycle.get_color_write_count()
+	var ambient_before := environment.ambient_light_color
+	var zenith_before: Color = sky_material.get_shader_parameter(&"zenith_color")
+	# 5 frames at 60 Hz = 5/1800 game hours = 1/360 < 1/240 threshold.
+	for _frame in 5:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+	_assert(cycle.get_color_write_count() == writes_before,
+		"sub-threshold hour movement skips sky/environment colour writes (got %d extra)" % [cycle.get_color_write_count() - writes_before])
+	_assert(environment.ambient_light_color == ambient_before
+		and sky_material.get_shader_parameter(&"zenith_color") == zenith_before,
+		"sub-threshold frames keep cached ambient and zenith colours")
+	# Advance past 1/240 game hour (10 more frames -> 15/1800 = 1/120 > 1/240).
+	for _frame in 10:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+	_assert(cycle.get_color_write_count() > writes_before,
+		"crossing the 1/240 game-hour threshold writes sky/environment colours")
+	# Over 1 real second (60 frames), colour writes stay quantized (<= 10) while sun aims >= 5 times.
+	var sec_writes_before := cycle.get_color_write_count()
+	var prev_rot := sun.rotation
+	var aims := 0
+	for _frame in 60:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+		if sun.rotation != prev_rot:
+			aims += 1
+			prev_rot = sun.rotation
+	var sec_writes := cycle.get_color_write_count() - sec_writes_before
+	_assert(sec_writes > 0 and sec_writes <= 10,
+		"one second of 60 Hz frames quantizes colour writes to ~8/s (got %d)" % sec_writes)
+	_assert(aims >= 5,
+		"the sun aims at least 5 times per second (got %d)" % aims)
 	cycle.bind_clock(null)
 	clock.free()
 
