@@ -165,7 +165,8 @@ var progression := CompanyProgression.new(economy)
 # Every acceptance asks for a meeting; the narrative decides which meetings play
 # (#154): El Aserrador stays locked until S04, which needs a night's sleep, not a
 # fixed day.
-var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY})
+var _content := SessionContent.new()
+var contracts := ContractsState.new(_contract_config())
 var company := CompanyState.new(economy, progression, contracts)
 var _office_billing := OfficeBilling.new(economy, progression)
 var _office_crews := OfficeCrews.new()
@@ -181,7 +182,6 @@ var scope_changes: ScopeChanges
 var consumables: ConsumablesInventory
 var policies: EnterprisePolicies
 
-var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
@@ -376,7 +376,7 @@ func _ready() -> void:
 	if not Input.get_connected_joypads().is_empty():
 		_using_pad = true
 	var vitals := app.get_player_vitals()
-	_wellbeing = WellbeingCycle.new(vitals)
+	_wellbeing = WellbeingCycle.new(vitals, _content.wellbeing_rates())
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
 	_leisure = LeisureState.new(session.clock, vitals)
@@ -3741,6 +3741,13 @@ func _sell_item(asset_id: StringName) -> void:
 	_sync_phone_appearance()
 	_sync_waste_console()
 	_refresh_shop()
+
+
+## The balance rules from content plus the session's own sawing unlock day.
+func _contract_config() -> Dictionary:
+	var config := _content.contract_rules_config()
+	config["sawing_unlock_day"] = GameClock.FIRST_DAY
+	return config
 
 
 func _active_phone_tier() -> PhoneTierData:

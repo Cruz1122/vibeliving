@@ -12,6 +12,12 @@ from its process loop.
 
 ## Hourly rates (OQ-26)
 
+The rates live in `WellbeingRatesData` (`game/content/balance/wellbeing_rates.tres`, ECO-018).
+`WellbeingCycle.new(vitals, rates)` takes them by injection (`SessionContent.wellbeing_rates()`);
+without `rates` the schema defaults, which equal the shipped values, apply. Editing the
+`.tres` changes the rates with no code edit. `get_buff_duration_seconds()` exposes the
+injected buff length.
+
 All values are normalized from the 0-100 scale that the GDD uses.
 
 | Bar | Awake hour | Additional |
