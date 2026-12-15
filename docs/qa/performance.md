@@ -93,7 +93,7 @@ godot --path . -- --startup-trace
 | `scene_load` | `world_scene.instantiate()` (PackedScene load + instantiation) |
 | `map_build` | `world_mount.add_child()` (the map's `_ready`: ground, canyon, shops, offices, meadow, grass) |
 | `static_batching` | `StaticMeshBatcher.batch(...)` and the interior sub-batches |
-| `waste_station` | mounting the WasteStation screen and its five cartridges |
+| `waste_station` | mounting the WasteStation screen (its five cartridges build on first session start since T-233) |
 | `title_menu` | mounting the title (incl. its embedded OptionsMenu) |
 | `options_menu` | mounting the pause menu (incl. its embedded OptionsMenu) |
 | `avatar_dressing` | mannequin build/dress of the shop clerks and pedestrians |
@@ -115,6 +115,33 @@ coordinator re-enables benchmarks, then fill this table.
 | --- | --- | --- |
 | B5 GTX 1650 | Pending | pending, blocked by host thermal limits |
 | B5 UHD 630 | Pending | pending, blocked by host thermal limits |
+
+### T-233 lazy startup (informative, headless, one host session)
+
+Targets come from the T-210 trace top 5 (`map_build`, `static_batching`,
+`avatar_dressing`, `waste_station`, `title_menu`). `options_menu` ranked sixth in
+every run, so the pause OptionsMenu stays eager. The WasteStation cartridges build
+on the first session start, and their five scripts load on first open instead of at
+boot. Furniture and mission models load on the loader thread while the world builds
+(`ModelWarmup`; the headless dummy renderer loads them synchronously at the end of
+`_begin_play`, because its mesh storage is not safe against loader-thread mesh creation).
+
+Method: `godot --headless --path . -s res://tests/integration/test_startup_trace.gd -- --startup-trace`
+for the trace, a one-off script that times `load()` of `waste_station_screen.tscn` in a cold
+process, and the `[lazy-startup] first_open` line of `tests/integration/test_lazy_startup.gd`.
+The numbers move about 10 % between runs while other workers share the host.
+
+| Metric | Before (T-210 head) | After | Delta |
+| --- | ---: | ---: | ---: |
+| `waste_station` section (ms) | 171.7 | 146.4 | -25 |
+| Scene load of the WasteStation screen (ms) | 315.7 | 119.2 | -196 |
+| First open of a cartridge (ms) | built at boot | 58.5 | within the 250 ms budget |
+
+Measured and left alone: `_mask_body` runs seven times at boot for seven different
+looks (8 ms in total, so a per-look cache saves nothing at boot), the meadow forest
+build takes about 140 ms and the drink coolers 11 ms (both under the 150 ms bar for a
+top-5 entry on their own). B5 `startup_ms` on the target laptop is pending, blocked by
+host thermal limits.
 
 ### T-209 measurement status
 
