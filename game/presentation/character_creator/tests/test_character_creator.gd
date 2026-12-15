@@ -9,6 +9,7 @@ const RigOutfit := preload("res://game/presentation/cinematics/scripts/rig_outfi
 const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const THEME_PATH := "res://game/presentation/theme/vibeliving_theme.tres"
 const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
+const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 
 var _failures := 0
 
@@ -526,6 +527,10 @@ func _test_home_room(wardrobe: bool) -> void:
 	creator.use_live_room(live.get_world_3d(), stand, pieces)
 	await process_frame
 	var viewport := creator.get_node("%PreviewViewport") as SubViewport
+	var preview_camera := viewport.get_node("Camera") as Camera3D
+	_check(preview_camera.cull_mask & RenderLayers.CITY == 0,
+		"%s: the preview camera omits the city layer" % label)
+	_check(preview_camera.cull_mask & 1 != 0, "%s: the preview camera still draws the default layer (the house)" % label)
 	_check(creator.get_preview_world() == live.get_world_3d() and not viewport.own_world_3d,
 		"%s: the preview renders the live world itself (same World3D, no copy)" % label)
 	_check(viewport.get_node_or_null("WorldEnvironment") == null and viewport.get_node_or_null("Sun") == null,

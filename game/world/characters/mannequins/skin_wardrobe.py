@@ -1245,6 +1245,17 @@ class Builder:
         return len(self.accessors) - 1
 
 
+def ascii_image_name(name: str) -> str:
+    """Return the embedded image name with spaces and the middle dot made ASCII.
+
+    Godot extracts each embedded image to ``<glb>_<image name>.png`` (the
+    skinned GLBs import with ``gltf/embedded_image_handling=1``), so the image
+    name becomes a tracked file name. The validator rejects spaces and
+    non-ASCII characters in tracked game paths (#125).
+    """
+    return "_".join(name.replace("\u00b7", " ").split())
+
+
 def write_glb(path: Path, garment: Garment, body: Body, skinned: list[tuple[np.ndarray, np.ndarray]]) -> None:
     FLOAT, UBYTE, USHORT, UINT = 5126, 5121, 5123, 5125
     ARRAY, ELEMENT = 34962, 34963
@@ -1256,6 +1267,8 @@ def write_glb(path: Path, garment: Garment, body: Body, skinned: list[tuple[np.n
     images = []
     for image in src.get("images", []):
         image = dict(image)
+        if "name" in image:
+            image["name"] = ascii_image_name(image["name"])
         if "bufferView" in image:
             image["bufferView"] = b.raw(view_bytes(src, garment.blob, image["bufferView"]))
         images.append(image)

@@ -10,6 +10,11 @@ const TimingBarScript = preload("res://game/presentation/computer/scripts/timing
 const ToolIconScript = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 const SCREEN := Vector2(1600, 1000)
 const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
+## Smallest visible step of the mean gradient saturation between escalating tiers (T-534).
+const MIN_SATURATION_STEP := 0.04
+## Purple stops of III stay soft; IV may be vivid, but never a rainbow (hue band checked as well).
+const SOFT_SATURATION_LIMIT := 0.5
+const VIVID_SATURATION_LIMIT := 0.7
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 
@@ -703,9 +708,22 @@ func _test_tool_styles_palette() -> void:
 	_check(backgrounds[1].size() == 1 and _luminance(backgrounds[1][0]) < 0.03, "II is dark and plain (GDD table 10)")
 	_check(backgrounds[2].size() >= 2 and backgrounds[3].size() >= 2, "III and IV have a gradient (GDD table 10)")
 	_check(_spread(backgrounds[3]) > _spread(backgrounds[2]), "the gradient of IV is more intense than the one of III")
+	# T-534 (VIB-020, GDD-D2): the decorative surfaces escalate I < III < IV in saturation by a
+	# visible margin, while the timing bar and the card text stay identical at every level.
+	var saturation_i := _saturation(backgrounds[0])
+	var saturation_iii := _saturation(backgrounds[2])
+	var saturation_iv := _saturation(backgrounds[3])
+	_check(saturation_i + MIN_SATURATION_STEP <= saturation_iii,
+		"decorative saturation rises from I (%.2f) to III (%.2f)" % [saturation_i, saturation_iii])
+	_check(saturation_iii + MIN_SATURATION_STEP <= saturation_iv,
+		"decorative saturation rises from III (%.2f) to IV (%.2f)" % [saturation_iii, saturation_iv])
 	for level in [2, 3]:
+		_check(ToolStyles.LEVELS[level]["dashboard"] == ToolStyles.LEVELS[1]["dashboard"],
+			"%s: card and text colors keep the sober palette of II" % LEVEL_NAMES[level])
+	for level in [2, 3]:
+		var saturation_limit := SOFT_SATURATION_LIMIT if level == 2 else VIVID_SATURATION_LIMIT
 		for stop: Color in backgrounds[level]:
-			_check(stop.h > 0.68 and stop.h < 0.80 and stop.s < 0.5, "%s: gradient stop %s is a soft purple (h %.2f s %.2f), no rainbow" % [LEVEL_NAMES[level], stop, stop.h, stop.s])
+			_check(stop.h > 0.68 and stop.h < 0.80 and stop.s < saturation_limit, "%s: gradient stop %s is a purple (h %.2f s %.2f), no rainbow" % [LEVEL_NAMES[level], stop, stop.h, stop.s])
 	_check(ToolStyles.LEVELS[1]["mono"] and not ToolStyles.LEVELS[0]["mono"] and not ToolStyles.LEVELS[2]["mono"] and not ToolStyles.LEVELS[3]["mono"], "only II uses the terminal font")
 	_check(ToolStyles.LEVELS[3]["look"]["sparkles"] and not ToolStyles.LEVELS[2]["look"]["sparkles"], "only IV looks over-generated")
 	var badges: Array[bool] = []

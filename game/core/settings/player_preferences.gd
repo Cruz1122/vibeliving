@@ -27,6 +27,8 @@ const DEFAULTS := {
 	&"shadow_quality": 1, &"render_scale": 0.92, &"shadows_enabled": true,
 	&"quality_auto": false, &"quality_adapter": "",
 	&"fps_cap": 0, &"window_size": Vector2i(1920, 1080),
+	# Absent in v1.0 settings files: the first launch after the update shows the card once.
+	&"content_warning_acknowledged": false,
 }
 const FPS_CAP_OPTIONS: Array[int] = [30, 60, 120, 0]
 const WINDOW_SIZE_OPTIONS: Array[Vector2i] = [
