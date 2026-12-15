@@ -25,6 +25,13 @@ extends Resource
 ## Value of [member fact] that completes the task. Must be greater than zero.
 @export_range(0.0001, 1000000.0, 0.0001, "or_greater") var target: float = 1.0
 
+## When true (default, v1.0 behaviour), progress only grows and later missions
+## record it ahead of time. When false, the task shows the live value of
+## [member fact] while it is the active mission's task, even when it drops (a
+## balance, chairs placed), and completes the first time it reaches [member
+## target]; it is never captured ahead of its mission.
+@export var latch: bool = true
+
 ## Optional suffix for countable tasks ("m", "lucas", "%"). Empty hides it.
 @export var unit: String = ""
 

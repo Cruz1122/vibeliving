@@ -20,6 +20,12 @@ const VIEW_PHONE: int = 3
 const VIEW_COMPUTER: int = 4
 const VIEW_INVENTORY: int = 10
 const VIEW_MEETING: int = 9
+## Kinds of parametric facts cached in [member _fact_args].
+const FACT_ARG_NONE: int = 0
+const FACT_ARG_STAGE: int = 1
+const FACT_ARG_TIER: int = 2
+const STAGE_AT_LEAST_PREFIX := "state:stage_at_least:"
+const TOOL_TIER_AT_LEAST_PREFIX := "state:tool_tier_at_least:"
 
 var _state := MissionState.new()
 var _chain: MissionChainData = CHAIN
@@ -28,6 +34,11 @@ var _current_view: int = -1
 ## Playground mode: facts are simulated here instead of read from the session.
 var _preview := false
 var _preview_facts: Dictionary[StringName, float] = {}
+## Unknown `state:*` names already warned, so a content typo logs once, not per frame.
+var _warned_facts: Dictionary[StringName, bool] = {}
+## Parsed `(kind, value)` of each fact name seen, so polling a parametric fact such
+## as `state:stage_at_least:startup` builds no strings after the first read.
+var _fact_args: Dictionary[StringName, Vector2i] = {}
 
 var _session_flow: Object = null
 var _player: FpsController = null
@@ -146,6 +157,13 @@ func get_completed_missions() -> Array[StringName]:
 
 func is_chain_finished() -> bool:
 	return _state.is_chain_finished()
+
+
+## Live value of a `state:*` fact as the objectives read it: 0 or 1 for
+## milestones, a count or lucas otherwise, 0 for an unknown name. `event:*`
+## counters live in MissionState and read 0 here.
+func get_fact(fact: StringName) -> float:
+	return _read_fact(fact)
 
 
 # --- Playground (no session) -------------------------------------------------
@@ -467,6 +485,29 @@ func _on_ending_triggered() -> void:
 func _read_fact(fact: StringName) -> float:
 	if _preview:
 		return float(_preview_facts.get(fact, 0.0))
+	if fact == &"state:balance":
+		return float(_economy.get_balance()) if _economy != null else 0.0
+	if fact == &"state:team_view_open":
+		if _phone == null or _current_view != VIEW_PHONE or not _phone.has_method(&"is_team_open"):
+			return 0.0
+		return 1.0 if bool(_phone.call(&"is_team_open")) else 0.0
+	if fact == &"state:seated_employees":
+		return float(_company.count_seated_employees()) if _company != null else 0.0
+	if fact == &"state:pay_box_funded":
+		return 1.0 if _company != null and _company.has_funded_pay_box() else 0.0
+	if not _fact_args.has(fact):
+		_fact_args[fact] = _parse_fact_arg(fact)
+	var arg: Vector2i = _fact_args[fact]
+	if arg.x == FACT_ARG_STAGE:
+		if arg.y < 0:
+			_warn_unknown_fact(fact)
+			return 0.0
+		return 1.0 if _progression != null and _progression.has_reached(CompanyProgression.STAGES[arg.y]) else 0.0
+	if arg.x == FACT_ARG_TIER:
+		if arg.y < 0:
+			_warn_unknown_fact(fact)
+			return 0.0
+		return 1.0 if _company != null and _company.get_max_tool_tier() >= arg.y else 0.0
 	var text := String(fact)
 	if text == "state:view_phone":
 		return 1.0 if _current_view == VIEW_PHONE else 0.0
@@ -579,7 +620,29 @@ func _read_fact(fact: StringName) -> float:
 	if text.begins_with("state:selected_quick_item:"):
 		var selected := StringName(text.trim_prefix("state:selected_quick_item:"))
 		return 1.0 if not selected.is_empty() and _selected_quick_item() == selected else 0.0
+	if text.begins_with("state:"):
+		_warn_unknown_fact(fact)
 	return 0.0
+
+
+## `(kind, value)` of a parametric fact: the stage index or tool tier it asks for,
+## -1 when the argument is not valid, or FACT_ARG_NONE for any other fact.
+func _parse_fact_arg(fact: StringName) -> Vector2i:
+	var text := String(fact)
+	if text.begins_with(STAGE_AT_LEAST_PREFIX):
+		var stage := StringName(text.trim_prefix(STAGE_AT_LEAST_PREFIX))
+		return Vector2i(FACT_ARG_STAGE, CompanyProgression.STAGES.find(stage))
+	if text.begins_with(TOOL_TIER_AT_LEAST_PREFIX):
+		var tier := text.trim_prefix(TOOL_TIER_AT_LEAST_PREFIX)
+		return Vector2i(FACT_ARG_TIER, int(tier) if tier.is_valid_int() and int(tier) >= 0 else -1)
+	return Vector2i(FACT_ARG_NONE, 0)
+
+
+func _warn_unknown_fact(fact: StringName) -> void:
+	if _warned_facts.has(fact):
+		return
+	_warned_facts[fact] = true
+	push_warning("MissionManager: unknown mission fact '%s' reads 0." % fact)
 
 
 ## Product in the selected quick slot. HUD slot ids name positions, not what they
