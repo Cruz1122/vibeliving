@@ -1,8 +1,9 @@
 extends VBoxContainer
 ## Remapping list of Opciones > Controles (user, 7/12): one row per action with its
-## keyboard/mouse binding and its gamepad binding (PlayStation names). Pressing a
-## binding listens for the next key, mouse button, gamepad button or stick/trigger
-## push of that column; Esc cancels (and is not bindable). The view only shows the
+## keyboard/mouse binding and its gamepad binding (names of the controller family in use,
+## Xbox when none is connected). Pressing a binding listens for the next key, mouse
+## button, gamepad button or stick/trigger push of that column; Esc, the pad's ○/B and
+## a click outside the button cancel (and are not bindable that way). The view only shows the
 ## bindings it receives ([method set_bindings]) and emits intents: whoever composes
 ## it applies them to the InputMap and saves them, then sends the bindings again.
 ## Look (7/12 redesign): each action is a glass blade on a straight spine
@@ -14,6 +15,10 @@ signal binding_change_requested(action: StringName, event: InputEvent)
 ## The player asked to bring back the default controls.
 signal reset_requested
 
+## Test hook: a family name that replaces the detected one. Empty uses the connected pad.
+static var forced_pad_family: StringName = &""
+
+const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const JuicyButton = preload("res://game/presentation/menus/scripts/juicy_button.gd")
 const BladeList = preload("res://game/presentation/menus/scripts/blade_list.gd")
@@ -25,14 +30,38 @@ const KEYBOARD: StringName = &"keyboard"
 const PAD: StringName = &"pad"
 ## A stick or trigger counts once pushed this far.
 const AXIS_THRESHOLD: float = 0.6
-const PAD_BUTTONS := {
-	JOY_BUTTON_A: "✕", JOY_BUTTON_B: "○", JOY_BUTTON_X: "□", JOY_BUTTON_Y: "△",
-	JOY_BUTTON_BACK: "Share", JOY_BUTTON_GUIDE: "PS", JOY_BUTTON_START: "Options",
-	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
-	JOY_BUTTON_LEFT_SHOULDER: "L1", JOY_BUTTON_RIGHT_SHOULDER: "R1",
+const XBOX: StringName = &"xbox"
+const PLAYSTATION: StringName = &"playstation"
+const NINTENDO: StringName = &"nintendo"
+## Names of the pad buttons per controller family. Godot numbers them by position (A is
+## the bottom button), so Nintendo's "B" sits where Xbox has "A".
+const PAD_GLYPHS := {
+	XBOX: {
+		JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+		JOY_BUTTON_BACK: "View", JOY_BUTTON_GUIDE: "Xbox", JOY_BUTTON_START: "Menu",
+		JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+		JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+		JOY_BUTTON_MISC1: "Compartir",
+	},
+	PLAYSTATION: {
+		JOY_BUTTON_A: "✕", JOY_BUTTON_B: "○", JOY_BUTTON_X: "□", JOY_BUTTON_Y: "△",
+		JOY_BUTTON_BACK: "Share", JOY_BUTTON_GUIDE: "PS", JOY_BUTTON_START: "Options",
+		JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+		JOY_BUTTON_LEFT_SHOULDER: "L1", JOY_BUTTON_RIGHT_SHOULDER: "R1",
+		JOY_BUTTON_MISC1: "Micrófono", JOY_BUTTON_TOUCHPAD: "Panel táctil",
+	},
+	NINTENDO: {
+		JOY_BUTTON_A: "B", JOY_BUTTON_B: "A", JOY_BUTTON_X: "Y", JOY_BUTTON_Y: "X",
+		JOY_BUTTON_BACK: "−", JOY_BUTTON_GUIDE: "Home", JOY_BUTTON_START: "+",
+		JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+		JOY_BUTTON_LEFT_SHOULDER: "L", JOY_BUTTON_RIGHT_SHOULDER: "R",
+		JOY_BUTTON_MISC1: "Captura",
+	},
+}
+const PAD_TRIGGERS := {XBOX: ["LT", "RT"], PLAYSTATION: ["L2", "R2"], NINTENDO: ["ZL", "ZR"]}
+const DPAD_BUTTONS := {
 	JOY_BUTTON_DPAD_UP: "Cruceta ↑", JOY_BUTTON_DPAD_DOWN: "Cruceta ↓",
 	JOY_BUTTON_DPAD_LEFT: "Cruceta ←", JOY_BUTTON_DPAD_RIGHT: "Cruceta →",
-	JOY_BUTTON_MISC1: "Micrófono", JOY_BUTTON_TOUCHPAD: "Panel táctil",
 }
 const MOUSE_BUTTONS := {
 	MOUSE_BUTTON_LEFT: "Clic izquierdo", MOUSE_BUTTON_RIGHT: "Clic derecho",
@@ -51,6 +80,10 @@ var _grid: Container
 var _header: HBoxContainer
 var _reset: Button
 var _warning: Label
+var _swap: Button
+## Set when a new binding collided with another action: the binding that action can take
+## in exchange (the one the changed action just lost). Cleared when listening starts.
+var _swap_offer: Dictionary = {}
 
 
 func _ready() -> void:
@@ -94,6 +127,15 @@ func _ready() -> void:
 	_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_warning.visible = false
 	add_child(_warning)
+	_swap = JuicyButton.new()
+	_swap.name = "SwapBinding"
+	_swap.custom_minimum_size = Vector2(220, 40)
+	_swap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_swap.add_theme_font_size_override(&"font_size", 16)
+	_swap.neutral = true
+	_swap.visible = false
+	_swap.pressed.connect(_on_swap_pressed)
+	add_child(_swap)
 	var reset: Button = JuicyButton.new()
 	reset.name = "ResetControls"
 	reset.text = "Restablecer controles"
@@ -164,7 +206,9 @@ static func describe(event: InputEvent) -> String:
 		return MOUSE_BUTTONS.get((event as InputEventMouseButton).button_index, "Ratón")
 	if event is InputEventJoypadButton:
 		var index: int = (event as InputEventJoypadButton).button_index
-		return PAD_BUTTONS.get(index, "Botón %d" % index)
+		if DPAD_BUTTONS.has(index):
+			return DPAD_BUTTONS[index]
+		return PAD_GLYPHS[pad_family()].get(index, "Botón %d" % index)
 	if event is InputEventJoypadMotion:
 		var motion: InputEventJoypadMotion = event
 		var positive: bool = motion.axis_value > 0.0
@@ -178,11 +222,31 @@ static func describe(event: InputEvent) -> String:
 			JOY_AXIS_RIGHT_Y:
 				return "Stick der. ↓" if positive else "Stick der. ↑"
 			JOY_AXIS_TRIGGER_LEFT:
-				return "L2"
+				return PAD_TRIGGERS[pad_family()][0]
 			JOY_AXIS_TRIGGER_RIGHT:
-				return "R2"
+				return PAD_TRIGGERS[pad_family()][1]
 		return "Eje %d" % motion.axis
 	return event.as_text()
+
+
+## Controller family of the first connected pad, from its name; Xbox when there is no pad
+## or the name is unknown (the most common layout).
+static func pad_family() -> StringName:
+	if forced_pad_family != &"":
+		return forced_pad_family
+	var pads: Array[int] = Input.get_connected_joypads()
+	return family_of(Input.get_joy_name(pads[0])) if not pads.is_empty() else XBOX
+
+
+static func family_of(joy_name: String) -> StringName:
+	var lowered: String = joy_name.to_lower()
+	for hint: String in ["ps5", "ps4", "ps3", "playstation", "dualsense", "dualshock", "sony"]:
+		if lowered.contains(hint):
+			return PLAYSTATION
+	for hint: String in ["nintendo", "switch", "joy-con", "joycon", "pro controller"]:
+		if lowered.contains(hint):
+			return NINTENDO
+	return XBOX
 
 
 func _rebuild() -> void:
@@ -231,8 +295,9 @@ func _refresh_texts() -> void:
 	_refresh_warning()
 
 
-## Lists repeated keyboard/mouse bindings. The two intentionally context-scoped
-## actions (use_item in the world, rotate_right while furnishing) are not reported.
+## Lists bindings shared by two actions of the table, except the pairs that are never
+## active in the same context (InputBindings.CONTEXT_PAIRS), and offers the swap for the
+## binding that was just changed.
 func _refresh_warning() -> void:
 	if _warning == null:
 		return
@@ -249,18 +314,51 @@ func _refresh_warning() -> void:
 				continue
 			var text: String = describe(event)
 			var key := "%s/%s" % [device, text]
-			if seen.has(key) and not _context_pair(seen[key], action):
+			if seen.has(key) and not InputBindings.are_context_pair(seen[key], action):
 				conflicts.append("%s: %s y %s" % [text, names.get(seen[key], seen[key]), names.get(action, action)])
 			else:
 				seen[key] = action
 	_warning.text = "Teclas repetidas (se permiten en contextos distintos): %s" % ", ".join(PackedStringArray(conflicts))
 	_warning.visible = not conflicts.is_empty()
+	_refresh_swap(names)
 
 
-## Whether two actions may share a key because they never run in the same context.
-func _context_pair(a: StringName, b: StringName) -> bool:
-	var pair := [a, b]
-	return pair.has(&"use_item") and pair.has(&"rotate_right")
+func _refresh_swap(names: Dictionary) -> void:
+	if _swap == null:
+		return
+	var offer: Dictionary = _swap_offer
+	var live: bool = not offer.is_empty() and _warning.visible
+	if live:
+		var other: StringName = offer["other"]
+		var kept: InputEvent = _bindings.get(other, {}).get(offer["device"])
+		var current: InputEvent = _bindings.get(offer["action"], {}).get(offer["device"])
+		live = kept != null and current != null and describe(kept) == describe(current)
+	_swap.visible = live
+	if live:
+		_swap.text = "Intercambiar con %s" % names.get(offer["other"], offer["other"])
+
+
+func _on_swap_pressed() -> void:
+	if _swap_offer.is_empty():
+		return
+	var offer: Dictionary = _swap_offer
+	_swap_offer = {}
+	_swap.visible = false
+	# The other action takes what the changed action lost; the session then re-sends the bindings.
+	binding_change_requested.emit(offer["other"], offer["previous"])
+
+
+## The other action of the table that already uses [param event] in [param device]'s
+## column, or &"" when none does (or it is a context pair of [param action]).
+func _conflicting_action(action: StringName, device: StringName, event: InputEvent) -> StringName:
+	var text: String = describe(event)
+	for other: StringName in _bindings:
+		if other == action or InputBindings.are_context_pair(other, action):
+			continue
+		var bound: InputEvent = _bindings[other].get(device)
+		if bound != null and describe(bound) == text:
+			return other
+	return &""
 
 
 ## Warning text shown under the table (tests).
@@ -288,6 +386,8 @@ func _show_binding(button: Button, text: String, as_cap: bool = true) -> void:
 
 func _start_listen(button: Button, action: StringName, device: StringName) -> void:
 	_cancel_listen()
+	_swap_offer = {}
+	_refresh_warning()
 	_listening = button
 	_listen_action = action
 	_listen_device = device
@@ -304,9 +404,15 @@ func _cancel_listen() -> void:
 func _input(event: InputEvent) -> void:
 	if _listening == null or not is_visible_in_tree():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_ESCAPE:
+	if _is_cancel(event):
 		_cancel_listen()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed \
+			and not _listening.get_global_rect().has_point((event as InputEventMouseButton).position):
+		# A click elsewhere is not a binding: it only stops listening, and still reaches
+		# whatever was clicked (another binding starts listening, for instance).
+		_cancel_listen()
 		return
 	var chosen: InputEvent = _accept(event)
 	if chosen == null:
@@ -316,8 +422,22 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	var action: StringName = _listen_action
+	var device: StringName = _listen_device
+	var previous: InputEvent = _bindings.get(action, {}).get(device)
+	var other: StringName = _conflicting_action(action, device, chosen)
 	_cancel_listen()
+	_swap_offer = {"action": action, "other": other, "device": device, "previous": previous} \
+		if other != &"" and previous != null else {}
 	binding_change_requested.emit(action, chosen)
+
+
+## Esc, or the pad's ○ / B (the button next to the bottom one), stops listening without
+## binding anything.
+func _is_cancel(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		return (event as InputEventKey).physical_keycode == KEY_ESCAPE
+	return event is InputEventJoypadButton and event.pressed \
+		and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
 
 
 ## The event to bind from [param event], or null when it does not fit the column.

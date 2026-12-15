@@ -44,11 +44,11 @@ enum DestructiveAction { NONE, TITLE, QUIT, LOAD_GAME }
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 const CONFIRM_PANEL = preload("res://game/presentation/menus/confirm_panel.tscn")
-## Key hints along the bottom (concept B): keyboard and PlayStation pad.
-const HINTS: Array = [
-	[["Ratón"], "Apuntar"], [["Enter"], "Elegir"], [["Esc"], "Cerrar"],
-	[["Options"], "Cerrar (mando)"],
-]
+## Key hints along the bottom (concept B). The close keys come from the `pause` action of
+## the InputMap, so a remapped key and the pad in use are shown as they are.
+const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
+const HINTS: Array = [[["Ratón"], "Apuntar"], [["Enter"], "Elegir"]]
+const CLOSE_ACTION: StringName = &"pause"
 
 ## UIX-007: the game only saves when the protagonist sleeps. # PROVISIONAL (R5: copy)
 const QUIT_WARNING := "El juego guarda al dormir. Si sales ahora, pierdes el progreso del día actual."
@@ -115,19 +115,42 @@ func _ready() -> void:
 		_play_entrance()
 
 
+## Rebuilds the hint caps; the close keys follow the current `pause` bindings.
+func _fill_key_hints(row: HBoxContainer) -> void:
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	var hints: Array = HINTS.duplicate()
+	var close_keys: Array[String] = []
+	var close_pad: Array[String] = []
+	if InputMap.has_action(CLOSE_ACTION):
+		for event: InputEvent in InputMap.action_get_events(CLOSE_ACTION):
+			if event is InputEventKey and close_keys.is_empty():
+				close_keys.append(ControlsRemap.describe(event))
+			elif event is InputEventJoypadButton and close_pad.is_empty():
+				close_pad.append(ControlsRemap.describe(event))
+	hints.append([close_keys if not close_keys.is_empty() else ["Esc"], "Cerrar"])
+	if not close_pad.is_empty():
+		hints.append([close_pad, "Cerrar (mando)"])
+	for hint: Array in hints:
+		row.add_child(KeyCap.hint(hint[0], hint[1], 22))
+
+
 func _add_key_hints() -> void:
 	var row := HBoxContainer.new()
 	row.name = "KeyHints"
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override(&"separation", 40)
-	for hint: Array in HINTS:
-		row.add_child(KeyCap.hint(hint[0], hint[1], 22))
+	_fill_key_hints(row)
 	add_child(row)
 	row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	row.offset_left = 60
 	row.offset_top = -80
 	row.offset_bottom = -40
-	_main.visibility_changed.connect(func() -> void: row.visible = _main.visible)
+	_main.visibility_changed.connect(func() -> void:
+		row.visible = _main.visible
+		if row.visible:
+			_fill_key_hints(row))
 
 
 ## Shows the main pause buttons (also called when the options screen goes back).
