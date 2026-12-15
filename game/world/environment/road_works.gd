@@ -112,7 +112,7 @@ func _build_mesh() -> ArrayMesh:
 		_append_cone(surface, _on_road(site.x, site.y))
 	for x: float in BARRICADE_XS:
 		_append_barricade(surface, _on_road(x, BARRICADE_Z))
-	_append_sign(surface, _on_road(SIGN_SITE.x, SIGN_SITE.y), "VÍA EN\nCONSTRUCCIÓN", SIGN_BOARD)
+	_append_sign(surface, _on_road(SIGN_SITE.x, SIGN_SITE.y), "VÍA EN CONSTRUCCIÓN\n(ENTREGA: ALGÚN DÍA)", SIGN_BOARD)
 	_append_gravel(surface, Transform3D(Basis.IDENTITY, GRAVEL_SITE))
 	_append_landslide(surface, arm_frame(&"south"))
 	_append_broken_bridge(surface, arm_frame(&"east"))
