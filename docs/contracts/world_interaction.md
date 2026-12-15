@@ -184,6 +184,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | 2026-12-13 | A missing `prompt_text` no longer falls back to the id (warns once per id and hides the prompt); adds `PLAYER_GROUP` and the blocked-door prompt rule. | P-32 T-325 | Pending R3, R4 |
 | 2026-12-14 | Rooms, the kill plane and the hinged-door sweep test `PLAYER_GROUP`; staff-opened doors close again; adds the sweep refusal prompt. | P-16 T-128 | Pending R3 |
 | 2026-12-14 | Pad look sensitivity and curve in `_process`, hold/toggle mode, and the horizontal FOV (`KEEP_WIDTH`, default 90, 1.0 vertical values converted once). | P-38 T-320 | Pending R1 |
+| 2026-12-14 | `physics/common/physics_interpolation` is on; the player chain and `AppRoot` stay on live transforms and the player draws its head between the last two physics ticks (yaw/pitch are never delayed); every teleport resets it. | P-38 T-321 | Pending R1 |
 
 ## Hold interactions
 
@@ -203,3 +204,11 @@ Options keys (`settings.cfg`, read by `game/app/session`): `pad_sensitivity` (de
 1.0 file without the first two reads the defaults; its vertical `fov` is converted once at 16:9
 (marker key `fov_horizontal`). Menu intents: `pad_sensitivity_change_requested`,
 `hold_toggle_change_requested` on the embedded OptionsMenu (Controles and Accesibilidad).
+
+Physics interpolation (T-321): the player sets `physics_interpolation_mode = OFF` on itself and
+smooths only the head position between the last two physics ticks, so mouse and stick look keep
+zero latency. `reset_pose`, `sit_at`, `stand_up`, `lie_on_bed` and `wake_up` reset it, and any move
+made outside a physics tick (a session teleport, the bed tween) is detected and snapped. The
+viewmodel rig follows the smoothed camera. `AppRoot` keeps the rest of the world on live
+transforms; a physics-driven node opts in with `physics_interpolation_mode = ON` and must call
+`reset_physics_interpolation()` after teleporting.

@@ -124,6 +124,13 @@ var _pad_sensitivity: float = DEFAULT_PAD_SENSITIVITY
 ## "Alternar en vez de mantener": run and the interact hold start on one press and end on the next.
 var _hold_toggle := false
 var _run_latched := false
+## Start and end of the last physics tick. The view is drawn between them so a 144 Hz
+## display does not step at the 60 Hz physics rate (T-321). The player chain opts out of
+## the engine interpolation: it would delay the mouse yaw by a tick.
+var _tick_from := Vector3.ZERO
+var _tick_to := Vector3.ZERO
+## Offset currently added to the head's local position by the smoothing.
+var _view_offset := Vector3.ZERO
 var _holding := false
 var _hold_target: WorldInteractable = null
 var _hold_elapsed := 0.0
@@ -138,6 +145,9 @@ var _hold_duration := 0.0
 
 func _ready() -> void:
 	collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_tick_from = global_position
+	_tick_to = global_position
 	add_to_group(WorldInteractable.PLAYER_GROUP)
 	_interaction_ray.add_exception(self)
 	_interaction_ray.collide_with_areas = true
@@ -291,6 +301,7 @@ func reset_pose(spawn: Transform3D) -> void:
 	_exit_anchor = spawn
 	global_transform = spawn
 	reset_physics_interpolation()
+	_snap_view_smoothing()
 	velocity = Vector3.ZERO
 	_step_supported = false
 	_head.position.y = _head_height
@@ -315,6 +326,8 @@ func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, f
 	if is_instance_valid(_seat_swivel):
 		yaw += _seat_swivel.rotation.y
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), seat_pose.origin)
+	reset_physics_interpolation()
+	_snap_view_smoothing()
 	_head.rotation.x = 0.0
 	_clear_focus()
 
@@ -332,6 +345,7 @@ func stand_up() -> void:
 	_body_shape.disabled = false
 	global_transform = _resolve_stand_pose()
 	reset_physics_interpolation()
+	_snap_view_smoothing()
 	velocity = Vector3.ZERO
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
@@ -364,6 +378,7 @@ func lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void:
 	_seated = true
 	_sleeping = true
 	velocity = Vector3.ZERO
+	_snap_view_smoothing()
 	_clear_focus()
 	_body_shape.disabled = true
 	if _lie_tween != null and _lie_tween.is_valid():
@@ -392,6 +407,7 @@ func wake_up() -> void:
 	_body_shape.disabled = false
 	global_transform = _resolve_stand_pose()
 	reset_physics_interpolation()
+	_snap_view_smoothing()
 	velocity = Vector3.ZERO
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
@@ -533,6 +549,7 @@ func _update_fov(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_clear_view_offset()
 	_update_fov(delta)
 	_apply_pad_look(delta)
 	if not is_lying():
@@ -540,6 +557,43 @@ func _process(delta: float) -> void:
 		_head.position.y = lerpf(_head.position.y, target_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
 	if _holding:
 		_advance_hold(delta)
+	_apply_view_smoothing(Engine.get_physics_interpolation_fraction())
+
+
+## Draws the head where the body is between the last two physics ticks. Only the
+## position is delayed: yaw and pitch stay on the live nodes, so look has no extra latency.
+func _apply_view_smoothing(fraction: float) -> void:
+	_clear_view_offset()
+	if _seated or _sleeping:
+		_snap_view_smoothing()
+		return
+	if global_position.distance_squared_to(_tick_to) > 0.00000001:
+		# The body moved outside a physics tick (session teleport, tween): nothing to blend.
+		_tick_from = global_position
+		_tick_to = global_position
+	var smooth := _tick_from.lerp(_tick_to, clampf(fraction, 0.0, 1.0))
+	_view_offset = global_transform.basis.inverse() * (smooth - global_position)
+	_head.position += _view_offset
+
+
+func _clear_view_offset() -> void:
+	if _view_offset != Vector3.ZERO:
+		_head.position -= _view_offset
+		_view_offset = Vector3.ZERO
+
+
+## Forgets the previous tick after a teleport so the next frame starts at the new spot.
+func _snap_view_smoothing() -> void:
+	_clear_view_offset()
+	_tick_from = global_position
+	_tick_to = global_position
+
+
+## Ends the tick record. A stair step is already eased by the step camera, so its height
+## change is not interpolated a second time.
+func _note_step_tick(stepped: bool) -> void:
+	if stepped:
+		_tick_from.y = _tick_to.y
 
 
 ## Inverts (or restores) the vertical look direction without changing the limits.
@@ -605,8 +659,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_clear_view_offset()
+	_tick_from = global_position
 	if _seated:
 		velocity = Vector3.ZERO
+		_tick_to = global_position
 		_update_focus()
 		return
 	var was_supported := _is_supported()
@@ -649,6 +706,8 @@ func _physics_process(delta: float) -> void:
 		stepped_down = travel.y < slope_travel - STEP_CAMERA_MIN_DROP
 	if stepped_up or stepped_down:
 		_head.position.y = clampf(_head.position.y - travel.y, _head_height - STEP_HEIGHT, _head_height + STEP_HEIGHT)
+	_tick_to = global_position
+	_note_step_tick(stepped_up or stepped_down)
 	if not move_input.is_zero_approx() and _is_supported():
 		walked.emit(Vector2(travel.x, travel.z).length())
 	_update_focus()

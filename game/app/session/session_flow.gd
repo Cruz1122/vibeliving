@@ -2987,6 +2987,7 @@ func _stand_near_client() -> void:
 	var beside := visitor.global_position - visitor.global_basis.z * 1.3
 	beside.y = visitor.global_position.y
 	_player.global_position = beside
+	_player.reset_physics_interpolation()
 	_player.velocity = Vector3.ZERO
 	if _world.has_method(&"refresh_interior_culling"):
 		_world.call(&"refresh_interior_culling")
