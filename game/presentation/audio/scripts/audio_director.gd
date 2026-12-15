@@ -75,6 +75,10 @@ var _saw_key: String = ""
 
 
 func _exit_tree() -> void:
+	for tween: Tween in _fades.values():
+		if is_instance_valid(tween):
+			tween.kill()
+	_fades.clear()
 	# Release playbacks before the AudioServer tears down; an active playback can
 	# outlive the scene and the headless validator reports its stream as leaked.
 	for list: Array in _players.values():
@@ -209,18 +213,21 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	var index: int = _next_variant[cue]
 	_next_variant[cue] = (index + 1) % list.size()
 	var player := list[index] as AudioStreamPlayer
-	if world_position is Vector3:
-		var spatial := AudioStreamPlayer3D.new()
-		spatial.stream = player.stream
-		spatial.bus = player.bus
-		spatial.volume_db = player.volume_db
-		spatial.max_distance = 14.0
-		add_child(spatial)
-		spatial.global_position = world_position
-		spatial.finished.connect(spatial.queue_free)
-		spatial.play()
-	else:
-		player.play()
+	# Headless runs have no audio output, and their dummy mixer can retain a
+	# playback object until process shutdown even after its player is freed.
+	if DisplayServer.get_name() != "headless":
+		if world_position is Vector3:
+			var spatial := AudioStreamPlayer3D.new()
+			spatial.stream = player.stream
+			spatial.bus = player.bus
+			spatial.volume_db = player.volume_db
+			spatial.max_distance = 14.0
+			add_child(spatial)
+			spatial.global_position = world_position
+			spatial.finished.connect(spatial.queue_free)
+			spatial.play()
+		else:
+			player.play()
 	_play_counts[cue] += 1
 	_last_cue = cue
 	cue_played.emit(cue)
@@ -518,6 +525,9 @@ func _loop_player(loop_id: StringName) -> AudioStreamPlayer:
 ## scene tree". The state is kept; _enter_tree resumes the loops if it comes back.
 func _play(player: AudioStreamPlayer) -> bool:
 	if not is_instance_valid(player) or not player.is_inside_tree():
+		return false
+	# Keep loop playbacks out of the headless dummy mixer for the same reason as cues.
+	if DisplayServer.get_name() == "headless":
 		return false
 	player.play()
 	return true
