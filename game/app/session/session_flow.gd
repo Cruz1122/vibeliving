@@ -3344,7 +3344,9 @@ func _on_npc_talk_dismissed() -> void:
 ## it always did. The fade and the lowered camera are a detached visual layer,
 ## so a day-14 ending or a test never waits on a cosmetic tween.
 func _begin_sleep(target: Node = null) -> void:
-	if _sleeping or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
+	# The fade is the only cosmetic lock: a second E on the bed while it runs must not
+	# skip another day (A01-011).
+	if _sleeping or _fade_running or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
 		return
 	_sleeping = true
 	_prompt.hide()
@@ -3360,6 +3362,9 @@ func _begin_sleep(target: Node = null) -> void:
 	var sleep_hour := clock.get_hour_float()
 	_advance_office_work()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
+	# clock.sleep() emits no hour_changed, so the night must age the active consumable
+	# here or its bonus and end penalty would dodge the sleep (A09-004).
+	consumables.advance_game_hours(_hours_until_wake(sleep_hour))
 	_report_sleep_objectives(clock.get_day() + 1)
 	clock.sleep()
 	if not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) \
@@ -3387,6 +3392,13 @@ func _begin_sleep(target: Node = null) -> void:
 	if not _fade_running:
 		_fade_running = true
 		await _play_sleep_fade()
+
+
+## Game hours between [param from_hour] and the next wake-up hour; a full day when
+## the player lies down exactly at wake-up.
+func _hours_until_wake(from_hour: float) -> float:
+	var hours := fposmod(float(GameClock.WAKE_HOUR) - from_hour, float(GameClock.HOURS_PER_DAY))
+	return hours if hours > 0.0 else float(GameClock.HOURS_PER_DAY)
 
 
 func _report_sleep_objectives(next_day: int) -> void:
