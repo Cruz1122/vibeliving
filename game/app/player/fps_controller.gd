@@ -319,7 +319,7 @@ func reset_pose(spawn: Transform3D) -> void:
 	_exit_anchor = spawn
 	global_transform = spawn
 	reset_physics_interpolation()
-	_snap_view_smoothing()
+	snap_view_smoothing()
 	velocity = Vector3.ZERO
 	_step_supported = false
 	_head.position.y = _head_height
@@ -345,7 +345,7 @@ func sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, f
 		yaw += _seat_swivel.rotation.y
 	global_transform = Transform3D(Basis(Vector3.UP, yaw), seat_pose.origin)
 	reset_physics_interpolation()
-	_snap_view_smoothing()
+	snap_view_smoothing()
 	_head.rotation.x = 0.0
 	_clear_focus()
 
@@ -363,7 +363,7 @@ func stand_up() -> void:
 	_body_shape.disabled = false
 	global_transform = _resolve_stand_pose()
 	reset_physics_interpolation()
-	_snap_view_smoothing()
+	snap_view_smoothing()
 	velocity = Vector3.ZERO
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
@@ -396,7 +396,7 @@ func lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void:
 	_seated = true
 	_sleeping = true
 	velocity = Vector3.ZERO
-	_snap_view_smoothing()
+	snap_view_smoothing()
 	_clear_focus()
 	_body_shape.disabled = true
 	if _lie_tween != null and _lie_tween.is_valid():
@@ -425,7 +425,7 @@ func wake_up() -> void:
 	_body_shape.disabled = false
 	global_transform = _resolve_stand_pose()
 	reset_physics_interpolation()
-	_snap_view_smoothing()
+	snap_view_smoothing()
 	velocity = Vector3.ZERO
 	_head.position.y = _head_height
 	_head.rotation.x = 0.0
@@ -583,7 +583,7 @@ func _process(delta: float) -> void:
 func _apply_view_smoothing(fraction: float) -> void:
 	_clear_view_offset()
 	if _seated or _sleeping:
-		_snap_view_smoothing()
+		snap_view_smoothing()
 		return
 	if global_position.distance_squared_to(_tick_to) > 0.00000001:
 		# The body moved outside a physics tick (session teleport, tween): nothing to blend.
@@ -600,8 +600,9 @@ func _clear_view_offset() -> void:
 		_view_offset = Vector3.ZERO
 
 
-## Forgets the previous tick after a teleport so the next frame starts at the new spot.
-func _snap_view_smoothing() -> void:
+## Forgets the previous tick and the offset it added to the head, so the next frame starts
+## at the body. Call it before placing the camera by hand (a teleport, a screen close-up).
+func snap_view_smoothing() -> void:
 	_clear_view_offset()
 	_tick_from = global_position
 	_tick_to = global_position
@@ -928,7 +929,10 @@ func _interactable_for(collider: Object) -> WorldInteractable:
 	var id := node.get_instance_id()
 	var count := node.get_child_count()
 	var cached: Array = _collider_cache.get(id, [])
-	if not cached.is_empty() and cached[0] == count and (not cached[2] or is_instance_valid(cached[1])):
+	# A child removed without being freed and replaced keeps the child count, so a found
+	# target must also still hang under this collider.
+	if not cached.is_empty() and cached[0] == count \
+			and (not cached[2] or (is_instance_valid(cached[1]) and (cached[1] as Node).get_parent() == node)):
 		return cached[1]
 	_collider_scans += 1
 	var found := WorldInteractable.find_for_collider(node)
