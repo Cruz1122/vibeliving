@@ -41,7 +41,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m01_first_steps_interact"]
 script = ExtResource("3_task")
 id = &"interact"
-text = "Mira la cama o la puerta de tu casa e interactúa con"
+text = "Mira la puerta de tu casa e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"event:interact"
 target = 1.0
@@ -199,7 +199,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m03_basic_consumerism_open_inventory"]
 script = ExtResource("3_task")
 id = &"open_inventory"
-text = "Abre el inventario con"
+text = "Abre el inventario, donde aparecerá tu Speedmin, con"
 key_actions = Array[StringName]([&"inventory"])
 fact = &"state:view_inventory"
 target = 1.0
@@ -208,8 +208,7 @@ latch = false
 [sub_resource type="Resource" id="task_m03_basic_consumerism_assign"]
 script = ExtResource("3_task")
 id = &"assign"
-text = "Pon el Speedmin en el acceso rápido: arrástralo a una casilla o elígelo y asígnalo con"
-key_actions = Array[StringName]([&"quick_1", &"quick_2", &"quick_3", &"quick_4"])
+text = "Comprueba en el inventario que el Speedmin quedó en el acceso rápido"
 fact = &"state:quick_item:speedmin"
 target = 1.0
 
@@ -234,7 +233,7 @@ script = ExtResource("2_mission")
 id = &"m03_basic_consumerism"
 title = "Consumismo básico"
 model_id = &"speedmin"
-tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_bars"), SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_open_inventory"), SubResource("task_m03_basic_consumerism_assign"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
+tasks = Array[ExtResource("3_task")]([SubResource("task_m03_basic_consumerism_bars"), SubResource("task_m03_basic_consumerism_open_inventory"), SubResource("task_m03_basic_consumerism_focus"), SubResource("task_m03_basic_consumerism_buy"), SubResource("task_m03_basic_consumerism_assign"), SubResource("task_m03_basic_consumerism_select"), SubResource("task_m03_basic_consumerism_consume")])
 
 [sub_resource type="Resource" id="task_m07_home_showroom_meeting_chairs"]
 script = ExtResource("3_task")
@@ -309,21 +308,23 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m06_boss_does_not_love_y
 [sub_resource type="Resource" id="task_m08_dopamine_express_scrolltok"]
 script = ExtResource("3_task")
 id = &"scrolltok"
-text = "Abre ScrollTok en el celular"
+text = "Abre ScrollTok en el celular; abre el celular con"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:app:scrolltok"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_swipe"]
 script = ExtResource("3_task")
 id = &"swipe"
-text = "Desliza un video en ScrollTok"
+text = "Pulsa Empezar a scrollear y desliza un video con la rueda del ratón o las flechas ↑ ↓"
 fact = &"event:scroll_swipe"
 target = 1.0
 
 [sub_resource type="Resource" id="task_m08_dopamine_express_stopify"]
 script = ExtResource("3_task")
 id = &"stopify"
-text = "Abre Stopify en el celular"
+text = "Abre Stopify en el celular; abre el celular con"
+key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:app:stopify"
 target = 1.0
 
@@ -362,7 +363,7 @@ target_anchor = &"door_startup"
 [sub_resource type="Resource" id="task_m09_startup_pretend_computer"]
 script = ExtResource("3_task")
 id = &"computer"
-text = "Compra un computador en la tienda Ntronix, en la calle, con"
+text = "Compra un computador (desde 300 lucas) en la tienda Ntronix, en la calle, con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:available_computer"
 target = 1.0
@@ -372,9 +373,9 @@ model_id = &"laptop_tier2"
 [sub_resource type="Resource" id="task_m09_startup_pretend_station"]
 script = ExtResource("3_task")
 id = &"station"
-text = "En Startup, pon el computador sobre un escritorio y una silla al lado. Inventario y colocar:"
+text = "En Startup, compra en Ntronix un escritorio (120 lucas) y una silla (40) y pon el computador encima. Inventario y colocar:"
 briefing_steps = Array[Dictionary]([
-{"target": &"reticle", "title": "Puesto de trabajo", "body": "Un puesto en Startup es un escritorio con un computador encima y una silla al lado. Saca cada cosa del inventario y colócala en el piso de Startup; el escritorio avisa qué le falta.", "accent": Color(0.72, 0.95, 0.89, 1)}
+{"target": &"reticle", "title": "Puesto de trabajo", "body": "Un puesto en Startup es un escritorio con un computador encima y una silla al lado. Compra el escritorio (120 lucas) y la silla (40) en Ntronix; luego saca cada cosa del inventario y colócala en el piso de Startup. El escritorio avisa qué le falta.", "accent": Color(0.72, 0.95, 0.89, 1)}
 ])
 key_actions = Array[StringName]([&"inventory", &"use_item"])
 fact = &"state:startup_stations"
@@ -403,7 +404,7 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m09_startup_pretend_save
 [sub_resource type="Resource" id="task_m10_people_pretending_seat"]
 script = ExtResource("3_task")
 id = &"seat"
-text = "Dale un puesto a tu empleado: mira un escritorio listo, mantén y elígelo con"
+text = "Asigna un escritorio listo a tu empleado: míralo y elige al empleado manteniendo pulsado:"
 key_actions = Array[StringName]([&"assign"])
 fact = &"state:seated_employees"
 target = 1.0
@@ -490,7 +491,7 @@ tasks = Array[ExtResource("3_task")]([SubResource("task_m10_people_pretending_se
 [sub_resource type="Resource" id="task_m12_better_tools_same_vices_tool_ii"]
 script = ExtResource("3_task")
 id = &"tool_ii"
-text = "Instala OpenVibe (nivel II): mira un computador de la oficina e interactúa con"
+text = "Instala OpenVibe (nivel II, 150 lucas): mira un computador de la oficina e interactúa con"
 key_actions = Array[StringName]([&"interact"])
 fact = &"state:tool_tier_at_least:2"
 target = 1.0
@@ -544,7 +545,7 @@ target = 1.0
 [sub_resource type="Resource" id="task_m13_enterprise_top_floor_coordinator"]
 script = ExtResource("3_task")
 id = &"coordinator"
-text = "Contrata al Coordinador obsesionado con reuniones en Crews → Equipo → Candidatos de hoy; abre el celular con"
+text = "Contrata al Coordinador obsesionado con reuniones en Crews → Equipo → Candidatos de hoy (necesitas un puesto libre); abre el celular con"
 key_actions = Array[StringName]([&"open_phone"])
 fact = &"state:coordinators"
 target = 1.0
