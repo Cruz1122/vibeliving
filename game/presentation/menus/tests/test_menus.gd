@@ -7,15 +7,26 @@ const TITLE_PATH := "res://game/presentation/menus/title_menu.tscn"
 const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
 const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
+## Same shape as credits_entries of an ending script; presentation tests never load content.
+const CREDITS_SAMPLE: Array[Dictionary] = [
+	{"role": "R1 — Líder técnico", "handle": "@sample_one", "area": "Arquitectura y motor"},
+	{"role": "R5 — Diseño", "handle": "@sample_two", "area": "Narrativa y pruebas"},
+]
+const WARNING_PATH := "res://game/presentation/menus/content_warning.tscn"
+const WARNING_PREFERENCES_PATH := "user://test_menus_content_warning.cfg"
 
 var _failures: int = 0
 
 
 func _initialize() -> void:
 	await _test_title()
+	await _test_title_credits()
+	await _test_content_warning()
 	await _test_options()
 	await _test_pause()
 	await _test_hidden_pause_keeps_title_focus()
+	await _test_acknowledged_warning_keeps_title_focus()
+	await _test_credits_scroll_with_keyboard()
 	await _test_playground()
 	if _failures == 0:
 		print("test_menus: all checks passed")
@@ -96,6 +107,95 @@ func _test_title() -> void:
 	await create_timer(0.45).timeout
 	_check(exits[0] == 2 and is_equal_approx(title.get_node("Center").scale.x, 1.0), "with reduce motion the exit is a short fade without zoom")
 	title.free()
+
+
+## T-544 (AST-033): the title lists the contributors of the ending script and the third-party
+## attributions without leaving the title or starting a game.
+func _test_title_credits() -> void:
+	var entries: Array = CREDITS_SAMPLE
+	var title: Control = _spawn(TITLE_PATH)
+	await process_frame
+	var leaves: Array[int] = [0]
+	var asked: Array[int] = [0]
+	title.start_requested.connect(func() -> void: leaves[0] += 1)
+	title.new_game_requested.connect(func() -> void: leaves[0] += 1)
+	title.continue_requested.connect(func() -> void: leaves[0] += 1)
+	title.credits_requested.connect(func() -> void: asked[0] += 1)
+	title.set_save_status(&"NO_SAVE")
+	title.set_credits(entries)
+	await process_frame
+
+	var button: Button = title.get_node("%CreditsButton")
+	_check(button.visible and button.text == "Créditos", "the title menu offers a Créditos entry")
+	var credits: Control = title.get_node("%Credits")
+	_check(not credits.visible and not title.is_credits_open(), "the credits start closed")
+	button.pressed.emit()
+	await process_frame
+	_check(asked[0] == 1 and title.is_credits_open() and not title.is_exiting(), "Créditos emits credits_requested and opens the panel without leaving the title")
+	_check(leaves[0] == 0, "opening the credits starts, loads or replaces nothing")
+	_check(credits.get_entry_count() == entries.size() and entries.size() > 0, "the panel lists every contributor it was given")
+	var texts: PackedStringArray = []
+	for label: Label in credits.find_children("*", "Label", true, false):
+		texts.append(label.text)
+	var shown := "\n".join(texts)
+	for entry: Dictionary in entries:
+		_check(shown.contains(str(entry["handle"])) and shown.contains(str(entry["role"])), "the credits show %s" % entry["handle"])
+	_check(credits.get_attribution_count() > 0 and shown.contains("Godot Engine"), "the credits list the third-party attributions")
+	_check(credits.get_node("%Scroll").get_child(0) == credits.get_node("%List"), "the list scrolls inside the panel")
+
+	credits.get_node("%BackButton").pressed.emit()
+	await process_frame
+	_check(not title.is_credits_open() and title.get_node("%CreditsButton").has_focus(), "Volver closes the credits and returns to the entry")
+	button.pressed.emit()
+	await process_frame
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_credits_open(), "ui_cancel closes the credits")
+	_check(leaves[0] == 0 and asked[0] == 2, "closing the credits leaves the title untouched")
+	title.free()
+	await process_frame
+
+
+## T-532 (REL-006): the first launch shows a skippable card; once acknowledged (a preferences
+## flag, absent in v1.0 settings) it never shows again.
+func _test_content_warning() -> void:
+	DirAccess.remove_absolute(WARNING_PREFERENCES_PATH)
+	var first_launch := PlayerPreferences.new(WARNING_PREFERENCES_PATH)
+	_check(first_launch.read(&"content_warning_acknowledged") == false, "a fresh or v1.0 settings file has not acknowledged the warning")
+	var card: Control = _spawn(WARNING_PATH)
+	card.set_acknowledged(first_launch.read(&"content_warning_acknowledged"))
+	await process_frame
+	await process_frame
+	var answers: Array[int] = [0]
+	card.acknowledged.connect(func() -> void: answers[0] += 1)
+	_check(card.visible and card.is_pending(), "the first launch shows the content warning")
+	var text: String = card.get_node("%Message").text.to_lower()
+	_check(text.contains("vapeo") and text.contains("sátira") and text.contains("ficticio"), "the card names the fictional vaping and the satire")
+	_check(card.get_node("%AcceptButton").has_focus(), "the card selects its button for the keyboard")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(answers[0] == 1 and not card.visible and not card.is_pending(), "Enter skips the card and emits acknowledged once")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(answers[0] == 1, "a second Enter does nothing")
+	first_launch.write(&"content_warning_acknowledged", true)
+	card.free()
+
+	var second_launch := PlayerPreferences.new(WARNING_PREFERENCES_PATH)
+	_check(second_launch.read(&"content_warning_acknowledged") == true, "the acknowledgement is stored in the preferences")
+	var again: Control = _spawn(WARNING_PATH)
+	again.set_acknowledged(second_launch.read(&"content_warning_acknowledged"))
+	await process_frame
+	_check(not again.visible and not again.is_pending(), "the acknowledged flag hides the card on the second launch")
+	again.free()
+
+	var other: Control = _spawn(WARNING_PATH)
+	await process_frame
+	other.get_node("%AcceptButton").pressed.emit()
+	_check(not other.visible, "the button skips the card")
+	other.free()
+	DirAccess.remove_absolute(WARNING_PREFERENCES_PATH)
+	await process_frame
 
 
 func _test_options() -> void:
@@ -243,6 +343,66 @@ func _test_hidden_pause_keeps_title_focus() -> void:
 	_check(pause.get_node("%ResumeButton").has_focus(), "showing the pause later still selects Reanudar")
 	pause.free()
 	title.free()
+	await process_frame
+
+
+## Regression (integrated game): R1 mounts the card and hides it in the same frame for a player
+## who already acknowledged it. The deferred focus grab must not land on the hidden Entendido,
+## so the first Enter on the title starts the game instead of only refocusing.
+func _test_acknowledged_warning_keeps_title_focus() -> void:
+	var title: Control = _spawn(TITLE_PATH)
+	var card: Control = _spawn(WARNING_PATH)
+	card.set_acknowledged(true)
+	var starts: Array[int] = [0]
+	title.start_requested.connect(func() -> void: starts[0] += 1)
+	await process_frame
+	await process_frame
+	var focused: Control = root.gui_get_focus_owner()
+	_check(not card.get_node("%AcceptButton").has_focus(), "the hidden Entendido does not hold the focus")
+	_check(focused != null and title.is_ancestor_of(focused), "an acknowledged card hidden in the same frame leaves the focus on the title")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	root.push_input(enter)
+	await process_frame
+	_check(starts[0] == 1, "the first Enter on the title starts the game after an acknowledged card")
+	card.free()
+	title.free()
+	await process_frame
+
+
+## Regression: Volver is the only focusable control of the credits, so ui_down / ui_up and the
+## page keys must scroll the list or the licence attributions below the fold are unreachable.
+func _test_credits_scroll_with_keyboard() -> void:
+	var entries: Array[Dictionary] = []
+	for index in 24:
+		entries.append({"role": "Rol %d" % index, "handle": "@sample_%d" % index, "area": "Área de prueba %d" % index})
+	var credits: Control = _spawn("res://game/presentation/menus/credits_panel.tscn")
+	credits.set_entries(entries)
+	credits.open()
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = credits.get_node("%Scroll")
+	_check(scroll.get_v_scroll_bar().max_value > scroll.size.y, "the sample list is taller than the panel")
+	_check(scroll.scroll_vertical == 0, "the credits start at the top")
+	_push_action(&"ui_down")
+	await process_frame
+	var after_down := scroll.scroll_vertical
+	_check(after_down > 0, "ui_down scrolls the credits (%d)" % after_down)
+	_push_action(&"ui_page_down")
+	await process_frame
+	_check(scroll.scroll_vertical > after_down, "ui_page_down scrolls further (%d)" % scroll.scroll_vertical)
+	var after_page := scroll.scroll_vertical
+	_push_action(&"ui_up")
+	await process_frame
+	_check(scroll.scroll_vertical < after_page, "ui_up scrolls back (%d)" % scroll.scroll_vertical)
+	var hidden_scroll := scroll.scroll_vertical
+	credits.close()
+	_push_action(&"ui_down")
+	await process_frame
+	_check(scroll.scroll_vertical == hidden_scroll, "a closed credits panel ignores ui_down")
+	credits.free()
 	await process_frame
 
 

@@ -37,6 +37,7 @@ const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 
 const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
 const OBJECTIVE_MARKER := preload("res://game/presentation/missions/scripts/objective_marker.gd")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
+const CONTENT_WARNING := preload("res://game/presentation/menus/content_warning.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
 const SHOP_TUTORIAL_MISSION: StringName = &"m03_basic_consumerism"
@@ -149,6 +150,10 @@ var preview_all_shop_items := false
 var skip_intro_after_creation := false
 ## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
 static var debug_tools_gate := Callable()
+## Test seam: overrides [method content_warning_disabled] for the next flow.
+static var content_warning_gate := Callable()
+## Test seam: where the next flow reads and writes its settings.
+static var preferences_path := PlayerPreferences.DEFAULT_PATH
 ## Pause > Cargar partida (A01-004): the save the next flow continues from after
 ## the scene reloads. One-shot: that flow clears it in _ready().
 static var _continue_after_reload := ""
@@ -196,7 +201,7 @@ var _view := View.TITLE
 var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
-var _preferences := PlayerPreferences.new()
+var _preferences := PlayerPreferences.new(preferences_path)
 var _cached_shadow_lights: Array[DirectionalLight3D] = []
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
@@ -219,6 +224,7 @@ var _last_meeting_context: StringName = &""
 var _last_meeting_result: StringName = &""
 var _watching_employee := false
 var _title: Control
+var _content_warning: Control
 var _loading: CanvasLayer
 var _phone: Control
 var _shop: Control
@@ -482,6 +488,7 @@ func _ready() -> void:
 	_title.continue_requested.connect(_prepare_continue)
 	_title.exit_transition_finished.connect(_begin_play)
 	_title.quit_requested.connect(_quit_game)
+	_title.set_credits(ENDING_SCRIPT.credits_entries)
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
 
@@ -627,8 +634,54 @@ func _ready() -> void:
 	_fade.hide()
 	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
+	_show_content_warning_once(not continue_after_reload.is_empty())
 	if not continue_after_reload.is_empty():
 		_continue_from_reload.call_deferred()
+
+
+## REL-006: the card stands in for the title until the player skips it, once per install.
+## A reload that continues a run (debug) and automated runs never show it.
+func _show_content_warning_once(continuing_run: bool) -> void:
+	_content_warning = _mount(CONTENT_WARNING)
+	var seen: bool = _preferences.read(&"content_warning_acknowledged") or continuing_run \
+			or _content_warning_disabled()
+	_content_warning.set_acknowledged(seen)
+	_content_warning.acknowledged.connect(_on_content_warning_acknowledged)
+	if _content_warning.is_pending():
+		_title.hide()
+
+
+func _content_warning_disabled() -> bool:
+	if content_warning_gate.is_valid():
+		return content_warning_gate.call()
+	return content_warning_disabled()
+
+
+## Automated runs have nobody to read the card, and it would consume their first input:
+## the headless display server, a script-owned run (tests, benchmarks, captures) and an
+## explicit `--skip-content-warning` never show it. Nothing is written to the settings.
+static func content_warning_disabled(args: PackedStringArray = PackedStringArray(), driver_name: String = "") -> bool:
+	var effective := args if not args.is_empty() else OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	if effective.has("--skip-content-warning") or startup_display_is_script_owned(effective):
+		return true
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	return driver == "headless"
+
+
+func _on_content_warning_acknowledged() -> void:
+	_persist_content_warning_acknowledged()
+	if _view == View.TITLE:
+		_title.reset_title()
+
+
+## Stores the acknowledgement. A failed write only repeats the card next launch, so it is a
+## warning rather than an error; the flag stays set for this session.
+func _persist_content_warning_acknowledged() -> bool:
+	_preferences.set_value(&"content_warning_acknowledged", true)
+	if _preferences.flush():
+		return true
+	push_warning("SessionFlow: could not store the content warning acknowledgement; the card will show again next launch.")
+	return false
 
 
 func get_debug_console() -> DebugConsole:
@@ -1965,6 +2018,9 @@ func _set_view(view: View) -> void:
 				_tv_surface.material_override = _tv_idle_material
 			_tv_idle_material = null
 	_title.visible = view == View.TITLE
+	# Outside the title the card must not stay on screen or consume input (Esc, Enter).
+	if view != View.TITLE and is_instance_valid(_content_warning):
+		_content_warning.hide()
 	_pause.visible = view == View.PAUSE
 	_phone.visible = view == View.PHONE
 	_computer.visible = view == View.COMPUTER
@@ -4444,8 +4500,7 @@ func _update_office_schedule() -> void:
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
 					computer.set_meta(&"employee_display", display)
-				var tool := OfficeBilling.TOOLS[_effective_tool(employee.station_id)]
-				display.show_work(tool.display_name, _project_title(employee.project_id), _project_progress(employee.project_id))
+				display.show_work(_effective_tool(employee.station_id), _project_progress(employee.project_id))
 			elif is_instance_valid(display):
 				display.hide()
 		if actor.is_showing_phone() and _within_startle_reach(actor):

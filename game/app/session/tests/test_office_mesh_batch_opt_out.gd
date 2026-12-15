@@ -65,7 +65,7 @@ func _run() -> void:
 	_check(placed.find_child("Teclado*", true, false) != null,
 		"a keyboard opted out at mount survives a batch that runs before the worker sits")
 	var late_display := OfficeLaptopDisplay.attach(placed)
-	_check(late_display.get("_label") != null, "a display attached after the batch still finds its screen")
+	_check(late_display.get_screen() != null, "a display attached after the batch still finds its screen")
 	placed.free()
 	if _failures.is_empty():
 		print("[test_office_mesh_batch_opt_out] PASS: office display and keyboard survive batching.")
