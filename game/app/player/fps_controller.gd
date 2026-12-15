@@ -49,6 +49,11 @@ const MAX_FOV: float = 179.0
 const RUN_FOV_MULTIPLIER: float = 1.10
 const RUN_FOV_RESPONSE: float = 9.0
 const FOV_SNAP_EPSILON: float = 0.0005
+## A jump pressed this long after leaving the floor, or before landing, still counts.
+const COYOTE_SECONDS: float = 0.1
+const JUMP_BUFFER_SECONDS: float = 0.1
+## Horizontal speed change per second in the air (m/s^2): a jump bends, it does not turn.
+const AIR_ACCELERATION: float = 12.0
 const STEP_HEIGHT := 0.30
 const STEP_EDGE_INSET := 0.02
 const STEP_CAMERA_MIN_DROP := 0.06
@@ -76,7 +81,8 @@ const FORWARD_RAY_DIRECTION: Vector3 = Vector3.FORWARD
 ## PROVISIONAL horizontal walking speed (m/s).
 @export var move_speed: float = DEFAULT_MOVE_SPEED
 @export var run_speed: float = 7.0
-@export var jump_speed: float = 2.7
+## PROVISIONAL vertical jump impulse (m/s): with 9.8 m/s^2 gravity the apex is about 0.7 m.
+@export var jump_speed: float = 3.7
 ## PROVISIONAL mouse look sensitivity (rad/px).
 @export var mouse_sensitivity: float = DEFAULT_MOUSE_SENSITIVITY
 ## PROVISIONAL look speed for the secondary look_* key actions (rad/s).
@@ -131,6 +137,10 @@ var _tick_from := Vector3.ZERO
 var _tick_to := Vector3.ZERO
 ## Offset currently added to the head's local position by the smoothing.
 var _view_offset := Vector3.ZERO
+var _coyote_left := 0.0
+var _jump_buffer_left := 0.0
+## Horizontal speed chosen on the last supported tick; the air keeps it (walk or run).
+var _air_speed: float = DEFAULT_MOVE_SPEED
 var _holding := false
 var _hold_target: WorldInteractable = null
 var _hold_elapsed := 0.0
@@ -664,12 +674,15 @@ func _physics_process(delta: float) -> void:
 	if _seated:
 		velocity = Vector3.ZERO
 		_tick_to = global_position
+		_coyote_left = 0.0
+		_jump_buffer_left = 0.0
 		_update_focus()
 		return
 	var was_supported := _is_supported()
 	if not was_supported:
 		velocity += get_gravity() * delta
 	var move_input := Vector2.ZERO
+	var jump_pressed := false
 	if input_enabled:
 		move_input = Input.get_vector(
 			ACTION_MOVE_LEFT,
@@ -677,16 +690,26 @@ func _physics_process(delta: float) -> void:
 			ACTION_MOVE_FORWARD,
 			ACTION_MOVE_BACKWARD
 		)
-		if was_supported and Input.is_action_just_pressed(&"jump"):
-			velocity.y = jump_speed
-			jumped.emit()
+		jump_pressed = Input.is_action_just_pressed(&"jump")
+	var jumping := _consume_jump(delta, was_supported, jump_pressed)
+	if jumping:
+		velocity.y = jump_speed
+		jumped.emit()
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
 	var speed := run_speed if _wants_to_run() else move_speed
 	if _run_latched and move_input.is_zero_approx():
 		# A toggled run ends when the player stops, as letting go of the key would.
 		_run_latched = false
-	velocity.x = direction.x * speed
-	velocity.z = direction.z * speed
+	if was_supported:
+		_air_speed = speed
+	if was_supported and not jumping:
+		velocity.x = direction.x * speed
+		velocity.z = direction.z * speed
+	else:
+		var air := Vector2(velocity.x, velocity.z).move_toward(
+			Vector2(direction.x, direction.z) * _air_speed, AIR_ACCELERATION * delta)
+		velocity.x = air.x
+		velocity.z = air.y
 	var start := global_position
 	var grounded := was_supported and velocity.y <= 0.0
 	if grounded and not move_input.is_zero_approx():
@@ -711,6 +734,19 @@ func _physics_process(delta: float) -> void:
 	if not move_input.is_zero_approx() and _is_supported():
 		walked.emit(Vector2(travel.x, travel.z).length())
 	_update_focus()
+
+
+## Coyote time and jump buffer. [param supported] is whether the player stands on something
+## this tick; returns true on the tick a jump starts. A jump spends both timers, so it cannot
+## be repeated in the air.
+func _consume_jump(delta: float, supported: bool, pressed: bool) -> bool:
+	_jump_buffer_left = JUMP_BUFFER_SECONDS if pressed else maxf(_jump_buffer_left - delta, 0.0)
+	_coyote_left = COYOTE_SECONDS if supported else maxf(_coyote_left - delta, 0.0)
+	if _jump_buffer_left <= 0.0 or _coyote_left <= 0.0:
+		return false
+	_jump_buffer_left = 0.0
+	_coyote_left = 0.0
+	return true
 
 
 func _is_supported() -> bool:
@@ -948,6 +984,7 @@ func _apply_input_enabled() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
 		_run_latched = false
+		_jump_buffer_left = 0.0
 		_clear_focus()
 		velocity.x = ZERO_AXIS_SPEED
 		velocity.z = ZERO_AXIS_SPEED

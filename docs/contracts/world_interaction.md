@@ -58,7 +58,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 |---|---|---|---|---|
 | `move_forward`, `move_backward`, `move_left`, `move_right` | `InputEventAction` | R1 (`project.godot`) | **Required** | Horizontal movement plane input relative to controller yaw. |
 | `run` | `InputEventAction` | R1 (`project.godot`) | Optional | Sprints at `run_speed` while grounded and not moving backward. With `set_hold_toggle(true)` one press starts the sprint and the next (or stopping) ends it. |
-| `jump` | `InputEventAction` | R1 (`project.godot`) | Optional | Starts a jump from the ground at `jump_speed` and emits `jumped`. |
+| `jump` | `InputEventAction` | R1 (`project.godot`) | Optional | Starts a jump from the ground at `jump_speed` and emits `jumped`. A press up to `0.1` s after leaving the floor (coyote time) or `0.1` s before landing (jump buffer) still jumps; one jump spends both. In the air the run or walk speed chosen at takeoff is kept and horizontal velocity changes at most `12` m/s² (`AIR_ACCELERATION`). |
 | `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. The stick/keys turn in `_process` (frame delta) at `key_look_speed * pad sensitivity * strength^2` rad/s, so a full tilt keeps `key_look_speed`. |
 | `interact` | `InputEventAction` | R1 (`project.godot`) | **Required** | Triggers `request_interaction(self)` on the currently focused `WorldInteractable`, or starts a hold interaction when the target defines `hold_seconds > 0`. |
 | `use_item` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Uses or activates the currently equipped quick-slot item in `game/app/session/`. |
@@ -70,7 +70,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 |---|---|---|---|---|---|
 | `move_speed` | `float` (`@export`) | R1 / R5 | Optional | `4.5` (m/s) | Provisional horizontal walking speed until R5 specifies movement feel. |
 | `run_speed` | `float` (`@export`) | R1 / R5 | Optional | `7.0` (m/s) | Provisional sprint speed while `run` is held. |
-| `jump_speed` | `float` (`@export`) | R1 / R5 | Optional | `2.7` (m/s) | Provisional vertical jump impulse. |
+| `jump_speed` | `float` (`@export`) | R1 / R5 | Optional | `3.7` (m/s) | Provisional vertical jump impulse; about a 0.7 m apex at 9.8 m/s² gravity (was `2.7`, a 0.37 m hop). |
 | `mouse_sensitivity` | `float` (`@export`) | R1 / R5 | Optional | `0.001` (rad/px) | Provisional mouse look sensitivity (`DEFAULT_MOUSE_SENSITIVITY`). |
 | `key_look_speed` | `float` (`@export`) | R1 / R5 | Optional | `2.0` (rad/s) | Provisional look speed for secondary `look_*` key actions. |
 | `max_pitch_degrees` | `float` (`@export`) | R1 / R5 | Optional | `85.0` (deg) | Pitch clamp above/below the horizon. |
@@ -185,6 +185,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | 2026-12-14 | Rooms, the kill plane and the hinged-door sweep test `PLAYER_GROUP`; staff-opened doors close again; adds the sweep refusal prompt. | P-16 T-128 | Pending R3 |
 | 2026-12-14 | Pad look sensitivity and curve in `_process`, hold/toggle mode, and the horizontal FOV (`KEEP_WIDTH`, default 90, 1.0 vertical values converted once). | P-38 T-320 | Pending R1 |
 | 2026-12-14 | `physics/common/physics_interpolation` is on; the player chain and `AppRoot` stay on live transforms and the player draws its head between the last two physics ticks (yaw/pitch are never delayed); every teleport resets it. | P-38 T-321 | Pending R1 |
+| 2026-12-14 | Jump feel: `jump_speed` `3.7`, 0.1 s coyote time and jump buffer, takeoff speed kept in the air with reduced air control. | P-38 T-423 | Pending R1, R5 |
 
 ## Hold interactions
 

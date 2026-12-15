@@ -76,7 +76,7 @@ func _test_documented_defaults() -> void:
 	_check(is_equal_approx(player.mouse_sensitivity, 0.001), "default mouse_sensitivity matches contract (0.001)")
 	_check(is_equal_approx(player.move_speed, 4.5), "default move_speed matches contract (4.5)")
 	_check(is_equal_approx(player.run_speed, 7.0), "default run_speed matches contract (7.0)")
-	_check(is_equal_approx(player.jump_speed, 2.7), "default jump_speed matches contract (2.7)")
+	_check(is_equal_approx(player.jump_speed, 3.7), "default jump_speed matches contract (3.7)")
 	_check(is_equal_approx(player.interaction_distance, 2.5), "default interaction_distance matches contract (2.5)")
 	env["stage"].free()
 	await physics_frame
