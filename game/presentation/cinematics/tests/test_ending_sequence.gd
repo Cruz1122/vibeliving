@@ -368,8 +368,9 @@ func _test_durations_fit_script() -> void:
 	var script := _stub_dict()
 	seq.play_ending(script)
 	var total: float = seq.get_total_duration()
-	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5,
-		"the total duration matches estimated_duration_seconds (%.1f s)" % total)
+	# T-331: the reading floor (max(3 s, characters / 14) per beat) may stretch a long line, never shorten the whole.
+	_check(total >= float(script["estimated_duration_seconds"]) - 0.5 and total < float(script["estimated_duration_seconds"]) * 1.35,
+		"the total duration matches estimated_duration_seconds, plus the reading floor of its long lines (%.1f s)" % total)
 	seq.free()
 	seq = _new_sequence()
 	seq.fit_to_script_duration = false

@@ -86,6 +86,23 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B1 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B2 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-202 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR. The expected gain is about 2 to 2.7 ms p50 on the GTX 1650; capture three interleaved runs per scenario after the host is cleared for benchmarking. Redraw counts are covered by `test_hud_quick_shapes.gd` and `test_hud_bars.gd` (no draws over 30 idle frames).
+
+| Scenario | Before p50 | After p50 | Before p95 | After p95 | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-203 status
+
+Not implemented in this lane: its acceptance (at most 2.0 ms p50 for `tools/perf_ab.gd hide:Hud` on B1) needs the T-200 benchmark and a screenshot comparison, both blocked by the host thermal limit, and the shared bar material needs a per-row sampler for the dopamine gradient that instance uniforms cannot carry.
+
+### T-211 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR. Capture the B1 frame time during the intro story and the ending (main 3D view off versus on) after the host is cleared for benchmarking. The disabled main 3D view and the stage update modes are covered by `tests/integration/test_cinematic_world_render.gd`.
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.

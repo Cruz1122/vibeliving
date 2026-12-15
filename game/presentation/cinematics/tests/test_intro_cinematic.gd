@@ -460,14 +460,16 @@ func _test_input_is_consumed() -> void:
 	root.push_input(_key(KEY_W))
 	root.push_input(_key(KEY_ESCAPE))
 	_check(world.keys == 0, "movement and pause keys do not reach the world while the intro plays")
+	# Esc advances like Enter since T-331 (A13-010): count from where it left the story.
+	var before: int = intro.get_beat_index()
 	root.push_input(_key(KEY_ENTER))
-	_check(intro.get_beat_index() == 1, "Enter advances one subtitle")
+	_check(intro.get_beat_index() == before + 1, "Enter advances one subtitle")
 	root.push_input(_key(KEY_SPACE))
-	_check(intro.get_beat_index() == 2, "Space advances one subtitle")
+	_check(intro.get_beat_index() == before + 2, "Space advances one subtitle")
 	var echo := _key(KEY_ENTER)
 	echo.echo = true
 	root.push_input(echo)
-	_check(intro.get_beat_index() == 2, "a held key (echo) does not advance")
+	_check(intro.get_beat_index() == before + 2, "a held key (echo) does not advance")
 	intro.final_fade_seconds = 0.0
 	while intro.is_playing():
 		intro.skip_beat()
@@ -618,7 +620,8 @@ func _test_durations_fit_script() -> void:
 	var script := _stub_dict()
 	intro.play_cinematic(script)
 	var total: float = intro.get_total_duration()
-	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5, "the intro lasts estimated_duration_seconds (%.1f s)" % total)
+	# T-331: the reading floor (max(3 s, characters / 14) per subtitle) may stretch a line, never shorten the whole.
+	_check(total >= float(script["estimated_duration_seconds"]) - 0.5 and total < float(script["estimated_duration_seconds"]) * 1.35, "the intro lasts estimated_duration_seconds, plus the reading floor of its long lines (%.1f s)" % total)
 	_check(total < 90.0, "the intro is short: under 90 s")
 	intro.free()
 

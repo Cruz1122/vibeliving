@@ -57,7 +57,8 @@ func _run() -> void:
 		root.push_input(_key(KEY_ENTER, true))
 		await create_timer(0.15).timeout
 		root.push_input(_key(KEY_ENTER, false))
-		_check(not tale.is_playing(), "tale: holding the key skips it")
+		# The flow frees the finished cinematic, so a freed one also means it ended.
+		_check(not is_instance_valid(tale) or not tale.is_playing(), "tale: holding the key skips it")
 		await process_frame
 		_check(not root.disable_3d, "tale: skipping it restores the main 3D view")
 
