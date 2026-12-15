@@ -16,6 +16,7 @@ const FLAG := "--startup-trace"
 
 static var enabled := false
 static var _booted := false
+static var _finished := false
 static var _start_usec := 0
 static var _sections: Array[Dictionary] = []
 
@@ -25,8 +26,13 @@ static var _sections: Array[Dictionary] = []
 static func boot(args: PackedStringArray = PackedStringArray()) -> void:
 	if _booted:
 		return
-	_booted = true
 	var effective := args if not args.is_empty() else _process_args()
+	_arm(effective)
+
+
+static func _arm(effective: PackedStringArray) -> void:
+	_booted = true
+	_finished = false
 	enabled = effective.has(FLAG)
 	_start_usec = Time.get_ticks_usec()
 	_sections.clear()
@@ -36,7 +42,7 @@ static func boot(args: PackedStringArray = PackedStringArray()) -> void:
 ## code never calls this.
 static func reset(args: PackedStringArray) -> void:
 	_booted = false
-	boot(args)
+	_arm(args)
 
 
 ## A start timestamp, or -1 when the trace is off (so section() stays a no-op).
@@ -46,7 +52,7 @@ static func mark() -> int:
 
 ## Records [param name] with the elapsed time since [param start_usec].
 static func section(name: String, start_usec: int) -> void:
-	if enabled and start_usec >= 0:
+	if enabled and not _finished and start_usec >= 0:
 		_sections.append({"name": name, "elapsed_usec": Time.get_ticks_usec() - start_usec})
 
 
@@ -54,7 +60,7 @@ static func section(name: String, start_usec: int) -> void:
 ## creating it on first use. For costs spread over several call sites (the
 ## avatar dressing of clerks and pedestrians), so the name still appears once.
 static func accumulate(name: String, start_usec: int) -> void:
-	if not enabled or start_usec < 0:
+	if not enabled or _finished or start_usec < 0:
 		return
 	var elapsed := Time.get_ticks_usec() - start_usec
 	for entry: Dictionary in _sections:
@@ -65,10 +71,11 @@ static func accumulate(name: String, start_usec: int) -> void:
 
 
 ## Records the boot-to-first-frame total as `first_frame` and prints the table.
-## Call once, deferred, after the first frame.
+## Prints once per boot.
 static func finish() -> void:
-	if not enabled:
+	if not enabled or _finished:
 		return
+	_finished = true
 	_sections.append({"name": "first_frame", "elapsed_usec": Time.get_ticks_usec() - _start_usec})
 	for entry: Dictionary in _sections:
 		print("[startup-trace] %-16s %7.1f ms" % [entry["name"], float(entry["elapsed_usec"]) / 1000.0])

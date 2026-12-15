@@ -50,6 +50,17 @@ func _run() -> void:
 	StartupTrace.section("never", Time.get_ticks_usec())
 	_check(StartupTrace.sections().size() == before, "without the flag section() records nothing")
 
+	# A second session start (Continue after the title) finishes the trace again:
+	# the table prints once, so the second finish() changes nothing.
+	StartupTrace.reset(PackedStringArray([StartupTrace.FLAG]))
+	StartupTrace.section("one", StartupTrace.mark())
+	StartupTrace.finish()
+	var finished := StartupTrace.sections().size()
+	StartupTrace.finish()
+	StartupTrace.section("late", StartupTrace.mark())
+	_check(StartupTrace.sections().size() == finished and StartupTrace.has_once("first_frame"),
+		"finish() is idempotent: a second call adds no first_frame and prints no second table")
+
 	app.free()
 	await process_frame
 	if _failures == 0:
