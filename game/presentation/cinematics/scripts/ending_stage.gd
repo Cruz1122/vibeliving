@@ -493,7 +493,9 @@ func _place_camera(d: Dictionary, p: float) -> void:
 	var look: Vector3 = (s["look_from"] as Vector3).lerp(s["look_to"], k)
 	if not reduce_motion:
 		pos += Vector3(sin(_t * 0.7) * 0.04, sin(_t * 1.1) * 0.025, cos(_t * 0.5) * 0.02) * handheld_amount
-	_camera.fov = float(s.get("fov", 50.0))
+	var fov := float(s.get("fov", 50.0))
+	if not is_equal_approx(_camera.fov, fov):  # a shot's lens does not change while it plays
+		_camera.fov = fov
 	_camera.position = pos
 	_camera.look_at(look, Vector3.UP)
 
@@ -1882,6 +1884,11 @@ func _pose_clip(a: Dictionary, t: float) -> void:
 	player.seek(at, true)
 
 
+## Arm bone names per side, built once: _limb runs for every actor on every frame.
+const UPPER_ARM := {"L": "upper_arm.L", "R": "upper_arm.R"}
+const FOREARM := {"L": "forearm.L", "R": "forearm.R"}
+
+
 ## Rotates bone `bone` by `deg` degrees around `axis` given in the character's
 ## space (x = its left, y = up, z = where it looks), on top of the clip.
 func _turn(a: Dictionary, bone: String, axis: Vector3, deg: float) -> void:
@@ -1899,10 +1906,10 @@ func _turn(a: Dictionary, bone: String, axis: Vector3, deg: float) -> void:
 ## side, `bend` folds the elbow, `inward` turns the forearm across the body.
 func _limb(a: Dictionary, side: String, lift: float, spread: float, bend: float, inward: float = 0.0) -> void:
 	var s := 1.0 if side == "L" else -1.0
-	_turn(a, "upper_arm." + side, Vector3.RIGHT, -lift)
-	_turn(a, "upper_arm." + side, Vector3.BACK, spread * s)
-	_turn(a, "forearm." + side, Vector3.RIGHT, -bend)
-	_turn(a, "forearm." + side, Vector3.UP, -inward * s)
+	_turn(a, UPPER_ARM[side], Vector3.RIGHT, -lift)
+	_turn(a, UPPER_ARM[side], Vector3.BACK, spread * s)
+	_turn(a, FOREARM[side], Vector3.RIGHT, -bend)
+	_turn(a, FOREARM[side], Vector3.UP, -inward * s)
 
 
 func _look(a: Dictionary, yaw: float, pitch: float = 0.0, roll: float = 0.0) -> void:
@@ -1930,9 +1937,9 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 			for side: String in ["L", "R"]:
 				# Raised in the frontal plane, the forearm folding over the head.
 				var s := 1.0 if side == "L" else -1.0
-				_turn(a, "upper_arm." + side, Vector3.BACK, (118.0 + 4.0 * sin(t * 1.4)) * s)
-				_turn(a, "upper_arm." + side, Vector3.RIGHT, -18.0)
-				_turn(a, "forearm." + side, Vector3.BACK, 112.0 * s)
+				_turn(a, UPPER_ARM[side], Vector3.BACK, (118.0 + 4.0 * sin(t * 1.4)) * s)
+				_turn(a, UPPER_ARM[side], Vector3.RIGHT, -18.0)
+				_turn(a, FOREARM[side], Vector3.BACK, 112.0 * s)
 			_look(a, 0.0, 10.0, 7.0 * sin(t * 0.9))
 			_turn(a, "chest", Vector3.UP, 8.0 * sin(t * 0.45))
 		&"seated_look":
@@ -2072,8 +2079,11 @@ func _animate_building(d: Dictionary, p: float) -> void:
 	for n in order.size():
 		var mat: StandardMaterial3D = windows[order[n]]
 		var off_at := 0.06 + 0.56 * float(n) / order.size()
-		mat.emission_energy_multiplier = 0.0 if p >= off_at else 1.3
-		mat.emission = WINDOW_OFF if p >= off_at else LAMP
+		var lit := p < off_at
+		var energy := 1.3 if lit else 0.0
+		if not is_equal_approx(mat.emission_energy_multiplier, energy):  # most windows keep their state
+			mat.emission_energy_multiplier = energy
+			mat.emission = LAMP if lit else WINDOW_OFF
 	(d["shutter"] as Node3D).scale.y = clampf(smoothstep(0.6, 0.72, p), 0.02, 1.0)
 	var closed: Node3D = d["closed"]
 	var pop := smoothstep(0.74, 0.8, p)
@@ -2120,7 +2130,9 @@ func _animate_register(d: Dictionary, p: float) -> void:
 	var show_total := p >= 0.5
 	total.visible = show_total
 	total.scale = Vector3.ONE * (1.0 + 0.3 * (1.0 - smoothstep(0.5, 0.56, p)))
-	amount.text = "%d" % (1250 * (count + 1) + 450 * (count % 3))
+	var amount_text := "%d" % (1250 * (count + 1) + 450 * (count % 3))
+	if amount.text != amount_text:  # it changes once per scan; Label3D re-lays out on every set
+		amount.text = amount_text
 
 
 func _twinkle(d: Dictionary) -> void:

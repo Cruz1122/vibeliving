@@ -25,7 +25,11 @@ signal quality_changed(contract_id: StringName, quality: float)
 ## Emitted after a negotiated price, deadline or work-required change.
 signal conditions_changed(contract_id: StringName)
 
-## Emitted when accepting a contract must open an El Aserrador meeting.
+## Emitted by [method accept] from the sawing unlock day on. Only the staff automation
+## path calls [method accept]; the player path opens its meeting through
+## [method schedule_offer] and [method open_project], so nothing in the game listens to
+## this signal yet (A07-006: kept because the tests pin it; remove or wire it with a
+## decision about the accept path).
 signal meeting_requested(contract_id: StringName)
 
 ## Emitted after a delivery is paid, with the amount actually credited.

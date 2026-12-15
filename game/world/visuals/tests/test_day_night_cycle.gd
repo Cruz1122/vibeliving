@@ -759,4 +759,3 @@ func _check_sunrise_transition(
 		"the accelerated transition re-aims the light at ~5 Hz plus start and end (got %d)" % lit_re_aims)
 	_assert(sun.rotation.is_equal_approx(expected_late_rotation),
 		"the end of the transition forces the final light orientation")
-

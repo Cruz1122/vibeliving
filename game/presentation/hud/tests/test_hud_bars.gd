@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_debuff()
 	await _test_capacity()
 	await _test_near_empty_levels_draw()
+	await _test_idle_icons_do_not_redraw()
 	if _failures == 0:
 		print("PASS test_hud_bars")
 	quit(1 if _failures > 0 else 0)
@@ -269,6 +270,54 @@ func _test_near_empty_levels_draw() -> void:
 		await process_frame
 	_check(is_equal_approx(_row(hud, &"sleep").get_node("Icon").level, 0.001), "the icon follows a near-empty bar")
 	hud.free()
+
+
+## T-202 (P01-008): a bar icon only redraws while something about it changes. Rows push
+## their live state every frame, and the icon must ignore a push that changes nothing.
+func _test_idle_icons_do_not_redraw() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	# Still HUD: nothing moves, so no icon may redraw.
+	hud.style.reduce_motion = true
+	for bar_id: StringName in ROWS:
+		hud.set_bar_value(bar_id, 0.3)
+	for _i in 5:
+		await process_frame
+	var still: Dictionary = _count_icon_draws(hud)
+	for _i in 30:
+		await process_frame
+	for bar_id: StringName in ROWS:
+		_check(still[bar_id][0] == 0, "reduce_motion: the %s icon does not redraw over 30 idle frames (%d)" % [bar_id, still[bar_id][0]])
+	# Motion on, but sleep and rumination have no icon animation at a calm level, and the
+	# stress icon only throbs once its bar passes the pulse start.
+	hud.style.reduce_motion = false
+	hud.set_bar_value(&"stress", 0.2)
+	for _i in 5:
+		await process_frame
+	var calm: Dictionary = _count_icon_draws(hud)
+	for _i in 30:
+		await process_frame
+	for bar_id: StringName in [&"sleep", &"rumination", &"stress"]:
+		_check(calm[bar_id][0] == 0, "%s: a calm icon does not redraw over 30 idle frames (%d)" % [bar_id, calm[bar_id][0]])
+	# A debuff badge blinks: that one keeps drawing.
+	hud.set_bar_debuff(&"sleep", true)
+	for _i in 10:
+		await process_frame
+	var blinking: Dictionary = _count_icon_draws(hud)
+	for _i in 10:
+		await process_frame
+	_check(blinking[&"sleep"][0] >= 5, "a debuffed icon keeps animating its badge (%d redraws)" % blinking[&"sleep"][0])
+	hud.free()
+
+
+## Counts the draws of every row's icon from now on: {bar_id: [count]}.
+func _count_icon_draws(hud: Control) -> Dictionary:
+	var counters: Dictionary = {}
+	for bar_id: StringName in ROWS:
+		var counter: Array[int] = [0]
+		counters[bar_id] = counter
+		_row(hud, bar_id).get_node("Icon").draw.connect(func() -> void: counter[0] += 1)
+	return counters
 
 
 func _make_hud() -> Control:

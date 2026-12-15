@@ -69,6 +69,11 @@ const GAUGE_RADIUS: float = 0.36
 const GAUGE_THICK: float = 0.24
 const GAUGE_FROM: float = PI * 0.82
 const GAUGE_SWEEP: float = PI * 1.36
+## Smallest change of [member beat] (1/256) and of [member gradient_phase] (1/1024 of a
+## turn of the gradient) worth a redraw: below it no colour or size changes by a whole
+## 8-bit step or a hundredth of a pixel.
+const VISIBLE_STEP: float = 1.0 / 256.0
+const PHASE_STEP: float = 1.0 / 1024.0
 
 class _BadgeMeshBundle extends RefCounted:
 	var fill: ArrayMesh
@@ -80,14 +85,14 @@ static var _badge_cache: Dictionary = {}
 
 @export var kind: Kind = Kind.BRAIN:
 	set(value):
-		if kind == value:
+		if value == kind:
 			return
 		kind = value
 		_glyph.clear()
 		queue_redraw()
 @export var color: Color = Color.WHITE:
 	set(value):
-		if color == value:
+		if value.is_equal_approx(color):
 			return
 		color = value
 		queue_redraw()
@@ -95,7 +100,7 @@ static var _badge_cache: Dictionary = {}
 ## gradient_phase] (the dopamine trophy follows the bar's iridescence). Null: [member color].
 var gradient: Gradient = null:
 	set(value):
-		if gradient == value:
+		if value == gradient:
 			return
 		gradient = value
 		queue_redraw()
@@ -103,14 +108,14 @@ var gradient: Gradient = null:
 var level: float = 1.0:
 	set(value):
 		var clamped: float = clampf(value, 0.0, 1.0)
-		if is_equal_approx(level, clamped):
+		if clamped == level:
 			return
 		level = clamped
 		queue_redraw()
 ## Draws the glass figure behind the glyph (HUD rows).
 var badge: bool = false:
 	set(value):
-		if badge == value:
+		if value == badge:
 			return
 		badge = value
 		queue_redraw()
@@ -118,7 +123,7 @@ var badge: bool = false:
 var debuff: float = 0.0:
 	set(value):
 		var clamped: float = clampf(value, 0.0, 1.0)
-		if is_equal_approx(debuff, clamped):
+		if clamped == debuff:
 			return
 		debuff = clamped
 		_sync_process()
@@ -126,7 +131,7 @@ var debuff: float = 0.0:
 ## The bar's capacity is limited: padlock badge (the arrow wins if both are on).
 var capped: bool = false:
 	set(value):
-		if capped == value:
+		if value == capped:
 			return
 		capped = value
 		_sync_process()
@@ -139,21 +144,26 @@ var reduce_motion: bool = false:
 		_sync_process()
 		queue_redraw()
 ## Live beat of the bar's effect (0-1): stress pulse, rumination shine, dopamine shimmer.
+## The row pushes it every frame; the icon redraws only when the change can be seen.
 var beat: float = 0.0:
 	set(value):
-		var clamped: float = clampf(value, 0.0, 1.0)
-		if is_equal_approx(beat, clamped):
-			return
-		beat = clamped
-		queue_redraw()
+		beat = clampf(value, 0.0, 1.0)
+		# Reaching or leaving exactly 0 always redraws: the rumination sparks only exist
+		# while the beat is above 0, however small.
+		if absf(beat - _beat_drawn) >= VISIBLE_STEP or (beat == 0.0) != (_beat_drawn == 0.0):
+			_beat_drawn = beat
+			queue_redraw()
 ## Phase of the bar's gradient drift, so the icon's colours slide with the bar's.
 var gradient_phase: float = 0.0:
 	set(value):
-		if is_equal_approx(gradient_phase, value):
-			return
 		gradient_phase = value
-		queue_redraw()
+		if absf(gradient_phase - _phase_drawn) >= PHASE_STEP:
+			_phase_drawn = gradient_phase
+			queue_redraw()
 var _time: float = 0.0
+## Values the icon was last drawn with, to skip redraws of changes below what shows.
+var _beat_drawn: float = 0.0
+var _phase_drawn: float = 0.0
 var _glyph: Array[PackedVector2Array] = []
 ## Glyph box (0-1) to screen, set at the start of every draw.
 var _xf := Transform2D.IDENTITY
@@ -174,8 +184,9 @@ func _sync_process() -> void:
 
 
 func _process(delta: float) -> void:
-	if reduce_motion or not is_visible_in_tree() or (debuff <= 0.0 and not capped):
-		set_process(false)
+	# Only the blinking debuff and capacity chip moves on its own; everything else is
+	# pushed by the row and redraws through the setters.
+	if reduce_motion or (debuff <= 0.0 and not capped) or not is_visible_in_tree():
 		return
 	_time += delta
 	queue_redraw()
