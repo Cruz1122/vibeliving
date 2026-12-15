@@ -4,6 +4,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://game/app/player/tests/test_run_fov.gd
 
 const PLAYER_PATH := "res://game/app/player/fps_controller.tscn"
+const VIEWMODEL_PATH := "res://game/world/first_person/viewmodel.tscn"
 const BASE_FOV := 80.0
 const SETTLE_STEPS := 180
 
@@ -69,9 +70,34 @@ func _run() -> void:
 	_check(is_equal_approx(player.get_field_of_view(), 70.0),
 		"a pause reset applies the configured FOV at once (%.2f)" % player.get_field_of_view())
 
+	# The slider is horizontal degrees: the camera keeps the width, so "90" is 90 across.
+	_check(player.get_node("Head/Camera3D").keep_aspect == Camera3D.KEEP_WIDTH,
+		"the player camera keeps the horizontal FOV")
+
 	# The multiplier is a constant contract, not a magic configurable default.
 	_check(is_equal_approx(FpsController.RUN_FOV_MULTIPLIER, 1.10),
 		"the run multiplier is 1.10")
+
+	# A viewmodel FOV change reaches the held materials from the cache, not by walking the model.
+	var viewmodel := (load(VIEWMODEL_PATH) as PackedScene).instantiate()
+	player.get_node("Head/Camera3D").add_child(viewmodel)
+	await process_frame
+	var walks: int = viewmodel.get_projection_walks()
+	var display: Camera3D = viewmodel.get_display_camera()
+	for index in 30:
+		display.fov = 49.5 + 0.2 * (index + 1)
+		await process_frame
+	_check(viewmodel.get_projection_walks() == walks,
+		"a 30-frame FOV ramp walks the held model's subtree 0 times (%d)" % (viewmodel.get_projection_walks() - walks))
+	var cached: Array = viewmodel.get_projected_materials()
+	_check(not cached.is_empty(), "the projected materials are cached on equip")
+	var in_sync := not cached.is_empty()
+	for material: Material in cached:
+		var base := material as BaseMaterial3D
+		if base != null and not is_equal_approx(base.fov_override, display.fov):
+			in_sync = false
+	_check(in_sync, "every cached material follows the new FOV (%.1f)" % display.fov)
+	viewmodel.free()
 
 	player.free()
 	if _failures.is_empty():

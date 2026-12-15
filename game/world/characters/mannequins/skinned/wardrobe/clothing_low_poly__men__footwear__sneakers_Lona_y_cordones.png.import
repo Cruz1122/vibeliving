@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnvond2hafr2d"
-path="res://.godot/imported/clothing_low_poly__men__footwear__sneakers_Lona y cordones.png-078ae91cc29a1d8b3c57d69e14611b28.ctex"
+path="res://.godot/imported/clothing_low_poly__men__footwear__sneakers_Lona_y_cordones.png-69fd91289a90079a7eb5237a03ef0f77.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__men__footwear__sneakers_Lona y cordones.png"
-dest_files=["res://.godot/imported/clothing_low_poly__men__footwear__sneakers_Lona y cordones.png-078ae91cc29a1d8b3c57d69e14611b28.ctex"]
+source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__men__footwear__sneakers_Lona_y_cordones.png"
+dest_files=["res://.godot/imported/clothing_low_poly__men__footwear__sneakers_Lona_y_cordones.png-69fd91289a90079a7eb5237a03ef0f77.ctex"]
 
 [params]
 

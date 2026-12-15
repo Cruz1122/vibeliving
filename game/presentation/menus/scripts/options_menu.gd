@@ -42,6 +42,11 @@ signal bar_values_change_requested(enabled: bool)
 ## The player turned «Marcadores de objetivo»: the world marker toward the current
 ## objective (UX-D6, on by default).
 signal objective_markers_change_requested(enabled: bool)
+## The player moved «Sensibilidad del mando». [param value] multiplies the stick look speed.
+signal pad_sensitivity_change_requested(value: float)
+## The player turned «Alternar en vez de mantener»: run and the long interactions start on one
+## press and end on the next.
+signal hold_toggle_change_requested(enabled: bool)
 ## The player turned the «Reducir efectos visuales» toggle. [param enabled] is the
 ## reduce_motion state: true while the toggle reads «Sí» (effects reduced). The signal
 ## name is kept for compatibility.
@@ -118,10 +123,16 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 ## Sensitivity until R1 calls set_mouse_sensitivity. # PROVISIONAL (R5: default)
 @export var default_mouse_sensitivity: float = 1.0
 ## Field of view range, in degrees. # PROVISIONAL (R5: the GDD fixes no range)
-@export var fov_min: float = 60.0
-@export var fov_max: float = 100.0
-## Field of view until R1 calls set_fov. # PROVISIONAL (R5: default; 75 is Godot's)
-@export var default_fov: float = 75.0
+@export var fov_min: float = 70.0
+@export var fov_max: float = 110.0
+## Horizontal field of view until R1 calls set_fov. # PROVISIONAL (R5: default)
+@export var default_fov: float = 90.0
+## Pad look sensitivity range, as a multiplier of the base stick speed.
+@export var pad_sensitivity_min: float = 0.25
+@export var pad_sensitivity_max: float = 3.0
+@export var default_pad_sensitivity: float = 1.0
+## Hold actions as toggles until R1 calls set_hold_toggle.
+@export var default_hold_toggle: bool = false
 ## Interface scale range, as a factor. # PROVISIONAL (R5: the GDD fixes no range)
 @export var ui_scale_min: float = 0.8
 @export var ui_scale_max: float = 1.25
@@ -185,6 +196,7 @@ var _msaa_buttons: Array[Button] = []
 var _shadow_quality_buttons: Array[Button] = []
 var _sensitivity: HSlider
 var _fov: HSlider
+var _pad_sensitivity: HSlider
 var _ui_scale: HSlider
 var _shadow_distance: HSlider
 var _render_scale: HSlider
@@ -212,6 +224,7 @@ var _remap_bindings: Dictionary = {}
 @onready var _subtitles: Button = %Subtitles
 @onready var _bar_values: Button = %BarValues
 @onready var _objective_markers: Button = %ObjectiveMarkers
+@onready var _hold_toggle: Button = %HoldToggle
 @onready var _animations: Button = %ReduceMotion
 @onready var _invert_y: Button = %InvertY
 @onready var _fullscreen: Button = %Fullscreen
@@ -239,6 +252,8 @@ func _ready() -> void:
 		_sliders[channel] = slider
 	_sensitivity = _add_slider_row(_controls_grid, &"mouse_sensitivity", "Sensibilidad del ratón", Vector2(mouse_sensitivity_min, mouse_sensitivity_max), 0.05, default_mouse_sensitivity, _multiplier)
 	_sensitivity.value_changed.connect(func(v: float) -> void: mouse_sensitivity_change_requested.emit(v))
+	_pad_sensitivity = _add_slider_row(_controls_grid, &"pad_sensitivity", "Sensibilidad del mando", Vector2(pad_sensitivity_min, pad_sensitivity_max), 0.05, default_pad_sensitivity, _multiplier)
+	_pad_sensitivity.value_changed.connect(func(v: float) -> void: pad_sensitivity_change_requested.emit(v))
 	_fov = _add_slider_row(_settings_grid, &"fov", "Campo de visión", Vector2(fov_min, fov_max), 1.0, default_fov, _degrees)
 	_fov.value_changed.connect(func(v: float) -> void: fov_change_requested.emit(v))
 	_ui_scale = _add_slider_row(_settings_grid, &"ui_scale", "Escala del HUD", Vector2(ui_scale_min, ui_scale_max), 0.05, default_ui_scale, _percent)
@@ -271,6 +286,11 @@ func _ready() -> void:
 	_objective_markers.toggled.connect(func(on: bool) -> void:
 		_refresh_objective_markers_text()
 		objective_markers_change_requested.emit(on))
+	_hold_toggle.set_pressed_no_signal(default_hold_toggle)
+	_refresh_hold_toggle_text()
+	_hold_toggle.toggled.connect(func(on: bool) -> void:
+		_refresh_hold_toggle_text()
+		hold_toggle_change_requested.emit(on))
 	_animations.toggled.connect(func(on: bool) -> void:
 		_refresh_animations_text()
 		reduce_motion_change_requested.emit(not on))
@@ -382,7 +402,26 @@ func get_mouse_sensitivity() -> float:
 	return _sensitivity.value
 
 
-## Shows the field of view (degrees) without emitting an intent.
+## Shows the pad look sensitivity (multiplier) without emitting an intent.
+func set_pad_sensitivity(value: float) -> void:
+	_show_value(_pad_sensitivity, value, "set_pad_sensitivity")
+
+
+func get_pad_sensitivity() -> float:
+	return _pad_sensitivity.value
+
+
+## Shows the hold/toggle option without emitting an intent.
+func set_hold_toggle(enabled: bool) -> void:
+	_hold_toggle.set_pressed_no_signal(enabled)
+	_refresh_hold_toggle_text()
+
+
+func is_hold_toggle() -> bool:
+	return _hold_toggle.button_pressed
+
+
+## Shows the horizontal field of view (degrees) without emitting an intent.
 func set_fov(degrees: float) -> void:
 	_show_value(_fov, degrees, "set_fov")
 
@@ -737,6 +776,11 @@ func _refresh_subtitles_text() -> void:
 func _refresh_objective_markers_text() -> void:
 	_objective_markers.text = "Marcadores de objetivo: %s" % ("Sí" if _objective_markers.button_pressed else "No")
 	_sync_row_title(_objective_markers)
+
+
+func _refresh_hold_toggle_text() -> void:
+	_hold_toggle.text = "Alternar en vez de mantener: %s" % ("Sí" if _hold_toggle.button_pressed else "No")
+	_sync_row_title(_hold_toggle)
 
 
 func _refresh_bar_values_text() -> void:

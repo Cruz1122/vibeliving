@@ -52,7 +52,8 @@ with a warning, so the rest of the catalog keeps working.
 | `use(item_id: StringName) -> bool` | `true` when consumed | Requires at least one unit. Activates the effect and replaces any active one. |
 | `get_portions(item_id: StringName) -> int` | bites or sips per unit | `ShopItemData.uses_per_unit` (papas 5, Speedmin 5 ticks of `hold_tick_seconds` 0.5); `1` for an unknown id. |
 | `open_unit(item_id: StringName) -> bool` | `true` when a unit was taken | Takes one unit to drink or eat gradually and emits `item_used`; applies no effect. |
-| `use_portion(item_id: StringName) -> bool` | `true` when applied | One bite or sip: 1/N of the bar deltas, duration and end penalty. The first portion starts the effect, later ones extend it up to the full item, so N portions equal one `use`. The world (`SessionFlow`) calls this on every bite or sip. |
+| `use_portion(item_id: StringName) -> bool` | `true` when applied; `false` when refused | One bite or sip: 1/N of the bar deltas, duration and end penalty. The first portion starts the effect, later ones extend it up to the full item, so N portions equal one `use`. While the same item's effect already has its full duration left the portion is refused: `false`, `portion_refused` is emitted and nothing is applied. The world (`SessionFlow`) calls this on every bite or sip, asking `is_effect_full` first so the portion stays in the packet. |
+| `is_effect_full(item_id: StringName) -> bool` | the next portion would be refused | `true` only for the active item with its full duration left. |
 | `advance_game_hours(hours: float) -> void` | | Advances game time. Rejects negative or non-finite values. |
 | `is_effect_active() -> bool` | modifier running | |
 | `get_active_item_id() -> StringName` | active id or `&""` | |
@@ -70,6 +71,7 @@ with a warning, so the rest of the catalog keeps working.
 | `effect_started(item_id, duration_game_hours)` | New id and full duration. | Emitted after the unit is consumed and the effect is active. |
 | `effect_ended(item_id)` | The id that stopped. | Emitted on natural expiry and on replacement. |
 | `bar_deltas_requested(deltas)` | `{bar_id: normalized delta}`, non-zero bars only. | Emitted once per successful `use`, after `effect_started`. R1 forwards each entry to `VitalsState.adjust_bar_value`. A load never emits it. |
+| `portion_refused(item_id, reason)` | The item and `REFUSAL_EFFECT_FULL` (`&"effect_full"`). | Emitted when `use_portion` refuses a portion because the effect is already full. |
 | `stress_penalty_requested(amount)` | Normalized stress delta. | Emitted when a naturally expired effect carries an end penalty; `0.10` means 10 points on the GDD 0-100 scale. R1 forwards it to `VitalsState.adjust_bar_value(&"stress", amount)`. |
 
 ## Rules

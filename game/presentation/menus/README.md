@@ -23,6 +23,8 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.ts
 | Señal | `continue_requested()` | «Cargar partida». Una sola vez por sesión del título (doble clic y Enter repetido incluidos). |
 | Señal | `exit_transition_finished()` | Al terminar la transición de salida: el menú se acerca a la cámara y se desvanece. R1 puede ocultar o liberar el título. |
 | Señal | `quit_requested()` | «Salir» del título: R1 cierra el juego. |
+| Señal | `credits_requested()` | «Créditos» (AST-033, solo con un estado de guardado, junto a «Opciones» y «Salir»). El título abre solo el panel `credits_panel.tscn` (equipo y atribuciones de terceros, con «Volver» y `ui_cancel`; `ui_up`/`ui_down` y `ui_page_up`/`ui_page_down` desplazan la lista) y no inicia, carga ni termina nada; R1 puede escucharla para refrescar los datos o reproducir un sonido. |
+| Método | `set_credits(entries: Array) -> void`, `is_credits_open() -> bool` | `entries` son diccionarios `{role, handle, area}`, como `credits_entries` del guion del final (`ending_admiria_d2`); R1 los pasa al crear el título. No emite. |
 | Señal | `volume_change_requested(channel, value)`, `mouse_sensitivity_change_requested(value)`, `fov_change_requested(degrees)`, `ui_scale_change_requested(scale)`, `subtitles_change_requested(enabled)`, `reduce_motion_change_requested(enabled)`, `invert_y_change_requested(enabled)`, `fullscreen_change_requested(enabled)`, `vsync_change_requested(enabled)` | Reenviadas desde las opciones incluidas. Las señales de gráficos se conectan directamente al nodo `OptionsMenu` incluido. |
 | Método | `set_volume(channel, value)`, `set_mouse_sensitivity(value)`, `set_fov(degrees)`, `set_ui_scale(factor)`, `set_subtitles(enabled)`, `set_invert_y(enabled)`, `set_fullscreen(enabled)`, `set_vsync(enabled)`, `is_options_open() -> bool` | Pasan el valor a las opciones incluidas sin emitir. Los setters de gráficos viven en el `OptionsMenu` incluido. |
 | Método | `set_save_status(status: StringName) -> void` | Pinta las entradas según el guardado (tabla de abajo). No emite. Estado desconocido: aviso y se ignora. Se puede llamar antes de entrar al árbol. |
@@ -60,6 +62,18 @@ title_menu.continue_requested.connect(func() -> void:
 ```
 
 Tras los créditos: volver a llamar `set_save_status(...)` (será `FINISHED`) y `reset_title()`.
+
+### `content_warning.tscn`
+
+Aviso de contenido de la primera partida (REL-006): una tarjeta a pantalla completa sobre el título, con el texto de la ficción (vapeo ficticio y referencias satíricas) y un botón «Entendido». `# PROVISIONAL (R5: copy)`.
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Señal | `acknowledged()` | El jugador la salta (botón, `ui_accept`, `ui_cancel` o `ui_back`). Una sola vez. |
+| Método | `set_acknowledged(done: bool) -> void` | R1 dice si ya se vio: `true` oculta la tarjeta y no emite. Por defecto la tarjeta está visible. |
+| Método | `is_pending() -> bool` | La tarjeta está en pantalla esperando al jugador. |
+
+R1 (`session_flow.gd`) guarda la marca `content_warning_acknowledged` en `user://settings.cfg` (ausente en las preferencias de la v1.0: se muestra una vez) y mantiene oculto el título mientras la tarjeta espera. La tarjeta no se muestra con el servidor de pantalla `headless`, en ejecuciones con script (`-s`: pruebas, benchmarks, capturas) ni con `--skip-content-warning`, y se oculta al salir de la vista del título para no consumir Esc ni Enter en otras vistas.
 
 ### `loading_screen.tscn`
 

@@ -15,7 +15,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_test_scrolltok_curve()
 	var app := _open_game()
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
@@ -73,8 +72,10 @@ func _run() -> void:
 	phone.open_app(&"scrolltok")
 	phone.scrolltok_start_requested.emit()
 	flow._process(75.0)
-	_check(phone.get_current_app() == &"scrolltok" and is_equal_approx(clock.time_scale, 2.5),
-		"ScrollTok can run and accelerate at 04:00")
+	# BUG-D8: LeisureState owns the curve and rejects a session on a locked clock, so the feed
+	# opens at 04:00 but never speeds up or pays dopamine pulses there.
+	_check(phone.get_current_app() == &"scrolltok" and is_equal_approx(clock.time_scale, 1.0) and not flow._leisure.is_active(),
+		"ScrollTok opens at 04:00 without a session or a speed-up")
 	clock.advance(30.0)
 	_check(clock.is_locked() and clock.get_hour() == 4 and clock.get_minute() == 0,
 		"ScrollTok cannot advance the clock beyond 04:00")
@@ -126,23 +127,6 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## The ScrollTok speed curve: 1x to 2.5x with a smoothstep over 75 real seconds.
-func _test_scrolltok_curve() -> void:
-	var vitals := VitalsState.new()
-	var cycle := WellbeingCycle.new(vitals)
-	var expected := {0.0: 1.0, 37.5: 1.75, 75.0: 2.5, 150.0: 2.5}
-	var elapsed := 0.0
-	for at: float in expected:
-		var scale := cycle.scrolltok_tick(at - elapsed)
-		elapsed = at
-		_check(is_equal_approx(scale, expected[at]), "ScrollTok runs at %sx after %ss, got %s" % [expected[at], at, scale])
-	cycle.stop_scrolltok()
-	_check(is_equal_approx(cycle.scrolltok_tick(0.0), 1.0), "leaving ScrollTok restarts the curve at 1x")
-	vitals.set_bar_value(&"dopamine", 0.0)
-	cycle.scrolltok_tick(30.0, 1.5)
-	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.225), "ScrollTok multiplies dopamine pulse by phone factor")
-
-
 ## Buying a higher phone applies PhoneTierData.dopamine_factor during ScrollTok (#191).
 func _test_scrolltok_phone_factor(app: AppRoot, flow: Node, phone: Control) -> void:
 	var vitals: VitalsState = app.get_player_vitals()
@@ -163,7 +147,8 @@ func _test_scrolltok_phone_factor(app: AppRoot, flow: Node, phone: Control) -> v
 	flow._process(30.0)
 	var tier2: PhoneTierData = flow._active_phone_tier()
 	_check(tier2 != null and tier2.level == 2, "active phone tier upgrades to level 2 after purchase")
-	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.15 * tier2.dopamine_factor),
+	# The second ScrollTok pulse of the day pays x0.8 (OQ-29): resistance spans sessions.
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.15 * tier2.dopamine_factor * 0.8),
 		"level 2 phone multiplies ScrollTok dopamine by phone_level_2.tres dopamine_factor")
 	phone.request_close()
 
@@ -174,7 +159,7 @@ func _test_scrolltok_phone_factor(app: AppRoot, flow: Node, phone: Control) -> v
 	phone.open_app(&"scrolltok")
 	phone.scrolltok_start_requested.emit()
 	flow._process(30.0)
-	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.30),
+	_check(is_equal_approx(vitals.get_bar_value(&"dopamine"), 0.30 * 0.64),
 		"changing level 2 PhoneTierData.dopamine_factor changes ScrollTok dopamine immediately")
 	tier2.dopamine_factor = original_factor
 	phone.request_close()
@@ -194,6 +179,10 @@ func _test_scrolltok_session(flow: Node, phone: Control) -> void:
 	_check(clock.time_scale > 1.75 and clock.time_scale < 2.5, "ScrollTok keeps speeding up after halfway")
 	flow._process(18.75)
 	_check(is_equal_approx(clock.time_scale, 2.5), "ScrollTok reaches 2.5x at 75 seconds")
+	# BAL-D7: immersion is visual only; it never pushes the clock past x2.5.
+	flow._scrolltok_focus = 1.0
+	flow._process(10.0)
+	_check(clock.time_scale <= 2.5 + 0.0001, "an immersed ScrollTok stays within 2.5x, got %s" % clock.time_scale)
 	phone.request_close()
 	_check(is_equal_approx(clock.time_scale, 1.0), "closing the phone returns the clock to 1x")
 	_press_action(&"open_phone")

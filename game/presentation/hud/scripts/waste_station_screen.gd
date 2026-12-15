@@ -23,8 +23,6 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const Cabinet = preload("res://game/presentation/hud/arcade/arcade_cabinet.gd")
 const ArcadeMenu = preload("res://game/presentation/hud/arcade/arcade_menu.gd")
 const ArcadeHud = preload("res://game/presentation/hud/arcade/arcade_hud.gd")
-const TacoRunner = preload("res://game/presentation/hud/arcade/taco_subway_runner.gd")
-const DoomGame = preload("res://game/presentation/hud/arcade/waste_doom_game.gd")
 const MODEL_ID: StringName = &"waste_station"
 const VIEW_CATALOG := &"catalog"
 const VIEW_MENU := &"menu"
@@ -32,10 +30,22 @@ const VIEW_CREDITS := &"credits"
 const VIEW_PLAYING := &"playing"
 const CONSOLE_WHITE := Color(0.93, 0.93, 0.96)
 const ROOM := Color(0.2, 0.145, 0.31)
-const Arena := preload("res://game/presentation/hud/arcade/waste_arena_iso.gd")
-const OrbitGame := preload("res://game/presentation/hud/arcade/waste_orbit_game.gd")
-const FogGame := preload("res://game/presentation/hud/arcade/waste_fog_game.gd")
+## Cartridge scripts by index. They are loaded with `load()` on first use, not
+## preloaded: compiling the five game scripts was ~0.18 s of the boot-time scene
+## load (T-233), paid for cabinets nobody opened.
+const CARTRIDGE_SCRIPTS: Array[String] = [
+	"res://game/presentation/hud/arcade/taco_subway_runner.gd",
+	"res://game/presentation/hud/arcade/waste_arena_iso.gd",
+	"res://game/presentation/hud/arcade/waste_orbit_game.gd",
+	"res://game/presentation/hud/arcade/waste_fog_game.gd",
+	"res://game/presentation/hud/arcade/waste_doom_game.gd",
+]
 const GAME_NAMES: Array[String] = Cabinet.TITLES
+const CARTRIDGE_TACO := 0
+const CARTRIDGE_ARENA := 1
+const CARTRIDGE_ORBIT := 2
+const CARTRIDGE_FOG := 3
+const CARTRIDGE_DOOM := 4
 
 ## Turns off the console spin and the camera bob (the games still run: it is the activity).
 @export var reduce_motion: bool = false:
@@ -68,11 +78,26 @@ var _hint: Label
 var _exit: Button
 var _cartridges: OptionButton
 var _cartridge := 0
-var _arena := Arena.new()
-var _orbit_game := OrbitGame.new()
-var _fog_game := FogGame.new()
-var _taco := TacoRunner.new()
-var _doom := DoomGame.new()
+## Cartridge modules, built on first use (T-233): each one builds its whole 3D
+## scene in `_ready`, which cost ~0.2 s at boot for cabinets nobody opened.
+## Reading a property below builds the module; use `_built_module()` to look
+## without building.
+var _modules: Array[Node3D] = [null, null, null, null, null]
+var _taco:
+	get:
+		return _module(CARTRIDGE_TACO)
+var _arena:
+	get:
+		return _module(CARTRIDGE_ARENA)
+var _orbit_game:
+	get:
+		return _module(CARTRIDGE_ORBIT)
+var _fog_game:
+	get:
+		return _module(CARTRIDGE_FOG)
+var _doom:
+	get:
+		return _module(CARTRIDGE_DOOM)
 var _tv_catalog: Control
 
 
@@ -100,16 +125,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP   # a full-screen activity: it takes the input
 	focus_mode = Control.FOCUS_ALL
 	_build_view()
-	_viewport.add_child(_fog_game)
-	_viewport.add_child(_orbit_game)
-	_viewport.add_child(_arena)
-	_taco.name = "TacoExpress"
-	_taco.hide()
-	_viewport.add_child(_taco)
-	_doom.name = "InfernalResources"
-	_doom.hide()
-	_viewport.add_child(_doom)
-	_arena.hide()
 	_build_ui()
 	_place_console()
 	# Without the TV catalog (playgrounds, legacy mounts) the cabinet menu is the
@@ -118,6 +133,37 @@ func _ready() -> void:
 		_open_menu(_cartridges.selected)
 	_refresh()
 	_play_boot()
+
+
+## The module for cartridge [param index], built and mounted on first request.
+func _module(index: int) -> Node3D:
+	var built := _modules[index]
+	if built != null:
+		return built
+	var module := (load(CARTRIDGE_SCRIPTS[index]) as GDScript).new() as Node3D
+	match index:
+		CARTRIDGE_TACO:
+			module.name = "TacoExpress"
+		CARTRIDGE_DOOM:
+			module.name = "InfernalResources"
+	# Hidden before it enters the tree, as the eager boot did for these three;
+	# the others hide themselves in `_ready` and show on `start()`.
+	if index in [CARTRIDGE_TACO, CARTRIDGE_ARENA, CARTRIDGE_DOOM]:
+		module.hide()
+	_modules[index] = module
+	_viewport.add_child(module)
+	return module
+
+
+## The module when it was already built, otherwise null. Never builds.
+func _built_module(index: int) -> Node3D:
+	return _modules[index]
+
+
+## True once cartridge [param index] has been built (first session start or a
+## direct module access). Lets tests and tooling check the lazy boot.
+func is_cartridge_built(index: int) -> bool:
+	return index >= 0 and index < _modules.size() and _modules[index] != null
 
 
 # --- Public API -------------------------------------------------------------------
@@ -144,12 +190,12 @@ func set_session_active(active: bool) -> void:
 		_cartridges.select(_cartridge)
 		_menu_cartridge = _cartridge
 	if not active and _session_active:
-		_arena.stop()
-		_orbit_game.stop()
-		_fog_game.stop()
-		_taco.stop()
-		_taco.hide()
-		_doom.stop()
+		# Only a cartridge that was built can be running.
+		for module: Node3D in _modules:
+			if module != null:
+				module.call(&"stop")
+		if _built_module(CARTRIDGE_TACO) != null:
+			_taco.hide()
 		_release_doom_mouse()
 		_restore_sun()
 		_menu_cartridge = _cartridge
@@ -376,7 +422,7 @@ func _gui_input(event: InputEvent) -> void:
 ## True while Infernal Resources is being played, not on its end screens.
 func _doom_look_active() -> bool:
 	return (
-		is_instance_valid(_doom)
+		is_instance_valid(_built_module(CARTRIDGE_DOOM))
 		and _doom.is_started()
 		and not _doom.is_credits_visible()
 		and not _doom.is_victory()
@@ -404,6 +450,10 @@ func _release_doom_mouse() -> void:
 
 func _exit_tree() -> void:
 	_release_doom_mouse()
+	var boot := get_node_or_null("BootSound") as AudioStreamPlayer
+	if boot != null:
+		boot.stop()
+		boot.stream = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -636,8 +686,9 @@ func _refresh() -> void:
 	_menu.visible = _view == VIEW_MENU or _view == VIEW_CREDITS
 	_hud.visible = _view == VIEW_PLAYING
 	_showroom.visible = _view != VIEW_PLAYING
-	_taco.visible = _view == VIEW_PLAYING and _cartridge == 0
-	if _view != VIEW_PLAYING:
+	if _built_module(CARTRIDGE_TACO) != null:
+		_taco.visible = _view == VIEW_PLAYING and _cartridge == 0
+	if _view != VIEW_PLAYING and _built_module(CARTRIDGE_DOOM) != null:
 		_doom.hide()
 	_cartridges.visible = false
 	if _view != VIEW_PLAYING:
@@ -660,6 +711,13 @@ func _refresh() -> void:
 
 func _update_score() -> void:
 	if _score_label == null:
+		return
+	# The score line only shows while playing, and a session builds its cartridge
+	# first; an unbuilt cartridge has nothing to report.
+	if _built_module(_cartridge) == null:
+		_score_label.text = ""
+		_hint.text = _hint_text()
+		_hud.set_texts(Cabinet.styled_title(_cartridge), _status.text, _score_label.text, _hint.text)
 		return
 	match _cartridge:
 		# 56 keeps the three real crash lines and their "R reintentar" segment;
@@ -918,6 +976,8 @@ func _build_ui() -> void:
 
 ## Console boot chime, played once when the station screen opens.
 func _play_boot() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var boot := AudioStreamPlayer.new()
 	boot.name = "BootSound"
 	boot.stream = preload("res://game/presentation/hud/arcade/sounds/ws_boot.wav")

@@ -3,6 +3,7 @@ extends SceneTree
 const MAIN := preload("res://game/app/app_root.tscn")
 const Milestones := preload("res://game/app/session/run_milestones.gd")
 const INTRO_ID := &"intro_dashboard_chispazo"
+const SLEEP_FADE_WAIT_SECONDS := 12.0
 
 
 var _failures := 0
@@ -516,6 +517,10 @@ func _press_action(action: StringName) -> void:
 
 func _interact(app: AppRoot, id: StringName) -> void:
 	var player := app.world_mount.get_node("FpsController") as FpsController
+	# T-130 (A01-011): the bed ignores a new sleep while the previous fade runs, so a
+	# scripted night waits for the fade like a player would.
+	if id == &"bed":
+		await _wait_for_sleep_fade(app)
 	# The lying animation freezes look and interaction until the fade wakes the player.
 	# The domain transition is already done, so the test wakes the player early.
 	if player.is_lying():
@@ -531,6 +536,15 @@ func _interact(app: AppRoot, id: StringName) -> void:
 		await _aim_and_interact(player, point, id)
 		return
 	_check(false, "world exposes interaction %s" % id)
+
+
+func _wait_for_sleep_fade(app: AppRoot) -> void:
+	var flow := app.get_node("SessionFlow")
+	var waited := 0.0
+	while flow._fade_running and waited < SLEEP_FADE_WAIT_SECONDS:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(not flow._fade_running, "the previous sleep fade ends before the bed is used again")
 
 
 func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) -> void:

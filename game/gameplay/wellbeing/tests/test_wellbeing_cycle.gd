@@ -59,8 +59,10 @@ func _initialize() -> void:
 	_test_sleep_resets_vaper_resistance()
 	_test_sleep_ends_the_buff()
 	_test_shower_activates_once_per_cycle()
+	_test_shower_buff_is_once_per_wake_cycle()
 	_test_full_bar_is_the_buff()
 	_test_buff_multiplies_a_vibecoding_hit()
+	_test_injected_rates_replace_the_defaults()
 
 	if _failures == 0:
 		print("PASS test_wellbeing_cycle")
@@ -399,6 +401,30 @@ func _test_shower_activates_once_per_cycle() -> void:
 	_check(is_equal_approx(again.phrase_seconds_delta, 3.0), "the phrase bonus stays while the buff is active")
 
 
+## A28-022: the buff expiring does not give the player a second shower.
+func _test_shower_buff_is_once_per_wake_cycle() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	_vitals.set_bar_value(BAR_STRESS, 0.5)
+	_check(cycle.shower(), "the first shower of the wake cycle works")
+	cycle.advance_real_time(cycle.get_buff_duration_seconds() + 1.0)
+	_check(not cycle.is_buff_active(), "the buff expired")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_RUMINATION), 0.0), "the expired buff empties rumination")
+
+	var activations: int = _buff_activations
+	_check(not cycle.shower(), "a shower after the buff expired is refused")
+	_check(not cycle.is_buff_active(), "the refused shower starts no buff")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_STRESS), 0.45), "the refused shower keeps stress")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_RUMINATION), 0.0), "the refused shower keeps rumination")
+	_check(_buff_activations == activations, "the refused shower emits no buff_activated")
+
+	cycle.sleep_until(23, 0, 8)
+	_check(cycle.shower(), "the first shower after sleeping works again")
+	_check(cycle.is_buff_active(), "the shower after sleeping starts the buff")
+
+	cycle.begin_new_game()
+	_check(cycle.shower(), "a new game allows the shower again")
+
+
 func _test_buff_multiplies_a_vibecoding_hit() -> void:
 	var cycle: WellbeingCycle = _new_cycle()
 	var config: Dictionary = {
@@ -440,6 +466,31 @@ func _test_buff_multiplies_a_vibecoding_hit() -> void:
 		is_equal_approx(contract.work_done - before, plain_work * 2.4),
 		"high dopamine and the buff multiply a hit by 2.4, applied once"
 	)
+
+
+## ECO-018 / T-540: a designer's WellbeingRatesData replaces the defaults with no code edit.
+func _test_injected_rates_replace_the_defaults() -> void:
+	var rates: WellbeingRatesData = WellbeingRatesData.new()
+	rates.dopamine_awake_hour = -10.0
+	rates.stress_sleep_drop = -50.0
+	rates.shower_stress_delta = -20.0
+	rates.buff_duration_seconds = 12.0
+	rates.start_stress = 40.0
+	_reset_counters()
+	_vitals = VitalsStateScript.new()
+	var cycle: WellbeingCycle = WellbeingCycleScript.new(_vitals, rates)
+	cycle.begin_new_game()
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_STRESS), 0.40), "the injected start stress applies")
+	cycle.advance_hour(false, false)
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_DOPAMINE), 0.40), "the injected awake drain applies (0.50 - 0.10)")
+	_check(cycle.shower(), "the shower starts the buff")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_STRESS), 0.20), "the injected shower delta applies")
+	_check(is_equal_approx(cycle.get_buff_remaining_seconds(), 12.0), "the injected buff duration applies")
+	cycle.sleep_until(23, 0, 8)
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_STRESS), 0.0), "the injected sleep stress drop applies")
+
+	var defaults: WellbeingCycle = _new_cycle()
+	_check(is_equal_approx(defaults.get_buff_duration_seconds(), 30.0), "without rates the buff lasts the shipped 30 seconds")
 
 
 func _check_bars_in_range(context: String) -> void:

@@ -19,9 +19,6 @@ extends Control
 ## The player asked for another quick access slot (wheel or keys 1-4). The HUD does not
 ## select it: the composition answers with [method set_selected_quick_slot].
 signal quick_slot_select_requested(slot_id: StringName)
-## Extreme sleep lasted style.sleep_doze_seconds: the eyelids are almost shut. What
-## happens then (falling asleep) is up to gameplay; the HUD only reports it.
-signal dozed_off()
 ## Employee panel (#189, EMP-007): the player chose a project for the employee (`&""` =
 ## none). The panel waits ("Enviando…") until [method show_employee_panel] arrives again.
 signal employee_assign_requested(employee_id: StringName, project_id: StringName)
@@ -31,6 +28,9 @@ signal employee_fire_requested(employee_id: StringName)
 ## The player closed the employee panel (Cerrar or Esc). The panel is already hidden;
 ## R1 gives the mouse back to the first-person view.
 signal employee_panel_closed(employee_id: StringName)
+
+## Upper bound of the doze eyelid, whatever a style resource says (A12-013).
+const SLEEP_DOZE_EYELID_CAP: float = 0.9
 
 const StatusRow = preload("res://game/presentation/hud/scripts/hud_status.gd")
 const BalancePill = preload("res://game/presentation/hud/scripts/hud_balance.gd")
@@ -1055,17 +1055,15 @@ func _process_sleep(delta: float) -> void:
 		var swing: float = 0.45 * (1.0 - 0.5 * _sleep_extreme)
 		var droop: float = 1.0 - swing + swing * sin(_blink_phase * TAU)
 		eyelid = style.sleep_eyelid_max * _sleep_strength * _sleep_strength * droop
-	# Dozing off: at extreme sleep the lids close a bit more every second until they are
-	# almost shut after style.sleep_doze_seconds; then dozed_off fires once.
+	# Dozing off: at extreme sleep the lids close a bit more every second until they reach
+	# style.sleep_doze_eyelid after style.sleep_doze_seconds. It is only visual: the game
+	# has no forced-sleep rule (BUG-D6), so the lids stop short of blocking the view.
 	if value >= style.sleep_extreme_start:
-		var was_done: bool = _doze >= 1.0
 		_doze = minf(_doze + delta / maxf(style.sleep_doze_seconds, 0.01), 1.0)
-		if _doze >= 1.0 and not was_done:
-			dozed_off.emit()
 	else:
 		_doze = move_toward(_doze, 0.0, delta * 0.5)
 	if not style.reduce_motion:
-		eyelid = maxf(eyelid, style.sleep_doze_eyelid * smoothstep(0.0, 1.0, _doze))
+		eyelid = maxf(eyelid, minf(style.sleep_doze_eyelid, SLEEP_DOZE_EYELID_CAP) * smoothstep(0.0, 1.0, _doze))
 	_psychosis_lift = move_toward(_psychosis_lift, 1.0 if _psychosis else 0.0, delta * style.sleep_fade_speed)
 	eyelid *= 1.0 - _psychosis_lift
 	var material := _sleep_tint.material as ShaderMaterial

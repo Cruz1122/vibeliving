@@ -109,6 +109,10 @@ var _bob_velocity := Vector3.ZERO
 ## camera and cannot move, so the mount moves by the inverse instead.
 var _focus_pose := Transform3D.IDENTITY
 var _projected_fov := 0.0
+## Every material of the equipped model that carries the viewmodel projection, so a FOV change
+## updates them directly instead of walking the model's subtree again.
+var _fov_materials: Array[Material] = []
+var _projection_walks := 0
 var _projections: Dictionary[BaseMaterial3D, BaseMaterial3D] = {}
 var _avatar_skin: StandardMaterial3D
 ## Swapped-out models waiting for queue_free; freed with the viewmodel if it goes first.
@@ -126,6 +130,8 @@ func _ready() -> void:
 	process_priority = 100
 	visibility_changed.connect(_sync_rig_visibility)
 	_sync_rig_visibility()
+	# The host camera is already smoothed by the player, so the rig follows it live.
+	_rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_follow_host()
 	# A sibling of the viewmodel under the host camera, not a child: the hands
 	# take no private light, and this one lights the real world from the eye.
@@ -274,6 +280,16 @@ func play_gesture(item_id: StringName) -> bool:
 		return false
 	_use_on_equip = true
 	return true
+
+
+## Seconds of the held model's equip and use clips: the most a play_gesture() takes.
+func get_gesture_seconds() -> float:
+	var seconds := 0.0
+	if is_instance_valid(_animation):
+		for clip: StringName in [&"equip", &"use"]:
+			if _animation.has_animation(clip):
+				seconds += _animation.get_animation(clip).length
+	return seconds
 
 
 func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
@@ -609,6 +625,8 @@ func _project_model() -> void:
 	if not is_instance_valid(_model):
 		return
 	_projected_fov = _camera.fov
+	_projection_walks += 1
+	_fov_materials.clear()
 	for geometry: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
 		geometry.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		geometry.layers = HELD_LAYER
@@ -635,6 +653,7 @@ func _projected(material: Material) -> Material:
 		# Custom viewmodel shaders declare the same two uniforms.
 		shader.set_shader_parameter(&"fov_override", _camera.fov)
 		shader.set_shader_parameter(&"z_clip_scale", DEPTH_SCALE)
+		_remember_projected(shader)
 		return material
 	var base := material as BaseMaterial3D
 	if base == null:
@@ -644,7 +663,37 @@ func _projected(material: Material) -> Material:
 			_projections[base] = _with_projection(base.duplicate() as BaseMaterial3D)
 		base = _projections[base]
 	base.fov_override = _camera.fov
+	_remember_projected(base)
 	return base
+
+
+func _remember_projected(material: Material) -> void:
+	if not _fov_materials.has(material):
+		_fov_materials.append(material)
+
+
+## Pushes the display camera's FOV to the cached projected materials. Cheap enough to run
+## every frame a FOV ramp lasts.
+func _refresh_projection_fov() -> void:
+	var fov := _camera.fov
+	_projected_fov = fov
+	for material: Material in _fov_materials:
+		var shader := material as ShaderMaterial
+		if shader != null:
+			shader.set_shader_parameter(&"fov_override", fov)
+		else:
+			(material as BaseMaterial3D).fov_override = fov
+	if _avatar_skin != null:
+		_avatar_skin.fov_override = fov
+
+
+## How many times the equipped model's subtree was walked to project its materials (tests).
+func get_projection_walks() -> int:
+	return _projection_walks
+
+
+func get_projected_materials() -> Array[Material]:
+	return _fov_materials
 
 
 func _with_projection(material: BaseMaterial3D) -> BaseMaterial3D:
@@ -720,6 +769,12 @@ func play_throw() -> bool:
 	return true
 
 
+## True while a Speedmin or vaper pose loops until [method release_use]. Every other item
+## finishes its use on its own, so a toggled use must not wait for a second press.
+func is_use_holding() -> bool:
+	return _holding
+
+
 func release_use() -> void:
 	if not _holding:
 		return
@@ -747,7 +802,7 @@ func _process(delta: float) -> void:
 		return
 	_follow_host()
 	if _camera.fov != _projected_fov:
-		_project_model()
+		_refresh_projection_fov()
 	_update_run(delta)
 	if _throwing:
 		_update_throw()

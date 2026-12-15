@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://v8xudicx8pjd"
-path="res://.godot/imported/clothing_low_poly__women__footwear__sneakers_Lona y cordones.png-00a9e611af6d6397b400c491ed9061ee.ctex"
+uid="uid://blrv4ryesmccd"
+path="res://.godot/imported/clothing_low_poly__women__skirts__skirt_01_a_line_Tela_skirt_01_a_line.png-4f8201a2abc1abd9d09fa2e871f19f88.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "bd83f93ad0e300d5f5d3760ca4128601"
+"md5": "b09cf068d52825a3e5d928a5d6798e96"
 }
 
 [deps]
 
-source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__women__footwear__sneakers_Lona y cordones.png"
-dest_files=["res://.godot/imported/clothing_low_poly__women__footwear__sneakers_Lona y cordones.png-00a9e611af6d6397b400c491ed9061ee.ctex"]
+source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__women__skirts__skirt_01_a_line_Tela_skirt_01_a_line.png"
+dest_files=["res://.godot/imported/clothing_low_poly__women__skirts__skirt_01_a_line_Tela_skirt_01_a_line.png-4f8201a2abc1abd9d09fa2e871f19f88.ctex"]
 
 [params]
 

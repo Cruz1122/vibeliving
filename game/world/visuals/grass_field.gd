@@ -23,6 +23,8 @@ extends MultiMeshInstance3D
 const SHADER: Shader = preload("res://game/world/visuals/grass_blade.gdshader")
 const BLADES_PER_TUFT := 3
 const DEFAULT_TUFT_SEED := 20261205
+const DEFAULT_CHUNK_SIZE := 28.0
+const CHUNK_VISIBILITY_MARGIN := 4.0
 const MAX_SAMPLE_ATTEMPTS := 8
 const HEIGHT_SLOPE_SAMPLE_SPACING := 0.5
 const BLADE_HEIGHTS := [0.30, 0.35, 0.27]
@@ -33,6 +35,8 @@ const BLADE_ROW_WIDTHS := [1.0, 0.80, 0.48, 0.0]
 
 ## Deterministic placement seed. Two fields with the same seed and patches match.
 @export var tuft_seed := DEFAULT_TUFT_SEED
+## Spatial chunk cell width on XZ, in metres (24-32 m for frustum & range culling).
+@export_range(24.0, 32.0, 1.0) var chunk_size := DEFAULT_CHUNK_SIZE
 ## Camera distance where the fade starts, in metres.
 @export var fade_start := 60.0
 ## Camera distance where tufts have shrunk to nothing, in metres.
@@ -44,6 +48,7 @@ var _exclusion_discs: Array[Dictionary] = []
 var _exclusion_rings: Array[Dictionary] = []
 var _instance_transforms: Array[Transform3D] = []
 var _instance_colors := PackedColorArray()
+var _chunks: Array[MultiMeshInstance3D] = []
 var _blade_mesh_cache: ArrayMesh = null
 var _built := false
 
@@ -121,7 +126,7 @@ func add_exclusion_ring(center: Vector2, inner_radius: float, outer_radius: floa
 	})
 
 
-## Builds the MultiMesh. Safe to call more than once; only the first call wins.
+## Builds chunked MultiMesh children. Safe to call more than once; only the first call wins.
 func build() -> void:
 	if _built:
 		return
@@ -158,21 +163,69 @@ func build() -> void:
 			))
 			placed += 1
 
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.mesh = _blade_mesh()
-	multi.instance_count = transforms.size()
-	for index in transforms.size():
-		multi.set_instance_transform(index, transforms[index])
-		multi.set_instance_color(index, colors[index])
-	multimesh = multi
 	_instance_transforms = transforms
 	_instance_colors = colors
+	_chunks.clear()
+	multimesh = null
 
-	material_override = _make_material()
+	var shared_material := _make_material()
+	var shared_mesh := _blade_mesh()
+	material_override = shared_material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 0.5
+
+	var cell_size := maxf(chunk_size, 1.0)
+	var range_end := maxf(fade_end, fade_start + 0.01)
+	var buckets: Dictionary = {}
+	for index in transforms.size():
+		var origin := transforms[index].origin
+		var key := Vector2i(int(floor(origin.x / cell_size)), int(floor(origin.z / cell_size)))
+		var bucket: Array = buckets.get(key, [])
+		if bucket.is_empty():
+			buckets[key] = bucket
+		bucket.append(index)
+
+	var keys: Array[Vector2i] = []
+	for key in buckets.keys():
+		keys.append(key as Vector2i)
+	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.x < b.x if a.x != b.x else a.y < b.y
+	)
+
+	for key in keys:
+		var indices: Array = buckets[key]
+		var bounds := AABB(transforms[int(indices[0])].origin, Vector3.ZERO)
+		for raw_idx in indices:
+			bounds = bounds.expand(transforms[int(raw_idx)].origin)
+		var center := bounds.get_center()
+		var local_bounds := AABB(bounds.position - center, bounds.size).grow(0.5)
+		local_bounds.size.y += 0.5
+
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = shared_mesh
+		multi.instance_count = indices.size()
+		multi.custom_aabb = local_bounds
+		for local_index in indices.size():
+			var idx := int(indices[local_index])
+			var world_xform := transforms[idx]
+			multi.set_instance_transform(local_index, Transform3D(world_xform.basis, world_xform.origin - center))
+			multi.set_instance_color(local_index, colors[idx])
+
+		var chunk := MultiMeshInstance3D.new()
+		chunk.name = "GrassChunk_%d_%d" % [key.x, key.y]
+		chunk.position = center
+		chunk.multimesh = multi
+		chunk.material_override = shared_material
+		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		chunk.extra_cull_margin = 0.5
+		chunk.layers = layers
+		chunk.visibility_range_end = range_end
+		chunk.visibility_range_end_margin = CHUNK_VISIBILITY_MARGIN
+		chunk.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		add_child(chunk)
+		_chunks.append(chunk)
 
 
 func is_built() -> bool:
@@ -180,12 +233,20 @@ func is_built() -> bool:
 
 
 func get_tuft_count() -> int:
-	return multimesh.instance_count if multimesh != null else 0
+	return _instance_transforms.size()
 
 
 ## Actual blade count: every instance carries three blades.
 func get_blade_count() -> int:
 	return get_tuft_count() * BLADES_PER_TUFT
+
+
+func get_chunks() -> Array[MultiMeshInstance3D]:
+	return _chunks
+
+
+func get_chunk_count() -> int:
+	return _chunks.size()
 
 
 func get_patch_count() -> int:

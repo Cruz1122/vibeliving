@@ -61,6 +61,8 @@ const ALERT_GLYPH: String = "!"
 ## Name and percentage (employee panel). Off: compact HUD row, icon on the bar's end.
 @export var show_labels: bool = true
 
+static var _shared_material_ref: WeakRef = null
+
 var _style: HudStyle
 var _shown: float = 0.0
 var _alert: bool = false
@@ -70,6 +72,13 @@ var _full_requested: bool = false
 var _full: bool = false
 var _tween: Tween
 var _material: ShaderMaterial
+var _inst_fill_color := Color(0.18, 0.5, 0.93, 1.0)
+var _inst_bar_state := Vector4(0.5, 0.62, 0.0, 0.0)
+var _inst_bar_geom := Vector4(280.0, 34.0, 0.0, 0.0)
+var _inst_notch_geom := Vector4(0.0, 0.0, 0.0, -1.0)
+var _inst_anim_params := Vector4.ZERO
+var _inst_liquid_glow := Vector4(0.0, 0.0, 4.0, 0.0)
+var _inst_status_params := Vector4(0.0, 0.0, 1.0, 0.0)
 var _time: float = 0.0
 var _phase: float = 0.0
 var _intensity: float = 0.0
@@ -95,16 +104,27 @@ var _alert_glyph: Label
 @onready var _percent_label: Label = $Bar/Percent
 
 
+static func _get_shared_material() -> ShaderMaterial:
+	var existing: ShaderMaterial = _shared_material_ref.get_ref() as ShaderMaterial if _shared_material_ref != null else null
+	if existing != null:
+		return existing
+	var mat := ShaderMaterial.new()
+	mat.shader = PillBarShader
+	mat.set_shader_parameter(&"track_color", Palette.TRACK)
+	mat.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
+	mat.set_shader_parameter(&"tick_color", Palette.BAR_BORDER)
+	_shared_material_ref = weakref(mat)
+	return mat
+
+
 func _ready() -> void:
 	_name_label.text = display_name
 	_icon.kind = icon_kind
-	_material = ShaderMaterial.new()
-	_material.shader = PillBarShader
-	_material.set_shader_parameter(&"track_color", Palette.TRACK)
-	_material.set_shader_parameter(&"border_color", Palette.BAR_BORDER)
+	_material = _get_shared_material()
 	_bar.material = _material
+	_push_all_instance_params()
 	# The panel rows hold the percentage inside the bar: a denser glass keeps it legible.
-	_material.set_shader_parameter(&"glass_alpha", 0.9 if show_labels else 0.62)
+	_set_bar_state(_inst_bar_state.x, 0.9 if show_labels else 0.62, _inst_bar_state.z, _inst_bar_state.w)
 	if not show_labels:
 		_setup_compact_labels()
 		add_theme_constant_override(&"separation", -COMPACT_OVERLAP)
@@ -113,7 +133,7 @@ func _ready() -> void:
 		_icon.badge = true
 		_bar.custom_minimum_size = COMPACT_BAR
 		# The bar's tip echoes its badge: same number of sides (user, 8/12).
-		_material.set_shader_parameter(&"tip_sides", QuickShape.SIDES[BarIcon.FIGURES[icon_kind]])
+		_set_bar_geom(_inst_bar_geom.x, _inst_bar_geom.y, float(QuickShape.SIDES[BarIcon.FIGURES[icon_kind]]), _inst_bar_geom.w)
 	_bar.resized.connect(_on_bar_resized)
 	_on_bar_resized()
 	_refresh_fill()
@@ -287,7 +307,7 @@ func is_capped() -> bool:
 func _set_capacity_shown(value: float) -> void:
 	_capacity_shown = value
 	if _material != null:
-		_material.set_shader_parameter(&"capacity", value)
+		_set_status_params(_inst_status_params.x, _inst_status_params.y, value, _inst_status_params.w)
 	_icon.capped = is_capped()
 
 
@@ -303,8 +323,7 @@ func get_debuff_strength() -> float:
 func _refresh_debuff() -> void:
 	if _material == null:
 		return
-	_material.set_shader_parameter(&"debuff", _debuff)
-	_material.set_shader_parameter(&"debuff_time", _debuff_time)
+	_set_status_params(_debuff, _debuff_time, _inst_status_params.z, _inst_status_params.w)
 	_icon.debuff = _debuff
 
 
@@ -359,7 +378,7 @@ func _update_full() -> void:
 	_intensity = 1.0 if _full else 0.0
 	_full_left = _full_seconds() if _full else 0.0
 	if _material != null:
-		_material.set_shader_parameter(&"glow", 0.0)
+		_set_liquid_glow(0.0, _inst_liquid_glow.y, _inst_liquid_glow.z, _inst_liquid_glow.w)
 	_refresh_fill()
 	full_shown_changed.emit(_full)
 
@@ -384,7 +403,65 @@ func get_effect_intensity() -> float:
 
 ## Fill color drawn right now.
 func get_current_fill_color() -> Color:
-	return _material.get_shader_parameter(&"fill_color")
+	var live: Variant = _bar.get_instance_shader_parameter(&"fill_color") if _bar != null else null
+	return live as Color if live is Color else _inst_fill_color
+
+
+## Reads a logical bar shader parameter from the row's instance uniforms (or the shared
+## ShaderMaterial for shared constants like fill_gradient). Used by tests.
+func get_bar_shader_parameter(param: StringName) -> Variant:
+	if _bar == null:
+		return null
+	match param:
+		&"fill_color":
+			return _bar.get_instance_shader_parameter(&"fill_color")
+		&"value":
+			return (_bar.get_instance_shader_parameter(&"bar_state") as Vector4).x
+		&"glass_alpha":
+			return (_bar.get_instance_shader_parameter(&"bar_state") as Vector4).y
+		&"use_gradient":
+			return (_bar.get_instance_shader_parameter(&"bar_state") as Vector4).z > 0.5
+		&"liquid":
+			return (_bar.get_instance_shader_parameter(&"bar_state") as Vector4).w
+		&"rect_size":
+			var geom: Vector4 = _bar.get_instance_shader_parameter(&"bar_geom") as Vector4
+			return Vector2(geom.x, geom.y)
+		&"tip_sides":
+			return roundi((_bar.get_instance_shader_parameter(&"bar_geom") as Vector4).z)
+		&"lead_px":
+			return (_bar.get_instance_shader_parameter(&"bar_geom") as Vector4).w
+		&"notch_center":
+			var notch: Vector4 = _bar.get_instance_shader_parameter(&"notch_geom") as Vector4
+			return Vector2(notch.x, notch.y)
+		&"notch_radius":
+			return (_bar.get_instance_shader_parameter(&"notch_geom") as Vector4).z
+		&"tick_pos":
+			return (_bar.get_instance_shader_parameter(&"notch_geom") as Vector4).w
+		&"anim_time":
+			return (_bar.get_instance_shader_parameter(&"anim_params") as Vector4).x
+		&"scroll_offset":
+			return (_bar.get_instance_shader_parameter(&"anim_params") as Vector4).y
+		&"wobble":
+			return (_bar.get_instance_shader_parameter(&"anim_params") as Vector4).z
+		&"shimmer":
+			return (_bar.get_instance_shader_parameter(&"anim_params") as Vector4).w
+		&"glow":
+			return (_bar.get_instance_shader_parameter(&"liquid_glow") as Vector4).x
+		&"liquid_time":
+			return (_bar.get_instance_shader_parameter(&"liquid_glow") as Vector4).y
+		&"liquid_amp_px":
+			return (_bar.get_instance_shader_parameter(&"liquid_glow") as Vector4).z
+		&"tick_alpha":
+			return (_bar.get_instance_shader_parameter(&"liquid_glow") as Vector4).w
+		&"debuff":
+			return (_bar.get_instance_shader_parameter(&"status_params") as Vector4).x
+		&"debuff_time":
+			return (_bar.get_instance_shader_parameter(&"status_params") as Vector4).y
+		&"capacity":
+			return (_bar.get_instance_shader_parameter(&"status_params") as Vector4).z
+		&"capacity_flash":
+			return (_bar.get_instance_shader_parameter(&"status_params") as Vector4).w
+	return _material.get_shader_parameter(param) if _material != null else null
 
 
 func _process(delta: float) -> void:
@@ -403,7 +480,7 @@ func _process(delta: float) -> void:
 		_refresh_marker()
 	if _capacity_flash > 0.0:
 		_capacity_flash = move_toward(_capacity_flash, 0.0, delta / CAPACITY_FLASH)
-		_material.set_shader_parameter(&"capacity_flash", _capacity_flash)
+		_set_status_params(_inst_status_params.x, _inst_status_params.y, _inst_status_params.z, _capacity_flash)
 	if _style == null:
 		return
 	match effect:
@@ -419,16 +496,18 @@ func _process(delta: float) -> void:
 ## Stress pulse as before 1/12: from style.stress_pulse_start the bar throbs, bigger,
 ## brighter, redder and faster as the value grows.
 func _process_pulse(delta: float) -> void:
-	if _style.reduce_motion:
-		if _intensity > 0.0:
+	var target_intensity: float = 0.0 if _style.reduce_motion else _ramp(_style.stress_pulse_start)
+	if target_intensity <= 0.0:
+		if _intensity > 0.0 or _pulse_hz > 0.0 or _bar.scale != Vector2.ONE:
 			_intensity = 0.0
+			_pulse_hz = 0.0
 			_set_motion(0.0, 0.0, 0.0, 0.0)
 			_bar.scale = Vector2.ONE
 			_icon.beat = 0.0
 			_refresh_fill()
 		return
 	_time += delta
-	_intensity = _ramp(_style.stress_pulse_start)
+	_intensity = target_intensity
 	_pulse_hz = lerpf(_style.stress_pulse_min_hz, _style.stress_pulse_max_hz, _intensity)
 	_phase += delta * _pulse_hz
 	var beat: float = pow(0.5 + 0.5 * sin(_phase * TAU), 3.0) * _intensity
@@ -439,7 +518,7 @@ func _process_pulse(delta: float) -> void:
 	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 	var base: Color = critical_color if _critical else fill_color
 	var live: Color = base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat)
-	_material.set_shader_parameter(&"fill_color", live)
+	_set_fill_color(live)
 	# The thermometer throbs and reddens with the bar (team, 7/12).
 	_icon.beat = beat
 	_icon.color = live if icon_color.a <= 0.0 else icon_color.lerp(live, beat)
@@ -469,17 +548,17 @@ func _process_full_shine(delta: float) -> void:
 	var fade: float = maxf(_style.rumination_full_fade, 0.001)
 	_intensity = clampf(_full_left / fade, 0.0, 1.0)
 	if _intensity <= 0.0:
-		_material.set_shader_parameter(&"glow", 0.0)
+		_set_liquid_glow(0.0, _inst_liquid_glow.y, _inst_liquid_glow.z, _inst_liquid_glow.w)
 		_icon.beat = 0.0
 		_refresh_fill()
 		return
 	if _style.reduce_motion:
 		# A still glow: the information stays, nothing moves.
-		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6 * _intensity)
+		_set_liquid_glow(_style.rumination_full_glow * 0.6 * _intensity, _inst_liquid_glow.y, _inst_liquid_glow.z, _inst_liquid_glow.w)
 		return
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
-	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+	_set_liquid_glow(_style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity, _inst_liquid_glow.y, _inst_liquid_glow.z, _inst_liquid_glow.w)
 	_icon.beat = shine * _intensity
 	_icon.gradient_phase = _phase * 0.15  # the sparks turn slowly with the shine
 
@@ -490,8 +569,7 @@ func _process_liquid(delta: float) -> void:
 	if not _style.reduce_motion:
 		_time += delta * _style.liquid_wave_speed
 		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
-	_material.set_shader_parameter(&"liquid_time", _time)
-	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
+	_set_liquid_glow(_inst_liquid_glow.x, _time, _style.liquid_wave_px + _style.liquid_slosh_px * _slosh, _inst_liquid_glow.w)
 
 
 func _full_seconds() -> float:
@@ -506,18 +584,15 @@ func _ramp(start: float) -> float:
 
 
 func _set_motion(scroll: float, wobble: float, shimmer: float, glow: float) -> void:
-	_material.set_shader_parameter(&"anim_time", _time)
-	_material.set_shader_parameter(&"scroll_offset", scroll)
-	_material.set_shader_parameter(&"wobble", wobble)
-	_material.set_shader_parameter(&"shimmer", shimmer)
-	_material.set_shader_parameter(&"glow", glow)
+	_set_anim_params(_time, scroll, wobble, shimmer)
+	_set_liquid_glow(glow, _inst_liquid_glow.y, _inst_liquid_glow.z, _inst_liquid_glow.w)
 
 
 func _apply(value: float) -> void:
 	_shown = value
 	if not is_node_ready():
 		return
-	_material.set_shader_parameter(&"value", value)
+	_set_bar_state(value, _inst_bar_state.y, _inst_bar_state.z, _inst_bar_state.w)
 	_percent_label.text = "%d%%" % roundi(value * 100.0)
 	_icon.level = value
 	_update_full()
@@ -528,20 +603,22 @@ func _refresh_marker() -> void:
 	_marker_reached = _marker >= 0.0 and _shown >= _marker - 0.0001
 	if _material == null:
 		return
-	_material.set_shader_parameter(&"tick_pos", _marker)
-	_material.set_shader_parameter(&"tick_color", Palette.BAR_BORDER)
+	_set_notch_geom(_inst_notch_geom.x, _inst_notch_geom.y, _inst_notch_geom.z, _marker)
 	var dim: float = _style.stress_zone_tick_dim_alpha if _style != null else 0.35
 	var lit: float = _style.stress_zone_tick_lit_alpha if _style != null else 0.95
-	_material.set_shader_parameter(&"tick_alpha", lerpf(lit if _marker_reached else dim, 1.0, _marker_flash))
+	_set_liquid_glow(
+		_inst_liquid_glow.x,
+		_inst_liquid_glow.y,
+		_inst_liquid_glow.z,
+		lerpf(lit if _marker_reached else dim, 1.0, _marker_flash))
 
 
 func _refresh_fill() -> void:
 	if _material == null:
 		return
 	var color: Color = critical_color if _critical else fill_color
-	_material.set_shader_parameter(&"fill_color", color)
-	_material.set_shader_parameter(&"use_gradient", effect == Effect.RAINBOW)
-	_material.set_shader_parameter(&"liquid", 1.0 if effect == Effect.FULL_SHINE else 0.0)
+	_set_fill_color(color)
+	_set_bar_state(_inst_bar_state.x, _inst_bar_state.y, 1.0 if effect == Effect.RAINBOW else 0.0, 1.0 if effect == Effect.FULL_SHINE else 0.0)
 	_icon.color = icon_color if icon_color.a > 0.0 else fill_color
 	_refresh_debuff()
 
@@ -559,12 +636,76 @@ func _refresh_notch() -> void:
 	var center: Vector2 = _icon.position + _icon.size * 0.5 - _bar.position
 	var radius: float = minf(_icon.size.x, _icon.size.y) * 0.5 + NOTCH_GAP
 	_name_label.offset_left = maxf(center.x + radius, 0.0) + LABEL_INSET
-	_material.set_shader_parameter(&"notch_center", center)
-	_material.set_shader_parameter(&"notch_radius", radius)
-	_material.set_shader_parameter(&"lead_px", maxf(center.x + radius, 0.0))
+	_set_notch_geom(center.x, center.y, radius, _inst_notch_geom.w)
+	_set_bar_geom(_inst_bar_geom.x, _inst_bar_geom.y, _inst_bar_geom.z, maxf(center.x + radius, 0.0))
 
 
 func _on_bar_resized() -> void:
-	_material.set_shader_parameter(&"rect_size", _bar.size)
+	_set_bar_geom(_bar.size.x, _bar.size.y, _inst_bar_geom.z, _inst_bar_geom.w)
 	_refresh_notch()
 	_bar.pivot_offset = _bar.size * 0.5  # the stress heartbeat swells from the middle line
+
+
+func _push_all_instance_params() -> void:
+	_bar.set_instance_shader_parameter(&"fill_color", _inst_fill_color)
+	_bar.set_instance_shader_parameter(&"bar_state", _inst_bar_state)
+	_bar.set_instance_shader_parameter(&"bar_geom", _inst_bar_geom)
+	_bar.set_instance_shader_parameter(&"notch_geom", _inst_notch_geom)
+	_bar.set_instance_shader_parameter(&"anim_params", _inst_anim_params)
+	_bar.set_instance_shader_parameter(&"liquid_glow", _inst_liquid_glow)
+	_bar.set_instance_shader_parameter(&"status_params", _inst_status_params)
+
+
+func _set_fill_color(color: Color) -> void:
+	if color == _inst_fill_color:
+		return
+	_inst_fill_color = color
+	_bar.set_instance_shader_parameter(&"fill_color", color)
+
+
+func _set_bar_state(x: float, y: float, z: float, w: float) -> void:
+	var v := Vector4(x, y, z, w)
+	if v == _inst_bar_state:
+		return
+	_inst_bar_state = v
+	_bar.set_instance_shader_parameter(&"bar_state", v)
+
+
+func _set_bar_geom(x: float, y: float, z: float, w: float) -> void:
+	var v := Vector4(x, y, z, w)
+	if v == _inst_bar_geom:
+		return
+	_inst_bar_geom = v
+	_bar.set_instance_shader_parameter(&"bar_geom", v)
+
+
+func _set_notch_geom(x: float, y: float, z: float, w: float) -> void:
+	var v := Vector4(x, y, z, w)
+	if v == _inst_notch_geom:
+		return
+	_inst_notch_geom = v
+	_bar.set_instance_shader_parameter(&"notch_geom", v)
+
+
+func _set_anim_params(x: float, y: float, z: float, w: float) -> void:
+	var v := Vector4(x, y, z, w)
+	if v == _inst_anim_params:
+		return
+	_inst_anim_params = v
+	_bar.set_instance_shader_parameter(&"anim_params", v)
+
+
+func _set_liquid_glow(x: float, y: float, z: float, w: float) -> void:
+	var v := Vector4(x, y, z, w)
+	if v == _inst_liquid_glow:
+		return
+	_inst_liquid_glow = v
+	_bar.set_instance_shader_parameter(&"liquid_glow", v)
+
+
+func _set_status_params(x: float, y: float, z: float, w: float) -> void:
+	var v := Vector4(x, y, z, w)
+	if v == _inst_status_params:
+		return
+	_inst_status_params = v
+	_bar.set_instance_shader_parameter(&"status_params", v)

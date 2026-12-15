@@ -20,6 +20,8 @@ const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_coo
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 ## Office walk graphs kept at once (see _office_walk_graph).
 const MAX_OFFICE_WALK_GRAPHS := 8
+const StartupTrace := preload("res://game/core/startup_trace.gd")
+const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -315,10 +317,33 @@ func _ready() -> void:
 	_meadow_forest(ground, canyon as CanyonRim)
 	_talk_to_shop_clerks()
 	_spawn_pedestrians(ground)
+	_assign_city_layer()
 	_setup_interior_culling()
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+## Moves everything outside the player's house to the city render layer, so the
+## character creator's preview camera (which omits that layer) draws only the
+## avatar and the house instead of the whole neighbourhood (T-214). The main
+## camera keeps the full mask, so the street looks the same. Runs before the
+## static batch, which keeps each mesh's layers on the batches it builds.
+func _assign_city_layer() -> void:
+	for child in get_children():
+		if child.name == &"House":
+			continue
+		_set_city_layer(child)
+
+
+func _set_city_layer(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).layers = RenderLayers.CITY
+	for child in node.get_children():
+		# The player's own furniture stays on the default layer: the preview shows it.
+		if node == _furnished_items and child.name == &"House":
+			continue
+		_set_city_layer(child)
 
 
 func _process(delta: float) -> void:
@@ -607,7 +632,9 @@ func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
 		var look: Dictionary = person["look"]
 		var own := RandomNumberGenerator.new()
 		own.seed = rng.randi()
+		var _trace_dress := StartupTrace.mark()
 		pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
+		StartupTrace.accumulate("avatar_dressing", _trace_dress)
 
 
 func _is_walkable(label: String) -> bool:
@@ -754,6 +781,7 @@ func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
 func _batch_static_scene() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
+	var _trace_batch := StartupTrace.mark()
 	var total := StaticMeshBatcher.batch(self, {
 		"cell_size": BATCH_CELL_SIZE,
 		# The session-mounted waste station is baked separately so it can be replaced.
@@ -765,6 +793,7 @@ func _batch_static_scene() -> void:
 			&"empty_shelf_d2", &"FurnishedItems", &"Interior", &"Furniture",
 		],
 	})
+	_disable_interior_shadows()
 	var interior_targets: Array[Array] = [
 		[$D2/d2/Interior, {"cell_size": BATCH_CELL_SIZE, "excluded_names": [&"empty_shelf_d2"]}],
 		[$Ntronix/ntronix/Interior/UpperShell, {"cell_size": BATCH_CELL_SIZE}],
@@ -783,6 +812,30 @@ func _batch_static_scene() -> void:
 	_watch_waste_station()
 	_interior_culling_ready = true
 	refresh_interior_culling()
+	StartupTrace.section("static_batching", _trace_batch)
+
+
+## Interior props and furniture sit under solid roofs; disabling shadow casting
+## before batching removes their shadow draw calls and shadow-proxy batches
+## while exterior shells (including Ntronix UpperShell) keep casting shadows.
+func _disable_interior_shadows() -> void:
+	_disable_shadows($D2/d2/Interior)
+	_disable_shadows($House/Furniture)
+	var nt_interior := get_node_or_null(^"Ntronix/ntronix/Interior") as Node3D
+	if nt_interior != null:
+		for child in nt_interior.get_children():
+			if child.name == &"UpperShell":
+				continue
+			_disable_shadows(child)
+
+
+func _disable_shadows(root_node: Node) -> void:
+	if root_node == null:
+		return
+	if root_node is GeometryInstance3D:
+		(root_node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in root_node.find_children("*", "GeometryInstance3D", true, false):
+		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The session mounts this console after the map is built and may replace it on a
@@ -851,6 +904,7 @@ func _rebatch_waste_station() -> void:
 	_waste_batched_console_id = 0
 	if console_id == 0:
 		return
+	_disable_shadows(_waste_spot)
 	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
 	_waste_batched_console_id = console_id
 
@@ -2406,6 +2460,17 @@ func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle 
 	return display
 
 
+## Every furniture model path, so the session can load them on a loader thread
+## while the map builds instead of blocking on the first purchase (T-233).
+func furniture_model_paths() -> PackedStringArray:
+	var paths := PackedStringArray()
+	for entry: Array in FURNITURE.values():
+		var path := ASSETS + String(entry[0]) + ".glb"
+		if not paths.has(path):
+			paths.append(path)
+	return paths
+
+
 func can_furnish(product: StringName) -> bool:
 	return FURNITURE.has(product) or product in [&"decoracion_escultura", &"armario"]
 
@@ -2643,6 +2708,7 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 	var holder := _furnished_holder_for(pose.origin)
 	var model := make_furniture(holder, product, Vector3.ZERO)
 	model.global_transform = pose
+	_disable_shadows(model)
 	if product in SCREEN_PRODUCTS:
 		set_screen_mounted(model, wall_mounted)
 	if product == &"ducha":
@@ -2688,6 +2754,7 @@ func _batch_placed_furniture(model: Variant) -> void:
 	var furniture := model as Node3D
 	if furniture == null or not furniture.is_inside_tree() or furniture.is_queued_for_deletion():
 		return
+	_disable_shadows(furniture)
 	StaticMeshBatcher.batch(furniture, {
 		"cell_size": FURNITURE_BATCH_CELL_SIZE,
 		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
@@ -2947,8 +3014,10 @@ func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void
 	clerk.position = counter.position + (offset if is_d2 else counter.basis * offset)
 	clerk.rotation.y = counter.rotation.y
 	interior.add_child(clerk)
+	var _trace_dress := StartupTrace.mark()
 	clerk.build(look)
 	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
+	StartupTrace.accumulate("avatar_dressing", _trace_dress)
 	clerk.play_loop(&"Reposo")
 
 

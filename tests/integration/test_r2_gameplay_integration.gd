@@ -8,6 +8,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/integration/test_r2_gameplay_integration.gd
 
 const MAIN := preload("res://game/app/app_root.tscn")
+const SLEEP_FADE_WAIT_SECONDS := 12.0
 
 var _failures: int = 0
 var _save_path: String = "user://r2_gameplay_integration_%d_%d.save" % [OS.get_process_id(), Time.get_ticks_usec()]
@@ -177,9 +178,10 @@ func _test_consumables_and_continue(app: AppRoot) -> void:
 	_check(flow.consumables.get_count(&"speedmin") == 1, "drinking consumes 1 Speedmin from ConsumablesInventory")
 	_check(hud.get_quick_slot_count(&"speedmin") == 1, "HUD quick slot drops to 1 Speedmin after throw")
 
-	# Save via sleep and Continue with Speedmin active, then advance 2h for natural stress crash.
-	await _interact(app, &"bed")
-	await process_frame
+	# Save mid-day and Continue with Speedmin active, then advance 2h for natural stress crash.
+	# A night ages the effect since T-130 (A09-004; test_sleep_flow pins that), so the save
+	# that has to carry an active effect is written without sleeping.
+	_check(flow.session.save_service.save_now() == OK, "the run saves mid-day with Speedmin active")
 	app.free()
 
 	app = _open_game()
@@ -505,6 +507,10 @@ func _press_action(action: StringName) -> void:
 
 func _interact(app: AppRoot, id: StringName) -> void:
 	var player := app.world_mount.get_node("FpsController") as FpsController
+	# T-130 (A01-011): the bed ignores a new sleep while the previous fade runs, so a
+	# scripted night waits for the fade like a player would.
+	if id == &"bed":
+		await _wait_for_sleep_fade(app)
 	# The lying animation freezes look and interaction until the fade wakes the player.
 	# The domain transition is already done, so the test wakes the player early.
 	if player.is_lying():
@@ -520,6 +526,15 @@ func _interact(app: AppRoot, id: StringName) -> void:
 		await _aim_and_interact(player, point, id)
 		return
 	_check(false, "world exposes interaction %s" % id)
+
+
+func _wait_for_sleep_fade(app: AppRoot) -> void:
+	var flow := app.get_node("SessionFlow")
+	var waited := 0.0
+	while flow._fade_running and waited < SLEEP_FADE_WAIT_SECONDS:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(not flow._fade_running, "the previous sleep fade ends before the bed is used again")
 
 
 func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) -> void:

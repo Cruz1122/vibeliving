@@ -106,6 +106,10 @@ var _saw_key: String = ""
 
 
 func _exit_tree() -> void:
+	for tween: Tween in _fades.values():
+		if is_instance_valid(tween):
+			tween.kill()
+	_fades.clear()
 	# Release playbacks before the AudioServer tears down; an active playback can
 	# outlive the scene and the headless validator reports its stream as leaked.
 	for list: Array in _players.values():
@@ -114,10 +118,9 @@ func _exit_tree() -> void:
 		_release_player(player)
 	_release_player(_stopify)
 	_release_player(_voice_player)
-	for player: AudioStreamPlayer3D in _positional_pool:
-		if is_instance_valid(player):
-			player.stop()
-			player.stream = null
+	for player: AudioStreamPlayer3D in find_children("*", "AudioStreamPlayer3D", true, false):
+		player.stop()
+		player.stream = null
 
 
 func _release_players(list: Array) -> void:
