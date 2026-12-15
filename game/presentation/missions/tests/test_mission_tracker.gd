@@ -63,9 +63,20 @@ func _initialize() -> void:
 	rect = tracker.get_layout_rect()
 	_check(tracker.is_overlay_open() and tracker.get_child(0).visible and rect.position.x < 48.0,
 		"an overlay view docks the tracker on the left, still visible (%s)" % rect)
+	# A view with a panel in the middle (the inventory) leaves a strip: the tracker narrows
+	# to it and drops its model, so the two never overlap.
+	tracker.set_overlay_open(true, 300.0)
+	await create_timer(0.4).timeout
+	rect = tracker.get_layout_rect()
+	_check(rect.end.x <= 300.0 + 24.0 + 1.0 and rect.position.x >= 0.0, "the docked tracker fits the free strip (%s)" % rect)
+	_check(not tracker.get_model_preview().visible, "the docked tracker drops its model to fit")
+	tracker.layout_for_size(Vector2(1280, 720))
+	_check(tracker.get_layout_rect().end.x <= 324.0 + 1.0, "the strip also holds at 1280x720 (%s)" % tracker.get_layout_rect())
+	tracker.layout_for_size(Vector2(1920, 1080))
 	tracker.set_overlay_open(false)
 	await create_timer(0.4).timeout
 	_check(is_equal_approx(tracker.get_layout_rect().end.x, 1920.0 - 24.0), "closing the overlay returns the tracker")
+	_check(tracker.get_model_preview().visible and is_zero_approx(tracker.get_free_width()), "closing the overlay brings the model back")
 
 	var row: MissionTaskRow = tracker.get_task_row(&"walk")
 	_check(row != null, "the task row can be found by id")

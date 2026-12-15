@@ -19,6 +19,8 @@ const ROW_GAP: float = 12.0
 const PHONE_OPEN_ALPHA: float = 0.82
 const PHONE_FADE_OUT_SECONDS: float = 0.12
 const PHONE_FADE_IN_SECONDS: float = 0.20
+## Narrowest the tracker gets when docked beside a view (it then wraps its text).
+const MIN_DOCKED_WIDTH: float = 160.0
 const MIN_SCALE: float = 0.8
 const MAX_SCALE: float = 1.25
 
@@ -35,6 +37,7 @@ var _reduce_motion := false
 var _blocked := true
 var _phone_open := false
 var _glyph_provider: Callable = Callable()
+var _free_width := 0.0
 var _transitioning := false
 var _forced_size := Vector2.ZERO
 var _fade_tween: Tween
@@ -107,11 +110,21 @@ func set_phone_open(open: bool) -> void:
 
 ## Docks the tracker at the left edge, clear of a screen that opens over the world (the
 ## phone on the right, the inventory or the computer view in the middle), and fades the
-## transition. The composition picks which views count.
-func set_overlay_open(open: bool) -> void:
-	if open == _phone_open:
+## transition. The composition picks which views count. [param free_width] is the room
+## in pixels between the screen edge and that view (0 = no limit): the tracker narrows to
+## fit it and drops its 3D model so it never overlaps the view.
+func set_overlay_open(open: bool, free_width: float = 0.0) -> void:
+	var limit: float = free_width if open else 0.0
+	if open == _phone_open and is_equal_approx(limit, _free_width):
+		return
+	var changed_width: bool = not is_equal_approx(limit, _free_width)
+	_free_width = limit
+	if changed_width and open == _phone_open:
+		_update_model()
+		_layout()
 		return
 	_phone_open = open
+	_update_model()
 	if not is_node_ready():
 		return
 	if _placement_tween != null and _placement_tween.is_valid():
@@ -140,6 +153,10 @@ func is_overlay_open() -> bool:
 	return _phone_open
 
 
+func get_free_width() -> float:
+	return _free_width
+
+
 ## Where key caps get their text: [param provider] takes an action name and returns the
 ## glyph for the device in use ("" skips the action). Without one, the keyboard and
 ## mouse bindings of the InputMap are shown. Call [method refresh_glyphs] when the
@@ -148,6 +165,7 @@ func set_glyph_provider(provider: Callable) -> void:
 	_glyph_provider = provider
 	for row: MissionTaskRow in _rows.values():
 		row.set_glyph_provider(provider)
+	refresh_glyphs()
 
 
 ## Redraws the key caps of every row (the last input device changed).
@@ -411,7 +429,7 @@ func _update_model() -> void:
 		model = entry
 	elif entry is String and not (entry as String).is_empty():
 		model = load(entry as String)
-	var shown := model != null
+	var shown := model != null and _free_width <= 0.0
 	if _model_box.visible != shown:
 		_model_box.visible = shown
 		_layout()
@@ -454,6 +472,8 @@ func _layout() -> void:
 	var model_width := (MODEL_SIDE + ROW_GAP) * _ui_scale if _model_box.visible else 0.0
 	var width := minf((TEXT_WIDTH * _ui_scale) + model_width, viewport.x * 0.62)
 	var panel_width := maxf(width, 220.0 * _ui_scale)
+	if _phone_open and _free_width > 0.0:
+		panel_width = maxf(minf(panel_width, _free_width), MIN_DOCKED_WIDTH * _ui_scale)
 	_margin.offset_top = top
 	if _phone_open:
 		_margin.offset_left = margin - viewport.x
