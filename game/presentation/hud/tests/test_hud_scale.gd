@@ -19,7 +19,7 @@ func _initialize() -> void:
 	await _test_scale_before_ready()
 	for container_size in SIZES:
 		var hud: Control = HudScene.instantiate()
-		var scales: Array[float] = [hud.style.ui_scale_min, 0.6, 0.8, 1.0, 1.25, hud.style.ui_scale_max]
+		var scales: Array[float] = [hud.style.ui_scale_min, 0.8, 1.0, 1.25, hud.style.ui_scale_max]
 		hud.free()
 		for ui_scale in scales:
 			await _test_layout(container_size, ui_scale)
@@ -36,7 +36,7 @@ func _test_api() -> void:
 	await process_frame
 	var low: float = hud.style.ui_scale_min
 	var high: float = hud.style.ui_scale_max
-	_check(low <= 0.6 and high >= 1.25 and low < 1.0 and high > 1.0, "the scale range covers 0.6-1.25 (%.2f-%.2f)" % [low, high])
+	_check(is_equal_approx(low, 0.8) and high >= 1.25 and high > 1.0, "the scale range covers 0.8-1.25 (%.2f-%.2f)" % [low, high])
 	_check(is_equal_approx(hud.get_ui_scale(), 1.0), "the HUD starts at scale 1")
 	hud.set_ui_scale(0.8)
 	_check(is_equal_approx(hud.get_ui_scale(), 0.8), "the scale is stored")
@@ -110,7 +110,7 @@ func _test_layout(container_size: Vector2, ui_scale: float) -> void:
 
 func _test_proportional() -> void:
 	var sizes: Dictionary = {}
-	for ui_scale: float in [1.0, 0.6]:
+	for ui_scale: float in [1.0, 0.8]:
 		var box := Control.new()
 		box.size = Vector2(1920, 1080)
 		root.add_child(box)
@@ -124,8 +124,8 @@ func _test_proportional() -> void:
 		box.free()
 	for i in 3:
 		var big: Vector2 = sizes[1.0][i]
-		var small: Vector2 = sizes[0.6][i]
-		_check(small.is_equal_approx(big * 0.6), "group %d shrinks to 60%% (%s vs %s)" % [i, small, big])
+		var small: Vector2 = sizes[0.8][i]
+		_check(small.is_equal_approx(big * 0.8), "group %d shrinks to 80%% (%s vs %s)" % [i, small, big])
 
 
 ## A resize of any group used to re-enter the placement chain; one event notice must

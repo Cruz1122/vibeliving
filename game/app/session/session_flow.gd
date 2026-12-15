@@ -2,6 +2,8 @@ extends Node
 
 const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
+const OPTIONS_MENU := preload("res://game/presentation/menus/scripts/options_menu.gd")
+const SUBTITLE_BAR := preload("res://game/presentation/audio/subtitle_bar.tscn")
 const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
 const OFFICE_LAPTOP_DISPLAY := preload("res://game/app/session/office_laptop_display.gd")
 ## Emitted when the player switches between keyboard/mouse and a gamepad, so the
@@ -103,6 +105,9 @@ const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
 enum View { TITLE, CINEMATIC, WORLD, PHONE, COMPUTER, SHOP, PAUSE, CONSOLE_GESTURE, WASTE_STATION, MEETING, INVENTORY, OFFICE_ASSIGNMENT, PAY_BOX, MISSION_BRIEFING }
+
+## Views that open over the world and keep the mission tracker, docked at the left.
+const TRACKER_DOCKED_VIEWS: Array[int] = [View.PHONE, View.INVENTORY, View.COMPUTER]
 
 const CLOCK_RUNS_IN_VIEW := {
 	View.TITLE: false,
@@ -211,6 +216,8 @@ var _milestones := RunMilestones.new()
 var _current_project: StringName
 var _mission_manager: MissionManager
 var _mission_tracker: CanvasLayer
+var _subtitle_bar: Control
+var _bar_debuffs: Dictionary[StringName, bool] = {}
 ## World marker toward the current objective (TUT-001, UX-D6).
 var _objective_marker: Control
 var _objective_driver := ObjectiveMarkerDriver.new()
@@ -377,11 +384,14 @@ func _ready() -> void:
 	_wellbeing = WellbeingCycle.new(vitals)
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
+	_wellbeing.buff_activated.connect(_sync_bar_debuffs)
+	_wellbeing.buff_ended.connect(_sync_bar_debuffs)
 	_leisure = LeisureState.new(session.clock, vitals)
 	_leisure.session_stopped.connect(_on_leisure_stopped)
 	# Any bar change (misses, hours, notifications, psychosis) reaches the open
 	# session at once, so the zone it judges is always the zone on screen.
 	vitals.value_changed.connect(_sync_computer_zone.unbind(6))
+	vitals.value_changed.connect(_sync_bar_debuffs.unbind(6))
 	consumables = ConsumablesInventory.new(_content.shop_catalog())
 	consumables.stress_penalty_requested.connect(func(amount: float) -> void: vitals.adjust_bar_value(&"stress", amount))
 	consumables.bar_deltas_requested.connect(
@@ -573,12 +583,17 @@ func _ready() -> void:
 	_mission_manager = MissionManager.new()
 	_mission_manager.name = "MissionManager"
 	add_child(_mission_manager)
+	_subtitle_bar = SUBTITLE_BAR.instantiate() as Control
+	app.presentation_mount.add_child(_subtitle_bar)
+	_audio.subtitle_requested.connect(_subtitle_bar.show_line)
 	_mission_tracker = MISSION_TRACKER.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_mission_tracker)
 	_mission_manager.mission_started.connect(func(_mission: MissionData) -> void: _sync_mission_tracker_visibility())
 	_mission_manager.mission_finished.connect(_on_shop_tutorial_mission_finished)
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
+	_mission_tracker.set_glyph_provider(_tracker_glyph)
+	input_device_changed.connect(_mission_tracker.refresh_glyphs.unbind(1))
 	_objective_marker = OBJECTIVE_MARKER.new() as Control
 	_objective_marker.name = "ObjectiveMarker"
 	app.presentation_mount.add_child(_objective_marker)
@@ -1469,12 +1484,27 @@ func _sync_sun_glare(delta: float) -> void:
 	_sun_glare.update_from_profile(_player_camera, _day_night, _room != &"", delta)
 
 
+## Marks the HUD bars that carry a negative state modifier (stress or sleep zone
+## penalties, a dopamine slump). StateModifiers owns which bars; this only forwards the
+## change, and only the bars whose state flipped.
+func _sync_bar_debuffs() -> void:
+	if not is_instance_valid(hud) or _wellbeing == null:
+		return
+	var debuffed := _wellbeing.get_debuffed_bars()
+	for bar_id: StringName in VitalsState.BAR_IDS:
+		var active: bool = debuffed.has(bar_id)
+		if active != _bar_debuffs.get(bar_id, false):
+			_bar_debuffs[bar_id] = active
+			hud.set_bar_debuff(bar_id, active, 1.0)
+
+
 ## Psychosis (state modifiers 5) belongs to WellbeingCycle. This pushes its current
 ## answer to the hallucinations and to the HUD, which stops the eyelid effect. It is
 ## idempotent, so a loaded psychotic save and the debug console reuse it.
 func _sync_psychosis() -> void:
 	var active := _wellbeing.is_psychotic()
 	hud.set_psychosis_active(active)
+	_sync_bar_debuffs()
 	if is_instance_valid(_hallucinations):
 		_hallucinations.set_active(active)
 
@@ -1486,7 +1516,7 @@ func _save_volume(channel: StringName, value: float) -> void:
 func _save_slider_preference(value: Variant, key: StringName) -> void:
 	_preferences.set_value(key, value)
 	match key:
-		&"master", &"music", &"sfx", &"crews":
+		&"master", &"music", &"ambience", &"sfx", &"crews":
 			var volume := clampf(float(_preferences.read(key)), 0.0, 1.0)
 			_audio.set_channel_volume(key, volume)
 			_title.set_volume(key, volume)
@@ -1504,7 +1534,10 @@ func _save_slider_preference(value: Variant, key: StringName) -> void:
 			if is_instance_valid(_player):
 				_player.set_field_of_view(fov)
 		&"ui_scale":
-			var scale := clampf(float(_preferences.read(key)), 0.6, 1.25)
+			var scale := clampf(float(_preferences.read(key)), PlayerPreferences.UI_SCALE_MIN, PlayerPreferences.UI_SCALE_MAX)
+			if is_instance_valid(_subtitle_bar):
+				if is_instance_valid(_subtitle_bar):
+		_subtitle_bar.set_ui_scale(scale)
 			_title.set_ui_scale(scale)
 			_pause.set_ui_scale(scale)
 			hud.set_ui_scale(scale)
@@ -1604,14 +1637,14 @@ func _apply_graphics_option(key: StringName) -> void:
 
 
 func _apply_preferences() -> void:
-	for channel: StringName in [&"master", &"music", &"sfx", &"crews"]:
+	for channel: StringName in OPTIONS_MENU.CHANNELS:
 		var volume := clampf(_preferences.read(channel), 0.0, 1.0)
 		_audio.set_channel_volume(channel, volume)
 		_title.set_volume(channel, volume)
 		_pause.set_volume(channel, volume)
 	var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
 	var fov := clampf(_preferences.read(&"fov"), 60.0, 100.0)
-	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
+	var scale := clampf(_preferences.read(&"ui_scale"), PlayerPreferences.UI_SCALE_MIN, PlayerPreferences.UI_SCALE_MAX)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
 	var bar_values: bool = _preferences.read(&"bar_values")
@@ -1651,8 +1684,10 @@ func _apply_preferences() -> void:
 		options.set_fps_cap(fps_cap)
 		options.set_window_size(window_size)
 	hud.set_ui_scale(scale)
+	hud.set_reduce_motion(reduced)
 	_apply_bar_labels_mode()
 	_audio.set_subtitles_enabled(subtitles)
+	_subtitle_bar.set_ui_scale(scale)
 	_loading.set_reduce_motion(reduced)
 	_phone.reduce_motion = reduced
 	_computer.reduce_motion = reduced
@@ -1970,20 +2005,40 @@ func _set_view(view: View) -> void:
 			_viewmodel.hide()
 	session.clock.set_process(CLOCK_RUNS_IN_VIEW.get(view, false))
 	_sync_mission_tracker_visibility()
+	_sync_subtitle_visibility()
 	view_changed.emit(view)
 
 
-## The tracker stays visible beside the phone; other overlays block it.
+## Subtitles follow what the player hears, so they hide on the title and under the pause
+## menu and come back with the world.
+func _sync_subtitle_visibility() -> void:
+	if not is_instance_valid(_subtitle_bar):
+		return
+	var hidden := _view == View.TITLE or _view == View.PAUSE
+	_subtitle_bar.visible = not hidden
+	if hidden:
+		_subtitle_bar.clear()
+
+
+## The tracker stays visible beside the phone, the inventory and the computer; other
+## overlays block it.
 func _sync_mission_tracker_visibility() -> void:
 	if not is_instance_valid(_mission_tracker):
 		return
 	var console_open := is_instance_valid(_debug_console) and _debug_console.is_open()
-	var phone_open := _view == View.PHONE
+	var docked := _view in TRACKER_DOCKED_VIEWS
 	_mission_tracker.set_blocked(
-		(_view != View.WORLD and not phone_open) or hud.is_employee_panel_open() or console_open
+		(_view != View.WORLD and not docked) or hud.is_employee_panel_open() or console_open
 		or _pending_mission_briefing() != null
 	)
-	_mission_tracker.set_phone_open(phone_open)
+	_mission_tracker.set_overlay_open(docked)
+
+
+## Key cap text for a tracker task: the binding of the device in use, or "" when that
+## device has none for the action.
+func _tracker_glyph(action: StringName) -> String:
+	var glyph := action_glyph(action)
+	return "" if glyph == "?" else glyph
 
 
 func _pending_mission_briefing() -> MissionTaskData:

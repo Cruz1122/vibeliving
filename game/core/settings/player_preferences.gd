@@ -10,7 +10,7 @@ extends RefCounted
 const DEFAULT_PATH := "user://settings.cfg"
 const SECTION := "options"
 const DEFAULTS := {
-	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8,
+	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8, &"ambience": 0.8,
 	&"sensitivity": 1.0, &"fov": 75.0, &"ui_scale": 1.0,
 	&"subtitles": true, &"reduce_motion": false, &"bar_values": false, &"objective_markers": true,
 	&"invert_y": false, &"fullscreen": false, &"vsync": true,
@@ -19,6 +19,9 @@ const DEFAULTS := {
 	&"quality_auto": false, &"quality_adapter": "",
 	&"fps_cap": 0, &"window_size": Vector2i(1920, 1080),
 }
+## HUD scale range. The floor keeps quick-slot names and the notices readable.
+const UI_SCALE_MIN: float = 0.8
+const UI_SCALE_MAX: float = 1.25
 const FPS_CAP_OPTIONS: Array[int] = [30, 60, 120, 0]
 const WINDOW_SIZE_OPTIONS: Array[Vector2i] = [
 	Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080),
@@ -76,6 +79,9 @@ func read(key: StringName) -> Variant:
 		return fallback
 	if key == &"render_scale":
 		return clampf(float(value), 0.5, 1.0)
+	if key == &"ui_scale":
+		# A v1.0.0 save may hold the old 0.6 floor.
+		return clampf(float(value), UI_SCALE_MIN, UI_SCALE_MAX)
 	return value
 
 

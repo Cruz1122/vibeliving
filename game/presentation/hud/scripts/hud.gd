@@ -73,6 +73,8 @@ enum BarLabelsMode { ON_CHANGE, ALWAYS }
 const BAR_IDS: Array[StringName] = [&"dopamine", &"sleep", &"stress", &"rumination"]
 const DANGER_IDS: Array[StringName] = [&"sleep", &"stress"]
 const STRESS_ID: StringName = &"stress"
+## Stress where the vibecoding zone shrinks a second time (state modifiers, row 33).
+const STRESS_ZONE_SECOND_STEP: float = 0.9
 const SLEEP_ID: StringName = &"sleep"
 const DOPAMINE_ID: StringName = &"dopamine"
 const RUMINATION_ID: StringName = &"rumination"
@@ -138,6 +140,7 @@ var _band_active: bool = false
 var _panels_shown: bool = true
 var _quick_access_shown: bool = true
 var _psychosis: bool = false
+var _stress_zone_step: int = 0   # 0 below the first zone step, 1 at 70 %, 2 at 90 %
 var _psychosis_lift: float = 0.0   # 0-1: how far psychosis holds the eyelids open
 
 
@@ -193,12 +196,16 @@ func set_bar_value(bar_id: StringName, value: float) -> void:
 	_values[bar_id] = clamped
 	if not is_node_ready():
 		_labelled_values[bar_id] = clamped   # a value that was already there is no change
+		if bar_id == STRESS_ID:
+			_stress_zone_step = _stress_zone_step_of(clamped)
 		return
 	if absf(clamped - _labelled_values[bar_id]) >= style.bar_labels_change - 0.0001:
 		_labelled_values[bar_id] = clamped
 		_rows[bar_id].flash_labels(style.bar_labels_seconds)
 	_rows[bar_id].show_value(clamped, style.transition_duration)
 	_refresh_level(bar_id)
+	if bar_id == STRESS_ID:
+		_refresh_stress_zone_mark()
 
 
 ## Chooses when the bars show their name and percentage: after a change of 10 points or
@@ -310,8 +317,29 @@ func is_psychosis_active() -> bool:
 	return _psychosis
 
 
+## Reduce visual effects (the accessibility option), applied to the HUD, the item wheel
+## and the quick access. The default style is a shared resource, so the first change
+## swaps in a private copy instead of editing the shared one.
+func set_reduce_motion(reduced: bool) -> void:
+	if style.reduce_motion == reduced:
+		return
+	if style.resource_path != "":
+		var own: HudStyle = style.duplicate()
+		own.reduce_motion = reduced
+		style = own   # the setter applies it when the node is ready
+		return
+	style.reduce_motion = reduced
+	if is_node_ready():
+		_apply_style()
+
+
+func is_reduce_motion() -> bool:
+	return style.reduce_motion
+
+
 ## True while stress is at or above style.stress_zone_penalty_start, where the
-## vibecoding zone shrinks (#179). The bar draws no tick for it.
+## vibecoding zone shrinks (#179). The stress bar draws a tick there, faint below it and
+## lit from it, and the tick flashes each time stress climbs past a zone step.
 func is_stress_zone_marked() -> bool:
 	return get_bar_value(STRESS_ID) >= style.stress_zone_penalty_start - 0.0001
 
@@ -1042,6 +1070,21 @@ func _process_sleep(delta: float) -> void:
 	_sleep_tint.visible = _sleep_strength > 0.001
 
 
+## The zone shrinks at 70 % and again at 90 % (state modifiers): the stress bar flashes
+## its tick when the value climbs to a higher step. Falling back re-arms it silently.
+func _refresh_stress_zone_mark() -> void:
+	var step: int = _stress_zone_step_of(_values[STRESS_ID])
+	if step > _stress_zone_step:
+		_rows[STRESS_ID].flash_marker()
+	_stress_zone_step = step
+
+
+func _stress_zone_step_of(value: float) -> int:
+	if value >= STRESS_ZONE_SECOND_STEP - 0.0001:
+		return 2
+	return 1 if value >= style.stress_zone_penalty_start - 0.0001 else 0
+
+
 func _refresh_stress_tint() -> void:
 	var active: bool = is_stress_tint_active()
 	(_stress_tint.material as ShaderMaterial).set_shader_parameter(&"full", 1.0 if active else 0.0)
@@ -1117,6 +1160,7 @@ func _apply_style() -> void:
 	_sparkles.color_initial_ramp = _make_sparkle_palette(style.rumination_sparkle_colors)
 	for bar_id in BAR_IDS:
 		_rows[bar_id].apply_style(style)
+	_rows[STRESS_ID].set_marker(style.stress_zone_penalty_start)
 	for bar_id in DANGER_IDS:
 		_refresh_level(bar_id)  # the alert level comes from the style
 	_balance().apply_style(style)

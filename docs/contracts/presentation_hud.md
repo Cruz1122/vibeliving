@@ -50,7 +50,8 @@ The HUD **displays** the four well-being bars (dopamine, sleep, stress, ruminati
 | `get_stress_edge_pulse_hz() -> float` | Tests | Beats per second of the full-screen red edge pulse right now; `0` at rest or with `reduce_motion`; never above 2 (A12-012). |
 | `get_sleep_extreme_strength() -> float` | Tests (#179) | Current strength (0-1) of the extreme sleep extra (from `sleep_extreme_start`). |
 | `set_psychosis_active(active: bool) -> void`, `is_psychosis_active() -> bool` | R1, from `WellbeingCycle.psychosis_started` / `psychosis_ended` (state modifiers §5) | While `true` the eyelids lift (at `sleep_fade_speed`) and stay open, the doze included; the sleep tint, the extreme vignette, the doze timer and `dozed_off` stay. The HUD never infers psychosis from the bars, because the domain owns the trigger. `false` at start. |
-| `is_stress_zone_marked() -> bool` | Tests (#179) | `true` while stress is at or above `stress_zone_penalty_start`. The bar draws no tick. |
+| `is_stress_zone_marked() -> bool` | Tests (#179) | `true` while stress is at or above `stress_zone_penalty_start`. The stress bar draws a thin tick at that value (faint below it, lit from it) and the tick flashes each time stress climbs to a higher zone step (70 % and 90 %); with `reduce_motion` it stays lit and still (T-527). |
+| `set_reduce_motion(reduced: bool) -> void`, `is_reduce_motion() -> bool` | R1, from the «Reducir efectos visuales» option | Turns the HUD effects, the item wheel and the quick access to still versions. The first change gives the HUD a private copy of the shared default `HudStyle`, so the `.tres` is never edited (T-312). |
 | `get_dopamine_full_flash() -> float` / `get_dopamine_full_count() -> int` | Tests (#179) | Current strength (0-1) of the brief flash at 100 % dopamine, and how many times dopamine reached 100 % (once per reach). |
 | `set_bar_labels_mode(mode: Hud.BarLabelsMode) -> void` / `get_bar_labels_mode()` | R1, from the `bar_values` preference (`Hud.BarLabelsMode.ALWAYS` when on, `ON_CHANGE` otherwise) | Chooses when the bars show their name and percentage. `ON_CHANGE` (default): for `bar_labels_seconds` after a bar moved `bar_labels_change` since the labels last showed (small steps add up). `ALWAYS`: shown all the time. Display only. |
 | `set_bar_labels_held(held: bool) -> void` | R1, while the inventory is open | Keeps every bar's labels on while `held`; the timer takes over again when it turns off. |
@@ -119,7 +120,7 @@ All look-and-feel parameters live in one module-private `Resource`: `HudStyle` (
 | `transition_duration` | `0.25` s | `# PROVISIONAL (R5: bar animation duration)` |
 | `danger_alert_start` | `0.75` | `# PROVISIONAL (R5: danger level of sleep and stress)`; from it sleep and stress show a «!» at the right end of their bar (UIX-010); bars and icons keep their colors and shapes |
 | `bar_labels_seconds`, `bar_labels_change`, `bar_labels_font_size` | `4.0` s, `0.10`, `16` | `# PROVISIONAL (R5: label timing)`; UX-D7: how long the name and percentage stay after a change of that size |
-| `ui_scale_min`, `ui_scale_max` | `0.6`, `1.25` | `# PROVISIONAL (R5: HUD scale range)` |
+| `ui_scale_min`, `ui_scale_max` | `0.8`, `1.25` | `# PROVISIONAL (R5: HUD scale range)` |
 | `quick_preview_resolution`, `quick_preview_spin_speed` | `96` px, `0.6` rad/s | `# PROVISIONAL (R5: preview resolution and spin)` |
 | `rumination_full_glow`, `rumination_shine_speed` | `0.45`, `1.0` | `# PROVISIONAL (R5: rumination at 100 %)` |
 | `rumination_sparkle_amount`, `rumination_sparkle_lifetime`, `rumination_sparkle_alpha`, `rumination_sparkle_scale_*`, `rumination_sparkle_colors` | `50`, `5` s, `0.7`, `0.4`-`1.0`, lavender / pink / gold / aqua | `# PROVISIONAL (R5: rumination sparkles)` |

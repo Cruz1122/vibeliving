@@ -39,6 +39,8 @@ const DEBUFF_FADE: float = 0.35
 ## Seconds for the capacity limit to slide to a new value, and for its flash to fade.
 const CAPACITY_SLIDE: float = 0.6
 const CAPACITY_FLASH: float = 0.9
+## Seconds the threshold tick flashes after [method flash_marker].
+const MARKER_FLASH: float = 0.9
 ## Compact rows draw their name and percentage inside the bar, and a danger glyph at its
 ## right end that is not colour (UIX-010). The percentage keeps clear of the glyph.
 const LABEL_INSET: float = 6.0
@@ -73,6 +75,7 @@ var _phase: float = 0.0
 var _intensity: float = 0.0
 var _marker: float = -1.0
 var _marker_reached: bool = false
+var _marker_flash: float = 0.0
 var _slosh: float = 0.0
 var _debuff_target: float = 0.0
 var _debuff: float = 0.0
@@ -316,6 +319,20 @@ func get_marker() -> float:
 	return _marker
 
 
+## Brightens the tick once, then fades it back (the stress zone just shrank). With
+## reduce_motion the tick stays lit and static, so the information stays.
+func flash_marker() -> void:
+	if _marker < 0.0 or _style == null or _style.reduce_motion:
+		return
+	_marker_flash = 1.0
+	_refresh_marker()
+
+
+## How bright the tick flash is now (0-1).
+func get_marker_flash() -> float:
+	return _marker_flash
+
+
 ## True while the shown value is at or above the tick.
 func is_marker_reached() -> bool:
 	return _marker_reached
@@ -381,6 +398,9 @@ func _process(delta: float) -> void:
 		if _style == null or not _style.reduce_motion:
 			_debuff_time += delta
 		_refresh_debuff()
+	if _marker_flash > 0.0:
+		_marker_flash = move_toward(_marker_flash, 0.0, delta / MARKER_FLASH)
+		_refresh_marker()
 	if _capacity_flash > 0.0:
 		_capacity_flash = move_toward(_capacity_flash, 0.0, delta / CAPACITY_FLASH)
 		_material.set_shader_parameter(&"capacity_flash", _capacity_flash)
@@ -512,7 +532,7 @@ func _refresh_marker() -> void:
 	_material.set_shader_parameter(&"tick_color", Palette.BAR_BORDER)
 	var dim: float = _style.stress_zone_tick_dim_alpha if _style != null else 0.35
 	var lit: float = _style.stress_zone_tick_lit_alpha if _style != null else 0.95
-	_material.set_shader_parameter(&"tick_alpha", lit if _marker_reached else dim)
+	_material.set_shader_parameter(&"tick_alpha", lerpf(lit if _marker_reached else dim, 1.0, _marker_flash))
 
 
 func _refresh_fill() -> void:
