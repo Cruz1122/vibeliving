@@ -84,6 +84,13 @@ func unlock_from_cinematic() -> void:
 	_unlocked = true
 
 
+## Overwrites the unlock with [param unlocked]. A live session derives it from its
+## RunMilestones (S04 seen) every time it loads, so the saved flag is only a cache:
+## a v1.0.0 save set it on the first sleep, before S04 (T-543).
+func sync_unlock(unlocked: bool) -> void:
+	_unlocked = unlocked
+
+
 func on_sleep(day: int) -> bool:
 	if not _is_configured:
 		push_warning("%s: cannot unlock with an invalid config" % WARNING_PREFIX)

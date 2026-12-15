@@ -39,7 +39,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Description: The zone keeps the same position for the whole session. The indicator moves back and forth across the bar. Difficulty adjusts the bar. These three points are proposed reference specifications.
 - Acceptance: During one session the zone position does not change, and the indicator reverses direction at each end of the bar.
 - Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): Back-and-forth movement with a fixed zone. Difficulty 1 to 5 narrows the zone from x1.0 to x0.8 and leaves the speed alone.
-- Resolution [product decision 2026-12-05]: Hits now shorten the sweep per contract; this ramp is not the difficulty setting above. The GDD acceptance remains the historical baseline.
+- Resolution [product decision 2026-12-05]: Hits now shorten the sweep per contract and relocate the zone to a new random center at least `zone_jump_distance` (0.25) from the previous one; this ramp and jump are not the difficulty setting above. The GDD acceptance remains the historical baseline.
 
 ### VIB-006 A hit adds work
 

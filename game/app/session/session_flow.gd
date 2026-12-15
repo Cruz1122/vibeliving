@@ -73,6 +73,7 @@ const SCROLLTOK_MEDIA := preload("res://game/world/first_person/scrolltok/scroll
 const PROMPT := preload("res://game/presentation/interaction/interaction_prompt.tscn")
 const NpcTalkPanelScript := preload("res://game/presentation/dialogue/npc_talk_panel.gd")
 const ClientVisits := preload("res://game/app/session/client_visits.gd")
+const StreetClient := preload("res://game/app/session/street_client.gd")
 const MeetingFurniture := preload("res://game/app/session/meeting_furniture.gd")
 const PolicyLog := preload("res://game/app/session/policy_log.gd")
 const ClientContacts := preload("res://game/app/session/client_contacts.gd")
@@ -85,7 +86,6 @@ const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
 const FurnitureFeedback := preload("res://game/app/session/furniture_feedback.gd")
-const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 # «Crea tu personaje» (R4): a new game picks the protagonist's sex and hair before S01.
@@ -239,6 +239,7 @@ var _sawing: Control
 var _prompt: PromptLabel
 var _npc_talk: NpcTalkPanel
 var _client_visits := ClientVisits.new()
+var _street_client := StreetClient.new(_offer_ledger)
 var _failed_seat_approaches: Array[Vector3] = []
 var _client_meeting_open := false
 var _npc_attention: Node
@@ -457,8 +458,10 @@ func _ready() -> void:
 	economy.balance_changed.connect(_on_shop_balance_changed)
 	contracts.contract_status_changed.connect(_refresh_contract)
 	contracts.contract_status_changed.connect(_release_recovery_booking)
+	contracts.contract_status_changed.connect(func(_id: StringName, _status: StringName) -> void: _refresh_project_picker())
 	contracts.conditions_changed.connect(_on_contract_conditions_changed)
 	contracts.work_added.connect(_on_work_added)
+	contracts.work_added.connect(func(_id: StringName, _applied: float, _remaining: float) -> void: _refresh_project_picker())
 	contracts.delivered.connect(_on_delivered)
 	contracts.get_clients().esteem_changed.connect(func(_id: StringName, _esteem: float) -> void: _sync_contacts())
 	company.team_changed.connect(_sync_offer_policy_matches)
@@ -545,6 +548,7 @@ func _ready() -> void:
 	_computer = _mount(COMPUTER)
 	_computer.attempt_requested.connect(_on_attempt_requested)
 	_computer.computer_close_requested.connect(_close_computer)
+	_computer.project_selected.connect(_on_computer_project_selected)
 	_audio.bind_computer(_computer)
 	_shop = _mount(SHOP)
 	_shop.sale_requested.connect(_sell_item)
@@ -935,6 +939,8 @@ func _begin_play() -> void:
 		# Saves are only written after the introduction (on sleep), so a loaded run
 		# has seen S01 even when its section predates the scene record.
 		_milestones.mark_scene(RunMilestones.SCENE_RESIGNATION)
+		# One source of truth (T-543): S04 in the milestones, not the flag a v1.0.0 save set at the first sleep.
+		aserrador_rules.sync_unlock(_milestones.is_aserrador_unlocked())
 		_phone.set_linkedout_profile_text(_milestones.profile_name, _milestones.profile_headline)
 		_phone.set_linkedout_profile_sent(_milestones.profile_submitted)
 		for id: StringName in contracts.get_contract_ids():
@@ -1193,6 +1199,7 @@ func _finish_story(_id: StringName) -> void:
 			_set_view(View.WORLD)
 		RunMilestones.SCENE_ASERRADOR:
 			aserrador_rules.unlock_from_cinematic()
+			_sync_scope_changes()
 			if is_instance_valid(_player):
 				_player.wake_up()
 			_set_view(View.WORLD)
@@ -2380,7 +2387,7 @@ func _inventory_entry(id: StringName, title: String, description: String, count:
 		placeable: bool, product: StringName = id) -> Dictionary:
 	return {"id": id, "display_name": title, "description": description, "count": count,
 		"placeable": placeable and count > 0, "model": _product_model(product),
-		"icon_kind": _product_icon(product)}
+		"stand_flat": product == &"papas"}
 
 
 func _product_description(product: StringName) -> String:
@@ -2394,37 +2401,31 @@ func _product_description(product: StringName) -> String:
 
 
 func _product_model(product: StringName) -> Resource:
-	var file := ""
-	if product == &"phone" or String(product).begins_with("celular_nivel_"):
-		file = "phone_tier1.glb"
-	elif product == &"vaper" or String(product).begins_with("vaper_nivel_"):
-		file = "vape_tier1.glb"
-	else:
-		match product:
-			&"papas":
-				file = "potato_chips.glb"
-			&"speedmin":
-				file = "speedmin.glb"
-			&"wastestation":
-				file = "waste_station.glb"
-	if not file.is_empty():
-		return load(PRODUCT_MODELS + file)
+	match product:
+		&"phone":
+			return SLOT_MODELS.get(_physical_phone_item, SLOT_MODELS[&"phone_tier1"])
+		&"celular_nivel_2":
+			return SLOT_MODELS[&"phone_tier2"]
+		&"celular_nivel_3":
+			return SLOT_MODELS[&"phone_tier3"]
+		&"vaper":
+			var tier := _current_vaper_tier()
+			return SLOT_MODELS.get(StringName("vape_tier%d" % maxi(tier, 1)), SLOT_MODELS[&"vape_tier1"])
+		&"vaper_nivel_1":
+			return SLOT_MODELS[&"vape_tier1"]
+		&"vaper_nivel_2":
+			return SLOT_MODELS[&"vape_tier2"]
+		&"vaper_nivel_3":
+			return SLOT_MODELS[&"vape_tier3"]
+		&"papas":
+			return SLOT_MODELS[&"potato_chips"]
+		&"speedmin":
+			return SLOT_MODELS[&"speedmin"]
+		&"wastestation":
+			return load(PRODUCT_MODELS + "waste_station.glb")
 	if _world.has_method(&"furniture_model"):
 		return _world.furniture_model(product)
 	return null
-
-
-func _product_icon(product: StringName) -> int:
-	if product == &"phone" or String(product).begins_with("celular_nivel_"):
-		return HudIcon.Kind.PHONE
-	if product == &"vaper" or String(product).begins_with("vaper_nivel_"):
-		return HudIcon.Kind.VAPER
-	match product:
-		&"papas":
-			return HudIcon.Kind.PAPAS
-		&"speedmin":
-			return HudIcon.Kind.SPEEDMIN
-	return -1
 
 
 func _assign_quick_item(index: int, product: StringName) -> void:
@@ -2535,7 +2536,7 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
-		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2", &"shop_barrio"]:
+		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
 			continue
 		target.set_meta(&"furniture_unit", unit)
 		if storable:
@@ -2654,9 +2655,6 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_shop(&"d2", "D2")
 		&"shop_ntronix":
 			_open_shop(&"ntronix", "Ntronix")
-		&"shop_barrio":
-			# A papas stall: it buys nothing back, so no sell panel. The papas are bought on display.
-			_flash_prompt("Aquí solo vendemos papas")
 		&"shop_product":
 			_buy_display_product(target as WorldInteractable)
 		&"door_startup":
@@ -2669,6 +2667,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 			_open_npc_talk(target)
 		&"client_visit":
 			_open_client_visit(target)
+		&"street_client":
+			_open_street_client_offer(target)
 		&"wastestation":
 			if _view == View.WORLD and not is_instance_valid(_placing_station):
 				if physical_displays and not is_instance_valid(_tv_surface):
@@ -2721,6 +2721,8 @@ func _advance_client_visit() -> void:
 	if not is_instance_valid(_world):
 		return
 	var clock := session.clock
+	if not _sleeping:
+		_street_client.tick(_world, clock.get_day(), clock.get_hour_float())
 	if not _client_visits.is_scheduled() and _view in [View.WORLD, View.PHONE] and not _sleeping:
 		var day := clock.get_day()
 		if _view == View.WORLD and appointments.has_scheduled_on(day) \
@@ -2737,7 +2739,7 @@ func _advance_client_visit() -> void:
 			_spawn_negotiation_visitor(upcoming[0])
 			return
 		for request: ScopeChanges.ScopeChangeRequest in scope_changes.get_requests():
-			if request.get_state() == ScopeChanges.STATE_NEGOTIATING:
+			if request.get_state() == ScopeChanges.STATE_NEGOTIATING and _milestones.is_aserrador_unlocked():
 				_spawn_negotiation_visitor(request.get_contract_id(), request.get_id())
 				return
 	var change := _client_visits.tick(_world, clock.get_day(), clock.get_hour_float())
@@ -2748,6 +2750,40 @@ func _advance_client_visit() -> void:
 		if scope_request != &"":
 			scope_changes.cancel_negotiation(scope_request)
 		_send_client_away()
+
+
+func _on_client_of_day_changed(client: Dictionary) -> void:
+	_schedule_street_client(client, false)
+
+
+func _schedule_street_client(client: Dictionary, force: bool) -> void:
+	_street_client.on_client_of_day(
+		client, _content, ClientVisits.place_for_stage(progression.get_stage()),
+		_world, session.clock.get_day(), session.clock.get_hour_float(), force
+	)
+
+
+## A new board (stage change) or a reload forgets nothing the player saw today: the
+## client of the day lives in the ledger, so put them back on the street (T-526).
+func _restore_street_client() -> void:
+	var client := _offers.get_client_of_day()
+	if not client.is_empty() and int(client.get("day", 0)) == session.clock.get_day():
+		_schedule_street_client(client, true)
+
+
+func _open_street_client_offer(target: Node) -> void:
+	if _view != View.WORLD or _is_furnishing():
+		return
+	var day := session.clock.get_day()
+	var slots := _offer_supply.slots_to_publish(contracts, _offers, day, progression.get_stage(), _offer_tutorial_cap_active())
+	var offer_id := _street_client.request_offer(target, _offers, contracts, day, slots)
+	if offer_id == &"":
+		var line := _street_client.refusal_line(target)
+		if not line.is_empty():
+			_flash_prompt("%s: «%s»" % [_street_client.visits.display_name, line])
+		return
+	_open_phone()
+	_phone.open_app(_phone.contracts_app)
 
 
 ## The sleep fade covers the HUD, so a notice raised by a day change waits for it.
@@ -3542,7 +3578,7 @@ func _label_shop_displays() -> void:
 		return
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
-	for shop in [&"d2", &"ntronix", &"barrio"]:
+	for shop in [&"d2", &"ntronix"]:
 		for entry in _inventory.get_products(shop, _shop_stage()):
 			products[entry.id] = entry
 	for target: WorldInteractable in get_tree().get_nodes_in_group(&"playtest_shop_product"):
@@ -3749,24 +3785,16 @@ func _refresh_quick_inventory() -> void:
 		var product: StringName = items[index] if index < items.size() else &""
 		var count := _inventory.available_units(product).size()
 		var show_count := true
-		var icon := HudIcon.Kind.FURNITURE
 		match product:
 			&"":
-				icon = HudIcon.Kind.EMPTY
 				show_count = false
-			&"papas":
-				icon = HudIcon.Kind.PAPAS
-			&"speedmin":
-				icon = HudIcon.Kind.SPEEDMIN
 			&"phone", &"celular_nivel_2", &"celular_nivel_3":
-				icon = HudIcon.Kind.PHONE
 				count = 1 if product == &"phone" else count
 				show_count = false
 			&"vaper", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
-				icon = HudIcon.Kind.VAPER
 				count = vapers if product == &"vaper" else count
 				show_count = false
-		hud.configure_quick_slot(slots[index], _quick_item_name(product), icon, show_count)
+		hud.configure_quick_slot(slots[index], _quick_item_name(product), show_count, product == &"papas")
 		hud.set_quick_slot_count(slots[index], count)
 	_refresh_slot_previews()
 
@@ -3860,7 +3888,7 @@ func _process_item_wheel(delta: float) -> void:
 		return
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
-	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	hud.open_item_wheel(options, _wheel_current(_wheel_slot))
 	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
@@ -3892,14 +3920,20 @@ func _wheel_options(slot: StringName) -> Array:
 	if _slot_kind(slot) == &"vaper":
 		for tier in _owned_vaper_tiers():
 			var id := StringName("vape_tier%d" % tier)
-			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": SLOT_MODELS.get(id)})
+			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": _wheel_model(id, &"vape_tier1")})
 	elif _slot_kind(slot) == &"phone":
 		for tier: PhoneTierData in _phone_tiers:
 			if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
 				for feature: String in tier.unlocked_features:
 					if feature.begins_with("phone_tier"):
-						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": SLOT_MODELS.get(StringName(feature))})
+						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": _wheel_model(StringName(feature), &"phone_tier1")})
 	return options
+
+
+## Model of a wheel cell: the variant's own, else the base model of its kind, so a tier
+## missing from [constant SLOT_MODELS] never draws an empty cell.
+func _wheel_model(id: StringName, fallback: StringName) -> Resource:
+	return SLOT_MODELS.get(id, SLOT_MODELS[fallback])
 
 
 func _wheel_current(slot: StringName) -> StringName:
@@ -3913,16 +3947,31 @@ func is_item_wheel_open() -> bool:
 	return not _wheel_slot.is_empty()
 
 
-## Each slot spins the model of what it holds; an empty slot keeps its drawn icon.
+## Each slot spins the 3D model of what it holds; an empty or unowned slot draws nothing.
 func _refresh_slot_previews() -> void:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var items := _inventory.quick_items()
 	for index in slots.size():
 		var product: StringName = items[index] if index < items.size() else &""
-		var model: Resource = _product_model(product) if _is_placeable(product) \
-				else SLOT_MODELS.get(_product_item(product))
+		var model: Resource = _slot_preview_model(product)
 		if hud.get_slot_preview(slots[index]) != model:
 			hud.set_slot_preview(slots[index], model)
+
+
+func _slot_preview_model(product: StringName) -> Resource:
+	if product == &"":
+		return null
+	if _is_placeable(product):
+		return _product_model(product) if not _inventory.available_units(product).is_empty() else null
+	match product:
+		&"phone":
+			return _product_model(&"phone")
+		&"vaper":
+			return _product_model(&"vaper") if _current_vaper_tier() > 0 else null
+		&"celular_nivel_2", &"celular_nivel_3", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3", \
+				&"papas", &"speedmin":
+			return _product_model(product) if _inventory.count_owned(product) > 0 else null
+	return _product_model(product) if not _inventory.available_units(product).is_empty() else null
 
 
 ## Product of a quick slot ("phone", "vaper", a tier or a consumable).
@@ -4147,7 +4196,7 @@ func _route_screen_input(event: InputEvent) -> void:
 
 
 func _on_phone_swiped(forward: bool) -> void:
-	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh):
+	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh) and not _preferences.read(&"reduce_motion"):
 		_viewmodel.play_phone_swipe(forward)
 
 
@@ -4253,6 +4302,8 @@ func _mount_physical_offices() -> void:
 
 func _refresh_office_layout() -> void:
 	_meeting_setup_cache.clear()
+	if _world.has_method(&"invalidate_office_navigation"):
+		_world.invalidate_office_navigation()  # Placed or stored furniture changes the walkable cells.
 	if _physical_doors.is_empty():
 		_sync_office_banner()
 		return
@@ -4790,6 +4841,7 @@ func _configure_stage() -> void:
 	_offers = OfferBoard.new(_content.clients_for_stage(stage), contracts.get_clients())
 	_offers.use_ledger(_offer_ledger)
 	_offers.set_stage(stage)
+	_offers.client_of_day_changed.connect(_on_client_of_day_changed)
 	daily_meetings.set_stage(stage)
 	_phone.set_company_stage(stage)
 	_sync_contacts()
@@ -4799,6 +4851,7 @@ func _configure_stage() -> void:
 	_sync_offer_policy_matches()
 	# Promotion pays the fee (and relabels) before the stage changes; shelf prices are per stage.
 	_label_shop_displays()
+	_restore_street_client()
 
 
 func to_save() -> Dictionary:
@@ -4844,10 +4897,9 @@ func _on_day_changed(day: int) -> void:
 	# First, so the day's charges below are recorded under the new day.
 	economy.begin_day(day)
 	_phone.set_day(day)
-	if day > GameClock.FIRST_DAY:
-		aserrador_rules.on_sleep(day - 1)
 	_set_meeting_ray_clearance(false)
 	_client_visits.on_day(day, _world)
+	_street_client.on_day(day, _world)
 	_advance_client_visit()
 	for lost_id: StringName in appointments.lose_expired(day):
 		_client_visits.report_missed(lost_id, _client_name_of(lost_id))
@@ -4864,10 +4916,11 @@ func _on_day_changed(day: int) -> void:
 	company.advance_day(day)
 	_publish_daily_offers(day)
 	_run_office_operations()
-	scope_changes.roll_day(day, aserrador_rules.is_aserrador_unlocked(), day)
+	scope_changes.roll_day(day, _milestones.is_aserrador_unlocked(), day)
 	events.advance_day(day)
 	_refresh_clock()
 	progression.advance_day(day)
+	_refresh_project_picker()
 
 
 func _on_hour_changed(hour: int) -> void:
@@ -4896,6 +4949,7 @@ func _on_hour_changed(hour: int) -> void:
 	_wellbeing.awake_hour(_vibecoding.is_active(), late, _scrolltok)
 	_sync_deadline_hours(hour)
 	_sync_computer_zone()
+	_refresh_project_picker()
 
 
 func _run_office_operations() -> void:
@@ -5175,6 +5229,7 @@ func _accept_contract(id: StringName) -> void:
 	if not contracts.schedule_offer(id, day):
 		_refresh_contract(id, contracts.get_status(id))
 		return
+	_street_client.on_offer_resolved(id, _world)
 	var when := appointments.schedule(id, day, progression.get_stage())
 	_refresh_contract(id, ContractsState.STATUS_NEGOTIATION)
 	if when < 1:
@@ -5252,7 +5307,8 @@ func _say_self(line: String) -> void:
 func _reject_contract(id: StringName) -> void:
 	if id == ContractsState.INTRO_CONTRACT_ID:
 		return
-	contracts.cancel(id)
+	if contracts.cancel(id):
+		_street_client.on_offer_resolved(id, _world)
 
 
 func _cancel_contract(id: StringName) -> void:
@@ -5451,7 +5507,7 @@ func _active_computer_tier() -> int:
 	return CompanyState.computer_tier_for_product(product)
 
 
-func _open_computer(unit := 0, watch_only := false) -> void:
+func _open_computer(unit := 0, watch_only := false, preferred_project: StringName = &"") -> void:
 	_active_computer_unit = unit
 	if not _physical_doors.is_empty() and not _resolve_computer_station(unit):
 		_flash_prompt("No se encontró una estación para este computador")
@@ -5466,25 +5522,97 @@ func _open_computer(unit := 0, watch_only := false) -> void:
 	_computer.set_tool_level(maxi(tool - 1, 0))
 	if _watching_employee:
 		_vibecoding.finish()
+		_computer.set_project_choices([])
 		_current_project = worker.project_id
 		_computer.set_contract(_current_project, _content.client_name(contracts.get_client_id(_current_project)), _project_title(_current_project), _deadline(_current_project))
 		_refresh_computer()
 		_computer.set_session_active(false, "%s está trabajando · Solo lectura" % worker.display_name)
 		return
-	# Active projects first, then late ones that still need work (X-D2).
-	var active := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
-	active.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE).filter(contracts.needs_development))
-	if active.is_empty():
+	var workable := _workable_projects()
+	if workable.is_empty():
+		_computer.set_project_choices([])
 		_computer.clear_contract()
 		_computer.set_session_active(false, "Acepta una oferta desde el celular")
+	elif preferred_project != &"" and preferred_project in workable:
+		_computer.set_project_choices([])
+		_start_computer_project(preferred_project, tool)
+	elif workable.size() == 1:
+		_computer.set_project_choices([])
+		_start_computer_project(workable[0], tool)
 	else:
-		_current_project = active[0]
-		var data := _content.get_contract(_current_project)
-		_computer.set_contract(_current_project, _content.client_name(data.client_id), data.title, _deadline(_current_project))
-		if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
-			_sync_computer_zone()
-			_refresh_computer()
-			_computer.set_session_active(true)
+		_vibecoding.finish()
+		_current_project = &""
+		_computer.clear_contract()
+		_computer.set_project_choices(_computer_project_choices(workable))
+		_computer.set_session_active(false, "Elige un proyecto para empezar")
+
+
+# Active projects first, then late ones that still need work (X-D2, T-524).
+func _workable_projects() -> Array[StringName]:
+	var ids := contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
+	ids.append_array(contracts.get_ids_with_status(ContractsState.STATUS_LATE).filter(contracts.needs_development))
+	return ids
+
+
+func _computer_project_choices(ids: Array[StringName]) -> Array[Dictionary]:
+	var choices: Array[Dictionary] = []
+	for id: StringName in ids:
+		var data := _content.get_contract(id)
+		var client_id := data.client_id if data != null else contracts.get_client_id(id)
+		choices.append({
+			"id": id,
+			"client": _content.client_name(client_id),
+			"title": data.title if data != null else _project_title(id),
+			"deadline": _deadline(id),
+			"progress": _project_progress(id),
+			"late": contracts.get_status(id) == ContractsState.STATUS_LATE,
+		})
+	return choices
+
+
+func _start_computer_project(project_id: StringName, tool: int) -> void:
+	_current_project = project_id
+	var data := _content.get_contract(_current_project)
+	var client_id := data.client_id if data != null else contracts.get_client_id(_current_project)
+	var title := data.title if data != null else _project_title(_current_project)
+	_computer.set_contract(_current_project, _content.client_name(client_id), title, _deadline(_current_project))
+	if _vibecoding.start(_current_project, _active_computer_station, contracts.create_view(_current_project), StringName(str(tool)), _active_computer_tier()):
+		_sync_computer_zone()
+		_refresh_computer()
+		_computer.set_session_active(true)
+
+
+## Keeps the picker honest while it is open (T-524): a project that ended, went late
+## or lost its work since the picker was built must not stay as a row. One survivor
+## starts, as it does when the station opens; none leaves the "accept an offer" hint.
+func _refresh_project_picker() -> void:
+	if _view != View.COMPUTER or _watching_employee or not _computer.is_project_picker_visible():
+		return
+	var workable := _workable_projects()
+	var previous_ids: Array[StringName] = []
+	for entry: Dictionary in _computer.get_project_choices():
+		previous_ids.append(entry["id"])
+	if workable.size() < previous_ids.size():
+		_flash_prompt("Un proyecto de la lista ya no está disponible")
+	if workable.is_empty():
+		_computer.set_project_choices([])
+		_computer.clear_contract()
+		_computer.set_session_active(false, "Acepta una oferta desde el celular")
+	elif workable.size() == 1:
+		_computer.set_project_choices([])
+		_start_computer_project(workable[0], _effective_tool(_active_computer_station))
+	else:
+		_computer.set_project_choices(_computer_project_choices(workable))
+
+
+func _on_computer_project_selected(project_id: StringName) -> void:
+	if _view != View.COMPUTER or _watching_employee:
+		return
+	if project_id not in _workable_projects():
+		_flash_prompt("Ese proyecto ya no está disponible")
+		_refresh_project_picker()
+		return
+	_start_computer_project(project_id, _effective_tool(_active_computer_station))
 
 
 func _on_work_added(id: StringName, _applied: float, _remaining: float) -> void:
@@ -5547,6 +5675,7 @@ func _on_work_finished(reason: StringName) -> void:
 func _close_computer() -> void:
 	_watching_employee = false
 	_vibecoding.finish()
+	_computer.set_project_choices([])
 	if is_instance_valid(_office_actions):
 		_office_actions.hide()
 	if _view == View.COMPUTER:
@@ -5564,8 +5693,9 @@ func _on_event_started(event_id: StringName) -> void:
 		_set_scrolltok(false)
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
+		var project := _current_project
 		_vibecoding.finish()
-		_open_computer(unit)
+		_open_computer(unit, false, project)
 
 
 ## A Crews notification stresses the player even with the phone put away; a muted
@@ -5601,8 +5731,9 @@ func _on_event_ended(event_id: StringName) -> void:
 		_flush_payroll_warnings()
 	if event_id == UnexpectedEvents.EVENT_AI_OUTAGE and _view == View.COMPUTER and _vibecoding.is_active():
 		var unit := _computer_furniture_unit()
+		var project := _current_project
 		_vibecoding.finish()
-		_open_computer(unit)
+		_open_computer(unit, false, project)
 
 
 ## Chairs that serve the best meeting table of [param stage]'s office. Read from
@@ -5910,8 +6041,15 @@ func _on_scope_request_answered(request_id: StringName, state: StringName) -> vo
 	_phone.set_reputation(roundi(contracts.get_clients().get_reputation()))
 
 
+## Requests still open (pending or negotiating) in a save made before S04 stay out of
+## the phone until El Aserrador unlocks (T-543): nobody can answer one before the story
+## introduces the scope meetings. Answered requests are history and always show.
+func _scope_request_visible(request: ScopeChanges.ScopeChangeRequest) -> bool:
+	return _milestones.is_aserrador_unlocked() or request.get_state() in ScopeChanges.FINAL_STATES
+
+
 func _sync_scope_changes() -> void:
-	var current := scope_changes.get_requests()
+	var current := scope_changes.get_requests().filter(_scope_request_visible)
 	var keep: Dictionary[StringName, bool] = {}
 	for req: ScopeChanges.ScopeChangeRequest in current:
 		keep[req.get_id()] = true
@@ -5943,13 +6081,22 @@ func _sync_change_request_state(request_id: StringName) -> void:
 		_phone.set_change_request_state(request_id, req.get_state())
 
 
+func _scope_request_blocked(request_id: StringName) -> bool:
+	var request := scope_changes.get_request(request_id)
+	return request != null and not _scope_request_visible(request)
+
+
 func _on_change_accept_requested(request_id: StringName) -> void:
+	if _scope_request_blocked(request_id):
+		return
 	if not _crews_available() or not scope_changes.accept(request_id):
 		_sync_change_request_state(request_id)
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Ese cambio ya no se puede aceptar.")
 
 
 func _on_change_negotiate_requested(request_id: StringName) -> void:
+	if _scope_request_blocked(request_id):
+		return
 	if not _crews_available() or _view in [View.CINEMATIC, View.MEETING] or not scope_changes.begin_negotiation(request_id):
 		_sync_change_request_state(request_id)
 		if not _crews_available():
@@ -5961,6 +6108,8 @@ func _on_change_negotiate_requested(request_id: StringName) -> void:
 
 
 func _on_change_reject_requested(request_id: StringName) -> void:
+	if _scope_request_blocked(request_id):
+		return
 	if not _crews_available() or not scope_changes.reject(request_id):
 		_sync_change_request_state(request_id)
 		_flash_prompt(CREWS_DOWN_TEXT if not _crews_available() else "Ese cambio ya no se puede rechazar.")

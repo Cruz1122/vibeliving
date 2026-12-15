@@ -128,7 +128,7 @@ func _run() -> void:
 		"the mission model has a transparent background")
 	var spin: float = preview.get_spin().rotation.y
 	await create_timer(0.2).timeout
-	_check(preview.get_spin().rotation.y > spin, "the mission model turns on Y")
+	_check(is_equal_approx(preview.get_spin().rotation.y, spin), "the mission model stays still (rendered once, A22-008)")
 	tracker.layout_for_size(Vector2.ZERO)
 
 	_press_action(&"open_phone")

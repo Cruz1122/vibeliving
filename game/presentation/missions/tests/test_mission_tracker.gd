@@ -88,14 +88,11 @@ func _initialize() -> void:
 	_check(viewport.own_world_3d, "the preview has its own world")
 	_check(not preview.find_children("*", "Camera3D", true, false).is_empty(), "the preview has a camera")
 	_check(not preview.find_children("*", "Light3D", true, false).is_empty(), "the preview has its own light")
+	_check(viewport.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED], "the model is drawn once, not every frame (A22-008)")
 	var start_spin := preview.get_spin().rotation.y
 	await create_timer(0.25).timeout
-	_check(preview.get_spin().rotation.y > start_spin, "the model turns on Y")
-	tracker.set_reduce_motion(true)
-	tracker.set_blocked(false)
-	var still := preview.get_spin().rotation.y
-	await create_timer(0.2).timeout
-	_check(is_equal_approx(preview.get_spin().rotation.y, still), "reduce_motion stops the model")
+	_check(is_equal_approx(preview.get_spin().rotation.y, start_spin), "the mission model stays still")
+	_check(viewport.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED], "the mission model is still not re-rendered every frame")
 
 	await _test_enterprise_goal_after_chain()
 	await _test_enterprise_goal_after_finished_v1_0_restore()
