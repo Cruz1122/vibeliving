@@ -26,6 +26,10 @@ ITCH_FORBIDDEN = (
     (r'\bd2\b', 'D2'),
 )
 
+# ADR-0006: a composition script under game/app past this many lines is a signal to
+# extract a module. Warn only; the build still passes while the extraction is staged.
+APP_SCRIPT_LINE_BUDGET = 1500
+
 
 def find_large_non_lfs_files(root, threshold=LFS_THRESHOLD_BYTES):
     """Return (path, size) for staged files whose Git blob is >= threshold.
@@ -218,8 +222,28 @@ def check_itch_page(root, errors):
             errors.append(f'{ITCH_PAGE} reveals {label}, which the itch page must not mention')
 
 
+def find_app_scripts_over_budget(root, budget=APP_SCRIPT_LINE_BUDGET):
+    """Return (relative path, line count) for each game/app script longer than budget."""
+    offenders = []
+    for path in sorted((root / 'game' / 'app').rglob('*.gd')):
+        with path.open(encoding='utf-8') as handle:
+            lines = sum(1 for _ in handle)
+        if lines > budget:
+            offenders.append((path.relative_to(root).as_posix(), lines))
+    return offenders
+
+
+def check_line_budget(root, warnings):
+    for path, lines in find_app_scripts_over_budget(root):
+        warnings.append(
+            f'{path} has {lines} lines (budget {APP_SCRIPT_LINE_BUDGET}); '
+            'see docs/adr/0006_session_flow_extraction.md'
+        )
+
+
 def main():
     errors = []
+    warnings = []
     for path in REQUIRED:
         if not (ROOT / path).is_file():
             errors.append(f'Required file is missing: {path}')
@@ -252,6 +276,9 @@ def main():
     check_orphan_uid_files(ROOT, errors)
     check_game_filenames(ROOT, errors)
     check_itch_page(ROOT, errors)
+    check_line_budget(ROOT, warnings)
+    for warning in warnings:
+        print(f'Warning: {warning}')
     if (ROOT / '.godot').exists():
         print('Notice: .godot/ exists locally; Git should ignore it.')
     if errors:

@@ -53,7 +53,10 @@ const _LOAD_ERRORS: Dictionary[Status, Error] = {
 
 ## Where the save lives. Tests inject their own path; the default is the only
 ## path the game uses.
-@export var save_path: String = DEFAULT_SAVE_PATH
+@export var save_path: String = DEFAULT_SAVE_PATH:
+	set(value):
+		save_path = value
+		_status_cached = false
 
 ## Optional `func() -> bool` that reports whether the run has ended. The save
 ## header copies its answer so the menu can hide Continue without loading the
@@ -66,6 +69,10 @@ var _busy: bool = false
 ## instance. Its checksum is fine, so only this mark keeps the next save from
 ## rotating it over the backup, which may be the only loadable checkpoint.
 var _rejected_primary: String = ""
+## Verdict kept for [method get_cached_status], so a menu that opens often does not
+## parse and hash the file each time (A25-016).
+var _cached_status: Status = Status.NO_SAVE
+var _status_cached: bool = false
 
 
 ## One parsed save file: the verdict, and the sections when the verdict allows
@@ -104,6 +111,7 @@ func register_provider(section_id: StringName, provider: Object) -> bool:
 			_warn("the provider of section '%s' lacks %s()." % [section_id, method])
 			return false
 	_providers[section_id] = provider
+	_status_cached = false
 	return true
 
 
@@ -116,6 +124,16 @@ func get_status() -> Status:
 	if snapshot.status == Status.CORRUPT or snapshot.status == Status.INCOMPATIBLE:
 		_warn(snapshot.reason)
 	return snapshot.status
+
+
+## [method get_status] from the last read. A save, a load, a new provider or a new
+## [member save_path] refreshes it; otherwise it reads no file. A change made to the
+## file outside this service is seen only by [method get_status].
+func get_cached_status() -> Status:
+	if not _status_cached:
+		_cached_status = get_status()
+		_status_cached = true
+	return _cached_status
 
 
 ## True when the menu must show Continue.
@@ -146,6 +164,7 @@ func save_now() -> Error:
 ## section in the file keeps its state, and a section with no provider is
 ## ignored.
 func load_game() -> Error:
+	_status_cached = false
 	if _busy:
 		_warn("load refused while another save or load is running.")
 		return ERR_BUSY
@@ -250,6 +269,11 @@ func _collect_and_write() -> Error:
 		_rejected_primary = ""
 		if finished:
 			_close_backup(text)
+		# The file now holds exactly these sections, so its verdict is known without reading it.
+		_cached_status = Status.FINISHED if finished else Status.READY
+		_status_cached = true
+	else:
+		_status_cached = false
 	return result
 
 

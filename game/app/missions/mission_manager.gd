@@ -33,11 +33,17 @@ const STAGE_FUNDS_PREFIX := "state:stage_funds:"
 const TOOL_TIER_AT_LEAST_PREFIX := "state:tool_tier_at_least:"
 ## Runtime goal of the Enterprise stretch (A30-015). It counts the days held and
 ## names no ending or countdown (TUT-010, TUT-012).
+## Polled `state:*` facts change without a signal; they are read at most this often (P01-016).
+const EVALUATE_INTERVAL := 0.25
 const ENTERPRISE_GOAL_ID: StringName = &"enterprise_goal"
 const ENTERPRISE_GOAL_TITLE := "Enterprise: sostener la empresa"
 const ENTERPRISE_GOAL_TEXT := "Día %d en Enterprise. Paga la nómina en la Caja de nómina y entrega los proyectos"
 
 var _state := MissionState.new()
+## Set by every connected signal and public mutator: the next frame evaluates.
+var _dirty := true
+var _since_evaluate := 0.0
+var _last_volatile: Array = []
 var _chain: MissionChainData = CHAIN
 var _connections: Array[Dictionary] = []
 var _current_view: int = -1
@@ -86,6 +92,7 @@ func _ready() -> void:
 
 ## Replaces the chain (tests and the playground).
 func configure_chain(chain: MissionChainData) -> bool:
+	_dirty = true
 	_chain = chain
 	return _state.configure(chain)
 
@@ -94,6 +101,7 @@ func configure_chain(chain: MissionChainData) -> bool:
 ## again first disconnects the previous run, so a reload never leaves stale
 ## connections.
 func bind(context: Dictionary) -> void:
+	_dirty = true
 	_unbind()
 	_session_flow = context.get("session_flow")
 	_player = context.get("player") as FpsController
@@ -125,6 +133,7 @@ func unbind() -> void:
 
 
 func start_new_run() -> void:
+	_dirty = true
 	_state.start_new(_now())
 	_persist()
 
@@ -132,6 +141,7 @@ func start_new_run() -> void:
 ## Restores the save state, or starts at a sensible mission for an old save that
 ## predates the mission system.
 func restore_or_bootstrap() -> void:
+	_dirty = true
 	var saved: Dictionary = {}
 	if _milestones != null and _milestones.has_method(&"get_mission_state"):
 		saved = _milestones.call(&"get_mission_state")
@@ -151,6 +161,7 @@ func restore_or_bootstrap() -> void:
 ## Records a game event (`event:*`) for the current mission. Public so tests
 ## and future composition points can report without touching MissionState.
 func report(event: StringName, amount: float = 1.0) -> void:
+	_dirty = true
 	_state.report(event, amount)
 	_persist()
 
@@ -224,6 +235,7 @@ func pending_briefing() -> MissionTaskData:
 ## Marks [param task]'s briefing read (saved with the mission counters). Only a
 ## briefing-only task completes by being read.
 func acknowledge_briefing(task: MissionTaskData) -> void:
+	_dirty = true
 	var mission := _state.get_active_mission()
 	if task == null or mission == null:
 		return
@@ -257,6 +269,7 @@ func get_fact(fact: StringName) -> float:
 ## Simulates facts instead of reading the session, so a scene can walk the whole
 ## chain without playing the game.
 func enable_preview() -> void:
+	_dirty = true
 	_preview = true
 	_preview_facts.clear()
 	set_process(true)
@@ -267,6 +280,7 @@ func is_preview() -> bool:
 
 
 func preview_reset() -> void:
+	_dirty = true
 	if not _preview:
 		return
 	_preview_facts.clear()
@@ -274,6 +288,7 @@ func preview_reset() -> void:
 
 
 func preview_goto(index: int) -> void:
+	_dirty = true
 	if not _preview or index < 0 or index >= _chain.missions.size():
 		return
 	_preview_facts.clear()
@@ -301,6 +316,7 @@ func preview_active_task() -> MissionTaskData:
 
 ## Fills the active task up to [param fraction] of its target (0..1).
 func preview_task_fraction(fraction: float) -> void:
+	_dirty = true
 	if not _preview:
 		return
 	var task := preview_active_task()
@@ -312,6 +328,7 @@ func preview_task_fraction(fraction: float) -> void:
 
 
 func preview_complete_task() -> void:
+	_dirty = true
 	if not _preview:
 		return
 	var task := preview_active_task()
@@ -322,6 +339,7 @@ func preview_complete_task() -> void:
 
 
 func preview_complete_mission() -> void:
+	_dirty = true
 	if not _preview:
 		return
 	var mission := _state.get_active_mission()
@@ -339,9 +357,46 @@ func _completed_before(index: int) -> Array[StringName]:
 	return ids
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_since_evaluate += delta
+	var volatile := _volatile_state()
+	if volatile != _last_volatile:
+		_last_volatile = volatile
+		_dirty = true
+	if not _dirty and _since_evaluate < EVALUATE_INTERVAL:
+		return
+	_dirty = false
+	_since_evaluate = 0.0
 	if _state.evaluate(_read_fact, _now(), not _preview):
 		_persist()
+
+
+func _mark_dirty() -> void:
+	_dirty = true
+
+
+## Tells the manager that a polled `state:*` fact changed without a signal, such as
+## placed furniture, so the next frame evaluates instead of waiting for the interval.
+func notify_state_changed() -> void:
+	_dirty = true
+
+
+## States a latched task may see for only a frame or two, so the 0.25 s interval
+## alone could miss them: the phone app, the team view, the focused target and the
+## selected quick item. Comparing them is far cheaper than reading every fact.
+func _volatile_state() -> Array:
+	if _preview:
+		return []
+	var app: StringName = &""
+	var team_open := false
+	if _phone != null and _current_view == VIEW_PHONE and _phone.has_method(&"get_current_app"):
+		app = _phone.get_current_app()
+		team_open = _phone.has_method(&"is_team_open") and bool(_phone.call(&"is_team_open"))
+	var focus_id := 0
+	if _player != null:
+		var focus := _player.get_focused_interactable()
+		focus_id = focus.get_instance_id() if focus != null else 0
+	return [app, team_open, focus_id, _selected_quick_item()]
 
 
 func _connect_context() -> void:
@@ -410,9 +465,23 @@ func _unbind() -> void:
 func _connect(object: Object, signal_name: StringName, callable: Callable) -> void:
 	if object == null or not is_instance_valid(object) or not object.has_signal(signal_name):
 		return
+	_connect_once(object, signal_name, callable)
+	# After the handler, so the evaluation on the next frame sees what it reported.
+	var arity := _signal_arity(object, signal_name)
+	_connect_once(object, signal_name, _mark_dirty.unbind(arity) if arity > 0 else _mark_dirty)
+
+
+func _connect_once(object: Object, signal_name: StringName, callable: Callable) -> void:
 	if not object.is_connected(signal_name, callable):
 		object.connect(signal_name, callable)
 	_connections.append({"object": object, "signal": signal_name, "callable": callable})
+
+
+func _signal_arity(object: Object, signal_name: StringName) -> int:
+	for info: Dictionary in object.get_signal_list():
+		if info.name == signal_name:
+			return (info.args as Array).size()
+	return 0
 
 
 func _on_state_mission_started(mission: MissionData) -> void:
