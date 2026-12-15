@@ -3622,7 +3622,7 @@ func _npc_top_color(target: Node) -> Color:
 	if shirts.is_empty():
 		return NpcTalkPanel.FALLBACK_NAME
 	var shirt := shirts[0] as MeshInstance3D
-	var tint: Variant = shirt.get_meta(&"tint", null)
+	var tint: Variant = shirt.get_meta(&"tint", false)
 	if tint is Color:
 		return tint
 	var material := shirt.material_override as BaseMaterial3D
