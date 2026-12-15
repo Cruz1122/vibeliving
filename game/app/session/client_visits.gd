@@ -173,7 +173,8 @@ func tick(world: Node, current_day: int, hour_float: float) -> String:
 	var route := _scheduled_route(world)
 	if route.size() < 2 or hour_float < _depart_hour:
 		return ""
-	if not spawn(world, true, route):
+	var walked := (hour_float - _depart_hour) * GameClock.REAL_SECONDS_PER_GAME_HOUR * Visitor.SPEED
+	if not spawn(world, true, route, walked):
 		return ""
 	return "walking"
 
@@ -182,6 +183,7 @@ func spawn(
 	world: Node,
 	paced: bool = true,
 	route: PackedVector3Array = PackedVector3Array(),
+	along: float = 0.0,
 ) -> bool:
 	if world == null:
 		return false
@@ -195,6 +197,8 @@ func spawn(
 	body.name = "ClientVisitor"
 	world.add_child(body)
 	body.walk_to(look, path, client_id, contract_id)
+	if along > 0.0:
+		body.place_along(along)
 	if is_instance_valid(entrance):
 		body.expect_door(entrance, doorway)
 	visitor = body
