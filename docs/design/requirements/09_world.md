@@ -116,6 +116,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Description: The tienda de barrio is a complementary shop that is open from the start. The GDD leaves its concrete function to the available catalog.
 - Acceptance: The team records a function and a catalog for the shop, or records that it is decorative.
 - Resolution [OQ-42](16_resolved_questions.md#oq-42-neighborhood-shop): The tienda de barrio sells papas only, at the D2 price.
+- Amendment (2026-12-14, owner decision): the papas street stand added for GDD-D4 (#413) was removed in 1.1.0. It read as a placeholder dropped on the lawn. Papas stay on sale at D2 only, as in 1.0.0, and the tienda de barrio is not in the map until it has a real model and a place.
 
 ### WLD-016 Parking lot
 

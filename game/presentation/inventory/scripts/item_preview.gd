@@ -3,8 +3,10 @@ extends TextureRect
 ## (hud_quick_slot.gd, set_slot_preview): its own SubViewport with its own 3D world,
 ## orthographic camera and lights, a transparent background, and a framing that works
 ## for any scale or origin (the bounds are centered and scaled to a sphere of radius 1).
-## The SubViewport exists only while a model is set and renders only while this control
-## is visible, so empty slots and a closed inventory cost nothing.
+## The SubViewport exists only while a model is set. It renders once when the model (or
+## its size) changes and then stays still; only a preview marked [member spinning] (the
+## inventory's detail view of the selected item) turns, and it re-renders at SPIN_HZ at
+## most, not every frame (A18-010).
 
 const FIT_RADIUS: float = 1.0
 const FRAME_MARGIN: float = 1.1
@@ -23,6 +25,8 @@ const RIM_ENERGY: float = 1.1
 const RIM_SPECULAR: float = 0.2
 const AMBIENT_ENERGY: float = 0.42
 const REFLECTION := Color(0.72, 0.72, 0.76)
+## Most turn steps (and re-renders) per second of a spinning preview.
+const SPIN_HZ: float = 12.0
 
 ## Side of the SubViewport in pixels.
 var resolution: int = 96:
@@ -30,16 +34,27 @@ var resolution: int = 96:
 		resolution = value
 		if _viewport != null:
 			_viewport.size = Vector2i.ONE * resolution
+			_request_render()
 ## Turn speed in rad/s. # PROVISIONAL (R5: inventory spin speed)
 var spin_speed: float = 0.5
 ## Stops the turn (the reduce_motion option).
-var reduce_motion: bool = false
+var reduce_motion: bool = false:
+	set(value):
+		reduce_motion = value
+		_update_processing()
+## True for the single preview that keeps turning (the selected item). The others render
+## once per model and stay still.
+var spinning: bool = false:
+	set(value):
+		spinning = value
+		_update_processing()
 
 var _model: Resource = null
 var _stand_flat := false
 var _viewport: SubViewport = null
 var _spin: Node3D = null
 var _fit: Node3D = null
+var _spin_debt: float = 0.0
 
 
 func _init() -> void:
@@ -84,6 +99,7 @@ func set_model(model: Resource, stand_flat: bool = false) -> void:
 	_fit.add_child(node)
 	_frame(node, _stand_flat)
 	_spin.rotation = Vector3.ZERO
+	_request_render()
 
 
 func get_model() -> Resource:
@@ -103,9 +119,33 @@ func get_viewport_node() -> SubViewport:
 	return _viewport
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on:
+	# only run it while it can be seen.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_update_processing()
+
+
+## Only a visible, spinning, moving preview asks for frames.
+func _update_processing() -> void:
+	set_process(spinning and not reduce_motion and _spin != null and is_visible_in_tree())
+
+
 func _process(delta: float) -> void:
-	if _spin != null and not reduce_motion and is_visible_in_tree():
-		_spin.rotate_y(delta * spin_speed)
+	if _spin == null:
+		return
+	_spin_debt += delta
+	if _spin_debt < 1.0 / SPIN_HZ:
+		return
+	_spin.rotate_y(_spin_debt * spin_speed)
+	_spin_debt = 0.0
+	_request_render()
+
+
+## Draws the viewport once more (it goes back to UPDATE_DISABLED by itself).
+func _request_render() -> void:
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _ensure_viewport() -> void:
@@ -115,7 +155,7 @@ func _ensure_viewport() -> void:
 	_viewport.name = "PreviewViewport"
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
-	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_viewport.size = Vector2i.ONE * resolution
 	add_child(_viewport)
 	_spin = Node3D.new()
@@ -149,6 +189,7 @@ func _ensure_viewport() -> void:
 	camera.far = FIT_RADIUS * (CAMERA_DISTANCE + 2.0)
 	_viewport.add_child(camera)
 	texture = _viewport.get_texture()
+	_update_processing()
 
 
 func _frame(node: Node3D, stand_flat: bool) -> void:
@@ -189,3 +230,4 @@ func _free_viewport() -> void:
 	_viewport = null
 	_spin = null
 	_fit = null
+	_update_processing()

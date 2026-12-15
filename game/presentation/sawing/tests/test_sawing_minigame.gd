@@ -26,6 +26,7 @@ var _cancelled: Array = []
 
 func _initialize() -> void:
 	await _test_idle_and_layout()
+	await _test_idle_does_not_process()
 	await _test_all_hits()
 	await _test_misses()
 	await _test_deadline_and_determinism()
@@ -80,6 +81,25 @@ func _test_idle_and_layout() -> void:
 	_check(game.get_typed_count() == 0, "typing is ignored while idle")
 	game.cancel_meeting()
 	_check(_cancelled.is_empty(), "cancel_meeting while idle emits nothing")
+	game.free()
+
+
+func _test_idle_does_not_process() -> void:
+	var game: Control = _spawn()
+	await _frames(2)
+	var strip: Control = game.get_node("Strip")
+	strip.set_progress(0.7)
+	game._process(0.016)
+	_check(is_equal_approx(strip.get_progress(), 0.7), "an idle minigame leaves the strip alone every frame (A15-005)")
+	game.start_meeting(&"idle1", &"project_meeting", LINES, 3, 4.0)
+	strip.set_progress(0.7)
+	game._process(0.016)
+	_check(not is_equal_approx(strip.get_progress(), 0.7), "a running meeting still refreshes the strip every frame")
+	game.set_player_can_leave(true)
+	game.cancel_meeting()
+	strip.set_progress(0.7)
+	game._process(0.016)
+	_check(is_equal_approx(strip.get_progress(), 0.7), "a cancelled meeting goes back to idle")
 	game.free()
 
 

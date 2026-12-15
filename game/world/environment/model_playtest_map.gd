@@ -15,10 +15,11 @@ const PedestrianNetwork := preload("res://game/world/characters/mannequins/pedes
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
-const NeighborhoodShop := preload("res://game/world/environment/neighborhood_shop.gd")
 const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
+## Office walk graphs kept at once (see _office_walk_graph).
+const MAX_OFFICE_WALK_GRAPHS := 8
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -79,8 +80,6 @@ const GRASS_BAND_DENSITY := 9.0
 const GRASS_LOT_DENSITY := 2.2
 const NTRONIX_SITE := Vector3(14.0, 0.0, -28.0)
 const NTRONIX_ACCESS := Rect2(6.0, NTRONIX_SITE.z - 1.25, 3.55, 2.5)
-## Tienda de barrio (WLD-015): a street stand on the south-east lawn, its open front toward the north road.
-const BARRIO_SITE := Vector3(24.5, LAWN_HEIGHT, 12.0)
 ## Roundabout meshes the player can stand on; each gets trimesh collision so the
 ## visible surface and the walkable one are the same height.
 const WALKABLE_PREFIXES: Array[String] = [
@@ -99,8 +98,6 @@ const FOOTPRINTS: Array[Rect2] = [
 	Rect2(15.5, -11.5, 7.0, 4.3),
 	Rect2(-23.2, -11.2, 7.2, 4.0),
 	Rect2(-33.0, -35.0, 18.0, 9.6),
-	Rect2(BARRIO_SITE.x - NeighborhoodShop.FOOTPRINT_SIZE.x * 0.5 - 0.5, BARRIO_SITE.z - 1.8,
-		NeighborhoodShop.FOOTPRINT_SIZE.x + 1.0, NeighborhoodShop.FOOTPRINT_SIZE.y + 1.2),
 ]
 const BUILDING_MODELS: Array[String] = [
 	"single_story_house", "two_story_house", "three_story_luxury_building", "parking_lot", "d2", "ntronix",
@@ -220,9 +217,14 @@ var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
 var _room_buildings: Dictionary[StringName, StringName] = {}
 var _interior_culling_ready := false
+## Walk graphs of the office floors, built on the first request and dropped when furniture
+## changes (A20-002). Key: office name, floor height and the walker's body (0 for none).
+var _office_walk_graphs: Dictionary[String, AStar3D] = {}
+var _office_walk_graph_builds := 0
 var _cull_viewer: Node3D = null
 var _cull_elapsed := 0.0
 var _last_cull_pos := Vector3(INF, INF, INF)
+var _viewer_indoors := false
 var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
@@ -296,7 +298,6 @@ func _ready() -> void:
 		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
 	_remove($Parking)
 	_parking(roundabout)
-	_neighborhood_shop()
 	_light_facades_at_night()
 	var reset := Marker3D.new()
 	reset.name = "PlayerReset"
@@ -475,6 +476,11 @@ func _viewer_is_inside_room(room: Area3D, viewer_pos: Vector3) -> bool:
 func _apply_interior_culling(viewer_pos: Vector3) -> void:
 	_last_cull_pos = viewer_pos
 	var occupied := _occupied_building(viewer_pos)
+	var indoors := occupied != &""
+	if indoors != _viewer_indoors:
+		# The street cannot be seen from inside: its walkers sleep until the player comes out.
+		_viewer_indoors = indoors
+		get_tree().call_group(&"street_pedestrians", &"set_player_indoors", indoors)
 	for building_id: StringName in _interiors:
 		var entry: InteriorEntry = _interiors[building_id]
 		var want := building_id == occupied
@@ -700,7 +706,7 @@ func entrance_points() -> Array[Vector3]:
 	for point in interaction_points():
 		var kind := String(point["id"])
 		var at: Vector3 = point["at"]
-		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix" or kind == &"shop_barrio"):
+		if at.y < GROUND_ENTRANCE_MAX_HEIGHT and (kind.contains("door") or kind == &"shop_d2" or kind == &"shop_ntronix"):
 			points.append(at)
 	return points
 
@@ -1591,21 +1597,49 @@ func _append_office_stairs(
 	return true
 
 
+## Drops the cached office walk graphs. Call it whenever furniture is placed, moved or stored.
+func invalidate_office_navigation() -> void:
+	_office_walk_graphs.clear()
+
+
+## How many office walk graphs have been built so far (tests).
+func office_walk_graph_builds() -> int:
+	return _office_walk_graph_builds
+
+
+## How many office walk graphs are cached right now (tests).
+func office_walk_graph_count() -> int:
+	return _office_walk_graphs.size()
+
+
 func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float, walker := RID()) -> bool:
 	var start := route[route.size() - 1]
 	if _office_walk_clear(start, target, walker) and _office_staff_has_floor(start, target):
 		route.append(target)
 		return true
+	return _append_cached_office_walk(route, target, office, front, walker)
+
+
+## Floor graph of [param office] at the height of [param y] (local): one point per walkable
+## cell, joined to its left and upper neighbours when the straight line is clear. A walker
+## with a body excludes only itself from the rays, so what blocks an edge depends on who
+## is standing where: each body gets its own graph (key), and the walkers without one share
+## a graph. The cache is capped so visitors that already left do not pile up.
+func _office_walk_graph(office: Node3D, front: float, y: float, walker: RID) -> AStar3D:
+	var key := "%s:%d:%d" % [office.name, roundi(y * 20.0), walker.get_id() if walker.is_valid() else 0]
+	if _office_walk_graphs.has(key):
+		return _office_walk_graphs[key]
+	_office_walk_graph_builds += 1
+	while _office_walk_graphs.size() >= MAX_OFFICE_WALK_GRAPHS:
+		_office_walk_graphs.erase(_office_walk_graphs.keys()[0])
 	var graph := AStar3D.new()
-	graph.add_point(0, start)
-	graph.add_point(1, target)
 	var grid := {}
 	var step := 0.52
 	var width := 5.0 if front > 4.0 else 3.4
-	var y := office.to_local(target).y
+	var level := roundi(y * 20.0) / 20.0
 	for row in range(-ceili(front / step), ceili(front / step)):
 		for column in range(-ceili(width / step), ceili(width / step)):
-			var local := Vector3(column * step, y, row * step)
+			var local := Vector3(column * step, level, row * step)
 			if absf(local.x) > width or absf(local.z) > front - 0.25:
 				continue
 			var point := office.to_global(local)
@@ -1619,11 +1653,30 @@ func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Nod
 			for previous in [cell + Vector2i.LEFT, cell + Vector2i.UP]:
 				if grid.has(previous) and _office_walk_clear(point, graph.get_point_position(grid[previous]), walker):
 					graph.connect_points(id, grid[previous])
-			for end in [0, 1]:
-				var endpoint := graph.get_point_position(end)
-				if point.distance_squared_to(endpoint) < 0.90 and _office_walk_clear(point, endpoint, walker):
-					graph.connect_points(id, end)
-	var path := graph.get_point_path(0, 1)
+	_office_walk_graphs[key] = graph
+	return graph
+
+
+## Walk through the cached floor graph. The start and the target are joined to the cells
+## around them for this request only.
+func _append_cached_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float, walker: RID) -> bool:
+	var start := route[route.size() - 1]
+	var graph := _office_walk_graph(office, front, office.to_local(target).y, walker)
+	var start_id := graph.get_available_point_id()
+	graph.add_point(start_id, start)
+	var target_id := graph.get_available_point_id()
+	graph.add_point(target_id, target)
+	for endpoint_id: int in [start_id, target_id]:
+		var endpoint := graph.get_point_position(endpoint_id)
+		for id in graph.get_point_ids():
+			if id == start_id or id == target_id:
+				continue
+			var point := graph.get_point_position(id)
+			if point.distance_squared_to(endpoint) < 0.90 and _office_walk_clear(point, endpoint, walker):
+				graph.connect_points(id, endpoint_id)
+	var path := graph.get_point_path(start_id, target_id)
+	graph.remove_point(start_id)
+	graph.remove_point(target_id)
 	if path.is_empty():
 		return false
 	route.append_array(path.slice(1))
@@ -1705,17 +1758,6 @@ func _light_facades_at_night() -> void:
 		glow.name = "NightEmissive"
 		site.add_child(glow)
 		glow.call(&"bind", site)
-
-
-## The tienda de barrio: a counter that opens the shop and papas on display at the D2 price.
-func _neighborhood_shop() -> void:
-	var stand := NeighborhoodShop.new()
-	stand.position = BARRIO_SITE
-	add_child(stand)
-	var target := _target(stand.counter, _bounds(stand.counter), &"shop_barrio", "Tienda de barrio", Vector3.ZERO)
-	target.interaction_kind = &"shop"
-	var papas := _model(stand, "potato_chips", stand.counter_top + Vector3(0.0, 0.002, 0.0), 0.3, PI)
-	_display_product(papas, &"barrio", &"papas")
 
 
 func _stock_d2(interior: Node3D) -> void:
@@ -2628,6 +2670,12 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
 			StaticMeshBatcher.opt_out_named(model, COMPUTER_LOOKED_UP_MESHES)
 	_batch_placed_furniture.call_deferred(model)
+	# After the collider exists: dropping the graphs earlier lets a request in between
+	# cache the old floor for good. The physics server only sees a new body on its next
+	# step, so the graphs are dropped once more then.
+	invalidate_office_navigation()
+	if is_inside_tree() and not get_tree().physics_frame.is_connected(invalidate_office_navigation):
+		get_tree().physics_frame.connect(invalidate_office_navigation, CONNECT_ONE_SHOT)
 	return model
 
 

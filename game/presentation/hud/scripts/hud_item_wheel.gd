@@ -64,19 +64,18 @@ func _ready() -> void:
 
 
 ## Opens the ring. [param options]: dictionaries with id, label and model (a Mesh or
-## PackedScene, or null for an icon); [param icon_kind] is the slot's drawn icon.
-func open(options: Array, current: StringName, icon_kind: int) -> void:
+## PackedScene; a null model leaves the cell empty, so callers should always pass one).
+func open(options: Array, current: StringName) -> void:
 	close()
 	_options = options
 	for option: Dictionary in options:
 		var cell: Control = SlotScene.instantiate()
-		cell.icon_kind = icon_kind
 		cell.display_name = option.get("label", "")
 		add_child(cell)
 		cell.set_content_scale(CONTENT_SCALE)
 		cell.get_node("Number").visible = false  # no key number inside the wheel
 		cell.get_node("Name").visible = false  # the centre names the one pointed at
-		# The segment is the figure: hide the cell's own glass, keep its icon or model.
+		# The segment is the figure: hide the cell's own glass, keep its model.
 		cell.get_shape_node().self_modulate.a = 0.0
 		if option.get("model") != null:
 			cell.set_preview(option["model"])

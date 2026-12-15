@@ -23,12 +23,39 @@ func _initialize() -> void:
 	_test_startup_and_enterprise_top_up_with_pending_negotiations()
 	_test_custom_data_config_overrides_limits()
 	_test_delivered_contracts_never_raise_the_catalog_price()
+	_test_full_board_still_has_a_client_of_the_day()
 
 	if _failures == 0:
 		print("PASS test_offer_supply")
 	else:
 		printerr("FAIL test_offer_supply: %d failure(s)" % _failures)
 	quit(EXIT_FAILURE_CODE if _failures > 0 else EXIT_SUCCESS_CODE)
+
+
+## T-526 (CON-007): a board with no free slot publishes no offers, yet the street client of
+## the day is there; day 1 (no board) has none.
+func _test_full_board_still_has_a_client_of_the_day() -> void:
+	var fixture: Dictionary = _make_fixture()
+	var contracts: ContractsState = fixture["contracts"]
+	var board: OfferBoard = fixture["board"]
+	var supply: OfferSupply = fixture["supply"]
+	_check(supply.publish(contracts, board, 1, OfferBoard.STAGE_FREELANCER, true).is_empty() and board.get_client_of_day().is_empty(),
+		"day 1 has no board and no street client")
+	var first: Array[Dictionary] = supply.publish(contracts, board, 2, OfferBoard.STAGE_FREELANCER, true)
+	_check(first.size() == 1, "the tutorial cap publishes the one offer")
+	var client: Dictionary = board.get_client_of_day()
+	var again: Array[Dictionary] = supply.publish(contracts, board, 2, OfferBoard.STAGE_FREELANCER, true)
+	_check(again.is_empty(), "a full board publishes nothing more")
+	_check(client.get("day", 0) == 2 and board.get_client_of_day() == client, "the client of the day is published and stays the same")
+	var full: Dictionary = _make_fixture()
+	var full_contracts: ContractsState = full["contracts"]
+	var full_board: OfferBoard = full["board"]
+	var full_supply: OfferSupply = full["supply"]
+	for index: int in range(3):
+		full_contracts.add_offer(full_board.make_client_offer(&"client_a", 2, index))
+	_check(full_supply.publish(full_contracts, full_board, 2, OfferBoard.STAGE_FREELANCER, false).is_empty(),
+		"three open offers fill the Freelancer board")
+	_check(full_board.get_client_of_day().get("day", 0) == 2, "a full Freelancer board still has its client of the day")
 
 
 func _make_fixture(
