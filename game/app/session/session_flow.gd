@@ -477,6 +477,7 @@ func _ready() -> void:
 	_title.quit_requested.connect(_quit_game)
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
+	_title.set_credits(ENDING_SCRIPT.credits_entries)
 
 	_pause = _mount(PAUSE)
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED

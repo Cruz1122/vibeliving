@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_menu.gd" id="2_title"]
@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://game/presentation/menus/confirm_panel.tscn" id="11_confirm"]
 [ext_resource type="PackedScene" path="res://game/presentation/menus/options_menu.tscn" id="12_options"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_icons.gd" id="13_icons"]
+[ext_resource type="PackedScene" path="res://game/presentation/menus/credits_panel.tscn" id="14_credits"]
 
 [sub_resource type="ShaderMaterial" id="vignette"]
 shader = ExtResource("6_vignette")
@@ -226,6 +227,16 @@ text = "Opciones"
 script = ExtResource("9_button")
 secondary = true
 
+[node name="CreditsButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 84)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+text = "Créditos"
+script = ExtResource("9_button")
+secondary = true
+
 [node name="QuitButton" type="Button" parent="Center/Stack/Entries/SmallEntries"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 84)
@@ -256,6 +267,11 @@ visible = false
 layout_mode = 1
 
 [node name="Confirm" parent="." instance=ExtResource("11_confirm")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+
+[node name="Credits" parent="." instance=ExtResource("14_credits")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1

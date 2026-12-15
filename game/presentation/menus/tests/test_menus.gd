@@ -7,12 +7,18 @@ const TITLE_PATH := "res://game/presentation/menus/title_menu.tscn"
 const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
 const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
+## Same shape as credits_entries of an ending script; presentation tests never load content.
+const CREDITS_SAMPLE: Array[Dictionary] = [
+	{"role": "R1 — Líder técnico", "handle": "@sample_one", "area": "Arquitectura y motor"},
+	{"role": "R5 — Diseño", "handle": "@sample_two", "area": "Narrativa y pruebas"},
+]
 
 var _failures: int = 0
 
 
 func _initialize() -> void:
 	await _test_title()
+	await _test_title_credits()
 	await _test_options()
 	await _test_pause()
 	await _test_hidden_pause_keeps_title_focus()
@@ -96,6 +102,53 @@ func _test_title() -> void:
 	await create_timer(0.45).timeout
 	_check(exits[0] == 2 and is_equal_approx(title.get_node("Center").scale.x, 1.0), "with reduce motion the exit is a short fade without zoom")
 	title.free()
+
+
+## T-544 (AST-033): the title lists the contributors of the ending script and the third-party
+## attributions without leaving the title or starting a game.
+func _test_title_credits() -> void:
+	var entries: Array = CREDITS_SAMPLE
+	var title: Control = _spawn(TITLE_PATH)
+	await process_frame
+	var leaves: Array[int] = [0]
+	var asked: Array[int] = [0]
+	title.start_requested.connect(func() -> void: leaves[0] += 1)
+	title.new_game_requested.connect(func() -> void: leaves[0] += 1)
+	title.continue_requested.connect(func() -> void: leaves[0] += 1)
+	title.credits_requested.connect(func() -> void: asked[0] += 1)
+	title.set_save_status(&"NO_SAVE")
+	title.set_credits(entries)
+	await process_frame
+
+	var button: Button = title.get_node("%CreditsButton")
+	_check(button.visible and button.text == "Créditos", "the title menu offers a Créditos entry")
+	var credits: Control = title.get_node("%Credits")
+	_check(not credits.visible and not title.is_credits_open(), "the credits start closed")
+	button.pressed.emit()
+	await process_frame
+	_check(asked[0] == 1 and title.is_credits_open() and not title.is_exiting(), "Créditos emits credits_requested and opens the panel without leaving the title")
+	_check(leaves[0] == 0, "opening the credits starts, loads or replaces nothing")
+	_check(credits.get_entry_count() == entries.size() and entries.size() > 0, "the panel lists every contributor it was given")
+	var texts: PackedStringArray = []
+	for label: Label in credits.find_children("*", "Label", true, false):
+		texts.append(label.text)
+	var shown := "\n".join(texts)
+	for entry: Dictionary in entries:
+		_check(shown.contains(str(entry["handle"])) and shown.contains(str(entry["role"])), "the credits show %s" % entry["handle"])
+	_check(credits.get_attribution_count() > 0 and shown.contains("Godot Engine"), "the credits list the third-party attributions")
+	_check(credits.get_node("%Scroll").get_child(0) == credits.get_node("%List"), "the list scrolls inside the panel")
+
+	credits.get_node("%BackButton").pressed.emit()
+	await process_frame
+	_check(not title.is_credits_open() and title.get_node("%CreditsButton").has_focus(), "Volver closes the credits and returns to the entry")
+	button.pressed.emit()
+	await process_frame
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_credits_open(), "ui_cancel closes the credits")
+	_check(leaves[0] == 0 and asked[0] == 2, "closing the credits leaves the title untouched")
+	title.free()
+	await process_frame
 
 
 func _test_options() -> void:
