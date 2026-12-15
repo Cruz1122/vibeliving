@@ -30,7 +30,7 @@ func _ready() -> void:
 	_accept.reduce_motion = reduce_motion
 	_accept.pressed.connect(_acknowledge)
 	if visible:
-		_accept.grab_focus.call_deferred()
+		_grab_focus_if_shown.call_deferred()
 
 
 ## R1 tells the card whether this player already acknowledged it. True hides it for good
@@ -54,6 +54,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			or (InputMap.has_action(&"ui_back") and event.is_action_pressed(&"ui_back")):
 		get_viewport().set_input_as_handled()
 		_acknowledge()
+
+
+## The deferred grab runs after R1 may have hidden the card in the same frame (a player who
+## already acknowledged it); a hidden Entendido must not steal the focus from the title.
+func _grab_focus_if_shown() -> void:
+	if is_visible_in_tree():
+		_accept.grab_focus()
 
 
 func _acknowledge() -> void:
