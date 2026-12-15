@@ -20,6 +20,9 @@ const AWAY_AT: Vector3 = Vector3(0.0, 0.0, 3.0)
 ## Area3D reports an overlap on the next physics step; two frames cover the pair.
 const SETTLE_FRAMES: int = 2
 
+## Player run speed in m/s and the frames to simulate: about 1.2 s, 7 m of travel.
+const RUN_SPEED: float = 7.0
+const RUN_FRAMES: int = 72
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
 
@@ -29,10 +32,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	await process_frame
 	await _test_passage()
-	# T-332 (A20-016): an automatic door reaches 1.25 m out, not the whole 3.5 m of the old
-	# trigger that touched the sidewalk of the shop.
-	_check(DoorScript.AUTOMATIC_PASSAGE_DEPTH <= 2.5 and DoorScript.AUTOMATIC_PASSAGE_DEPTH > 0.54,
-		"the automatic door trigger is 1.25 m deep on each side")
+	await _test_automatic_door_lets_a_runner_through()
 	if _failures == 0:
 		print("PASS test_door_blocking")
 	else:
@@ -99,9 +99,36 @@ func _test_passage() -> void:
 	door.set(&"locked_prompt", "")
 
 	door.queue_free()
+	player.queue_free()
+	npc.queue_free()
+	await _settle()
 
 
-func _build_door() -> Node3D:
+## T-332 (A20-016): the automatic trigger is only 1.25 m each side, so a player running at
+## 7 m/s reaches the leaves 0.18 s after it fires, well before they have opened. The leaves
+## must never stop that player: the run is simulated against the real leaf collision.
+func _test_automatic_door_lets_a_runner_through() -> void:
+	var door: Node3D = _build_door(true)
+	var runner: CharacterBody3D = _body(Vector3(0.0, 0.0, -3.0), true)
+	runner.collision_mask = CollisionLayers.STATIC_WORLD
+	await _settle()
+	var blocked_frames: int = 0
+	var opened: bool = false
+	var step: float = RUN_SPEED / float(Engine.physics_ticks_per_second)
+	for frame: int in range(RUN_FRAMES):
+		await physics_frame
+		opened = opened or door.is_open
+		if runner.move_and_collide(Vector3(0.0, 0.0, step)) != null:
+			blocked_frames += 1
+	_check(blocked_frames == 0, "a player running into an automatic door is never blocked by a leaf (%d blocked frames)" % blocked_frames)
+	_check(runner.position.z > 1.0, "the runner crosses the doorway (z=%.2f)" % runner.position.z)
+	_check(opened, "the automatic door opened for the runner")
+	runner.queue_free()
+	door.queue_free()
+	await _settle()
+
+
+func _build_door(automatic: bool = false) -> Node3D:
 	var door: Node3D = DoorScript.new()
 	door.name = "TestDoor"
 	root.add_child(door)
@@ -126,7 +153,7 @@ func _build_door() -> Node3D:
 	clip.track_insert_key(track, 0.0, Vector3.ZERO)
 	clip.track_insert_key(track, 2.0, Vector3(1.2, 0.0, 0.0))
 	animation.add_animation_library(&"", _library_with(clip))
-	door.bind(animation, "Pivot_", false)
+	door.bind(animation, "Pivot_", automatic)
 	return door
 
 
