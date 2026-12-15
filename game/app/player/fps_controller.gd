@@ -40,6 +40,8 @@ const MEETING_INTERACTION_DISTANCE: float = 8.0
 const INTERACTION_MAX_DISTANCE_META: StringName = &"interaction_max_distance"
 ## Maximum number of temporary-exception re-casts per focus update.
 const MAX_INTERACTION_RECASTS: int = 3
+## Colliders remembered by [method _interactable_for] before the cache starts over.
+const MAX_COLLIDER_CACHE: int = 16
 const DEFAULT_INPUT_ENABLED: bool = true
 ## Horizontal degrees: the player camera keeps the width (see the options slider).
 const DEFAULT_FOV: float = 90.0
@@ -137,6 +139,12 @@ var _tick_from := Vector3.ZERO
 var _tick_to := Vector3.ZERO
 ## Offset currently added to the head's local position by the smoothing.
 var _view_offset := Vector3.ZERO
+## Reused every step probe instead of allocating a KinematicCollision3D per tick.
+var _step_contact := KinematicCollision3D.new()
+var _step_up_probes := 0
+## collider instance id -> [child count, WorldInteractable or null, found]; see _interactable_for().
+var _collider_cache: Dictionary[int, Array] = {}
+var _collider_scans := 0
 var _coyote_left := 0.0
 var _jump_buffer_left := 0.0
 ## Horizontal speed chosen on the last supported tick; the air keeps it (walk or run).
@@ -712,10 +720,21 @@ func _physics_process(delta: float) -> void:
 		velocity.z = air.y
 	var start := global_position
 	var grounded := was_supported and velocity.y <= 0.0
-	if grounded and not move_input.is_zero_approx():
-		_try_step_up(Vector3(velocity.x, 0.0, velocity.z) * delta)
-	var stepped_up := global_position.y > start.y
+	var pre_velocity := velocity
 	move_and_slide()
+	var stepped_up := false
+	if grounded and not move_input.is_zero_approx() and is_on_wall():
+		# Only a wall in the way can be a step: undo the slide, lift onto the tread and slide again.
+		var slid_position := global_position
+		var slid_velocity := velocity
+		global_position = start
+		velocity = pre_velocity
+		stepped_up = _try_step_up(Vector3(pre_velocity.x, 0.0, pre_velocity.z) * delta)
+		if stepped_up:
+			move_and_slide()
+		else:
+			global_position = slid_position
+			velocity = slid_velocity
 	_step_supported = false
 	if grounded and not is_on_floor():
 		_step_supported = stepped_up or _try_step_down()
@@ -768,28 +787,32 @@ func _try_step_down() -> bool:
 	return contact != null and contact.get_normal().y > 0.0
 
 
-func _try_step_up(motion: Vector3) -> void:
-	var contact := KinematicCollision3D.new()
+## Lifts the body onto the tread in front of it. Returns true when it moved.
+func _try_step_up(motion: Vector3) -> bool:
+	_step_up_probes += 1
+	var contact := _step_contact
 	if not test_move(global_transform, motion, contact, safe_margin):
-		return
+		return false
 	var floor_dot := cos(floor_max_angle)
 	var normal := contact.get_normal()
 	if normal.dot(Vector3.UP) >= floor_dot:
-		return
+		return false
 	var edge := contact.get_position() - Vector3(normal.x, 0.0, normal.z).normalized() * STEP_EDGE_INSET
 	var probe := Vector3(edge.x, global_position.y + STEP_HEIGHT, edge.z)
 	var query := PhysicsRayQueryParameters3D.create(
 		probe, probe - Vector3.UP * STEP_HEIGHT, collision_mask, [get_rid()])
 	var surface := get_world_3d().direct_space_state.intersect_ray(query)
 	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP) < floor_dot:
-		return
+		return false
 	var rise := Vector3(surface.position).y - global_position.y
 	if rise <= safe_margin:
-		return
+		return false
 	var lift := Vector3.UP * (rise + 2.0 * safe_margin)
 	if not test_move(global_transform, lift, null, safe_margin) \
 			and not test_move(global_transform.translated(lift), motion, null, safe_margin):
 		global_position += lift
+		return true
+	return false
 
 
 ## Yaw on the body, clamped pitch on the head. `amount` is in radians (x = yaw, y = pitch).
@@ -877,7 +900,7 @@ func _resolve_interaction_target() -> WorldInteractable:
 		if not _interaction_ray.is_colliding():
 			break
 		var collider := _interaction_ray.get_collider()
-		var candidate := WorldInteractable.find_for_collider(collider)
+		var candidate := _interactable_for(collider)
 		if candidate != null and candidate.can_interact():
 			var hit_distance := _interaction_ray.global_position.distance_to(_interaction_ray.get_collision_point())
 			if hit_distance <= _target_interaction_distance(candidate) + 0.001:
@@ -894,6 +917,25 @@ func _resolve_interaction_target() -> WorldInteractable:
 	if extended_probe:
 		_interaction_ray.target_position = FORWARD_RAY_DIRECTION * interaction_distance
 	return resolved
+
+
+## The WorldInteractable of [param collider], scanning its children only the first time the
+## collider (or its child count) is seen, so a long look at a big body costs one scan.
+func _interactable_for(collider: Object) -> WorldInteractable:
+	var node := collider as Node
+	if node == null or node is WorldInteractable:
+		return WorldInteractable.find_for_collider(collider)
+	var id := node.get_instance_id()
+	var count := node.get_child_count()
+	var cached: Array = _collider_cache.get(id, [])
+	if not cached.is_empty() and cached[0] == count and (not cached[2] or is_instance_valid(cached[1])):
+		return cached[1]
+	_collider_scans += 1
+	var found := WorldInteractable.find_for_collider(node)
+	if _collider_cache.size() >= MAX_COLLIDER_CACHE:
+		_collider_cache.clear()
+	_collider_cache[id] = [count, found, found != null]
+	return found
 
 
 func _target_interaction_distance(target: WorldInteractable) -> float:
