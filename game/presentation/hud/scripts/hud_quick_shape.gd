@@ -10,6 +10,9 @@ extends Control
 ## slowly (about one turn per SPIN_PERIOD seconds; off with reduce_motion). The content
 ## (icon or 3D model) never turns. Internal to hud_quick_slot.tscn and the inventory
 ## hotbar (inventory_hotbar_slot.gd).
+## The turning part of the glass (fill, rim, glow) is drawn once on a child Node2D
+## ("Glass") whose rotation is spin_angle, so the idle spin is a transform change and not
+## a redraw (T-202). The sheen stays still on this control, like a fixed light.
 
 enum Kind { CIRCLE, HEPTAGON, HEXAGON, PENTAGON, RHOMBUS }
 
@@ -34,10 +37,6 @@ const SHEEN_ALPHA: float = 0.11
 const GLOW_ALPHA: float = 0.22
 ## Tint of an empty slot.
 const NEUTRAL := Color(0.792, 0.765, 0.851)  # Palette.TEXT_MUTED
-
-## Minimum angular change before the 75 s slow spin queues a redraw (~0.46 deg; ~10 Hz
-## instead of every frame, and 0 Hz for static circles, elongated buttons and reduce_motion).
-const SPIN_REDRAW_RAD: float = 0.008
 
 class _ShapeMeshBundle extends RefCounted:
 	var fill: ArrayMesh
@@ -88,28 +87,32 @@ var elongate: bool = false:
 var spin_angle: float = 0.0:
 	set(value):
 		spin_angle = value
-		if elongate:
-			return
-		if _morph >= 1.0 and kind == Kind.CIRCLE:
-			return
-		if absf(angle_difference(_drawn_spin_angle, spin_angle)) >= SPIN_REDRAW_RAD:
-			queue_redraw()
+		if _glass != null:
+			_glass.rotation = value
 
 var _from: PackedFloat32Array
 var _to: PackedFloat32Array
 var _morph: float = 1.0
 var _tween: Tween = null
-var _drawn_spin_angle: float = 0.0
 var _bundle_key: String = ""
 var _bundle: _ShapeMeshBundle = null
 var _geometry_build_count: int = 0
 var _redraw_count: int = 0
 var _polyline_draw_count: int = 0
+## The turning glass, a child drawn once per change and rotated every frame.
+var _glass: Node2D = null
 
 
 func _init() -> void:
 	_to = radii_of(kind)
 	_from = _to
+	_glass = Node2D.new()
+	_glass.name = "Glass"
+	_glass.draw.connect(_draw_glass)
+	add_child(_glass)
+	move_child(_glass, 0)  # under the content (the model preview) that a scene adds later
+	# One trigger for both layers: whoever queues this control's redraw redraws the glass.
+	draw.connect(_glass.queue_redraw)
 
 
 func _notification(what: int) -> void:
@@ -117,29 +120,20 @@ func _notification(what: int) -> void:
 	# only run it while it can be seen.
 	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
 		set_process(is_visible_in_tree())
+	elif what == NOTIFICATION_RESIZED and _glass != null:
+		_glass.position = size * 0.5
 
 
 func _process(delta: float) -> void:
 	if motion_source != null:
 		reduce_motion = motion_source.reduce_motion
+	# The glass is another node: it does not inherit self_modulate (the item wheel hides
+	# its cells' own figure that way).
+	if _glass.self_modulate != self_modulate:
+		_glass.self_modulate = self_modulate
 	if reduce_motion or elongate or not is_visible_in_tree():
 		return
 	spin_angle = wrapf(spin_angle + delta * spin_direction * TAU / SPIN_PERIOD, 0.0, TAU)
-
-
-## Number of times this control built shape geometry meshes (tests).
-func get_geometry_build_count() -> int:
-	return _geometry_build_count
-
-
-## Number of _draw() executions performed by this control (tests).
-func get_redraw_count() -> int:
-	return _redraw_count
-
-
-## Number of draw_polyline calls emitted by this control (tests; stays 0).
-func get_polyline_draw_count() -> int:
-	return _polyline_draw_count
 
 
 ## Figure for a slot [param distance] slots away from the selected one; a negative
@@ -200,62 +194,107 @@ func _set_morph(value: float) -> void:
 	queue_redraw()
 
 
+## The sheen stays fixed while the cached glass meshes turn on the child node.
 func _draw() -> void:
 	_redraw_count += 1
-	_drawn_spin_angle = spin_angle
 	if size.x < 2.0 or size.y < 2.0:
 		return
-	var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
 	if _morph >= 1.0:
+		var bundle: _ShapeMeshBundle = _get_or_build_bundle()
+		if bundle == null or bundle.sheen == null:
+			return
+		var fill_alpha: float = FILL_ALPHA_SELECTED if selected else FILL_ALPHA
+		draw_mesh(bundle.sheen, null, Transform2D(0.0, size * 0.5), Color(1, 1, 1, SHEEN_ALPHA / (1.0 - fill_alpha)))
+		return
+	var outline: PackedVector2Array = _outline_at(0.0)
+	if not _drawable(outline):
+		return
+	var morph_fill_alpha: float = FILL_ALPHA_SELECTED if selected else FILL_ALPHA
+	var sheen: Array[PackedVector2Array] = Geometry2D.intersect_polygons(_sheen_clip(outline), _sheen_ellipse())
+	for part in sheen:
+		if part.size() >= 3:
+			draw_colored_polygon(part, Color(1, 1, 1, SHEEN_ALPHA / (1.0 - morph_fill_alpha)))
+
+
+## Draws cached geometry on the turning child. Morph frames still use the uncached outline.
+func _draw_glass() -> void:
+	_glass.self_modulate = self_modulate
+	if size.x < 2.0 or size.y < 2.0:
+		return
+	if _morph >= 1.0:
+		_glass.draw_set_transform(Vector2.ZERO)
 		var bundle: _ShapeMeshBundle = _get_or_build_bundle()
 		if bundle == null or bundle.fill == null:
 			return
-		var center: Vector2 = size * 0.5
-		var angle: float = 0.0 if (elongate or kind == Kind.CIRCLE) else spin_angle
-		var xform := Transform2D(angle, center)
+		var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
 		if selected and not elongate and bundle.glow != null:
-			draw_mesh(bundle.glow, null, xform, Color(tint.lightened(0.2), GLOW_ALPHA))
-		draw_mesh(bundle.fill, null, xform, fill)
+			_glass.draw_mesh(bundle.glow, null, Transform2D.IDENTITY, Color(tint.lightened(0.2), GLOW_ALPHA))
+		_glass.draw_mesh(bundle.fill, null, Transform2D.IDENTITY, fill)
 		if not elongate:
-			var core_xform := Transform2D(angle, center).scaled_local(Vector2(0.78, 0.78))
-			draw_mesh(bundle.fill, null, core_xform, Color(tint.darkened(0.5), 0.12))
-		if bundle.sheen != null:
-			draw_mesh(bundle.sheen, null, Transform2D(0.0, center), Color(1, 1, 1, SHEEN_ALPHA))
+			_glass.draw_mesh(bundle.fill, null, Transform2D.IDENTITY.scaled_local(Vector2(0.78, 0.78)), Color(tint.darkened(0.5), 0.12))
 		if not elongate and bundle.inner != null:
-			draw_mesh(bundle.inner, null, xform, Color(1, 1, 1, 0.1))
+			_glass.draw_mesh(bundle.inner, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.1))
 		if bundle.rim != null:
-			draw_mesh(bundle.rim, null, xform, get_border_color())
+			_glass.draw_mesh(bundle.rim, null, Transform2D.IDENTITY, get_border_color())
 		return
-	_draw_morphing(fill)
-
-
-func _draw_morphing(fill: Color) -> void:
-	var outline: PackedVector2Array = get_outline()
-	if outline.size() < 3 or Geometry2D.triangulate_polygon(outline).is_empty():
+	_glass.draw_set_transform(-size * 0.5)
+	var outline: PackedVector2Array = _outline_at(0.0)
+	if not _drawable(outline):
 		return
 	_geometry_build_count += 1
+	var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
 	var inv_scale: float = 1.0 / maxf(scale.x, 0.01)
 	var width: float = border_width * inv_scale
 	if selected and not elongate:
 		var glow_pts: PackedVector2Array = _scaled(outline, 1.0 + 5.0 / maxf(size.x, 1.0))
 		var glow_mesh: ArrayMesh = build_aa_ribbon_mesh(glow_pts, 6.0 * inv_scale, 2.0 * inv_scale)
 		if glow_mesh != null:
-			draw_mesh(glow_mesh, null, Transform2D.IDENTITY, Color(tint.lightened(0.2), GLOW_ALPHA))
-	draw_colored_polygon(outline, fill)
+			_glass.draw_mesh(glow_mesh, null, Transform2D.IDENTITY, Color(tint.lightened(0.2), GLOW_ALPHA))
+	_glass.draw_colored_polygon(outline, fill)
 	if not elongate:
-		draw_colored_polygon(_scaled(outline, 0.78), Color(tint.darkened(0.5), 0.12))
-	var sheen: Array[PackedVector2Array] = Geometry2D.intersect_polygons(outline, _sheen_ellipse())
-	for part in sheen:
-		if part.size() >= 3:
-			draw_colored_polygon(part, Color(1, 1, 1, SHEEN_ALPHA))
-	if not elongate:
+		_glass.draw_colored_polygon(_scaled(outline, 0.78), Color(tint.darkened(0.5), 0.12))
 		var inner_pts: PackedVector2Array = _scaled(outline, 1.0 - 4.0 / maxf(size.x, 1.0))
 		var inner_mesh: ArrayMesh = build_aa_ribbon_mesh(inner_pts, width * 0.6, inv_scale)
 		if inner_mesh != null:
-			draw_mesh(inner_mesh, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.1))
+			_glass.draw_mesh(inner_mesh, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.1))
 	var rim_mesh: ArrayMesh = build_aa_ribbon_mesh(outline, width, inv_scale)
 	if rim_mesh != null:
-		draw_mesh(rim_mesh, null, Transform2D.IDENTITY, get_border_color())
+		_glass.draw_mesh(rim_mesh, null, Transform2D.IDENTITY, get_border_color())
+
+## Number of geometry mesh builds performed by this shape (tests).
+func get_geometry_build_count() -> int:
+	return _geometry_build_count
+
+
+## Number of `_draw()` calls performed by this shape (tests).
+func get_redraw_count() -> int:
+	return _redraw_count
+
+
+## Number of `draw_polyline()` calls emitted by this shape (tests).
+func get_polyline_draw_count() -> int:
+	return _polyline_draw_count
+
+## Before layout (size 0) or mid-morph the points can collapse; drawing them would log
+## "triangulation failed", so skip the frame.
+func _drawable(outline: PackedVector2Array) -> bool:
+	return outline.size() >= 3 and size.x >= 2.0 and not Geometry2D.triangulate_polygon(outline).is_empty()
+
+
+## Where the sheen may show: the figure itself when it does not turn, else the circle
+## that fits inside every turn of it, so the still sheen never leaves the turning glass.
+func _sheen_clip(outline: PackedVector2Array) -> PackedVector2Array:
+	if elongate:
+		return outline
+	var reach: float = 1.0
+	for r in _current_radii():
+		reach = minf(reach, r)
+	var center: Vector2 = size * 0.5
+	var radius: float = (minf(size.x, size.y) * 0.5 - border_width * 0.5 - 0.5) * reach
+	var points := PackedVector2Array()
+	for i in SAMPLES:
+		points.append(center + Vector2.from_angle(TAU * i / SAMPLES) * radius)
+	return points
 
 
 func _get_or_build_bundle() -> _ShapeMeshBundle:
@@ -506,6 +545,11 @@ func get_fill_color() -> Color:
 ## Outline of the figure in local coordinates (turned by spin_angle), inset by half the
 ## border so the line stays inside the control.
 func get_outline() -> PackedVector2Array:
+	return _outline_at(spin_angle)
+
+
+## The outline with the figure turned by [param turn] radians.
+func _outline_at(turn: float) -> PackedVector2Array:
 	var inset: float = border_width * 0.5 + 0.5
 	if elongate:
 		# Home's glass, as an octagon: long top and bottom, short vertical ends, corners
@@ -534,7 +578,7 @@ func get_outline() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	points.resize(SAMPLES)
 	for i in SAMPLES:
-		var angle: float = TAU * i / SAMPLES + spin_angle
+		var angle: float = TAU * i / SAMPLES + turn
 		points[i] = center + Vector2(cos(angle), sin(angle)) * radii[i] * radius
 	return points
 

@@ -173,6 +173,19 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B1 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B2 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-202 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR. The expected gain is about 2 to 2.7 ms p50 on the GTX 1650; capture three interleaved runs per scenario after the host is cleared for benchmarking. Redraw counts are covered by `test_hud_quick_shapes.gd` and `test_hud_bars.gd` (no draws over 30 idle frames).
+
+| Scenario | Before p50 | After p50 | Before p95 | After p95 | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-211 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR. Capture the B1 frame time during the intro story and the ending (main 3D view off versus on) after the host is cleared for benchmarking. The disabled main 3D view and the stage update modes are covered by `tests/integration/test_cinematic_world_render.gd`.
+
 ### T-208 measurement status
 
 UHD 630 per-pixel floor A/B toggles (`sky quality`, `reflected_light_source`, `adjustment_enabled`, `tonemap`, `fog`) and B3/B4 before/after runs are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_visual_profile.gd` verify that `reflected_light_source` stays `REFLECTION_SOURCE_DISABLED`, the default sky matches medium cost, and the integrated-GPU `low` preset applies `SKY_QUALITY_LOW` (1 cloud layer, 0 god-ray taps) with the `0.67` render-scale floor. Run these exact commands during the coordinator benchmark window:
@@ -311,7 +324,7 @@ godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street 
 
 ### T-203 measurement status
 
-HUD static canvas A/B deltas (`hide:PresentationMount/Hud`, `hide:PresentationMount/Hud/Margin`, `hide:PresentationMount/Hud/QuickAccess`) and B1/B2 before/after runs (plus visual screenshot comparison of the quick-access frames, balance pill, and bars) are pending, blocked by host thermal limits. Deterministic tests in `game/presentation/hud/tests/test_hud_bars.gd` and `game/presentation/hud/tests/test_hud_quick_shapes.gd` prove all 4 HUD bar rows share one `ShaderMaterial` resource (carrying the dopamine `fill_gradient` sampler) with packed per-row `instance uniform`s, idle bar icons emit 0 redraws across 10 frames, settled quick-access and balance figures emit 0 `draw_polyline` calls and 0 geometry rebuilds across 20 frames, and slow-spinning shapes quantize redraws (0 redraws on selected circle and `reduce_motion`). Run these exact commands during the coordinator benchmark window:
+HUD static canvas A/B deltas (`hide:PresentationMount/Hud`, `hide:PresentationMount/Hud/Margin`, `hide:PresentationMount/Hud/QuickAccess`) and B1/B2 before/after runs (plus visual screenshot comparison of the quick-access frames, balance pill, and bars) are pending, blocked by host thermal limits. Deterministic tests in `game/presentation/hud/tests/test_hud_bars.gd` and `game/presentation/hud/tests/test_hud_quick_shapes.gd` prove all 4 HUD bar rows share one `ShaderMaterial` resource (carrying the dopamine `fill_gradient` sampler) with packed per-row `instance uniform`s, idle bar icons emit 0 redraws across 10 frames, settled quick-access and balance figures emit 0 `draw_polyline` calls and 0 geometry rebuilds across 20 frames, and spinning quick shapes turn without redraws (0 redraws on the spinning hexagon and selected circle over 20 frames, and on the spinning shape in `reduce_motion` over 12 frames). Run these exact commands during the coordinator benchmark window:
 
 ```bash
 export XDG_DATA_HOME="$HOME/.cache/vl-bench"

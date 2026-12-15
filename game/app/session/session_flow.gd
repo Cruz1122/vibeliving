@@ -238,6 +238,9 @@ var _computer: Control
 var _pause: Control
 ## The story cinematic (S01, S04) or the ending on screen. One sequence at a time.
 var _cinematic: Control
+## Undo of the last [method _stop_world_render_for] and the cover that asked for it.
+var _world_render_restore := Callable()
+var _world_render_cover: Node
 var _cinematic_scene: StringName
 var _creator: Control
 ## The placed wardrobe whose doors stand open while its clothes menu is shown.
@@ -1225,19 +1228,42 @@ func _mount_creator_room() -> void:
 	# not show the first-person arms floating in the room.
 	_creator.use_live_room(_world.get_world_3d(), house.global_transform * HOME_PREVIEW_STAND, furniture,
 		_player_camera.cull_mask & ~VIEWMODEL_SCRIPT.HELD_LAYER)
-	var viewport := get_viewport()
-	var had_3d_disabled := viewport.disable_3d
-	var viewmodel_was_visible := is_instance_valid(_viewmodel) and _viewmodel.visible
-	viewport.disable_3d = true
+	_stop_world_render_for(_creator)
 	if is_instance_valid(_viewmodel):
 		_viewmodel.visible = false
 	var restore := func() -> void:
-		viewport.disable_3d = had_3d_disabled
 		if is_instance_valid(_viewmodel):
 			# The creator may have already handed over to WORLD (confirming the
 			# look), which showed the hands; do not restore the stale hidden state.
 			_viewmodel.visible = _view == View.WORLD
 	_creator.tree_exited.connect(restore, CONNECT_ONE_SHOT)
+
+
+## A fullscreen cover (character creator, story or ending cinematic) hides the main
+## 3D view, so the world behind it is not rendered for nothing (T-211, A13-003). The
+## state it had is restored when the cover finishes (explicitly, see
+## [method _resume_world_render]) or leaves the tree, whichever comes first.
+func _stop_world_render_for(cover: Node) -> void:
+	_resume_world_render()  # a new cover takes over from the old one: never stack the saved state
+	var viewport := get_viewport()
+	var had_3d_disabled := viewport.disable_3d
+	viewport.disable_3d = true
+	_world_render_cover = cover
+	_world_render_restore = func() -> void: viewport.disable_3d = had_3d_disabled
+	cover.tree_exited.connect(func() -> void:
+		# A later cover owns the saved state now; this one must not undo it.
+		if _world_render_cover == cover:
+			_resume_world_render(), CONNECT_ONE_SHOT)
+
+
+## Gives the main 3D view back to what it was before [method _stop_world_render_for].
+func _resume_world_render() -> void:
+	if not _world_render_restore.is_valid():
+		return
+	var restore := _world_render_restore
+	_world_render_restore = Callable()
+	_world_render_cover = null
+	restore.call()
 
 
 ## The doors swing open first so the player sees the 3D wardrobe open; then the
@@ -1307,6 +1333,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
 	_cinematic_scene = scene
+	_stop_world_render_for(story)
 	_set_view(View.CINEMATIC)
 	if not story.play_cinematic(script):
 		_finish_story(&"")
@@ -1321,6 +1348,7 @@ func _finish_story(_id: StringName) -> void:
 		return
 	var scene := _cinematic_scene
 	_audio.stop_voices()
+	_resume_world_render()
 	_cinematic.hide()
 	_cinematic.queue_free()
 	_cinematic = null
@@ -1465,6 +1493,7 @@ func _play_ending() -> void:
 	_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
+	_stop_world_render_for(_ending)
 	_set_view(View.CINEMATIC)
 	if not _ending.play_ending(_ending_script):
 		# A script the ending cannot play must not leave the run in a hidden cinematic (A13-004).
@@ -1476,6 +1505,7 @@ func _play_ending() -> void:
 
 
 func _finish_ending() -> void:
+	_resume_world_render()  # the root viewport outlives the scene reload below
 	if _ending_complete:
 		return
 	_ending_complete = true

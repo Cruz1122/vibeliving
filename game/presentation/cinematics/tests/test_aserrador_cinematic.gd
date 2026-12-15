@@ -65,6 +65,7 @@ func _initialize() -> void:
 	await _test_plays_only_once()
 	await _test_input_is_consumed()
 	_test_durations_fit_script()
+	_test_reading_pace()
 	await _test_story_beats_and_sets()
 	_test_subtitles_are_literal_and_in_order()
 	await _test_no_painted_text_nor_real_names()
@@ -544,8 +545,10 @@ func _test_input_is_consumed() -> void:
 	root.push_input(_key(KEY_W))
 	root.push_input(_key(KEY_ESCAPE))
 	_check(world.keys == 0, "movement and pause keys do not reach the world while the tale plays")
+	# Esc advances like Enter since T-331 (A13-010): count from where it left the story.
+	var before: int = tale.get_beat_index()
 	root.push_input(_key(KEY_ENTER))
-	_check(tale.get_beat_index() == 1, "Enter advances one subtitle")
+	_check(tale.get_beat_index() == before + 1, "Enter advances one subtitle")
 	tale.final_fade_seconds = 0.0
 	while tale.is_playing():
 		tale.skip_beat()
@@ -560,7 +563,21 @@ func _test_durations_fit_script() -> void:
 	var script := _stub_dict()
 	tale.play_cinematic(script)
 	var total: float = tale.get_total_duration()
-	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5, "the tale lasts estimated_duration_seconds (%.1f s)" % total)
+	# T-331: the reading floor (max(3 s, characters / 14) per subtitle) may stretch a line, never shorten the whole.
+	_check(total >= float(script["estimated_duration_seconds"]) - 0.5 and total < float(script["estimated_duration_seconds"]) * 1.35, "the tale lasts estimated_duration_seconds, plus the reading floor of its long lines (%.1f s)" % total)
+	tale.free()
+
+
+## T-331 (A13-011): with the fit on, no subtitle of the tale lasts less than
+## max(3 s, characters / 14), so none is read faster than 14 characters per second.
+func _test_reading_pace() -> void:
+	var tale := _new_tale()
+	tale.play_cinematic(_stub_dict())
+	for i in tale.get_beat_count():
+		var text := String(tale._beats[i]["text"])
+		var seconds: float = tale._beats[i]["seconds"]
+		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "tale subtitle %d lasts long enough (%.1f s for %d characters)" % [i, seconds, text.length()])
+		_check(text.length() / seconds <= 17.0, "tale subtitle %d is not above 17 characters per second (%.1f)" % [i, text.length() / seconds])
 	tale.free()
 
 

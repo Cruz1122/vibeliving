@@ -63,6 +63,10 @@ func _run_flow_part() -> void:
 	await _test_input_is_consumed()
 	await _test_advance_rules()
 	await _test_hold_skips_the_rest_of_the_intro()
+	await _test_click_escape_and_hint()
+	await _test_focus_loss_pauses()
+	await _test_focus_return_guards()
+	await _test_reading_pace()
 	_test_durations_fit_script()
 	await _test_story_beats_and_sets()
 	await _test_no_real_names()
@@ -457,14 +461,16 @@ func _test_input_is_consumed() -> void:
 	root.push_input(_key(KEY_W))
 	root.push_input(_key(KEY_ESCAPE))
 	_check(world.keys == 0, "movement and pause keys do not reach the world while the intro plays")
+	# Esc advances like Enter since T-331 (A13-010): count from where it left the story.
+	var before: int = intro.get_beat_index()
 	root.push_input(_key(KEY_ENTER))
-	_check(intro.get_beat_index() == 1, "Enter advances one subtitle")
+	_check(intro.get_beat_index() == before + 1, "Enter advances one subtitle")
 	root.push_input(_key(KEY_SPACE))
-	_check(intro.get_beat_index() == 2, "Space advances one subtitle")
+	_check(intro.get_beat_index() == before + 2, "Space advances one subtitle")
 	var echo := _key(KEY_ENTER)
 	echo.echo = true
 	root.push_input(echo)
-	_check(intro.get_beat_index() == 2, "a held key (echo) does not advance")
+	_check(intro.get_beat_index() == before + 2, "a held key (echo) does not advance")
 	intro.final_fade_seconds = 0.0
 	while intro.is_playing():
 		intro.skip_beat()
@@ -544,12 +550,115 @@ func _test_hold_skips_the_rest_of_the_intro() -> void:
 	intro.free()
 
 
+## T-331 (A13-010): a left click and Esc advance like Enter and Space, and the hint names
+## the keys the actions really have.
+func _test_click_escape_and_hint() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 30.0
+	intro.min_seconds_before_advance = 0.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(intro.get_beat_index() == 1, "a left click advances one subtitle")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	root.push_input(_key(KEY_ESCAPE))
+	_check(intro.get_beat_index() == 2, "Esc advances one subtitle")
+	root.push_input(_key(KEY_ESCAPE, false))
+	var right := click.duplicate() as InputEventMouseButton
+	right.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(right)
+	_check(intro.get_beat_index() == 2, "a right click does nothing")
+	var label: Label = intro.get_node("%AdvanceHint/LabelMargin/Label")
+	for word: String in ["Clic", "Enter", "Espacio", "Esc"]:
+		_check(label.text.contains(word), "the hint names %s (%s)" % [word, label.text])
+	_check((intro.get_node("%LabelDark") as Label).text == label.text, "the covered copy of the hint says the same")
+	intro.free()
+
+
+## T-331 (A13-009): the story waits while the window has no focus.
+func _test_focus_loss_pauses() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 30.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	await process_frame
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var frozen: float = intro._beat_elapsed
+	_check(not intro.can_process(), "losing the focus pauses the story")
+	for _i in 4:
+		await process_frame
+	_check(is_equal_approx(intro._beat_elapsed, frozen), "the subtitle timer does not run without focus")
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(intro.can_process(), "getting the focus back resumes the story")
+	await process_frame
+	await process_frame
+	_check(intro._beat_elapsed > frozen, "the subtitle timer runs again")
+	intro.free()
+
+
+## Review fix (T-331): a key held when the focus left is released with it, and the click that
+## brings the window back is not an advance.
+func _test_focus_return_guards() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.min_seconds_before_advance = 0.0
+	intro.hold_skip_seconds = 0.2
+	intro.line_seconds = 30.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_ENTER))
+	var beat: int = intro.get_beat_index()
+	_check(intro._hold.is_down(), "the advance key starts a hold")
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not intro._hold.is_down(), "losing the focus releases the hold")
+	root.push_input(_key(KEY_ENTER, false))
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	for _i in 30:
+		await process_frame
+	_check(intro.is_playing() and intro.get_beat_index() == beat, "the hold does not complete after the refocus with no key held")
+	_check(is_zero_approx(intro.get_hold_fill_ratio()), "the hold fill stays empty after the refocus")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(intro.get_beat_index() == beat, "the click that refocuses the window does not advance")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	await create_timer(0.4).timeout
+	root.push_input(click)
+	_check(intro.get_beat_index() == beat + 1, "a click after the guard advances again")
+	root.push_input(released)
+	intro.free()
+
+
+## T-331 (A13-011): with the fit on, each subtitle lasts at least max(3 s, characters / 14)
+## and none is read faster than 17 characters per second.
+func _test_reading_pace() -> void:
+	var intro := _new_intro()
+	intro.play_cinematic(_stub_dict())
+	for i in intro.get_beat_count():
+		var text := String(intro._beats[i]["text"])
+		var seconds: float = intro._beats[i]["seconds"]
+		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "intro subtitle %d lasts long enough (%.1f s for %d characters)" % [i, seconds, text.length()])
+		_check(text.length() / seconds <= 17.0, "intro subtitle %d is not above 17 characters per second (%.1f)" % [i, text.length() / seconds])
+	intro.free()
+
+
 func _test_durations_fit_script() -> void:
 	var intro := _new_intro()
 	var script := _stub_dict()
 	intro.play_cinematic(script)
 	var total: float = intro.get_total_duration()
-	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5, "the intro lasts estimated_duration_seconds (%.1f s)" % total)
+	# T-331: the reading floor (max(3 s, characters / 14) per subtitle) may stretch a line, never shorten the whole.
+	_check(total >= float(script["estimated_duration_seconds"]) - 0.5 and total < float(script["estimated_duration_seconds"]) * 1.35, "the intro lasts estimated_duration_seconds, plus the reading floor of its long lines (%.1f s)" % total)
 	_check(total < 90.0, "the intro is short: under 90 s")
 	intro.free()
 
