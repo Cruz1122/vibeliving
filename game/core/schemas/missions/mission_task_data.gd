@@ -16,6 +16,11 @@ extends Resource
 ## Optional guided steps with a HUD target, title and explanation.
 @export var briefing_steps: Array[Dictionary] = []
 
+## True for a task that only asks to read its briefing (the four bars): reading
+## it completes the task. Otherwise reading a briefing only marks it read, and
+## the task still waits for its [member fact].
+@export var briefing_only: bool = false
+
 ## InputMap actions to draw after the text, in order (e.g. [&"interact"]).
 @export var key_actions: Array[StringName] = []
 

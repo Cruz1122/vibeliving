@@ -364,7 +364,6 @@ var _screen_units: Dictionary[int, MeshInstance3D] = {}
 var _fade: ColorRect
 var _sleeping := false
 var _fade_running := false
-var _briefing_read: MissionTaskData
 const MissionBriefing := preload("res://game/presentation/missions/scripts/mission_briefing.gd")
 
 
@@ -1990,13 +1989,22 @@ func _sync_mission_tracker_visibility() -> void:
 func _pending_mission_briefing() -> MissionTaskData:
 	if not is_instance_valid(_mission_manager):
 		return null
-	var mission := _mission_manager.get_current_mission()
-	if mission != null:
-		for task: MissionTaskData in mission.tasks:
-			if task != _briefing_read and not task.briefing_steps.is_empty() \
-					and _mission_manager.get_task_current(task.id) < task.target:
-				return task
-	return null
+	return _mission_manager.pending_briefing()
+
+
+## Screen rect a briefing step highlights: a HUD bar, the quick access bar, or
+## the reticle for something in the world or on the phone (T-512).
+func _briefing_target_rect(target: StringName) -> Rect2:
+	if target == &"quick_access":
+		var quick := hud.get_node_or_null(^"QuickAccess") as Control
+		if quick != null and quick.is_visible_in_tree():
+			return quick.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, quick.size)
+	elif target != &"reticle":
+		var bar: Rect2 = hud.get_bar_tour_rect(target)
+		if bar.has_area():
+			return bar
+	var center := get_viewport().get_visible_rect().get_center()
+	return Rect2(center - Vector2(70, 70), Vector2(140, 140))
 
 
 func _maybe_show_mission_briefing() -> void:
@@ -2014,13 +2022,12 @@ func _maybe_show_mission_briefing() -> void:
 	dialog.name = "MissionBriefing"
 	dialog.theme = hud.theme
 	var acknowledge := func() -> void:
-		_briefing_read = task
-		_mission_manager.report(task.fact, task.target)
+		_mission_manager.acknowledge_briefing(task)
 		_set_view(View.WORLD)
 		dialog.queue_free()
 	dialog.completed.connect(acknowledge)
 	app.presentation_mount.add_child(dialog)
-	dialog.setup(task.briefing_steps, hud.get_bar_tour_rect)
+	dialog.setup(task.briefing_steps, _briefing_target_rect)
 	_set_view(View.MISSION_BRIEFING)
 
 
