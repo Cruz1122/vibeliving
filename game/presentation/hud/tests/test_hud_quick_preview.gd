@@ -281,8 +281,8 @@ func _test_playground() -> void:
 	for slot_id in SLOT_IDS:
 		_check(not hud.has_slot_preview(slot_id) and _no_icon(hud, slot_id), "turning the models off leaves %s empty without a 2D icon" % slot_id)
 	var scale_slider: HSlider = playground.get_node("StatusControls/List/ScaleSlider")
-	scale_slider.value = 0.6
-	_check(is_equal_approx(hud.get_ui_scale(), 0.6), "the playground scale slider drives set_ui_scale")
+	scale_slider.value = 0.8
+	_check(is_equal_approx(hud.get_ui_scale(), 0.8), "the playground scale slider drives set_ui_scale")
 	playground.free()
 
 

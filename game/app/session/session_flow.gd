@@ -1534,8 +1534,7 @@ func _save_slider_preference(value: Variant, key: StringName) -> void:
 		&"ui_scale":
 			var scale := clampf(float(_preferences.read(key)), PlayerPreferences.UI_SCALE_MIN, PlayerPreferences.UI_SCALE_MAX)
 			if is_instance_valid(_subtitle_bar):
-				if is_instance_valid(_subtitle_bar):
-		_subtitle_bar.set_ui_scale(scale)
+				_subtitle_bar.set_ui_scale(scale)
 			_title.set_ui_scale(scale)
 			_pause.set_ui_scale(scale)
 			hud.set_ui_scale(scale)

@@ -576,7 +576,7 @@ func _test_classic_option_controls() -> void:
 	var slider: HSlider = grid.get_node("MasterSlider")
 	var value: Label = grid.get_node("MasterValue")
 	# One glass blade per setting (caption | value over the slider), aligned on one rail.
-	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 4, "the volume grid lays out four rows")
+	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 5, "the volume grid lays out five rows")
 	_check(grid.cells and grid.CELL_PAD_X > 0.0 and caption != null and caption.position.x >= grid.CELL_PAD_X,
 		"each slider row sits in a padded glass cell, like the on/off rows")
 	_check(caption != null and caption.get_theme_font_size(&"font_size") == 22, "slider captions use 22 px type")
@@ -854,8 +854,8 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
-	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.75
-	_check(log_label.text.contains("ui_scale_change_requested(0.75"), "the playground logs the interface scale")
+	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.85
+	_check(log_label.text.contains("ui_scale_change_requested(0.85"), "the playground logs the interface scale")
 	options.get_node("%InvertY").button_pressed = true
 	_check(log_label.text.contains("invert_y_change_requested(true"), "the playground logs invert-Y")
 	options.get_node("%Fullscreen").button_pressed = true
@@ -864,7 +864,7 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("vsync_change_requested(false"), "the playground logs VSync")
 	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
 	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
-	_check(is_equal_approx(title_options.get_ui_scale(), 0.75), "the playground keeps the interface scale in sync")
+	_check(is_equal_approx(title_options.get_ui_scale(), 0.85), "the playground keeps the interface scale in sync")
 	_check(title_options.is_invert_y() and title_options.is_fullscreen() and not title_options.is_vsync(), "the playground keeps the display and control options in sync")
 	playground.free()
 

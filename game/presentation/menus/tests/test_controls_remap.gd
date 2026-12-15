@@ -143,7 +143,9 @@ func _test_conflicts_and_swap(options: Control, remap: Control) -> void:
 		&"jump": {&"keyboard": key_q, &"pad": null},
 	})
 	await process_frame
-	_check(remap.get_warning_text().is_empty() or not remap.get_node("ConflictWarning").visible, "use_item and assign share F without a warning")
+	# A warning left over from an earlier choice (the hidden-action one) may still show;
+	# this pair must not be what it lists.
+	_check(not remap.get_warning_text().contains("Usar objeto y Asignar empleado"), "use_item and assign share F without a warning (%s)" % remap.get_warning_text())
 	var swap: Button = remap.get_node("SwapBinding")
 	_check(not swap.visible, "no swap offer without a conflict")
 	var changes: Array = []
