@@ -65,6 +65,7 @@ func _initialize() -> void:
 	await _test_plays_only_once()
 	await _test_input_is_consumed()
 	_test_durations_fit_script()
+	_test_reading_pace()
 	await _test_story_beats_and_sets()
 	_test_subtitles_are_literal_and_in_order()
 	await _test_no_painted_text_nor_real_names()
@@ -561,6 +562,19 @@ func _test_durations_fit_script() -> void:
 	tale.play_cinematic(script)
 	var total: float = tale.get_total_duration()
 	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5, "the tale lasts estimated_duration_seconds (%.1f s)" % total)
+	tale.free()
+
+
+## T-331 (A13-011): with the fit on, no subtitle of the tale lasts less than
+## max(3 s, characters / 14), so none is read faster than 14 characters per second.
+func _test_reading_pace() -> void:
+	var tale := _new_tale()
+	tale.play_cinematic(_stub_dict())
+	for i in tale.get_beat_count():
+		var text := String(tale._beats[i]["text"])
+		var seconds: float = tale._beats[i]["seconds"]
+		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "tale subtitle %d lasts long enough (%.1f s for %d characters)" % [i, seconds, text.length()])
+		_check(text.length() / seconds <= 17.0, "tale subtitle %d is not above 17 characters per second (%.1f)" % [i, text.length() / seconds])
 	tale.free()
 
 

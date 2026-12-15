@@ -63,6 +63,9 @@ func _run_flow_part() -> void:
 	await _test_input_is_consumed()
 	await _test_advance_rules()
 	await _test_hold_skips_the_rest_of_the_intro()
+	await _test_click_escape_and_hint()
+	await _test_focus_loss_pauses()
+	await _test_reading_pace()
 	_test_durations_fit_script()
 	await _test_story_beats_and_sets()
 	await _test_no_real_names()
@@ -541,6 +544,72 @@ func _test_hold_skips_the_rest_of_the_intro() -> void:
 	_check(not intro.is_playing(), "holding Space skips the rest of the tale")
 	_check(finished == [&"aserrador_story"], "holding finishes the tale once")
 	root.push_input(_key(KEY_SPACE, false))
+	intro.free()
+
+
+## T-331 (A13-010): a left click and Esc advance like Enter and Space, and the hint names
+## the keys the actions really have.
+func _test_click_escape_and_hint() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 30.0
+	intro.min_seconds_before_advance = 0.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(intro.get_beat_index() == 1, "a left click advances one subtitle")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	root.push_input(_key(KEY_ESCAPE))
+	_check(intro.get_beat_index() == 2, "Esc advances one subtitle")
+	root.push_input(_key(KEY_ESCAPE, false))
+	var right := click.duplicate() as InputEventMouseButton
+	right.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(right)
+	_check(intro.get_beat_index() == 2, "a right click does nothing")
+	var label: Label = intro.get_node("%AdvanceHint/LabelMargin/Label")
+	for word: String in ["Clic", "Enter", "Espacio", "Esc"]:
+		_check(label.text.contains(word), "the hint names %s (%s)" % [word, label.text])
+	_check((intro.get_node("%LabelDark") as Label).text == label.text, "the covered copy of the hint says the same")
+	intro.free()
+
+
+## T-331 (A13-009): the story waits while the window has no focus.
+func _test_focus_loss_pauses() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 30.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	await process_frame
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var frozen: float = intro._beat_elapsed
+	_check(not intro.can_process(), "losing the focus pauses the story")
+	for _i in 4:
+		await process_frame
+	_check(is_equal_approx(intro._beat_elapsed, frozen), "the subtitle timer does not run without focus")
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(intro.can_process(), "getting the focus back resumes the story")
+	await process_frame
+	await process_frame
+	_check(intro._beat_elapsed > frozen, "the subtitle timer runs again")
+	intro.free()
+
+
+## T-331 (A13-011): with the fit on, each subtitle lasts at least max(3 s, characters / 14)
+## and none is read faster than 17 characters per second.
+func _test_reading_pace() -> void:
+	var intro := _new_intro()
+	intro.play_cinematic(_stub_dict())
+	for i in intro.get_beat_count():
+		var text := String(intro._beats[i]["text"])
+		var seconds: float = intro._beats[i]["seconds"]
+		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "intro subtitle %d lasts long enough (%.1f s for %d characters)" % [i, seconds, text.length()])
+		_check(text.length() / seconds <= 17.0, "intro subtitle %d is not above 17 characters per second (%.1f)" % [i, text.length() / seconds])
 	intro.free()
 
 
