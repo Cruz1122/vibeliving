@@ -55,6 +55,7 @@ func from_save(data: Dictionary) -> bool
 | `get_status() -> SaveService.Status` | See the table below. | Verdict on the file on disk for the providers registered now. |
 | `get_checkpoint_source() -> StringName` | `&"primary"` or `&"backup"` | Rechecks the current files using the same selection as `get_status()` and `load_game()`. The title can warn about recovery before Continue or report the restored day after a successful load. |
 | `can_continue() -> bool` | `get_status() == Status.READY` | The menu shows Continue exactly when this is `true`. |
+| `get_cached_status() -> SaveService.Status` | Same values as `get_status()` | The verdict of the last read. A successful `save_now()` sets it without reading the file; `load_game()`, `register_provider()` and a new `save_path` make the next call read the file again. Use it where the status is polled, such as the pause menu; it does not see changes made to the file outside the service. |
 | `save_now() -> Error` | `OK`, or an error from the [errors table](#errors-and-failures). | Saves every section as one transaction. |
 | `load_game() -> Error` | `OK`, or an error from the errors table. | Restores every section the file holds. It refuses every status but `READY`. |
 | `signal saved()` | | Emitted after `save_now()` returned `OK` and the file is on disk. |

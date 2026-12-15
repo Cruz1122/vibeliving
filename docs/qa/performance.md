@@ -170,6 +170,24 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B1 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B2 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-215, T-216, T-220 and T-224 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for these changes. Each change is covered by a call-count test instead: `test_mission_evaluate_rate.gd` (T-215), `test_session_polling.gd` (T-216), `test_team_changed_rate.gd` and `test_chat_apps.gd` (T-220), and `test_pause_open_cost.gd` (T-224).
+
+| Task | Scenario | Before p95 | After p95 | Other metric | Status |
+| --- | --- | ---: | ---: | --- | --- |
+| T-215 | B2 | Pending | Pending | | pending, blocked by host thermal limits |
+| T-216 | B1, office view with 1 seated employee | Pending | Pending | | pending, blocked by host thermal limits |
+| T-220 | B1, 1 and 6 employees | Pending | Pending | p99 and spikes per game minute: pending | pending, blocked by host thermal limits |
+| T-224 | B1 paused | Pending | Pending | | pending, blocked by host thermal limits |
+
+These optional items depend on a measurement and were not changed:
+
+- T-216: the sun glare ray at 10 Hz (A12-005). The ray runs only outdoors, so it does not affect the office view that C-1 targets. Its test also requires a wall to hide the glare in one update.
+- T-216: `own_world_3d = false` for device viewports and portraits (A23-004).
+- T-216: coalescing shop relabels on `balance_changed` (A01-024). `test_stage_shop_labels.gd` and `test_main_title_startup.gd` read the labels in the same frame as the balance change, so the relabel stays synchronous.
+- T-224: a world snapshot or fewer blur taps while paused (A31-018).
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.

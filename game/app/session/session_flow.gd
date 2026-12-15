@@ -242,6 +242,9 @@ var _creator: Control
 ## The placed wardrobe whose doors stand open while its clothes menu is shown.
 var _wardrobe_model: Node3D
 var _ending: Control
+var _ending_script: Resource = ENDING_SCRIPT
+## Bumped on every console gesture, so a fallback timer only ends its own gesture.
+var _console_gesture_serial := 0
 ## Contract of the meeting that S04 opened or the negotiation is running for.
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
@@ -289,6 +292,13 @@ var _office_actions: Control
 var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
+## Day and minute the laptop texts last showed; -1 after a team change (A01-005).
+var _office_schedule_stamp := -1
+## Laptop text refreshes so far; the polling test counts them.
+var _office_schedule_refreshes := 0
+## "<glyph> · Levantarse", built once per device and bindings (A04-006).
+var _stand_prompt_text := ""
+var _stand_prompt_pad := false
 var _pay_messages: Dictionary = {}
 ## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
 var _policy_alert_tick := -1
@@ -328,6 +338,8 @@ var _tv_surface: MeshInstance3D
 var _tv_idle_material: Material
 var _physical_phone_mesh: MeshInstance3D
 var _player_camera: Camera3D
+## The viewport whose size_changed reframes the TV camera; held to disconnect it on free.
+var _framed_viewport: Viewport
 var _saved_camera_pose := Transform3D.IDENTITY
 var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
@@ -580,7 +592,8 @@ func _ready() -> void:
 	var _trace_waste := StartupTrace.mark()
 	if physical_displays:
 		_tv_viewport = _device_viewport(Vector2i(1280, 720))
-		get_viewport().size_changed.connect(_frame_waste_display)
+		_framed_viewport = get_viewport()
+		_framed_viewport.size_changed.connect(_frame_waste_display)
 		_waste_screen = WASTE_SCREEN.instantiate()
 		_tv_viewport.add_child(_waste_screen)
 		_waste_screen.enable_tv_catalog()
@@ -739,10 +752,18 @@ func _on_input_bindings_reset() -> void:
 
 ## Sends the current bindings to both options screens (title and pause).
 func _refresh_input_bindings() -> void:
+	_stand_prompt_text = ""
 	for menu: Control in [_title, _pause]:
 		var options := _embedded_options(menu)
 		if options != null:
 			options.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
+
+
+func _stand_prompt() -> String:
+	if _stand_prompt_text.is_empty() or _stand_prompt_pad != _using_pad:
+		_stand_prompt_pad = _using_pad
+		_stand_prompt_text = "%s · Levantarse" % action_glyph(&"interact")
+	return _stand_prompt_text
 
 
 func _embedded_options(menu: Control) -> Control:
@@ -797,7 +818,7 @@ func _process(delta: float) -> void:
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
-		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
+		_prompt.text = _stand_prompt()
 		_prompt.show()
 	_sync_visit_prompt()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
@@ -825,6 +846,12 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# Input and the root viewport outlive every reload_current_scene (A23-001, A23-002).
+		if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+			Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
+		if is_instance_valid(_framed_viewport) and _framed_viewport.size_changed.is_connected(_frame_waste_display):
+			_framed_viewport.size_changed.disconnect(_frame_waste_display)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		session.flush_autosave()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and CLOCK_RUNS_IN_VIEW.get(_view, false):
@@ -845,6 +872,10 @@ func _input(event: InputEvent) -> void:
 				talk_key = talk_event.keycode
 			if _npc_talk.try_number(talk_key):
 				get_viewport().set_input_as_handled()
+		return
+	if _view == View.CONSOLE_GESTURE and event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		_set_view(View.WORLD)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"assign") and not event.is_echo():
 		var toggled := bool(_preferences.read(&"hold_toggle"))
@@ -1014,6 +1045,8 @@ func _start_loading(progress: float) -> void:
 
 
 func _begin_play() -> void:
+	if is_instance_valid(_world):
+		return  # The title's exit and a Continue reload can both arrive (A01-021).
 	_phone.set_day(session.clock.get_day())
 	_mount_world()
 	_loading.set_progress(60.0, "Preparando la partida")
@@ -1426,7 +1459,13 @@ func _play_ending() -> void:
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
-	_ending.play_ending(ENDING_SCRIPT)
+	if not _ending.play_ending(_ending_script):
+		# A script the ending cannot play must not leave the run in a hidden cinematic (A13-004).
+		push_warning("SessionFlow: the ending could not play; finishing the run without it.")
+		_ending.queue_free()
+		_ending = null
+		_set_view(View.WORLD)
+		_finish_ending()
 
 
 func _finish_ending() -> void:
@@ -2184,7 +2223,8 @@ func _pause_game() -> void:
 	if _view != View.PAUSE:
 		_pause_resume_view = _view
 		_pause_resume_scrolltok = _view == View.PHONE and _scrolltok
-	_pause.set_can_load_game(session.save_service.can_continue())
+	# The cached verdict: opening the pause must not parse the save (A25-016). Load rechecks the file.
+	_pause.set_can_load_game(session.save_service.get_cached_status() == SaveService.Status.READY)
 	_pause.show_main()
 	_set_view(View.PAUSE)
 	get_tree().paused = true
@@ -2817,6 +2857,21 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+				else:
+					_arm_console_gesture_timeout()
+
+
+## A gesture whose clip never reports its end returns to the world (A01-023).
+## The timer stops while the tree is paused, so a pause does not eat the clip.
+func _arm_console_gesture_timeout() -> void:
+	_console_gesture_serial += 1
+	var seconds: float = _viewmodel.get_gesture_seconds() + 0.5
+	get_tree().create_timer(seconds, false).timeout.connect(_end_stalled_console_gesture.bind(_console_gesture_serial))
+
+
+func _end_stalled_console_gesture(serial: int) -> void:
+	if serial == _console_gesture_serial and _view == View.CONSOLE_GESTURE:
+		_set_view(View.WORLD)
 
 
 ## Schedules a face-to-face client visit, or brings them in immediately.
@@ -2970,10 +3025,12 @@ func _spawn_negotiation_visitor(project: StringName, scope_request: StringName =
 func _listen_for_client() -> void:
 	var visitor := _client_visits.visitor
 	_failed_seat_approaches.clear()
-	visitor.reached_door.connect(_on_client_reached_door)
-	visitor.sat_down.connect(_on_client_sat)
-	visitor.route_blocked.connect(_on_client_route_blocked)
-	visitor.exit_blocked.connect(_on_client_exit_blocked)
+	# The same visitor can be handed over again by the walk tick (A01-022).
+	for pair: Array in [[visitor.reached_door, _on_client_reached_door], [visitor.sat_down, _on_client_sat],
+			[visitor.route_blocked, _on_client_route_blocked], [visitor.exit_blocked, _on_client_exit_blocked]]:
+		var visitor_signal: Signal = pair[0]
+		if not visitor_signal.is_connected(pair[1]):
+			visitor_signal.connect(pair[1])
 	_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
 
 
@@ -3339,7 +3396,7 @@ func _visit_block_reason() -> String:
 
 func _sync_visit_prompt() -> void:
 	var visitor := _client_visits.visitor
-	if not is_instance_valid(visitor):
+	if _view != View.WORLD or not is_instance_valid(visitor):
 		return
 	var talk := WorldInteractable.find_for_collider(visitor)
 	if talk == null:
@@ -4325,7 +4382,7 @@ func _open_waste_station() -> void:
 
 
 func _frame_waste_display() -> void:
-	if not _tv_camera_active or not is_instance_valid(_tv_surface):
+	if not _tv_camera_active or not is_instance_valid(_tv_surface) or not is_instance_valid(_player_camera):
 		return
 	# The head still carries the view smoothing offset (up to ~12 cm at run speed). The
 	# camera is a child of the head, so clear it before placing the camera by hand.
@@ -4445,8 +4502,7 @@ func _open_office(stage: StringName) -> void:
 func _mount_physical_offices() -> void:
 	company.use_physical_offices()
 	company.use_office_billing(_office_billing)
-	_office_video = OfficeScrolltok.new()
-	add_child(_office_video)
+	_mount_office_video()
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
 	company.employee_resigned.connect(_on_employee_resigned)
@@ -4476,8 +4532,18 @@ func _mount_physical_offices() -> void:
 	company.team_changed.connect(_sync_office_team)
 
 
+## One video pair at a time: each OfficeScrolltok keeps two decoders alive (A02-020).
+func _mount_office_video() -> void:
+	if is_instance_valid(_office_video):
+		_office_video.queue_free()
+	_office_video = OfficeScrolltok.new()
+	add_child(_office_video)
+
+
 func _refresh_office_layout() -> void:
 	_meeting_setup_cache.clear()
+	if is_instance_valid(_mission_manager):
+		_mission_manager.notify_state_changed()  # Meeting facts are read from this layout.
 	if _world.has_method(&"invalidate_office_navigation"):
 		_world.invalidate_office_navigation()  # Placed or stored furniture changes the walkable cells.
 	if _physical_doors.is_empty():
@@ -4529,9 +4595,11 @@ func _enterprise_furniture_missing() -> String:
 
 
 func _sync_office_team() -> void:
+	_office_schedule_stamp = -1
 	_sync_office_banner()
 	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
+	_free_departed_portraits(employees)
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
 			_phone.set_reply_options(_pay_messages[employee], PackedStringArray())
@@ -4563,9 +4631,16 @@ func _sync_office_team() -> void:
 
 
 func _update_office_schedule() -> void:
-	if not is_instance_valid(_office_video):
+	# Nothing here is on screen outside the world view (A01-005).
+	if not is_instance_valid(_office_video) or _view != View.WORLD:
 		return
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	# Laptop texts follow the minute's work and the team; shifts and startles stay per frame.
+	var stamp := session.clock.get_day() * 24 * 60 + minute
+	var refresh_displays := stamp != _office_schedule_stamp
+	if refresh_displays:
+		_office_schedule_stamp = stamp
+		_office_schedule_refreshes += 1
 	var play_video := false
 	var working_count := 0
 	var office_prefix := ""
@@ -4589,7 +4664,9 @@ func _update_office_schedule() -> void:
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
 					computer.set_meta(&"employee_display", display)
-				display.show_work(_effective_tool(employee.station_id), _project_progress(employee.project_id))
+					refresh_displays = true
+				if refresh_displays:
+					display.show_work(_effective_tool(employee.station_id), _project_progress(employee.project_id))
 			elif is_instance_valid(display):
 				display.hide()
 		if actor.is_showing_phone() and _within_startle_reach(actor):
@@ -4619,6 +4696,19 @@ func _on_employee_startled(employee: StringName) -> void:
 	# startles still switch the employee back to work, they record nothing.
 	if _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
 		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
+
+
+## A portrait viewport stays only while an employee on the team wears its look (A23-005).
+func _free_departed_portraits(employees: Array[Dictionary]) -> void:
+	var worn := {}
+	for employee: Dictionary in employees:
+		worn[_office_look_index(employee.id)] = true
+	for index: int in _office_portraits.keys():
+		if worn.has(index):
+			continue
+		if is_instance_valid(_office_portraits[index]):
+			_office_portraits[index].queue_free()
+		_office_portraits.erase(index)
 
 
 func _office_portrait(index: int, look: Dictionary) -> Texture2D:

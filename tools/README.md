@@ -20,6 +20,9 @@ It also checks the tracked files (`git ls-files`):
 - **Asset licences** (`check_asset_licenses`): every folder under `game/` that holds a `.glb`, `.blend`, `.png`, `.ogg` or `.wav` must have its own `LICENSES.md`, or a parent `LICENSES.md` that names the folder path (for example `game/world/LICENSES.md`).
 - **Orphan `.uid` files** (`check_orphan_uid_files`): a tracked `<file>.uid` needs the tracked `<file>` next to it.
 
+It also prints a warning, without failing, for each `game/app` script over 1500 lines
+(`check_line_budget`, ADR-0006 `docs/adr/0006_session_flow_extraction.md`).
+
 ## 1b. Gameplay frame benchmark
 
 ```bash
