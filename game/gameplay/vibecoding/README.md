@@ -117,6 +117,15 @@ Save section (#207): `to_save()` returns `{"delivered_contracts": int,
 rejects, changing nothing, any other keys or a value that is not a non-negative
 int. Levels are derived from the counters, so they are not saved.
 
+## Balance data (ECO-018)
+
+The session tunables (`zone_ratio`, `min_zone_ratio`, `base_crossing_seconds`, `speed_factor`,
+`min_crossing_seconds`, `zone_shrink_factor`, `hit_work_units`, `zone_jump_distance`,
+`miss_quality_delta`, `miss_stress_delta`) live in `VibecodingConfigData`
+(`game/content/balance/vibecoding_config.tres`). `SessionContent.vibecoding_config()` turns them
+into the config dictionary of this module, so editing the `.tres` needs no code edit. The tool,
+zone and team factors still come from the tier resources.
+
 ## Injected collaborators
 
 `contract` (stand-in for #116) must expose:

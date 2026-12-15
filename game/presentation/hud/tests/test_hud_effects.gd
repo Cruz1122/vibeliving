@@ -17,6 +17,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_sleep_extreme()
 	await _test_psychosis_opens_the_eyelids()
+	await _test_doze_is_capped_and_silent()
 	await _test_dopamine_full_flash()
 	await _test_dopamine_flash_rate_capped()
 	await _test_stress_zone_tick()
@@ -81,6 +82,29 @@ func _test_psychosis_opens_the_eyelids() -> void:
 	hud.set_psychosis_active(false)
 	await create_timer(0.4).timeout
 	_check(material.get_shader_parameter(&"eyelid") > 0.8, "the eyelids come back when psychosis ends")
+	hud.free()
+
+
+## BUG-D6 / A12-013: the game has no forced-sleep rule, so the HUD emits no dozed_off and
+## the doze never shuts the eyelids far enough to block the view, whatever the style says.
+func _test_doze_is_capped_and_silent() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.sleep_fade_speed = 10.0
+	hud.style.sleep_blink_period = 0.8
+	hud.style.sleep_doze_seconds = 0.3
+	hud.style.sleep_doze_eyelid = 1.0
+	root.add_child(hud)
+	await process_frame
+	_check(not hud.has_signal(&"dozed_off"), "the HUD no longer emits a dozed_off nobody listens to")
+	var material := (hud.get_node("SleepTint") as ColorRect).material as ShaderMaterial
+	hud.set_bar_value(&"sleep", 1.0)
+	await create_timer(0.8).timeout
+	var widest: float = 0.0
+	for i in 40:
+		await process_frame
+		widest = maxf(widest, material.get_shader_parameter(&"eyelid"))
+	_check(hud.get_doze_progress() >= 1.0, "the doze timer still runs")
+	_check(widest > 0.8 and widest <= 0.9 + 0.0001, "the doze eyelid is capped at 0.9 (%.3f)" % widest)
 	hud.free()
 
 

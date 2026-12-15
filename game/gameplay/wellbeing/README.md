@@ -12,6 +12,12 @@ from its process loop.
 
 ## Hourly rates (OQ-26)
 
+The rates live in `WellbeingRatesData` (`game/content/balance/wellbeing_rates.tres`, ECO-018).
+`WellbeingCycle.new(vitals, rates)` takes them by injection (`SessionContent.wellbeing_rates()`);
+without `rates` the schema defaults, which equal the shipped values, apply. Editing the
+`.tres` changes the rates with no code edit. `get_buff_duration_seconds()` exposes the
+injected buff length.
+
 All values are normalized from the 0-100 scale that the GDD uses.
 
 | Bar | Awake hour | Additional |
@@ -94,7 +100,6 @@ floors the total of the base, the communication bonus and the state delta.
 | `get_consecutive_uses(source) -> int` | `int` | Uses recorded for a dopamine source since the last sleep. |
 | `is_psychotic() -> bool` | `bool` | Sleep and stress both at or above `0.90`, read live. |
 | `refresh_psychosis() -> void` | — | Emits a missed psychosis edge; bar changes call it already. |
-| `scrolltok_tick(delta) -> float` | `float` | Legacy entry point used by the current `SessionFlow`; the leisure module owns the new session API. |
 
 ## Signals
 

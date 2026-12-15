@@ -54,6 +54,8 @@ Read-only helpers: `get_status`, `is_ready`, `get_work_required`, `get_work_done
 | `quality_expected` | `float` | no | 0..100, defaults to `default_quality_expected`. |
 | `client_esteem` | `float` | no | 0..100, defaults to `default_client_esteem`. |
 
+The shipped payout, quality and esteem values live in `ContractRulesData` (`game/content/balance/contract_rules.tres`, ECO-018); `SessionContent.contract_rules_config()` hands them to the constructor, so editing the `.tres` needs no code edit. The defaults below equal the shipped values.
+
 Config keys (all optional): `sawing_unlock_day` (default 3), `starting_quality`
 (default 100), `default_quality_expected` (80), `default_client_esteem` (default 50), `late_payout_ratio` (0.6),
 `poor_quality_payout_ratio` (0.5), `graded_payout_floor_ratio` (0.7),

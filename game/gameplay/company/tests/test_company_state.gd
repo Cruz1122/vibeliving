@@ -611,10 +611,11 @@ func _test_precise_work_advancement_is_idempotent() -> void:
 	_check(buff_company.from_save(buff_save), "active buff state loads")
 	buff_company.set_player_room(OFFICE)
 	buff_company.advance_work_to(542.0)
-	_check(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"] == 2,
-		"fractional frame advances do not consume whole buff hours")
+	# T-418 (A06-028): the buff drains with elapsed game time, so two minutes cost two minutes.
+	_check(is_equal_approx(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"], 2.0 - 2.0 / 60.0),
+		"a fractional frame advance consumes only the elapsed buff time")
 	buff_company.advance_work_to(600.0)
-	_check(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"] == 1,
+	_check(is_equal_approx(buff_company.to_save()["employees"][&"employee_1"]["rumination_buff_hours"], 1.0),
 		"one completed work hour consumes one buff hour")
 
 

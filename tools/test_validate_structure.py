@@ -297,5 +297,41 @@ class CheckGameFilenamesTest(GitRepoTestCase):
         self.assertEqual(self.run_check(), [])
 
 
+class CheckLineBudgetTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def _write_script(self, relative, lines):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('pass\n' * lines, encoding='utf-8')
+
+    def test_app_script_over_budget_warns(self):
+        self._write_script('game/app/session/big.gd', vs.APP_SCRIPT_LINE_BUDGET + 1)
+        warnings = []
+        vs.check_line_budget(self.root, warnings)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn('game/app/session/big.gd', warnings[0])
+        self.assertIn(str(vs.APP_SCRIPT_LINE_BUDGET + 1), warnings[0])
+
+    def test_scripts_within_budget_or_outside_app_pass(self):
+        self._write_script('game/app/session/small.gd', vs.APP_SCRIPT_LINE_BUDGET)
+        self._write_script('game/world/big.gd', vs.APP_SCRIPT_LINE_BUDGET + 10)
+        warnings = []
+        vs.check_line_budget(self.root, warnings)
+        self.assertEqual(warnings, [])
+
+    def test_over_budget_does_not_fail_main(self):
+        with mock.patch.object(vs, 'find_app_scripts_over_budget',
+                               return_value=[('game/app/session/big.gd', 9000)]), \
+                mock.patch.object(vs, 'check_lfs_threshold'), \
+                mock.patch('builtins.print') as printed:
+            vs.main()  # sys.exit(1) would raise SystemExit here
+        output = ' '.join(str(call.args[0]) for call in printed.call_args_list)
+        self.assertIn('Warning: game/app/session/big.gd has 9000 lines', output)
+
+
 if __name__ == '__main__':
     unittest.main()
