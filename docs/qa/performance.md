@@ -377,7 +377,23 @@ These optional items depend on a measurement and were not changed:
 
 ## Release baseline
 
-The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.
+Recorded on 2026-12-15 on `release/1.1-hardening` at `1833198f`, Godot 4.7.2 (Compatibility), 1920x1080 windowed, `--hour 12`, 20 s per run after 5 s warm-up. Three runs per scenario on an idle machine, with no other Godot instance running. The maximum per-core CPU frequency was logged every second and stayed between 3.4 and 4.4 GHz for the whole matrix. Values are medians of three runs.
+
+| Scenario | Adapter | Preset (3D size) | p50 (ms) | p95 (ms) | p99 (ms) | Draw calls/frame | Budget | Result |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| B1 office | GTX 1650 | high (1920x1080) | 4.82 | 6.04 | 6.62 | 904 | p95 ≤ 16.7 | Pass |
+| B2 street | GTX 1650 | high (1920x1080) | 4.59 | 5.72 | 6.44 | 730 | — | — |
+| B3 office | UHD 630 | auto = low (1286x723) | 20.36 | 22.23 | 24.61 | 731 | p95 ≤ 33.3 | Pass |
+| B4 street | UHD 630 | auto = low (1286x723) | 20.99 | 22.33 | 24.96 | 621 | — | — |
+| B5 startup | GTX 1650 / UHD 630 | — | 8942 / 10700 ms | | | | — | — |
+
+T-231 (performance acceptance gate) passes on both adapters.
+
+### Host CPU clamp
+
+The same matrix on `ad6d199c` earlier the same day missed both budgets: B1 p95 26.3 ms, B3 p95 51.2 ms, with UHD frames up to 247 ms. During those runs the laptop firmware clamped every CPU core to about 800 MHz while rendering. The CPU was at about 59 °C, the original 150 W charger was connected, and `thermal_throttle/package_throttle_total_time_ms` had accumulated about 4.3 h since boot. The renderer is CPU and driver bound, as `rscale:0.5` changed nothing, so the clamp roughly quadruples frame time. O3b (#484) could not reproduce any frame over 50 ms without the clamp. Before trusting a run, log the maximum per-core frequency (`sort -n /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq | tail -1`). Discard runs where every core sits near 800 MHz.
+
+The optimization round between the two matrices merged #482 (HUD glass and icon medallions in single canvas meshes, 954 → 919 draw calls) and #483 (shorter, shadowless, distance-faded local lights, other office floors' lights hidden, lamp pools in two MultiMeshes, office 919 → 904 and street 783 → 730 draw calls). Remaining measured consumers on the GTX 1650 office view are the HUD (−3.0 ms p50, 120 draw calls when hidden) and the directional sun and its shadows (−1.7 ms, 173 draw calls).
 
 ## Run or compare the matrix
 
