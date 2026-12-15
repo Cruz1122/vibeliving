@@ -337,7 +337,9 @@ const SLOT_MODELS := {
 }
 ## Small low-poly models for the mission tracker. Presentation cannot reference
 ## world/ or content/, so the composition root owns this map. They are paths, not
-## preloads: only the active mission's model is loaded (and freed) at runtime.
+## preloads, so the tracker keeps loading the active mission's model on demand;
+## `_warm_models` loads them on a thread while the world builds, so that load is
+## a cache hit during play.
 const MISSION_MODEL_PATHS := {
 	&"phone_tier1": "res://game/world/environment/playtest_assets/phone_tier1.glb",
 	&"phone_tier2": "res://game/world/environment/playtest_assets/phone_tier2.glb",
@@ -354,6 +356,7 @@ const MISSION_MODEL_PATHS := {
 	&"pouf": "res://game/presentation/_models/furniture/pouf.glb",
 	&"furniture_box": "res://game/world/first_person/models/furniture_box.tscn",
 }
+var _model_warmup := ModelWarmup.new()
 var _phone_press_uv := Vector2(-2, -2)
 var _scrolltok_focus := 0.0
 var _debug_console: DebugConsole
@@ -1007,6 +1010,7 @@ func _begin_play() -> void:
 		_play_ending()
 	else:
 		_set_view(View.WORLD)
+	_model_warmup.collect()
 	_loading.finish_loading()
 	# After the first frame: the deferred static batch already ran, so the trace
 	# can close the book on the boot and record the boot-to-first-frame total.
@@ -1350,10 +1354,22 @@ func _record_d2_stock() -> void:
 		_milestones.d2_stock = _world.get_d2_stock_state()
 
 
+## Starts loading the furniture and mission models on the loader thread, so the
+## map build and the first purchase find them cached instead of blocking on them.
+func _warm_models() -> void:
+	var paths := PackedStringArray()
+	if _world != null and _world.has_method(&"furniture_model_paths"):
+		paths.append_array(_world.furniture_model_paths())
+	for path: String in MISSION_MODEL_PATHS.values():
+		paths.append(path)
+	_model_warmup.request(paths)
+
+
 func _mount_world() -> void:
 	var _trace_load := StartupTrace.mark()
 	_world = world_scene.instantiate() as Node3D
 	StartupTrace.section("scene_load", _trace_load)
+	_warm_models()
 	if _world.has_signal(&"door_motion"):
 		_world.connect(&"door_motion", _play_door_motion)
 	var _trace_build := StartupTrace.mark()

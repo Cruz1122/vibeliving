@@ -2358,6 +2358,17 @@ func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle 
 	return display
 
 
+## Every furniture model path, so the session can load them on a loader thread
+## while the map builds instead of blocking on the first purchase (T-233).
+func furniture_model_paths() -> PackedStringArray:
+	var paths := PackedStringArray()
+	for entry: Array in FURNITURE.values():
+		var path := ASSETS + String(entry[0]) + ".glb"
+		if not paths.has(path):
+			paths.append(path)
+	return paths
+
+
 func can_furnish(product: StringName) -> bool:
 	return FURNITURE.has(product) or product in [&"decoracion_escultura", &"armario"]
 
