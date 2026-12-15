@@ -43,7 +43,7 @@ func _run() -> void:
 		_check(StartupTrace.has_once(section), "the trace records '%s' exactly once" % section)
 
 	# Absence of the flag keeps the trace off: no timings are recorded or printed.
-	StartupTrace.reset(PackedStringArray(), true)
+	StartupTrace.reset(PackedStringArray())
 	_check(not StartupTrace.enabled, "without --startup-trace the trace stays off")
 	_check(StartupTrace.mark() < 0, "without the flag mark() records nothing")
 	var before := StartupTrace.sections().size()
@@ -52,7 +52,7 @@ func _run() -> void:
 
 	# A second session start (Continue after the title) finishes the trace again:
 	# the table prints once, so the second finish() changes nothing.
-	StartupTrace.reset(PackedStringArray([StartupTrace.FLAG]), true)
+	StartupTrace.reset(PackedStringArray([StartupTrace.FLAG]))
 	StartupTrace.section("one", StartupTrace.mark())
 	StartupTrace.finish()
 	var finished := StartupTrace.sections().size()

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="VibecodingConfigData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/vibecoding_config_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"vibecoding_session"
+zone_ratio = 0.2
+min_zone_ratio = 0.12
+base_crossing_seconds = 2.0
+speed_factor = 0.88
+min_crossing_seconds = 0.9
+zone_shrink_factor = 0.95
+hit_work_units = 1.0
+zone_jump_distance = 0.25
+miss_quality_delta = -0.5
+miss_stress_delta = 0.02
+notes = "El barrido arranca en 2 s y la zona en 20 % de la barra; cada acierto acorta el barrido y estrecha la zona hasta los pisos 0.9 s y 12 % (BAL-D2). El estres y el sueno multiplican la zona despues del piso."
+is_provisional = true

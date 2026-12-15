@@ -8,17 +8,17 @@ extends RefCounted
 ## What the state does to vibecoding and El Aserrador lives in StateModifiers;
 ## [method get_state_modifiers] evaluates it for the current bars.
 ##
-## The rates are the provisional values that R5 signed in OQ-26 and are kept
-## here as named constants so the composition layer can replace them with
-## approved data without touching the bars.
+## The rates are the provisional values that R5 signed in OQ-26. They live in a
+## [WellbeingRatesData] resource (ECO-018) that the composition layer injects;
+## without one the schema defaults, which equal the shipped values, apply.
 ##
 ## Save (#207): no section. This class holds no authoritative state. The four
 ## bars and their capacities live in VitalsState, the registered save
-## provider, and every method here writes through it. `_scrolltok_seconds` only
-## accumulates the pulses of a feed that is active right now; closing the feed
-## resets it and a load never resumes a feed, so saving it would invent state.
-## The buff and the vaper resistance are empty at every save: `sleep_until()`
-## clears both before the day change that triggers the autosave.
+## provider, and every method here writes through it. The ScrollTok session curve
+## and its dopamine pulses live in LeisureState (BUG-D8), not here.
+## The buff, the vaper resistance and the once-per-wake-cycle shower flag are
+## empty at every save: `sleep_until()` clears all three before the day change
+## that triggers the autosave.
 
 
 ## Emitted when rumination fills and the elucubración buff starts.
@@ -47,48 +47,27 @@ const VAPER_TIERS: Array[VaperTierData] = [
 const VAPER_SOURCE: StringName = &"vaper"
 const VAPER_SCALE: float = 100.0
 
-## New-game values in the GDD 0-100 scale, normalized for VitalsState.
-const START_DOPAMINE: float = 0.50
-const START_SLEEP: float = 0.0
-const START_STRESS: float = 0.20
-const START_RUMINATION: float = 0.0
-
-## Hourly rates from OQ-26, normalized from the 0-100 scale.
-const DOPAMINE_AWAKE_HOUR: float = -0.03
-const DOPAMINE_WORKING_HOUR: float = -0.05
-const SLEEP_AWAKE_HOUR: float = 0.04
-const RUMINATION_AWAKE_HOUR: float = 0.03
-const RUMINATION_VIBECODING_HOUR: float = 0.06
-const SLEEP_HOUR_LOSS: float = -0.10
-const STRESS_SLEEP_DROP: float = -0.30
-const STRESS_LATE_PROJECT_HOUR: float = 0.03
-const STRESS_LEISURE_HOUR: float = -0.04
-
-## Psychosis needs both bars at or above 90 (19_state_modifiers.md, OQ-28).
-const PSYCHOSIS_SLEEP_THRESHOLD: float = 0.90
-const PSYCHOSIS_STRESS_THRESHOLD: float = 0.90
-
-## The buff lasts 30 real seconds (OQ-26, WEL-009). Its effects live in
-## StateModifiers.
-const BUFF_DURATION_SECONDS: float = 30.0
+## Rates are authored on the GDD 0-100 scale; the bars are normalized.
+const RATE_SCALE: float = 100.0
 const BUFF_EXPIRY_EPSILON: float = 0.0001
 
 const WARNING_PREFIX: String = "WellbeingCycle"
 
-const SCROLLTOK_RAMP_SECONDS := 75.0
-const SCROLLTOK_MAX_TIME_SCALE := 2.5
-const SCROLLTOK_IMMERSED_TIME_SCALE := 5.0
-
 var _vitals: VitalsState
+var _rates: WellbeingRatesData
 var _resistance: DopamineResistance = DopamineResistance.new()
-var _scrolltok_seconds: float = 0.0
 var _buff_active: bool = false
+## True once a shower started the buff since the last sleep (A28-022). Cleared
+## by sleep and a new game, so it is always false at a save.
+var _shower_buff_used: bool = false
 var _buff_remaining_seconds: float = 0.0
 var _psychosis_active: bool = false
 
 
-func _init(vitals: VitalsState) -> void:
+## [param rates] is optional: without it the schema defaults apply.
+func _init(vitals: VitalsState, rates: WellbeingRatesData = null) -> void:
 	_vitals = vitals
+	_rates = rates if rates != null else WellbeingRatesData.new()
 	# Every writer of sleep or stress (hours, misses, notifications, the 04:00
 	# lock) goes through VitalsState, so psychosis follows them all from here.
 	_vitals.value_changed.connect(_on_vitals_value_changed)
@@ -96,13 +75,13 @@ func _init(vitals: VitalsState) -> void:
 
 ## Restores the provisional starting bars of a new game and clears the cycle.
 func begin_new_game() -> void:
-	_vitals.set_bar_value(BAR_DOPAMINE, START_DOPAMINE)
-	_vitals.set_bar_value(BAR_SLEEP, START_SLEEP)
-	_vitals.set_bar_value(BAR_STRESS, START_STRESS)
-	_vitals.set_bar_value(BAR_RUMINATION, START_RUMINATION)
+	_vitals.set_bar_value(BAR_DOPAMINE, _rate(_rates.start_dopamine))
+	_vitals.set_bar_value(BAR_SLEEP, _rate(_rates.start_sleep))
+	_vitals.set_bar_value(BAR_STRESS, _rate(_rates.start_stress))
+	_vitals.set_bar_value(BAR_RUMINATION, _rate(_rates.start_rumination))
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
-	_scrolltok_seconds = 0.0
+	_shower_buff_used = false
 	_resistance.reset()
 	refresh_psychosis()
 
@@ -118,16 +97,16 @@ func advance_hour(
 	late_project: bool = false,
 	at_leisure: bool = false
 ) -> void:
-	_shift(BAR_DOPAMINE, DOPAMINE_WORKING_HOUR if working else DOPAMINE_AWAKE_HOUR)
-	_shift(BAR_SLEEP, SLEEP_AWAKE_HOUR)
-	var rumination_rate: float = RUMINATION_AWAKE_HOUR
+	_shift(BAR_DOPAMINE, _rate(_rates.dopamine_working_hour if working else _rates.dopamine_awake_hour))
+	_shift(BAR_SLEEP, _rate(_rates.sleep_awake_hour))
+	var rumination_rate: float = _rate(_rates.rumination_awake_hour)
 	if vibecoding:
-		rumination_rate += RUMINATION_VIBECODING_HOUR
+		rumination_rate += _rate(_rates.rumination_vibecoding_hour)
 	_shift_rumination(rumination_rate)
 	if late_project:
-		_shift(BAR_STRESS, STRESS_LATE_PROJECT_HOUR)
+		_shift(BAR_STRESS, _rate(_rates.stress_late_project_hour))
 	if at_leisure:
-		_shift(BAR_STRESS, STRESS_LEISURE_HOUR)
+		_shift(BAR_STRESS, _rate(_rates.stress_leisure_hour))
 
 
 ## Compatibility wrapper for the current SessionFlow. Its first argument is
@@ -143,9 +122,10 @@ func sleep_until(hour: int, minute: int, wake_hour: int) -> void:
 	var hours_slept := fposmod(wake_hour - hour - minute / 60.0, 24.0)
 	if is_zero_approx(hours_slept):
 		hours_slept = 24.0
-	_shift(BAR_SLEEP, hours_slept * SLEEP_HOUR_LOSS)
-	_shift(BAR_STRESS, STRESS_SLEEP_DROP)
+	_shift(BAR_SLEEP, hours_slept * _rate(_rates.sleep_hour_loss))
+	_shift(BAR_STRESS, _rate(_rates.stress_sleep_drop))
 	_resistance.reset()
+	_shower_buff_used = false
 	_clear_buff()
 
 
@@ -168,6 +148,11 @@ func advance_real_time(delta: float) -> void:
 ## True while the elucubración buff multiplies work and widens the zone.
 func is_buff_active() -> bool:
 	return _buff_active
+
+
+## Real seconds one buff lasts, from the injected rates.
+func get_buff_duration_seconds() -> float:
+	return _rates.buff_duration_seconds
 
 
 ## Seconds left in the real-time buff, or 0.0 when it is inactive.
@@ -198,15 +183,15 @@ func use_vaper(level: int) -> float:
 	return gain
 
 
-## Forces the elucubración buff once per cycle (WEL-011) and lowers stress by
-## 5 points (19_state_modifiers.md). A shower while the buff is active changes
-## nothing: not stress, nor the buff's remaining time or multipliers.
+## Forces the elucubración buff once per wake cycle (WEL-011) and lowers stress
+## by 5 points (19_state_modifiers.md). A shower after the buff was already used
+## since the last sleep, or while it is active, changes nothing: not stress,
+## rumination, nor the buff's remaining time or multipliers.
 func shower() -> bool:
-	# Kept local so the shared constant block stays untouched; provisional balance.
-	const SHOWER_STRESS_DELTA: float = -0.05
-	if _buff_active:
+	if _buff_active or _shower_buff_used:
 		return false
-	_shift(BAR_STRESS, SHOWER_STRESS_DELTA)
+	_shower_buff_used = true
+	_shift(BAR_STRESS, _rate(_rates.shower_stress_delta))
 	_vitals.set_bar_value(BAR_RUMINATION, _vitals.get_bar_capacity(BAR_RUMINATION))
 	_start_buff()
 	return true
@@ -220,8 +205,8 @@ func get_consecutive_uses(source: StringName) -> int:
 ## True while sleep and stress are both at or above the fictional psychosis
 ## threshold. Reads the bars live, so it is right even after a load.
 func is_psychotic() -> bool:
-	return StateModifiers.reaches(_vitals.get_bar_value(BAR_SLEEP), PSYCHOSIS_SLEEP_THRESHOLD) \
-		and StateModifiers.reaches(_vitals.get_bar_value(BAR_STRESS), PSYCHOSIS_STRESS_THRESHOLD)
+	return StateModifiers.reaches(_vitals.get_bar_value(BAR_SLEEP), _rate(_rates.psychosis_sleep_threshold)) \
+		and StateModifiers.reaches(_vitals.get_bar_value(BAR_STRESS), _rate(_rates.psychosis_stress_threshold))
 
 
 ## Emits the psychosis edge signals when [method is_psychotic] changed since the
@@ -238,21 +223,9 @@ func refresh_psychosis() -> void:
 		psychosis_ended.emit()
 
 
-## Legacy ScrollTok tick kept for the current SessionFlow. LeisureState owns
-## the #160 session curve. This entry point keeps the composition curve, 1x to
-## 2.5x over 75 s, and applies the phone dopamine factor.
-func scrolltok_tick(delta: float, dopamine_factor: float = 1.0, immersion: float = 0.0) -> float:
-	var previous_pulses := floori(_scrolltok_seconds / 30.0)
-	_scrolltok_seconds += delta
-	var pulses := floori(_scrolltok_seconds / 30.0) - previous_pulses
-	if pulses > 0:
-		_shift(BAR_DOPAMINE, pulses * 0.15 * dopamine_factor)
-	var normal_scroll := lerpf(1.0, SCROLLTOK_MAX_TIME_SCALE, smoothstep(0.0, SCROLLTOK_RAMP_SECONDS, _scrolltok_seconds))
-	return lerpf(normal_scroll, SCROLLTOK_IMMERSED_TIME_SCALE, smoothstep(0.78, 1.0, immersion))
-
-
-func stop_scrolltok() -> void:
-	_scrolltok_seconds = 0.0
+## Converts a rate authored on the GDD 0-100 scale to the normalized bar scale.
+func _rate(points: float) -> float:
+	return points / RATE_SCALE
 
 
 func _vaper_tier(level: int) -> VaperTierData:
@@ -288,7 +261,7 @@ func _start_buff() -> void:
 	if _buff_active:
 		return
 	_buff_active = true
-	_buff_remaining_seconds = BUFF_DURATION_SECONDS
+	_buff_remaining_seconds = _rates.buff_duration_seconds
 	buff_activated.emit()
 
 

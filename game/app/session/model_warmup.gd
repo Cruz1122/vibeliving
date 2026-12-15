@@ -14,7 +14,7 @@ var _held: Dictionary[String, Resource] = {}
 ## Paths waiting for a blocking load in `collect()` instead of a loader thread.
 var _deferred: PackedStringArray = PackedStringArray()
 ## Loads on the loader thread. Off under the headless dummy renderer (see
-## `request()`); a test turns it on to exercise the threaded path.
+## `request()`).
 var use_threads: bool = DisplayServer.get_name() != "headless"
 
 
@@ -34,8 +34,8 @@ func request(paths: PackedStringArray) -> void:
 
 
 ## Takes the scenes that finished loading (and loads the headless ones). Returns
-## how many are still in flight. The owner must keep calling until it returns 0:
-## a request still loading is not fetched otherwise and stays pending forever.
+## how many are still in flight. The owner polls during normal processing and
+## calls `finish()` before exit.
 func collect() -> int:
 	for path in _deferred:
 		_held[path] = ResourceLoader.load(path)
@@ -49,6 +49,21 @@ func collect() -> int:
 				push_warning("Model warm-up could not load %s; it will load on first use." % path)
 				_pending.erase(path)
 	return _pending.size()
+
+
+## Completes every queued request before the owner exits. `collect()` is
+## non-blocking for threaded loads, so an owner that leaves the tree while a
+## request is in flight must explicitly take it to let ResourceLoader finish.
+func finish() -> void:
+	collect()
+	for path: String in _pending.keys():
+		var resource := ResourceLoader.load_threaded_get(path)
+		if resource != null:
+			_held[path] = resource
+		else:
+			push_warning("Model warm-up could not load %s; it will load on first use." % path)
+		_pending.erase(path)
+	_deferred.clear()
 
 
 func pending_count() -> int:

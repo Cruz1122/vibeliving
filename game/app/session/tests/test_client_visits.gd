@@ -26,6 +26,7 @@ func _run() -> void:
 	_paced_visitor_leaves_at_closing_time(world)
 	_unpaced_visitor_leaves_only_if_it_saw_the_window(world)
 	await _visitor_route_reaches_door_passage(world)
+	await _late_visitor_placed_past_the_route_still_arrives(world)
 	_present_visitor_walks_out_at_day_change(world)
 	_missed_appointment_is_announced()
 	await _routes_lie_on_walkable_ground(world, &"startup")
@@ -185,3 +186,22 @@ func _check(condition: bool, message: String) -> void:
 		return
 	_failures += 1
 	printerr("FAIL %s" % message)
+
+
+## A client that should have left long before the player woke is placed along its
+## route, but never past the end: the walk still finishes and announces the door.
+func _late_visitor_placed_past_the_route_still_arrives(world: Node) -> void:
+	var visits := _visits(&"startup")
+	_check(visits.spawn(world, true, PackedVector3Array(), 10000.0),
+		"a late visitor spawns placed along its route")
+	if is_instance_valid(visits.visitor):
+		var visitor := visits.visitor
+		_check(not visitor.has_reached(), "placing a late visitor never skips the arrival")
+		var reached_door := [false]
+		visitor.reached_door.connect(func() -> void: reached_door[0] = true)
+		for _frame in 240:
+			if reached_door[0]:
+				break
+			await physics_frame
+		_check(reached_door[0], "a late visitor placed at the end of its route still reaches the door")
+	visits.clear()

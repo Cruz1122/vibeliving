@@ -1,11 +1,21 @@
 # Module contract: diegetic_screens
 
-- Status: **proposed**
+- Status: **superseded** (T-535, GDD-D5, 2026-12-14). The live `SubViewport` provider described below was never built. The employees' monitors show a static dashboard texture per tool level, painted once, with the project progress bar drawn by a shader parameter. No viewport renders per frame, which keeps the screens inside the performance target. The code is `game/app/session/office_laptop_display.gd` (display), `office_screen_textures.gd` (one texture per level) and `office_screen.gdshader` (progress bar), covered by `game/app/session/tests/test_office_laptop_display.gd`. The rest of this document is kept as design history and is no longer a contract: do not build a provider from it.
 - Implementation owners: **R4 (`@GuzGuz0208`) — `game/presentation/diegetic/` (screen texture provider); R3 (`@juanDiegoR63`, temporarily `@Cruz1122`) — `game/world/` (monitor props that show a texture)**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (creates the providers, injects textures into props, forwards state)**
 - Technical approval: **R1 (`@Cruz1122`) + R3 (`@juanDiegoR63`) + R4 (`@GuzGuz0208`); functional validation R5 (`@altamayo02`)**
 - Design reference: **`docs/sources/vibeliving_game_concept.md` ("diegetic computer and phone interfaces"; office gag: employees' "monitors show the same cluttered app"; tools "change the app interface, but not the app's essential content")**
 - Issue: [#20](https://github.com/Cruz1122/vibeliving/issues/20) (`R4-16`). Related: [`presentation_computer.md`](presentation_computer.md) (#12 / #17), [`world_interaction.md`](world_interaction.md) (#32), #53 (R3 interactive props).
+
+## What replaced this contract
+
+| Item | Superseded design (this document) | Shipped design (T-535) |
+|---|---|---|
+| Source of the image | `diegetic_screen.tscn` renders the app in a `SubViewport` every 0.5 s | One `ImageTexture` per tool level, painted once from `tool_styles.gd` |
+| Progress | `set_progress(value)` re-renders the app | `progress` shader parameter on the glass, changed only when the value changes |
+| Where it shows | `set_screen_texture(texture)` on a monitor prop | A `ShaderMaterial` set as the surface override of "Vidrio frontal" of every computer product, only while an employee works |
+| Tool level | `set_tool_level(level)` changes the chrome | The texture of that level; the contingency tier shows the level I look |
+| Cost | A viewport redraw per provider | No viewport and no per-frame work |
 
 ## Single responsibility
 
@@ -151,3 +161,4 @@ Ntronix TVs and monitors use a separate `waste_display` world target. A tap of t
 | Date | Change | PR | Approver |
 |---|---|---|---|
 | 2026-11-17 | Initial proposal (#20). | _this PR_ | Pending R1, R3, R5 |
+| 2026-12-14 | Superseded by static per-level dashboard textures with a shader progress bar (T-535, GDD-D5). | _fast-lane G5_ | Pending coordinator review |

@@ -19,6 +19,9 @@ func _run() -> void:
 	var profile := (load(PROFILE_PATH) as PackedScene).instantiate()
 	root.add_child(profile)
 	var camera := Camera3D.new()
+	# The game's player camera lives under AppRoot, which opts out of physics interpolation
+	# (T-321). Match it, or look_at only reaches the rendered transform on the next tick.
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	profile.add_child(camera)
 	camera.current = true
 	await process_frame

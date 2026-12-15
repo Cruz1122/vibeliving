@@ -173,6 +173,195 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B1 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B2 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-208 measurement status
+
+UHD 630 per-pixel floor A/B toggles (`sky quality`, `reflected_light_source`, `adjustment_enabled`, `tonemap`, `fog`) and B3/B4 before/after runs are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_visual_profile.gd` verify that `reflected_light_source` stays `REFLECTION_SOURCE_DISABLED`, the default sky matches medium cost, and the integrated-GPU `low` preset applies `SKY_QUALITY_LOW` (1 cloud layer, 0 god-ray taps) with the `0.67` render-scale floor. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t208
+mkdir -p "$OUT"
+# B3 & B4 on UHD 630 (3 interleaved runs each, RUN=1..3, before and after)
+for RUN in 1 2 3; do
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 33.3 --out "$OUT/B3-$RUN.json"
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B4-$RUN.json"
+done
+# Empty-frame floor isolation on UHD 630 (hide world/canvas/subviewports and compare preset:low / rscale:0.5)
+godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset auto --expect-adapter 'UHD Graphics' --width 1920 --height 1080 --hour 12 \
+  --condition hide:WorldMount --condition hide:PresentationMount/Hud --condition vp \
+  --condition preset:low --condition rscale:0.5 --out "$OUT/t208-uhd630-ab.json"
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B3 (UHD 630, office, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B4 (UHD 630, street, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| UHD 630 empty-frame floor (environment/sky A/B) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-205 measurement status
+
+Shadow-pass draw-call counts and B1/B2/B3 before/after benchmarks (plus noon/18:00 office and street visual comparison) are pending, blocked by host thermal limits. Deterministic tests in `game/world/tests/test_shadow_casters.gd` and `game/world/tests/test_meadow_forest.gd` prove 0 shadow casters in D2/Ntronix/House interiors and placed furniture, far forest cells disabled beyond `60 m`, and explicit 2048 default + per-preset directional/positional shadow atlas sizes. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t205
+mkdir -p "$OUT"
+# B1, B2 (GTX 1650, high) and B3 (UHD 630, auto) — 3 interleaved runs each, before and after
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 16.7 --out "$OUT/B1-$RUN.json"
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-$RUN.json"
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 33.3 --out "$OUT/B3-$RUN.json"
+done
+# Shadow-pass delta on GTX 1650 (office and street)
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view office \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition shadows --out "$OUT/t205-office-shadows-ab.json"
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition shadows --out "$OUT/t205-street-shadows-ab.json"
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 (GTX 1650, office, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 (GTX 1650, street, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B3 (UHD 630, office, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| Shadow A/B delta (office & street) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-221 measurement status
+
+B2 day (`--hour 12`) and B2 night (`--hour 22`) before/after runs plus the 60 s 5 Hz aim shadow-shimmer capture are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_street_lamps.gd` and `game/world/visuals/tests/test_day_night_cycle.gd` verify 0 lamp render-state writes while night weight is unchanged, 0 colour/environment rewrites while game hour moves less than `1/240` h, and `>= 5 Hz` sun/moon aim cadence. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t221
+mkdir -p "$OUT"
+# B2 day (--hour 12) and B2 night (--hour 22), 3 interleaved runs each, before and after
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-day-$RUN.json"
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 22 --out "$OUT/B2-night-$RUN.json"
+done
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B2 day (GTX 1650, street, `--hour 12`) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 night (GTX 1650, street, `--hour 22`) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| 60 s 5 Hz shadow-shimmer visual capture | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-223 measurement status
+
+B2 (GTX 1650) and B4 (UHD 630) before/after runs and grass-hide A/B isolation (`hide:WorldMount/ModelPlaytestMap/GrassField`, `hide:WorldMount/ModelPlaytestMap/CanyonRim/CanyonGrass`) are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_grass_field.gd` verify that `GrassField.build()` splits tufts into 28 m chunked `MultiMeshInstance3D` cells (`chunk_count > 1`) with `visibility_range_end > 0`, `cast_shadow == OFF`, shared mesh/material, and identical blade density. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t223
+mkdir -p "$OUT"
+# B2 (GTX 1650) and B4 (UHD 630), 3 interleaved runs each, before and after
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-$RUN.json"
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B4-$RUN.json"
+done
+# Grass A/B delta on GTX 1650 and UHD 630
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition hide:WorldMount/ModelPlaytestMap/GrassField \
+  --condition hide:WorldMount/ModelPlaytestMap/CanyonRim/CanyonGrass \
+  --out "$OUT/t223-gtx1650-grass-ab.json"
+godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset auto --expect-adapter 'UHD Graphics' --width 1920 --height 1080 --hour 12 \
+  --condition hide:WorldMount/ModelPlaytestMap/GrassField \
+  --condition hide:WorldMount/ModelPlaytestMap/CanyonRim/CanyonGrass \
+  --out "$OUT/t223-uhd630-grass-ab.json"
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B2 (GTX 1650, street, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B4 (UHD 630, street, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| Grass hide A/B delta (B2 & B4) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-203 measurement status
+
+HUD static canvas A/B deltas (`hide:PresentationMount/Hud`, `hide:PresentationMount/Hud/Margin`, `hide:PresentationMount/Hud/QuickAccess`) and B1/B2 before/after runs (plus visual screenshot comparison of the quick-access frames, balance pill, and bars) are pending, blocked by host thermal limits. Deterministic tests in `game/presentation/hud/tests/test_hud_bars.gd` and `game/presentation/hud/tests/test_hud_quick_shapes.gd` prove all 4 HUD bar rows share one `ShaderMaterial` resource (carrying the dopamine `fill_gradient` sampler) with packed per-row `instance uniform`s, idle bar icons emit 0 redraws across 10 frames, settled quick-access and balance figures emit 0 `draw_polyline` calls and 0 geometry rebuilds across 20 frames, and slow-spinning shapes quantize redraws (0 redraws on selected circle and `reduce_motion`). Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t203
+mkdir -p "$OUT"
+# B1 & B2 on GTX 1650 (3 interleaved runs each, before and after)
+for RUN in 1 2 3; do
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 16.7 --out "$OUT/B1-$RUN.json"
+  prime-run godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset high \
+    --expect-adapter 'GTX 1650' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B2-$RUN.json"
+done
+# HUD hide A/B deltas on GTX 1650 (target <= 2.0 ms/frame p50 hide:Hud delta on B1)
+prime-run godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view office \
+  --preset high --expect-adapter 'GTX 1650' --width 1920 --height 1080 --hour 12 \
+  --condition hide:PresentationMount/Hud \
+  --condition hide:PresentationMount/Hud/Margin \
+  --condition hide:PresentationMount/Hud/QuickAccess \
+  --out "$OUT/t203-gtx1650-hud-ab.json"
+```
+
+| Scenario | Before p95 / p50 delta | After p95 / p50 delta | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B1 (GTX 1650, office, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B2 (GTX 1650, street, high) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| `perf_ab.gd` `hide:PresentationMount/Hud` (B1, budget <= 2.0 ms p50) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| `perf_ab.gd` `hide:PresentationMount/Hud/Margin` & `QuickAccess` (B1) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
+### T-215, T-216, T-220 and T-224 measurement status
+
+Performance measurements are pending, blocked by host thermal limits. No benchmark was run for these changes. Each change is covered by a call-count test instead: `test_mission_evaluate_rate.gd` (T-215), `test_session_polling.gd` (T-216), `test_team_changed_rate.gd` and `test_chat_apps.gd` (T-220), and `test_pause_open_cost.gd` (T-224).
+
+| Task | Scenario | Before p95 | After p95 | Other metric | Status |
+| --- | --- | ---: | ---: | --- | --- |
+| T-215 | B2 | Pending | Pending | | pending, blocked by host thermal limits |
+| T-216 | B1, office view with 1 seated employee | Pending | Pending | | pending, blocked by host thermal limits |
+| T-220 | B1, 1 and 6 employees | Pending | Pending | p99 and spikes per game minute: pending | pending, blocked by host thermal limits |
+| T-224 | B1 paused | Pending | Pending | | pending, blocked by host thermal limits |
+
+These optional items depend on a measurement and were not changed:
+
+- T-216: the sun glare ray at 10 Hz (A12-005). The ray runs only outdoors, so it does not affect the office view that C-1 targets. Its test also requires a wall to hide the glare in one update.
+- T-216: `own_world_3d = false` for device viewports and portraits (A23-004).
+- T-216: coalescing shop relabels on `balance_changed` (A01-024). `test_stage_shop_labels.gd` and `test_main_title_startup.gd` read the labels in the same frame as the balance change, so the relabel stays synchronous.
+- T-224: a world snapshot or fewer blur taps while paused (A31-018).
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.

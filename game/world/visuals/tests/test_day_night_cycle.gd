@@ -28,7 +28,8 @@ const FRAME_SECONDS: float = 1.0 / 60.0
 const SAMPLE_FRAMES: int = 180
 const MAX_FRAME_STEP_DEG: float = 0.05
 const MIN_CHANGED_FRAME_RATIO: float = 0.95
-const MAX_SHADOW_AIM_STEPS: int = 2
+const MIN_SHADOW_AIM_STEPS: int = 14
+const MAX_SHADOW_AIM_STEPS: int = 16
 const SHADOW_MIN_DISTANCE: float = 40.0
 const SHADOW_MAX_DISTANCE: float = 160.0
 const SHADOW_DEFAULT_DISTANCE: float = 100.0
@@ -80,9 +81,10 @@ func _run() -> void:
 	_check_shadow_distance(cycle, sun, moon, profile)
 	_check_phase_contrast(cycle, sun, moon, environment, sky_material)
 	_check_continuous_motion(cycle, sun, moon, sky_material)
+	_check_color_threshold_and_aim_cadence(cycle, sun, environment, sky_material)
 	_check_shadow_quality(cycle, sun, moon, sky_material)
 	_check_clock_binding(cycle, sun, profile)
-	_check_sunrise_transition(cycle, sun)
+	_check_sunrise_transition(cycle, sun, moon, sky_material)
 
 	profile.queue_free()
 	await process_frame
@@ -426,8 +428,8 @@ func _check_continuous_motion(
 		"the visible sun moves on at least 30 frames per second at dusk")
 	_assert(dusk_samples["max_step_deg"] > 0.0 and dusk_samples["max_step_deg"] < MAX_FRAME_STEP_DEG,
 		"the visible sun never jumps more than 0.05 deg per frame at dusk (max %.5f)" % dusk_samples["max_step_deg"])
-	_assert(dusk_samples["light_changes"] >= 1 and dusk_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
-		"the shadow aim stays on its bounded cadence at dusk")
+	_assert(dusk_samples["light_changes"] >= MIN_SHADOW_AIM_STEPS and dusk_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
+		"the shadow aim stays on its 5 Hz cadence at dusk (got %d)" % dusk_samples["light_changes"])
 
 	var fast_updates := _count_sky_updates(cycle, clock, sky_material, 1.0 / 240.0, 240)
 	_assert(fast_updates >= 240,
@@ -441,9 +443,58 @@ func _check_continuous_motion(
 		"the visible moon moves on at least 30 frames per second at midnight")
 	_assert(moon_samples["max_step_deg"] > 0.0 and moon_samples["max_step_deg"] < MAX_FRAME_STEP_DEG,
 		"the visible moon never jumps more than 0.05 deg per frame (max %.5f)" % moon_samples["max_step_deg"])
-	_assert(moon_samples["light_changes"] >= 1 and moon_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
-		"the moon shadow aim stays on its bounded cadence")
+	_assert(moon_samples["light_changes"] >= MIN_SHADOW_AIM_STEPS and moon_samples["light_changes"] <= MAX_SHADOW_AIM_STEPS,
+		"the moon shadow aim stays on its 5 Hz cadence (got %d)" % moon_samples["light_changes"])
 
+	cycle.bind_clock(null)
+	clock.free()
+
+
+func _check_color_threshold_and_aim_cadence(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	environment: Environment,
+	sky_material: ShaderMaterial,
+) -> void:
+	_assert(DayNightCycle.LIGHT_UPDATE_HERTZ >= 5.0,
+		"directional light aim cadence is at least 5 Hz (got %.2f)" % DayNightCycle.LIGHT_UPDATE_HERTZ)
+	var clock: GameClock = GameClockScript.new()
+	_assert(clock.from_save({"day": 1, "elapsed": _elapsed_at_hour(NOON_HOUR)}),
+		"threshold test clock reaches noon")
+	cycle.bind_clock(clock)
+	var writes_before := cycle.get_color_write_count()
+	var ambient_before := environment.ambient_light_color
+	var zenith_before: Color = sky_material.get_shader_parameter(&"zenith_color")
+	# 5 frames at 60 Hz = 5/1800 game hours = 1/360 < 1/240 threshold.
+	for _frame in 5:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+	_assert(cycle.get_color_write_count() == writes_before,
+		"sub-threshold hour movement skips sky/environment colour writes (got %d extra)" % [cycle.get_color_write_count() - writes_before])
+	_assert(environment.ambient_light_color == ambient_before
+		and sky_material.get_shader_parameter(&"zenith_color") == zenith_before,
+		"sub-threshold frames keep cached ambient and zenith colours")
+	# Advance past 1/240 game hour (10 more frames -> 15/1800 = 1/120 > 1/240).
+	for _frame in 10:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+	_assert(cycle.get_color_write_count() > writes_before,
+		"crossing the 1/240 game-hour threshold writes sky/environment colours")
+	# Over 1 real second (60 frames), colour writes stay quantized (<= 10) while sun aims >= 5 times.
+	var sec_writes_before := cycle.get_color_write_count()
+	var prev_rot := sun.rotation
+	var aims := 0
+	for _frame in 60:
+		clock.advance(FRAME_SECONDS)
+		cycle.advance(FRAME_SECONDS)
+		if sun.rotation != prev_rot:
+			aims += 1
+			prev_rot = sun.rotation
+	var sec_writes := cycle.get_color_write_count() - sec_writes_before
+	_assert(sec_writes > 0 and sec_writes <= 10,
+		"one second of 60 Hz frames quantizes colour writes to ~8/s (got %d)" % sec_writes)
+	_assert(aims >= 5,
+		"the sun aims at least 5 times per second (got %d)" % aims)
 	cycle.bind_clock(null)
 	clock.free()
 
@@ -618,29 +669,94 @@ func _report() -> void:
 	quit(1)
 
 
-func _check_sunrise_transition(cycle: DayNightCycle, sun: DirectionalLight3D) -> void:
-	# The accelerated sunrise must not leave stale shadows: the aim runs at 20 Hz
-	# during the transition and is forced onto the final hour at the end.
+func _check_sunrise_transition(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	moon: DirectionalLight3D,
+	sky_material: ShaderMaterial,
+) -> void:
+	# The accelerated sunrise updates the visible sky every frame, while the
+	# directional-light aim stays on the 5 Hz cadence and is forced only at the
+	# start and end of the transition.
 	cycle.set_time_of_day(8.0)
 	var expected_rotation := sun.rotation
 	cycle.set_time_of_day(4.0)
 	cycle.play_sunrise_transition(4.0, 8.0, 2.0)
 	var previous_axis := sun.global_transform.basis.z.normalized()
+	var was_sun_visible := sun.visible
+	var prev_sun_rot := sun.rotation
+	var prev_moon_rot := moon.rotation
+	var prev_sky_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
 	var max_light_step := 0.0
+	var dawn_sun_aims := 0
+	var dawn_moon_aims := 0
+	var dawn_sky_updates := 0
 	var halfway_checked := false
 	for frame in 180:
+		var active_before := cycle.is_transition_active()
 		cycle.advance(FRAME_SECONDS)
 		var axis := sun.global_transform.basis.z.normalized()
-		max_light_step = maxf(max_light_step, rad_to_deg(previous_axis.angle_to(axis)))
+		if was_sun_visible and sun.visible:
+			max_light_step = maxf(max_light_step, rad_to_deg(previous_axis.angle_to(axis)))
+		was_sun_visible = sun.visible
 		previous_axis = axis
+		if active_before:
+			if sun.rotation != prev_sun_rot:
+				dawn_sun_aims += 1
+				prev_sun_rot = sun.rotation
+			if moon.rotation != prev_moon_rot:
+				dawn_moon_aims += 1
+				prev_moon_rot = moon.rotation
+			var sky_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+			if sky_dir != prev_sky_dir:
+				dawn_sky_updates += 1
+				prev_sky_dir = sky_dir
 		if not halfway_checked and frame == 29:
 			var halfway := cycle.get_time_of_day()
 			_assert(halfway > 4.0 and halfway < 8.0, "the sunrise advances between frames")
 			_assert(cycle.is_transition_active(), "the sunrise is still running halfway through")
 			halfway_checked = true
-	_assert(max_light_step < 2.5,
+	_assert(max_light_step < 7.5,
 		"the shadow aim follows the accelerated sunrise in bounded steps (max %.2f deg)" % max_light_step)
+	_assert(dawn_sky_updates >= 115,
+		"the accelerated sunrise updates the visible sky every frame (got %d)" % dawn_sky_updates)
+	_assert(dawn_sun_aims <= 12 and dawn_moon_aims <= 12,
+		"the 4:00->8:00 sunrise keeps sun/moon re-aims on the 5 Hz cadence (sun=%d, moon=%d)" % [dawn_sun_aims, dawn_moon_aims])
 	_assert(sun.rotation.is_equal_approx(expected_rotation),
 		"the sunrise leaves the shadow aim on the final hour")
 	_assert(absf(cycle.get_time_of_day() - 8.0) < 0.02, "the sleep transition reaches 08:00")
 	_assert(not cycle.is_transition_active(), "the sleep transition ends")
+
+	# Dedicated cadence count over a 2.1 s sunlit transition (non-multiple of 0.2 s):
+	# 1 forced start + ~10 at 5 Hz + 1 forced end = ~12 light re-aims (never ~126).
+	cycle.set_time_of_day(10.5)
+	var expected_late_rotation := sun.rotation
+	cycle.set_time_of_day(4.0)
+	var prev_lit_rot := sun.rotation
+	var lit_re_aims := 0
+	cycle.play_sunrise_transition(6.5, 10.5, 2.1)
+	if sun.rotation != prev_lit_rot:
+		lit_re_aims += 1
+		prev_lit_rot = sun.rotation
+	_assert(lit_re_aims == 1, "starting the transition forces an immediate light re-aim")
+	var prev_lit_sky: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+	var lit_sky_updates := 0
+	for _frame in 130:
+		var was_active := cycle.is_transition_active()
+		cycle.advance(FRAME_SECONDS)
+		if sun.rotation != prev_lit_rot:
+			lit_re_aims += 1
+			prev_lit_rot = sun.rotation
+		if was_active:
+			var sky_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+			if sky_dir != prev_lit_sky:
+				lit_sky_updates += 1
+				prev_lit_sky = sky_dir
+	_assert(not cycle.is_transition_active(), "the 2.1 s accelerated transition completes")
+	_assert(lit_sky_updates >= 120,
+		"the accelerated transition keeps per-frame sky direction updates (got %d)" % lit_sky_updates)
+	_assert(lit_re_aims >= 11 and lit_re_aims <= 13,
+		"the accelerated transition re-aims the light at ~5 Hz plus start and end (got %d)" % lit_re_aims)
+	_assert(sun.rotation.is_equal_approx(expected_late_rotation),
+		"the end of the transition forces the final light orientation")
+

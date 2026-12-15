@@ -1,6 +1,8 @@
 extends Node
 
 const StartupTrace := preload("res://game/core/startup_trace.gd")
+const SHOWER_REFUSED_USED := "Ya te bañaste: duerme para otra ducha"
+const SHOWER_REFUSED_BUFF := "Ya estás elucubrando: la ducha no suma nada ahora"
 const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
@@ -37,6 +39,7 @@ const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 
 const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
 const OBJECTIVE_MARKER := preload("res://game/presentation/missions/scripts/objective_marker.gd")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
+const CONTENT_WARNING := preload("res://game/presentation/menus/content_warning.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
 const SHOP_TUTORIAL_MISSION: StringName = &"m03_basic_consumerism"
@@ -100,6 +103,8 @@ const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
+## _consume_portion result: the consumable's effect is full, nothing was spent.
+const PORTION_REFUSED := -2
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
@@ -149,6 +154,10 @@ var preview_all_shop_items := false
 var skip_intro_after_creation := false
 ## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
 static var debug_tools_gate := Callable()
+## Test seam: overrides [method content_warning_disabled] for the next flow.
+static var content_warning_gate := Callable()
+## Test seam: where the next flow reads and writes its settings.
+static var preferences_path := PlayerPreferences.DEFAULT_PATH
 ## Pause > Cargar partida (A01-004): the save the next flow continues from after
 ## the scene reloads. One-shot: that flow clears it in _ready().
 static var _continue_after_reload := ""
@@ -164,7 +173,8 @@ var progression := CompanyProgression.new(economy)
 # Every acceptance asks for a meeting; the narrative decides which meetings play
 # (#154): El Aserrador stays locked until S04, which needs a night's sleep, not a
 # fixed day.
-var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY})
+var _content := SessionContent.new()
+var contracts := ContractsState.new(_contract_config())
 var company := CompanyState.new(economy, progression, contracts)
 var _office_billing := OfficeBilling.new(economy, progression)
 var _office_crews := OfficeCrews.new()
@@ -180,7 +190,6 @@ var scope_changes: ScopeChanges
 var consumables: ConsumablesInventory
 var policies: EnterprisePolicies
 
-var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
@@ -196,8 +205,9 @@ var _view := View.TITLE
 var _new_game := true
 var _ending_complete := false
 var _last_clock_minute := -1
-var _preferences := PlayerPreferences.new()
+var _preferences := PlayerPreferences.new(preferences_path)
 var _cached_shadow_lights: Array[DirectionalLight3D] = []
+var _cached_shadow_receivers: Array[Node] = []
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
 ## The last input came from a gamepad (prompts show pad buttons).
@@ -219,6 +229,7 @@ var _last_meeting_context: StringName = &""
 var _last_meeting_result: StringName = &""
 var _watching_employee := false
 var _title: Control
+var _content_warning: Control
 var _loading: CanvasLayer
 var _phone: Control
 var _shop: Control
@@ -232,6 +243,9 @@ var _creator: Control
 ## The placed wardrobe whose doors stand open while its clothes menu is shown.
 var _wardrobe_model: Node3D
 var _ending: Control
+var _ending_script: Resource = ENDING_SCRIPT
+## Bumped on every console gesture, so a fallback timer only ends its own gesture.
+var _console_gesture_serial := 0
 ## Contract of the meeting that S04 opened or the negotiation is running for.
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
@@ -279,6 +293,13 @@ var _office_actions: Control
 var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
+## Day and minute the laptop texts last showed; -1 after a team change (A01-005).
+var _office_schedule_stamp := -1
+## Laptop text refreshes so far; the polling test counts them.
+var _office_schedule_refreshes := 0
+## "<glyph> · Levantarse", built once per device and bindings (A04-006).
+var _stand_prompt_text := ""
+var _stand_prompt_pad := false
 var _pay_messages: Dictionary = {}
 ## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
 var _policy_alert_tick := -1
@@ -318,6 +339,8 @@ var _tv_surface: MeshInstance3D
 var _tv_idle_material: Material
 var _physical_phone_mesh: MeshInstance3D
 var _player_camera: Camera3D
+## The viewport whose size_changed reframes the TV camera; held to disconnect it on free.
+var _framed_viewport: Viewport
 var _saved_camera_pose := Transform3D.IDENTITY
 var _tv_camera_active := false
 var _physical_phone_item := &"phone_tier1"
@@ -327,6 +350,8 @@ var _vaper_tier := 0
 const VAPER_NAMES := {1: "Vaper clásico", 2: "Vaper gato", 3: "Vaper cromado"}
 ## use_item (F or R2) is held; a trigger repeats motion events while pressed.
 var _use_held := false
+## The use_item key or trigger is physically down (edge detection for the toggle mode).
+var _use_key_down := false
 ## Models the quick access slots spin (R3 world models), by viewmodel item id.
 const SLOT_MODELS := {
 	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
@@ -382,7 +407,7 @@ func _ready() -> void:
 	if not Input.get_connected_joypads().is_empty():
 		_using_pad = true
 	var vitals := app.get_player_vitals()
-	_wellbeing = WellbeingCycle.new(vitals)
+	_wellbeing = WellbeingCycle.new(vitals, _content.wellbeing_rates())
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
 	_leisure = LeisureState.new(session.clock, vitals)
@@ -485,6 +510,7 @@ func _ready() -> void:
 	_title.continue_requested.connect(_prepare_continue)
 	_title.exit_transition_finished.connect(_begin_play)
 	_title.quit_requested.connect(_quit_game)
+	_title.set_credits(ENDING_SCRIPT.credits_entries)
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
 
@@ -514,6 +540,8 @@ func _ready() -> void:
 			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
 			options.objective_markers_change_requested.connect(_on_objective_markers_changed)
+			options.pad_sensitivity_change_requested.connect(_save_slider_preference.bind(&"pad_sensitivity"))
+			options.hold_toggle_change_requested.connect(_on_hold_toggle_changed)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
 	_refresh_input_bindings()
@@ -568,7 +596,8 @@ func _ready() -> void:
 	var _trace_waste := StartupTrace.mark()
 	if physical_displays:
 		_tv_viewport = _device_viewport(Vector2i(1280, 720))
-		get_viewport().size_changed.connect(_frame_waste_display)
+		_framed_viewport = get_viewport()
+		_framed_viewport.size_changed.connect(_frame_waste_display)
 		_waste_screen = WASTE_SCREEN.instantiate()
 		_tv_viewport.add_child(_waste_screen)
 		_waste_screen.enable_tv_catalog()
@@ -630,8 +659,54 @@ func _ready() -> void:
 	_fade.hide()
 	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
+	_show_content_warning_once(not continue_after_reload.is_empty())
 	if not continue_after_reload.is_empty():
 		_continue_from_reload.call_deferred()
+
+
+## REL-006: the card stands in for the title until the player skips it, once per install.
+## A reload that continues a run (debug) and automated runs never show it.
+func _show_content_warning_once(continuing_run: bool) -> void:
+	_content_warning = _mount(CONTENT_WARNING)
+	var seen: bool = _preferences.read(&"content_warning_acknowledged") or continuing_run \
+			or _content_warning_disabled()
+	_content_warning.set_acknowledged(seen)
+	_content_warning.acknowledged.connect(_on_content_warning_acknowledged)
+	if _content_warning.is_pending():
+		_title.hide()
+
+
+func _content_warning_disabled() -> bool:
+	if content_warning_gate.is_valid():
+		return content_warning_gate.call()
+	return content_warning_disabled()
+
+
+## Automated runs have nobody to read the card, and it would consume their first input:
+## the headless display server, a script-owned run (tests, benchmarks, captures) and an
+## explicit `--skip-content-warning` never show it. Nothing is written to the settings.
+static func content_warning_disabled(args: PackedStringArray = PackedStringArray(), driver_name: String = "") -> bool:
+	var effective := args if not args.is_empty() else OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	if effective.has("--skip-content-warning") or startup_display_is_script_owned(effective):
+		return true
+	var driver := driver_name if not driver_name.is_empty() else DisplayServer.get_name()
+	return driver == "headless"
+
+
+func _on_content_warning_acknowledged() -> void:
+	_persist_content_warning_acknowledged()
+	if _view == View.TITLE:
+		_title.reset_title()
+
+
+## Stores the acknowledgement. A failed write only repeats the card next launch, so it is a
+## warning rather than an error; the flag stays set for this session.
+func _persist_content_warning_acknowledged() -> bool:
+	_preferences.set_value(&"content_warning_acknowledged", true)
+	if _preferences.flush():
+		return true
+	push_warning("SessionFlow: could not store the content warning acknowledgement; the card will show again next launch.")
+	return false
 
 
 func get_debug_console() -> DebugConsole:
@@ -681,10 +756,18 @@ func _on_input_bindings_reset() -> void:
 
 ## Sends the current bindings to both options screens (title and pause).
 func _refresh_input_bindings() -> void:
+	_stand_prompt_text = ""
 	for menu: Control in [_title, _pause]:
 		var options := _embedded_options(menu)
 		if options != null:
 			options.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
+
+
+func _stand_prompt() -> String:
+	if _stand_prompt_text.is_empty() or _stand_prompt_pad != _using_pad:
+		_stand_prompt_pad = _using_pad
+		_stand_prompt_text = "%s · Levantarse" % action_glyph(&"interact")
+	return _stand_prompt_text
 
 
 func _embedded_options(menu: Control) -> Control:
@@ -710,6 +793,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _exit_tree() -> void:
+	_model_warmup.finish()
 	_preferences.flush()
 
 
@@ -741,7 +825,7 @@ func _process(delta: float) -> void:
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
-		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
+		_prompt.text = _stand_prompt()
 		_prompt.show()
 	_sync_visit_prompt()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
@@ -758,10 +842,8 @@ func _process(delta: float) -> void:
 		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
-	if _scrolltok:
-		var phone_tier := _active_phone_tier()
-		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
-		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
+	if _scrolltok and _leisure != null and _leisure.get_source() == LeisureState.SOURCE_SCROLLTOK:
+		_leisure.tick(delta)
 	if _view == View.WASTE_STATION and _leisure != null and _leisure.is_active() \
 			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
 		_leisure.tick(delta)
@@ -771,6 +853,12 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# Input and the root viewport outlive every reload_current_scene (A23-001, A23-002).
+		if Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
+			Input.joy_connection_changed.disconnect(_on_joy_connection_changed)
+		if is_instance_valid(_framed_viewport) and _framed_viewport.size_changed.is_connected(_frame_waste_display):
+			_framed_viewport.size_changed.disconnect(_frame_waste_display)
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		session.flush_autosave()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and CLOCK_RUNS_IN_VIEW.get(_view, false):
@@ -792,20 +880,28 @@ func _input(event: InputEvent) -> void:
 			if _npc_talk.try_number(talk_key):
 				get_viewport().set_input_as_handled()
 		return
+	if _view == View.CONSOLE_GESTURE and event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		_set_view(View.WORLD)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"assign") and not event.is_echo():
-		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
-			_office_hold_unit = _focused_office_desk()
-			_office_hold_time = 0.0
-			if _office_hold_unit != 0:
-				get_viewport().set_input_as_handled()
-				return
-		elif event.is_action_released(&"assign") and _office_hold_unit != 0:
+		var toggled := bool(_preferences.read(&"hold_toggle"))
+		# Toggle mode: the second press ends the hold as releasing the key would.
+		var ends_hold := (event.is_action_pressed(&"assign") and toggled and _office_hold_unit != 0) \
+			or (event.is_action_released(&"assign") and not toggled and _office_hold_unit != 0)
+		if ends_hold:
 			# A tap shorter than the assign hold is the use_item press it shares F with (A04-014).
 			_cancel_office_hold()
 			_use_selected_item(true)
 			_use_selected_item(false)
 			get_viewport().set_input_as_handled()
 			return
+		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
+			_office_hold_unit = _focused_office_desk()
+			_office_hold_time = 0.0
+			if _office_hold_unit != 0:
+				get_viewport().set_input_as_handled()
+				return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
@@ -852,10 +948,24 @@ func _input(event: InputEvent) -> void:
 			return
 	if _view == View.WORLD and event.is_action(&"use_item") and not event.is_echo() and is_instance_valid(_viewmodel):
 		# F or R2: a trigger sends many motion events, so act only when held changes.
-		var held := event.get_action_strength(&"use_item") > 0.5
-		if held != _use_held:
-			_use_held = held
-			_use_selected_item(held)
+		var down := event.get_action_strength(&"use_item") > 0.5
+		if bool(_preferences.read(&"hold_toggle")):
+			# "Alternar en vez de mantener": a press edge ends a pose that is really being
+			# held (Speedmin, vaper) and otherwise is a plain tap; every other item
+			# finishes its use on its own, so nothing stays latched for a second press.
+			var pressed := down and not _use_key_down
+			# Recorded first: a use that opens a view (the phone) resets it in _set_view.
+			_use_key_down = down
+			if pressed:
+				if _viewmodel.is_use_holding():
+					_use_selected_item(false)
+					_use_held = false
+				else:
+					_use_selected_item(true)
+					_use_held = _viewmodel.is_use_holding()
+		elif down != _use_held:
+			_use_held = down
+			_use_selected_item(down)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"open_phone") and not event.is_echo():
@@ -942,6 +1052,8 @@ func _start_loading(progress: float) -> void:
 
 
 func _begin_play() -> void:
+	if is_instance_valid(_world):
+		return  # The title's exit and a Continue reload can both arrive (A01-021).
 	_phone.set_day(session.clock.get_day())
 	_mount_world()
 	_loading.set_progress(60.0, "Preparando la partida")
@@ -1354,7 +1466,13 @@ func _play_ending() -> void:
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
-	_ending.play_ending(ENDING_SCRIPT)
+	if not _ending.play_ending(_ending_script):
+		# A script the ending cannot play must not leave the run in a hidden cinematic (A13-004).
+		push_warning("SessionFlow: the ending could not play; finishing the run without it.")
+		_ending.queue_free()
+		_ending = null
+		_set_view(View.WORLD)
+		_finish_ending()
 
 
 func _finish_ending() -> void:
@@ -1533,8 +1651,16 @@ func _save_slider_preference(value: Variant, key: StringName) -> void:
 			_pause.set_mouse_sensitivity(sensitivity)
 			if is_instance_valid(_player):
 				_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
+		&"pad_sensitivity":
+			var pad := float(_preferences.read(key))
+			for menu: Control in [_title, _pause]:
+				var embedded := _embedded_options(menu)
+				if embedded != null:
+					embedded.set_pad_sensitivity(pad)
+			if is_instance_valid(_player):
+				_player.set_pad_sensitivity(pad)
 		&"fov":
-			var fov := clampf(float(_preferences.read(key)), 60.0, 100.0)
+			var fov := float(_preferences.read(key))
 			_title.set_fov(fov)
 			_pause.set_fov(fov)
 			if is_instance_valid(_player):
@@ -1633,7 +1759,13 @@ func _apply_graphics_option(key: StringName) -> void:
 		var window_size_applied := apply_window_size(Vector2i(_preferences.read(key)))
 		_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
 	else:
-		PlayerPreferences.apply_graphics_setting(get_viewport(), _active_shadow_lights(), key, _preferences.read(key))
+		PlayerPreferences.apply_graphics_setting(
+			get_viewport(), _active_shadow_lights(), key, _preferences.read(key), _active_shadow_receivers())
+	if key in [&"shadow_distance", &"shadow_quality", &"shadows_enabled"]:
+		PlayerPreferences.apply_shadow_distance(
+			_active_shadow_receivers(),
+			float(_preferences.read(&"shadow_distance")),
+			bool(_preferences.read(&"shadows_enabled")))
 	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
 		_viewmodel.set_flashlight_shadows(
 			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
@@ -1646,7 +1778,7 @@ func _apply_preferences() -> void:
 		_title.set_volume(channel, volume)
 		_pause.set_volume(channel, volume)
 	var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
-	var fov := clampf(_preferences.read(&"fov"), 60.0, 100.0)
+	var fov := float(_preferences.read(&"fov"))
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
@@ -1672,6 +1804,8 @@ func _apply_preferences() -> void:
 		var embedded := _embedded_options(menu)
 		if embedded != null:
 			embedded.set_objective_markers(_preferences.read(&"objective_markers"))
+			embedded.set_pad_sensitivity(_preferences.read(&"pad_sensitivity"))
+			embedded.set_hold_toggle(_preferences.read(&"hold_toggle"))
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1704,6 +1838,16 @@ func _apply_preferences() -> void:
 	_objective_driver.set_enabled(_preferences.read(&"objective_markers"))
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_hold_toggle_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"hold_toggle")
+	if is_instance_valid(_player):
+		_player.set_hold_toggle(enabled)
+	# A hold that was already running ends with the mode it started in.
+	_cancel_office_hold()
+	_use_held = false
+	_use_key_down = false
 
 
 func _on_objective_markers_changed(enabled: bool) -> void:
@@ -1751,8 +1895,10 @@ func _apply_camera_preferences() -> void:
 	if is_instance_valid(_player):
 		var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
 		_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
-		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+		_player.set_field_of_view(float(_preferences.read(&"fov")))
 		_player.set_invert_look_y(_preferences.read(&"invert_y"))
+		_player.set_pad_sensitivity(float(_preferences.read(&"pad_sensitivity")))
+		_player.set_hold_toggle(bool(_preferences.read(&"hold_toggle")))
 
 
 ## Applies MSAA, render scale and the sun/moon shadow profile. The world profile is
@@ -1764,6 +1910,7 @@ func _apply_graphics_preferences() -> void:
 	if viewport == null:
 		return
 	_refresh_shadow_lights()
+	_refresh_shadow_receivers()
 	PlayerPreferences.apply_graphics(
 		viewport,
 		_cached_shadow_lights,
@@ -1771,7 +1918,8 @@ func _apply_graphics_preferences() -> void:
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
 		float(_preferences.read(&"render_scale")),
-		bool(_preferences.read(&"shadows_enabled")))
+		bool(_preferences.read(&"shadows_enabled")),
+		_cached_shadow_receivers)
 	# The flashlight spot shadow is an extra depth pass; only high shadow quality
 	# may enable it, and the player's global shadow toggle still applies.
 	if is_instance_valid(_viewmodel):
@@ -1803,6 +1951,11 @@ func _refresh_shadow_lights(tree: SceneTree = null) -> void:
 	_cached_shadow_lights = _shadow_lights(tree)
 
 
+## Refreshes the world shadow-receiver cache (such as MeadowForest) after a mount.
+func _refresh_shadow_receivers(tree: SceneTree = null) -> void:
+	_cached_shadow_receivers = _shadow_receivers(tree)
+
+
 ## Drops freed or detached instances without walking the world on a slider tick.
 func _active_shadow_lights() -> Array[DirectionalLight3D]:
 	var active: Array[DirectionalLight3D] = []
@@ -1813,6 +1966,18 @@ func _active_shadow_lights() -> Array[DirectionalLight3D]:
 		if light.is_inside_tree():
 			active.append(light)
 	_cached_shadow_lights = active
+	return active
+
+
+func _active_shadow_receivers() -> Array[Node]:
+	var active: Array[Node] = []
+	for candidate: Variant in _cached_shadow_receivers:
+		if not is_instance_valid(candidate) or not candidate is Node:
+			continue
+		var receiver := candidate as Node
+		if receiver.is_inside_tree() and not receiver.is_queued_for_deletion():
+			active.append(receiver)
+	_cached_shadow_receivers = active
 	return active
 
 
@@ -1835,6 +2000,21 @@ func _shadow_lights(tree: SceneTree = null) -> Array[DirectionalLight3D]:
 			if fallback_light != null and not lights.has(fallback_light):
 				lights.append(fallback_light)
 	return lights
+
+
+## World nodes that adjust shadow casters when the active preset or shadow
+## distance changes (for example MeadowForest).
+func _shadow_receivers(tree: SceneTree = null) -> Array[Node]:
+	var receivers: Array[Node] = []
+	var active_tree := tree if tree != null else get_tree()
+	if active_tree == null:
+		return receivers
+	for candidate: Node in active_tree.get_nodes_in_group(PlayerPreferences.SHADOW_DISTANCE_RECEIVER_GROUP):
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if candidate.has_method(&"apply_shadow_distance") and not receivers.has(candidate):
+			receivers.append(candidate)
+	return receivers
 
 
 ## True when the driver has a real window: the headless driver must never receive
@@ -1938,14 +2118,16 @@ func _set_view(view: View) -> void:
 		_finish_station_install()
 	_view = view
 	# A press that changes the view (E opens the phone or the shop) leaves no held
-	# state behind; the next use in the world must start fresh.
+	# state behind; the next use in the world must start fresh. The key release that
+	# follows is ignored outside the world, so the toggle edge detector resets too.
 	_use_held = false
+	_use_key_down = false
 	hud.set_timing_band_active(view == View.COMPUTER)  # keep the vibecoding bar readable only there
 	if view != View.WORLD and is_instance_valid(_player):
 		# A pause during a sprint must show the base FOV and let the options
 		# slider preview the configured value instead of the 1.10x boost.
 		_player.set_run_fov_active(false)
-		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+		_player.set_field_of_view(float(_preferences.read(&"fov")))
 	if is_instance_valid(_sun_glare):
 		_sun_glare.visible = view == View.WORLD
 		if view != View.WORLD:
@@ -1970,6 +2152,9 @@ func _set_view(view: View) -> void:
 				_tv_surface.material_override = _tv_idle_material
 			_tv_idle_material = null
 	_title.visible = view == View.TITLE
+	# Outside the title the card must not stay on screen or consume input (Esc, Enter).
+	if view != View.TITLE and is_instance_valid(_content_warning):
+		_content_warning.hide()
 	_pause.visible = view == View.PAUSE
 	_phone.visible = view == View.PHONE
 	_computer.visible = view == View.COMPUTER
@@ -2085,7 +2270,8 @@ func _pause_game() -> void:
 	if _view != View.PAUSE:
 		_pause_resume_view = _view
 		_pause_resume_scrolltok = _view == View.PHONE and _scrolltok
-	_pause.set_can_load_game(session.save_service.can_continue())
+	# The cached verdict: opening the pause must not parse the save (A25-016). Load rechecks the file.
+	_pause.set_can_load_game(session.save_service.get_cached_status() == SaveService.Status.READY)
 	_pause.show_main()
 	_set_view(View.PAUSE)
 	get_tree().paused = true
@@ -2658,7 +2844,11 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"office_pay_box":
 			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
-			_wellbeing.shower()
+			# Read the reason before showering: shower() also refuses while a buff from
+			# a full rumination bar is running, and that player has not showered yet.
+			var buff_running := _wellbeing.is_buff_active()
+			if not _wellbeing.shower():
+				_flash_prompt(SHOWER_REFUSED_BUFF if buff_running else SHOWER_REFUSED_USED)
 		&"use_furniture_wardrobe":
 			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":
@@ -2714,6 +2904,21 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+				else:
+					_arm_console_gesture_timeout()
+
+
+## A gesture whose clip never reports its end returns to the world (A01-023).
+## The timer stops while the tree is paused, so a pause does not eat the clip.
+func _arm_console_gesture_timeout() -> void:
+	_console_gesture_serial += 1
+	var seconds: float = _viewmodel.get_gesture_seconds() + 0.5
+	get_tree().create_timer(seconds, false).timeout.connect(_end_stalled_console_gesture.bind(_console_gesture_serial))
+
+
+func _end_stalled_console_gesture(serial: int) -> void:
+	if serial == _console_gesture_serial and _view == View.CONSOLE_GESTURE:
+		_set_view(View.WORLD)
 
 
 ## Schedules a face-to-face client visit, or brings them in immediately.
@@ -2867,10 +3072,12 @@ func _spawn_negotiation_visitor(project: StringName, scope_request: StringName =
 func _listen_for_client() -> void:
 	var visitor := _client_visits.visitor
 	_failed_seat_approaches.clear()
-	visitor.reached_door.connect(_on_client_reached_door)
-	visitor.sat_down.connect(_on_client_sat)
-	visitor.route_blocked.connect(_on_client_route_blocked)
-	visitor.exit_blocked.connect(_on_client_exit_blocked)
+	# The same visitor can be handed over again by the walk tick (A01-022).
+	for pair: Array in [[visitor.reached_door, _on_client_reached_door], [visitor.sat_down, _on_client_sat],
+			[visitor.route_blocked, _on_client_route_blocked], [visitor.exit_blocked, _on_client_exit_blocked]]:
+		var visitor_signal: Signal = pair[0]
+		if not visitor_signal.is_connected(pair[1]):
+			visitor_signal.connect(pair[1])
 	_flash_prompt("%s va camino a %s" % [_client_visits.display_name, ClientVisits.place_label(_client_visits.place)])
 
 
@@ -2987,6 +3194,7 @@ func _stand_near_client() -> void:
 	var beside := visitor.global_position - visitor.global_basis.z * 1.3
 	beside.y = visitor.global_position.y
 	_player.global_position = beside
+	_player.reset_physics_interpolation()
 	_player.velocity = Vector3.ZERO
 	if _world.has_method(&"refresh_interior_culling"):
 		_world.call(&"refresh_interior_culling")
@@ -3235,7 +3443,7 @@ func _visit_block_reason() -> String:
 
 func _sync_visit_prompt() -> void:
 	var visitor := _client_visits.visitor
-	if not is_instance_valid(visitor):
+	if _view != View.WORLD or not is_instance_valid(visitor):
 		return
 	var talk := WorldInteractable.find_for_collider(visitor)
 	if talk == null:
@@ -3381,7 +3589,9 @@ func _on_npc_talk_dismissed() -> void:
 ## it always did. The fade and the lowered camera are a detached visual layer,
 ## so a day-14 ending or a test never waits on a cosmetic tween.
 func _begin_sleep(target: Node = null) -> void:
-	if _sleeping or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
+	# The fade is the only cosmetic lock: a second E on the bed while it runs must not
+	# skip another day (A01-011).
+	if _sleeping or _fade_running or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
 		return
 	_sleeping = true
 	_prompt.hide()
@@ -3397,6 +3607,9 @@ func _begin_sleep(target: Node = null) -> void:
 	var sleep_hour := clock.get_hour_float()
 	_advance_office_work()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
+	# clock.sleep() emits no hour_changed, so the night must age the active consumable
+	# here or its bonus and end penalty would dodge the sleep (A09-004).
+	consumables.advance_game_hours(_hours_until_wake(sleep_hour))
 	_report_sleep_objectives(clock.get_day() + 1)
 	clock.sleep()
 	if not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) \
@@ -3424,6 +3637,13 @@ func _begin_sleep(target: Node = null) -> void:
 	if not _fade_running:
 		_fade_running = true
 		await _play_sleep_fade()
+
+
+## Game hours between [param from_hour] and the next wake-up hour; a full day when
+## the player lies down exactly at wake-up.
+func _hours_until_wake(from_hour: float) -> float:
+	var hours := fposmod(float(GameClock.WAKE_HOUR) - from_hour, float(GameClock.HOURS_PER_DAY))
+	return hours if hours > 0.0 else float(GameClock.HOURS_PER_DAY)
 
 
 func _report_sleep_objectives(next_day: int) -> void:
@@ -3766,6 +3986,13 @@ func _sell_item(asset_id: StringName) -> void:
 	_refresh_shop()
 
 
+## The balance rules from content plus the session's own sawing unlock day.
+func _contract_config() -> Dictionary:
+	var config := _content.contract_rules_config()
+	config["sawing_unlock_day"] = GameClock.FIRST_DAY
+	return config
+
+
 func _active_phone_tier() -> PhoneTierData:
 	var best: PhoneTierData = null
 	for tier: PhoneTierData in _phone_tiers:
@@ -4080,6 +4307,8 @@ func _on_viewmodel_action(item: StringName) -> void:
 			var left := -1
 			if _inventory.hold_tick_seconds(product) <= 0.0:
 				left = _consume_portion(product)
+				if left == PORTION_REFUSED:
+					return
 			elif _inventory.count_owned(product) > 0:
 				# Held sips were applied per tick; the clip end only decides the throw.
 				left = _inventory.get_remaining_uses(product)
@@ -4103,8 +4332,14 @@ func _on_viewmodel_hold_ticked(item: StringName) -> void:
 
 ## Spends one bite or sip of [param product] and applies its share of the
 ## effect; the first one of a packet or can also takes its effect unit.
-## Returns the portions left, or -1 when none is owned.
+## Returns the portions left, -1 when none is owned or [constant PORTION_REFUSED]
+## when the effect is already full.
 func _consume_portion(product: StringName) -> int:
+	# A full effect refuses the portion before the bite is spent, so it stays in the
+	# packet (A09-005).
+	if _inventory.count_owned(product) > 0 and consumables.is_effect_full(product):
+		_flash_prompt("Ya sientes todo el efecto: espera a que baje")
+		return PORTION_REFUSED
 	var left := _inventory.use_consumable(product)
 	if left < 0:
 		return left
@@ -4194,14 +4429,23 @@ func _open_waste_station() -> void:
 
 
 func _frame_waste_display() -> void:
-	if not _tv_camera_active or not is_instance_valid(_tv_surface):
+	if not _tv_camera_active or not is_instance_valid(_tv_surface) or not is_instance_valid(_player_camera):
 		return
+	# The head still carries the view smoothing offset (up to ~12 cm at run speed). The
+	# camera is a child of the head, so clear it before placing the camera by hand.
+	if is_instance_valid(_player):
+		_player.snap_view_smoothing()
 	var bounds := _tv_surface.get_aabb()
 	var aspect := _player_camera.get_viewport().get_visible_rect().size.aspect()
 	var height := maxf(bounds.size.y * _tv_surface.global_basis.y.length(),
 		bounds.size.x * _tv_surface.global_basis.x.length() / aspect)
 	# 0.75 leaves the TV bezel visible around the embedded interface.
-	var distance := height * 0.5 / (0.75 * tan(deg_to_rad(_player_camera.fov) * 0.5))
+	# The player camera keeps its width, so its fov is horizontal: the screen has to
+	# fit the vertical half-angle, which is that tangent divided by the aspect.
+	var half_tan := tan(deg_to_rad(_player_camera.fov) * 0.5)
+	if _player_camera.keep_aspect == Camera3D.KEEP_WIDTH:
+		half_tan /= aspect
+	var distance := height * 0.5 / (0.75 * half_tan)
 	var target := _tv_surface.to_global(bounds.get_center())
 	_player_camera.global_position = target + _tv_surface.global_basis.z.normalized() * distance
 	_player_camera.look_at(target, _tv_surface.global_basis.y.normalized())
@@ -4305,8 +4549,7 @@ func _open_office(stage: StringName) -> void:
 func _mount_physical_offices() -> void:
 	company.use_physical_offices()
 	company.use_office_billing(_office_billing)
-	_office_video = OfficeScrolltok.new()
-	add_child(_office_video)
+	_mount_office_video()
 	company.staff_project_finished.connect(_on_staff_project_finished)
 	company.employee_startled.connect(_on_employee_startled)
 	company.employee_resigned.connect(_on_employee_resigned)
@@ -4336,8 +4579,18 @@ func _mount_physical_offices() -> void:
 	company.team_changed.connect(_sync_office_team)
 
 
+## One video pair at a time: each OfficeScrolltok keeps two decoders alive (A02-020).
+func _mount_office_video() -> void:
+	if is_instance_valid(_office_video):
+		_office_video.queue_free()
+	_office_video = OfficeScrolltok.new()
+	add_child(_office_video)
+
+
 func _refresh_office_layout() -> void:
 	_meeting_setup_cache.clear()
+	if is_instance_valid(_mission_manager):
+		_mission_manager.notify_state_changed()  # Meeting facts are read from this layout.
 	if _world.has_method(&"invalidate_office_navigation"):
 		_world.invalidate_office_navigation()  # Placed or stored furniture changes the walkable cells.
 	if _physical_doors.is_empty():
@@ -4389,9 +4642,11 @@ func _enterprise_furniture_missing() -> String:
 
 
 func _sync_office_team() -> void:
+	_office_schedule_stamp = -1
 	_sync_office_banner()
 	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
+	_free_departed_portraits(employees)
 	for employee: StringName in _pay_messages.keys():
 		if not employees.any(func(entry: Dictionary) -> bool: return entry.id == employee):
 			_phone.set_reply_options(_pay_messages[employee], PackedStringArray())
@@ -4423,9 +4678,16 @@ func _sync_office_team() -> void:
 
 
 func _update_office_schedule() -> void:
-	if not is_instance_valid(_office_video):
+	# Nothing here is on screen outside the world view (A01-005).
+	if not is_instance_valid(_office_video) or _view != View.WORLD:
 		return
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	# Laptop texts follow the minute's work and the team; shifts and startles stay per frame.
+	var stamp := session.clock.get_day() * 24 * 60 + minute
+	var refresh_displays := stamp != _office_schedule_stamp
+	if refresh_displays:
+		_office_schedule_stamp = stamp
+		_office_schedule_refreshes += 1
 	var play_video := false
 	var working_count := 0
 	var office_prefix := ""
@@ -4449,8 +4711,9 @@ func _update_office_schedule() -> void:
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
 					computer.set_meta(&"employee_display", display)
-				var tool := OfficeBilling.TOOLS[_effective_tool(employee.station_id)]
-				display.show_work(tool.display_name, _project_title(employee.project_id), _project_progress(employee.project_id))
+					refresh_displays = true
+				if refresh_displays:
+					display.show_work(_effective_tool(employee.station_id), _project_progress(employee.project_id))
 			elif is_instance_valid(display):
 				display.hide()
 		if actor.is_showing_phone() and _within_startle_reach(actor):
@@ -4480,6 +4743,19 @@ func _on_employee_startled(employee: StringName) -> void:
 	# startles still switch the employee back to work, they record nothing.
 	if _milestones.mark_scene(RunMilestones.SCENE_OFFICE_PRETENDS):
 		_audio.speak("Equipo", "¡Ah! Ya volvemos al trabajo.")
+
+
+## A portrait viewport stays only while an employee on the team wears its look (A23-005).
+func _free_departed_portraits(employees: Array[Dictionary]) -> void:
+	var worn := {}
+	for employee: Dictionary in employees:
+		worn[_office_look_index(employee.id)] = true
+	for index: int in _office_portraits.keys():
+		if worn.has(index):
+			continue
+		if is_instance_valid(_office_portraits[index]):
+			_office_portraits[index].queue_free()
+		_office_portraits.erase(index)
 
 
 func _office_portrait(index: int, look: Dictionary) -> Texture2D:
@@ -4782,8 +5058,11 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 func _focused_office_desk() -> int:
 	if _office_layout.is_empty() or not is_instance_valid(_player_camera):
 		return 0
-	var ray := _player_camera.get_node(^"InteractionRay") as RayCast3D
-	var target := WorldInteractable.find_for_collider(ray.get_collider())
+	if not is_instance_valid(_player):
+		return 0
+	# The controller's own per-tick target is limited to the interaction reach. The ray
+	# is not read here: it is disabled and its last cast can be the 8 m meeting probe.
+	var target := _player.get_focused_interactable()
 	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
 	if unit == 0:
 		# A desk missing a computer or a chair has no such key; matching unit 0
@@ -5142,17 +5421,37 @@ func _on_day_locked() -> void:
 	_refresh_clock()
 
 
+## ScrollTok is a LeisureState session (BUG-D8): it owns the x1-x2.5 clock curve
+## and the dopamine pulses with DopamineResistance. The immersion focus is
+## visual only and never raises the clock.
 func _set_scrolltok(active: bool) -> void:
 	if active and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
 		_scrolltok = false
 		_phone.set_scrolltok_active(false)
-		_wellbeing.stop_scrolltok()
-		session.clock.time_scale = 1.0
+		_stop_scrolltok_session()
 		return
 	_scrolltok = active
 	_phone.set_scrolltok_active(active)
-	if not active:
-		_wellbeing.stop_scrolltok()
+	if active:
+		_start_scrolltok_session()
+	else:
+		_stop_scrolltok_session()
+
+
+func _start_scrolltok_session() -> void:
+	if _leisure == null or _leisure.is_active() or session.clock.is_locked():
+		return
+	var phone_tier := _active_phone_tier()
+	if phone_tier != null:
+		_leisure.set_phone_level(phone_tier.level)
+	_leisure.start(LeisureState.SOURCE_SCROLLTOK)
+
+
+func _stop_scrolltok_session() -> void:
+	if _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_SCROLLTOK:
+		_leisure.stop()
+	if _leisure == null or not _leisure.is_active():
 		session.clock.time_scale = 1.0
 
 

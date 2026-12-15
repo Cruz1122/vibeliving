@@ -7,64 +7,32 @@ shader_type canvas_item;
 // (dopamine iridescence). The script drives the animated uniforms so motion can
 // be tuned or frozen from HudStyle.
 
-uniform float value : hint_range(0.0, 1.0) = 0.5;
-uniform vec4 fill_color : source_color = vec4(0.18, 0.5, 0.93, 1.0);
-uniform bool use_gradient = false;
+// Shared material uniforms (identical across all bar rows; fill_gradient is sampled only
+// by rows with bar_state.z > 0.5 so all HUD bars share one ShaderMaterial resource).
 uniform sampler2D fill_gradient : source_color, repeat_enable, filter_linear;
 uniform vec4 track_color : source_color = vec4(0.082, 0.082, 0.11, 1.0);
 uniform vec4 border_color : source_color = vec4(0.788, 0.788, 0.827, 1.0);
 uniform float border_px = 2.0;
 uniform float inset_px = 2.0;
-// Right tip of the bar (and of the fill) shaped like its stat badge (user, 8/12): the
-// sides of the badge figure (7 heptagon, 6 hexagon, 5 pentagon, 4 rhombus) with a vertex
-// pointing right and softly rounded corners; 0 keeps the round pill end (panel rows).
-uniform int tip_sides = 0;
 uniform float tip_round_px = 3.0;
-// Round cut around the stat badge that overlaps the bar's left end (bar pixels); the rim
-// wraps the cut. notch_radius 0 = no cut (panel rows).
-uniform vec2 notch_center = vec2(0.0);
-uniform float notch_radius = 0.0;
-// Opacity of the glass track (the panel rows, with text inside, ask for more).
-uniform float glass_alpha : hint_range(0.0, 1.0) = 0.62;
-uniform vec2 rect_size = vec2(280.0, 34.0);
-
-// Animation (set every frame by hud_bar_row.gd).
-uniform float anim_time = 0.0;
-uniform float scroll_offset = 0.0;   // rainbow scroll, in gradient lengths
-uniform float wobble = 0.0;          // 0..1 wave distortion of the rainbow
-uniform float shimmer = 0.0;         // 0..1 soft aurora veil + pearly sheen
-uniform float glow = 0.0;            // 0..1 brightens the fill (stress pulse)
-
-// Liquid fill (rumination by default): same left-to-right filling, but the
-// leading edge is a moving liquid surface with foam and inner light.
-uniform float liquid = 0.0;          // 0 = solid fill, 1 = liquid
-uniform float liquid_time = 0.0;
-uniform float liquid_amp_px = 4.0;   // height of the surface waves, in pixels
-
-// Threshold tick (stress: where the vibecoding zone starts shrinking, #179): a thin
-// line across the track at tick_pos (0..1 of the fill); tick_pos < 0 draws none.
-uniform float tick_pos = -1.0;
 uniform vec4 tick_color : source_color = vec4(0.788, 0.788, 0.827, 1.0);
-uniform float tick_alpha : hint_range(0.0, 1.0) = 0.0;
 uniform float tick_px = 2.0;
-
-// Room at the left end covered by the stat icon (HUD rows): the fill starts after it,
-// so a low value is never hidden under the icon.
-uniform float lead_px = 0.0;
-
-// Debuff (a negative modifier is active, team 12/12): dark diagonal stripes over the
-// fill, light chevrons flowing backwards (right to left) and a red-purple pulse on the
-// border. debuff is the 0..1 strength; debuff_time is driven by the script.
-uniform float debuff = 0.0;
-uniform float debuff_time = 0.0;
 uniform vec4 debuff_color : source_color = vec4(0.89, 0.24, 0.52, 1.0);
 
-// Capacity limit (a debuff caps the bar, 7/12), drawn like the afflictions of a climbing
-// game's stamina bar (user, 8/12): the lost share is a solid red-purple glass segment
-// that eats the bar from its right end, round at both ends, with slow diagonal bands
-// creeping inside it. capacity_flash (0..1) lights it as it moves.
-uniform float capacity = 1.0;
-uniform float capacity_flash = 0.0;
+// Per-row instance uniforms (7 vec4 slots, well under Godot's 16-uniform cap).
+// bar_state:     (value, glass_alpha, use_gradient, liquid)
+// bar_geom:      (rect_size.x, rect_size.y, tip_sides, lead_px)
+// notch_geom:    (notch_center.x, notch_center.y, notch_radius, tick_pos)
+// anim_params:   (anim_time, scroll_offset, wobble, shimmer)
+// liquid_glow:   (glow, liquid_time, liquid_amp_px, tick_alpha)
+// status_params: (debuff, debuff_time, capacity, capacity_flash)
+instance uniform vec4 fill_color : source_color = vec4(0.18, 0.5, 0.93, 1.0);
+instance uniform vec4 bar_state = vec4(0.5, 0.62, 0.0, 0.0);
+instance uniform vec4 bar_geom = vec4(280.0, 34.0, 0.0, 0.0);
+instance uniform vec4 notch_geom = vec4(0.0, 0.0, 0.0, -1.0);
+instance uniform vec4 anim_params = vec4(0.0, 0.0, 0.0, 0.0);
+instance uniform vec4 liquid_glow = vec4(0.0, 0.0, 4.0, 0.0);
+instance uniform vec4 status_params = vec4(0.0, 0.0, 1.0, 0.0);
 
 // Regular n-gon with a vertex pointing +x, sized so its half height at x = 0 is hh,
 // corners rounded by rr. n = 0 is a circle of radius hh.
@@ -104,6 +72,29 @@ float sd_round_box(vec2 p, vec2 half_size, float r) {
 }
 
 void fragment() {
+	float value = bar_state.x;
+	float glass_alpha = bar_state.y;
+	bool use_gradient = bar_state.z > 0.5;
+	float liquid = bar_state.w;
+	vec2 rect_size = bar_geom.xy;
+	int tip_sides = int(round(bar_geom.z));
+	float lead_px = bar_geom.w;
+	vec2 notch_center = notch_geom.xy;
+	float notch_radius = notch_geom.z;
+	float tick_pos = notch_geom.w;
+	float anim_time = anim_params.x;
+	float scroll_offset = anim_params.y;
+	float wobble = anim_params.z;
+	float shimmer = anim_params.w;
+	float glow = liquid_glow.x;
+	float liquid_time = liquid_glow.y;
+	float liquid_amp_px = liquid_glow.z;
+	float tick_alpha = liquid_glow.w;
+	float debuff = status_params.x;
+	float debuff_time = status_params.y;
+	float capacity = status_params.z;
+	float capacity_flash = status_params.w;
+
 	vec2 px = UV * rect_size;
 	vec2 center = rect_size * 0.5;
 	float radius = rect_size.y * 0.5;

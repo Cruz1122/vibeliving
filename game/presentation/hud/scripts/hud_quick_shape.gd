@@ -35,21 +35,39 @@ const GLOW_ALPHA: float = 0.22
 ## Tint of an empty slot.
 const NEUTRAL := Color(0.792, 0.765, 0.851)  # Palette.TEXT_MUTED
 
+## Minimum angular change before the 75 s slow spin queues a redraw (~0.46 deg; ~10 Hz
+## instead of every frame, and 0 Hz for static circles, elongated buttons and reduce_motion).
+const SPIN_REDRAW_RAD: float = 0.008
+
+class _ShapeMeshBundle extends RefCounted:
+	var fill: ArrayMesh
+	var rim: ArrayMesh
+	var inner: ArrayMesh
+	var glow: ArrayMesh
+	var sheen: ArrayMesh
+
 static var _radius_cache: Dictionary = {}
+static var _mesh_cache: Dictionary = {}
 
 var kind: Kind = Kind.HEXAGON
 ## Colour of the item inside: fill, rim and glow derive from it.
 var tint: Color = NEUTRAL:
 	set(value):
+		if tint == value:
+			return
 		tint = value
 		queue_redraw()
 var selected: bool = false:
 	set(value):
+		if selected == value:
+			return
 		selected = value
 		queue_redraw()
 ## Outline width in screen pixels: it does not grow with the selection scale.
 var border_width: float = 2.0:
 	set(value):
+		if is_equal_approx(border_width, value):
+			return
 		border_width = value
 		queue_redraw()
 ## +1 or -1: neighbouring slots turn in opposite directions.
@@ -62,18 +80,31 @@ var motion_source: HudStyle = null
 ## button keeps this same hexagon with long sides. The home button leaves it off.
 var elongate: bool = false:
 	set(value):
+		if elongate == value:
+			return
 		elongate = value
 		queue_redraw()
 ## Current turn of the outline, in radians.
 var spin_angle: float = 0.0:
 	set(value):
 		spin_angle = value
-		queue_redraw()
+		if elongate:
+			return
+		if _morph >= 1.0 and kind == Kind.CIRCLE:
+			return
+		if absf(angle_difference(_drawn_spin_angle, spin_angle)) >= SPIN_REDRAW_RAD:
+			queue_redraw()
 
 var _from: PackedFloat32Array
 var _to: PackedFloat32Array
 var _morph: float = 1.0
 var _tween: Tween = null
+var _drawn_spin_angle: float = 0.0
+var _bundle_key: String = ""
+var _bundle: _ShapeMeshBundle = null
+var _geometry_build_count: int = 0
+var _redraw_count: int = 0
+var _polyline_draw_count: int = 0
 
 
 func _init() -> void:
@@ -91,9 +122,24 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if motion_source != null:
 		reduce_motion = motion_source.reduce_motion
-	if reduce_motion or not is_visible_in_tree():
+	if reduce_motion or elongate or not is_visible_in_tree():
 		return
 	spin_angle = wrapf(spin_angle + delta * spin_direction * TAU / SPIN_PERIOD, 0.0, TAU)
+
+
+## Number of times this control built shape geometry meshes (tests).
+func get_geometry_build_count() -> int:
+	return _geometry_build_count
+
+
+## Number of _draw() executions performed by this control (tests).
+func get_redraw_count() -> int:
+	return _redraw_count
+
+
+## Number of draw_polyline calls emitted by this control (tests; stays 0).
+func get_polyline_draw_count() -> int:
+	return _polyline_draw_count
 
 
 ## Figure for a slot [param distance] slots away from the selected one; a negative
@@ -155,32 +201,294 @@ func _set_morph(value: float) -> void:
 
 
 func _draw() -> void:
-	var outline: PackedVector2Array = get_outline()
-	# Before layout (size 0) or mid-morph the points can collapse; drawing them would
-	# log "triangulation failed", so skip the frame.
-	if outline.size() < 3 or size.x < 2.0 or Geometry2D.triangulate_polygon(outline).is_empty():
+	_redraw_count += 1
+	_drawn_spin_angle = spin_angle
+	if size.x < 2.0 or size.y < 2.0:
 		return
 	var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
+	if _morph >= 1.0:
+		var bundle: _ShapeMeshBundle = _get_or_build_bundle()
+		if bundle == null or bundle.fill == null:
+			return
+		var center: Vector2 = size * 0.5
+		var angle: float = 0.0 if (elongate or kind == Kind.CIRCLE) else spin_angle
+		var xform := Transform2D(angle, center)
+		if selected and not elongate and bundle.glow != null:
+			draw_mesh(bundle.glow, null, xform, Color(tint.lightened(0.2), GLOW_ALPHA))
+		draw_mesh(bundle.fill, null, xform, fill)
+		if not elongate:
+			var core_xform := Transform2D(angle, center).scaled_local(Vector2(0.78, 0.78))
+			draw_mesh(bundle.fill, null, core_xform, Color(tint.darkened(0.5), 0.12))
+		if bundle.sheen != null:
+			draw_mesh(bundle.sheen, null, Transform2D(0.0, center), Color(1, 1, 1, SHEEN_ALPHA))
+		if not elongate and bundle.inner != null:
+			draw_mesh(bundle.inner, null, xform, Color(1, 1, 1, 0.1))
+		if bundle.rim != null:
+			draw_mesh(bundle.rim, null, xform, get_border_color())
+		return
+	_draw_morphing(fill)
+
+
+func _draw_morphing(fill: Color) -> void:
+	var outline: PackedVector2Array = get_outline()
+	if outline.size() < 3 or Geometry2D.triangulate_polygon(outline).is_empty():
+		return
+	_geometry_build_count += 1
+	var inv_scale: float = 1.0 / maxf(scale.x, 0.01)
+	var width: float = border_width * inv_scale
 	if selected and not elongate:
-		var glow: PackedVector2Array = _scaled(outline, 1.0 + 5.0 / maxf(size.x, 1.0))
-		glow.append(glow[0])
-		draw_polyline(glow, Color(tint.lightened(0.2), GLOW_ALPHA), 6.0 / maxf(scale.x, 0.01), true)
+		var glow_pts: PackedVector2Array = _scaled(outline, 1.0 + 5.0 / maxf(size.x, 1.0))
+		var glow_mesh: ArrayMesh = build_aa_ribbon_mesh(glow_pts, 6.0 * inv_scale, 2.0 * inv_scale)
+		if glow_mesh != null:
+			draw_mesh(glow_mesh, null, Transform2D.IDENTITY, Color(tint.lightened(0.2), GLOW_ALPHA))
 	draw_colored_polygon(outline, fill)
-	# The inset core and the inner line read as a second box on a wide answer.
 	if not elongate:
 		draw_colored_polygon(_scaled(outline, 0.78), Color(tint.darkened(0.5), 0.12))
 	var sheen: Array[PackedVector2Array] = Geometry2D.intersect_polygons(outline, _sheen_ellipse())
 	for part in sheen:
 		if part.size() >= 3:
 			draw_colored_polygon(part, Color(1, 1, 1, SHEEN_ALPHA))
-	var width: float = border_width / maxf(scale.x, 0.01)
 	if not elongate:
-		var inner: PackedVector2Array = _scaled(outline, 1.0 - 4.0 / maxf(size.x, 1.0))
-		inner.append(inner[0])
-		draw_polyline(inner, Color(1, 1, 1, 0.1), width * 0.6, true)
-	var closed := outline.duplicate()
-	closed.append(outline[0])
-	draw_polyline(closed, get_border_color(), width, true)
+		var inner_pts: PackedVector2Array = _scaled(outline, 1.0 - 4.0 / maxf(size.x, 1.0))
+		var inner_mesh: ArrayMesh = build_aa_ribbon_mesh(inner_pts, width * 0.6, inv_scale)
+		if inner_mesh != null:
+			draw_mesh(inner_mesh, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.1))
+	var rim_mesh: ArrayMesh = build_aa_ribbon_mesh(outline, width, inv_scale)
+	if rim_mesh != null:
+		draw_mesh(rim_mesh, null, Transform2D.IDENTITY, get_border_color())
+
+
+func _get_or_build_bundle() -> _ShapeMeshBundle:
+	var scale_key: int = roundi(maxf(scale.x, 0.01) * 100.0)
+	var key: String = "%d:%d:%d:%d:%d:%d" % [
+		int(kind),
+		roundi(size.x * 4.0),
+		roundi(size.y * 4.0),
+		roundi(border_width * 10.0),
+		scale_key,
+		1 if elongate else 0,
+	]
+	if key == _bundle_key and _bundle != null:
+		return _bundle
+	var ref: WeakRef = _mesh_cache.get(key) as WeakRef
+	var cached: _ShapeMeshBundle = ref.get_ref() as _ShapeMeshBundle if ref != null else null
+	if cached != null:
+		_bundle_key = key
+		_bundle = cached
+		return cached
+	var local_outline: PackedVector2Array = _local_unrotated_outline()
+	if local_outline.size() < 3:
+		return null
+	var fill_mesh: ArrayMesh = build_polygon_mesh(local_outline)
+	if fill_mesh == null:
+		return null
+	var inv_scale: float = 1.0 / maxf(scale.x, 0.01)
+	var width: float = border_width * inv_scale
+	var bundle := _ShapeMeshBundle.new()
+	bundle.fill = fill_mesh
+	bundle.rim = build_aa_ribbon_mesh(local_outline, width, inv_scale)
+	if not elongate:
+		bundle.inner = build_aa_ribbon_mesh(_scaled_local(local_outline, 1.0 - 4.0 / maxf(size.x, 1.0)), width * 0.6, inv_scale)
+		bundle.glow = build_aa_ribbon_mesh(_scaled_local(local_outline, 1.0 + 5.0 / maxf(size.x, 1.0)), 6.0 * inv_scale, 2.0 * inv_scale)
+	bundle.sheen = _build_sheen_mesh(local_outline)
+	if _mesh_cache.size() > 128:
+		_prune_mesh_cache()
+	_mesh_cache[key] = weakref(bundle)
+	_bundle_key = key
+	_bundle = bundle
+	_geometry_build_count += 1
+	return bundle
+
+
+static func _prune_mesh_cache() -> void:
+	for k in _mesh_cache.keys():
+		var ref: WeakRef = _mesh_cache[k] as WeakRef
+		if ref == null or ref.get_ref() == null:
+			_mesh_cache.erase(k)
+
+
+func _local_unrotated_outline() -> PackedVector2Array:
+	var inset: float = border_width * 0.5 + 0.5
+	var center: Vector2 = size * 0.5
+	if elongate:
+		var cut: float = minf(size.y * 0.25, size.x * 0.14)
+		if cut <= inset:
+			return PackedVector2Array()
+		var corners := PackedVector2Array([
+			Vector2(inset + cut, inset) - center,
+			Vector2(size.x - inset - cut, inset) - center,
+			Vector2(size.x - inset, inset + cut) - center,
+			Vector2(size.x - inset, size.y - inset - cut) - center,
+			Vector2(size.x - inset - cut, size.y - inset) - center,
+			Vector2(inset + cut, size.y - inset) - center,
+			Vector2(inset, size.y - inset - cut) - center,
+			Vector2(inset, inset + cut) - center,
+		])
+		return _rounded(corners, 3.0)
+	var radius: float = minf(size.x, size.y) * 0.5 - inset
+	if radius <= 0.0:
+		return PackedVector2Array()
+	var radii: PackedFloat32Array = radii_of(kind)
+	var points := PackedVector2Array()
+	points.resize(SAMPLES)
+	for i in SAMPLES:
+		var angle: float = TAU * i / SAMPLES
+		points[i] = Vector2(cos(angle), sin(angle)) * radii[i] * radius
+	return points
+
+
+func _build_sheen_mesh(local_outline: PackedVector2Array) -> ArrayMesh:
+	var clip_shape: PackedVector2Array = local_outline
+	if not elongate and kind != Kind.CIRCLE:
+		var inset: float = border_width * 0.5 + 0.5
+		var radius: float = minf(size.x, size.y) * 0.5 - inset
+		var radii: PackedFloat32Array = radii_of(kind)
+		var min_share: float = 1.0
+		for r: float in radii:
+			min_share = minf(min_share, r)
+		var sheen_r: float = maxf(radius * min_share - 1.0, 1.0)
+		clip_shape = PackedVector2Array()
+		clip_shape.resize(48)
+		for i in 48:
+			var a: float = TAU * i / 48.0
+			clip_shape[i] = Vector2(cos(a), sin(a)) * sheen_r
+	var ellipse := PackedVector2Array()
+	var e_center: Vector2 = size * Vector2(-0.08, -0.34)
+	var e_radius: Vector2 = size * Vector2(0.46, 0.3)
+	ellipse.resize(32)
+	for i in 32:
+		var a: float = TAU * i / 32.0
+		ellipse[i] = e_center + Vector2(cos(a), sin(a)) * e_radius
+	var parts: Array[PackedVector2Array] = Geometry2D.intersect_polygons(clip_shape, ellipse)
+	return build_polygons_mesh(parts)
+
+
+static func _scaled_local(points: PackedVector2Array, factor: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	out.resize(points.size())
+	for i in points.size():
+		out[i] = points[i] * factor
+	return out
+
+
+## Pre-triangulates one closed 2D polygon into a white vertex-colored ArrayMesh.
+static func build_polygon_mesh(points: PackedVector2Array) -> ArrayMesh:
+	if points.size() < 3:
+		return null
+	var indices: PackedInt32Array = Geometry2D.triangulate_polygon(points)
+	if indices.is_empty():
+		return null
+	var colors := PackedColorArray()
+	colors.resize(points.size())
+	colors.fill(Color.WHITE)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Pre-triangulates multiple 2D polygons into one combined white ArrayMesh.
+static func build_polygons_mesh(polys: Array[PackedVector2Array]) -> ArrayMesh:
+	var verts := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for poly in polys:
+		if poly.size() < 3:
+			continue
+		var tri: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+		if tri.is_empty():
+			continue
+		var base: int = verts.size()
+		verts.append_array(poly)
+		for idx in tri:
+			indices.append(base + idx)
+	if indices.is_empty():
+		return null
+	var colors := PackedColorArray()
+	colors.resize(verts.size())
+	colors.fill(Color.WHITE)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## Builds a closed antialiased stroke ribbon as an ArrayMesh (replaces draw_polyline AA).
+static func build_aa_ribbon_mesh(points: PackedVector2Array, width: float, feather: float = 1.0) -> ArrayMesh:
+	var n: int = points.size()
+	if n < 3 or width <= 0.0:
+		return null
+	var area2: float = 0.0
+	for i in n:
+		var p: Vector2 = points[i]
+		var q: Vector2 = points[(i + 1) % n]
+		area2 += p.x * q.y - q.x * p.y
+	var normal_sign: float = 1.0 if area2 >= 0.0 else -1.0
+	var aa: float = maxf(feather, 0.5)
+	var half_w: float = maxf(width * 0.5 - aa * 0.5, 0.25)
+	var outer_d: float = half_w + aa
+	var verts := PackedVector2Array()
+	verts.resize(n * 4)
+	var colors := PackedColorArray()
+	colors.resize(n * 4)
+	var transparent := Color(1.0, 1.0, 1.0, 0.0)
+	for i in n:
+		var prev: Vector2 = points[(i - 1 + n) % n]
+		var curr: Vector2 = points[i]
+		var next: Vector2 = points[(i + 1) % n]
+		var e1: Vector2 = (curr - prev).normalized()
+		var e2: Vector2 = (next - curr).normalized()
+		var n1 := Vector2(e1.y, -e1.x) * normal_sign
+		var n2 := Vector2(e2.y, -e2.x) * normal_sign
+		var miter: Vector2 = n1 + n2
+		if miter.length_squared() < 1e-6:
+			miter = n1
+		else:
+			miter = miter.normalized()
+		var denom: float = maxf(miter.dot(n1), 0.5)
+		var off: Vector2 = miter / denom
+		var base: int = i * 4
+		verts[base] = curr + off * outer_d
+		verts[base + 1] = curr + off * half_w
+		verts[base + 2] = curr - off * half_w
+		verts[base + 3] = curr - off * outer_d
+		colors[base] = transparent
+		colors[base + 1] = Color.WHITE
+		colors[base + 2] = Color.WHITE
+		colors[base + 3] = transparent
+	var indices := PackedInt32Array()
+	indices.resize(n * 18)
+	var ptr: int = 0
+	for i in n:
+		var a: int = i * 4
+		var b: int = ((i + 1) % n) * 4
+		for band in 3:
+			var a0: int = a + band
+			var a1: int = a + band + 1
+			var b0: int = b + band
+			var b1: int = b + band + 1
+			indices[ptr] = a0
+			indices[ptr + 1] = b0
+			indices[ptr + 2] = a1
+			indices[ptr + 3] = a1
+			indices[ptr + 4] = b0
+			indices[ptr + 5] = b1
+			ptr += 6
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Rim colour: the tint, lighter and stronger when selected.

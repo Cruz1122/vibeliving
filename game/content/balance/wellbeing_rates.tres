@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="WellbeingRatesData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/core/schemas/balance/wellbeing_rates_data.gd" id="1_schema"]
+
+[resource]
+script = ExtResource("1_schema")
+id = &"wellbeing_rates"
+start_dopamine = 50.0
+start_sleep = 0.0
+start_stress = 20.0
+start_rumination = 0.0
+dopamine_awake_hour = -3.0
+dopamine_working_hour = -5.0
+sleep_awake_hour = 4.0
+rumination_awake_hour = 3.0
+rumination_vibecoding_hour = 6.0
+stress_late_project_hour = 3.0
+stress_leisure_hour = -4.0
+sleep_hour_loss = -10.0
+stress_sleep_drop = -30.0
+shower_stress_delta = -5.0
+psychosis_sleep_threshold = 90.0
+psychosis_stress_threshold = 90.0
+buff_duration_seconds = 30.0
+notes = "Tasas por hora de OQ-26 en la escala 0-100 del GDD. La psicosis necesita sueño y estrés a 90 o mas (OQ-28); el buff de elucubración dura 30 s reales (WEL-009)."
+is_provisional = true

@@ -4,18 +4,76 @@ Usage: python3 -I balance.py [output.md]
 Fails when a GDD-fixed value changes or when one of the three balance hypotheses of GDD section 3.7 breaks.
 """
 
+import math
+import re
 import sys
 from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+BALANCE_DATA = REPO / "game" / "content" / "balance"
+VITALS_CONFIG = REPO / "game" / "gameplay" / "company" / "employee_vitals_config.tres"
+
+
+def read_tres(path: Path) -> dict:
+    """Flat `key = value` fields of a .tres [resource] block; multi-line values are skipped."""
+    fields: dict = {}
+    in_resource = False
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line == "[resource]":
+            in_resource = True
+            continue
+        match = re.fullmatch(r'(\w+) = (.+)', line) if in_resource else None
+        if not match:
+            continue
+        key, value = match.groups()
+        if re.fullmatch(r"-?\d+", value):
+            fields[key] = int(value)
+        elif re.fullmatch(r"-?\d+\.\d*(e-?\d+)?", value):
+            fields[key] = float(value)
+        elif value in ("true", "false"):
+            fields[key] = value == "true"
+        elif value[:2] == '&"' or value[:1] == '"':
+            fields[key] = value.lstrip("&").strip('"')
+    return fields
+
+
+def stage_prices(path: Path) -> dict[str, int]:
+    """Stage price table of a shop item (BAL-D4): the `stage_prices` dictionary of its .tres."""
+    block = re.search(r"stage_prices = .*?\(\{(.*?)\}\)", path.read_text(encoding="utf-8"), re.S)
+    assert block, f"{path.name} has no stage_prices"
+    return {name.capitalize(): int(price) for name, price in re.findall(r'&"(\w+)": (\d+)', block.group(1))}
+
+
+def load_dir(name: str) -> list[dict]:
+    return [read_tres(path) for path in sorted((BALANCE_DATA / name).glob("*.tres"))]
+
+
+# Shipped 1.1 data. The model reads these resources so a retune shows up here.
+TOOLS = {row["tier"]: row for row in load_dir("tools")}
+COMPUTERS = sorted(load_dir("computers"), key=lambda row: row["tier"])
+ARCHETYPES = load_dir("employees")
+VIBECODING = read_tres(BALANCE_DATA / "vibecoding_config.tres")
+VITALS = read_tres(VITALS_CONFIG)
 
 # Fixed by the GDD. The assertions below keep them fixed.
 START_BALANCE = -80
 STARTUP_FEE = 5_000
 ENTERPRISE_FEE = 100_000
-TOOL_PRICE = {1: 80, 2: 150, 3: 300, 4: 1_000}
+TOOL_PRICE = {tier: TOOLS[tier]["price_per_5_days"] for tier in (1, 2, 3, 4)}
 RENEWAL_DAYS = 5
-ZONE = 0.20
-CROSSING_SECONDS = 2
+ZONE = VIBECODING["zone_ratio"]
+CROSSING_SECONDS = VIBECODING["base_crossing_seconds"]
 DAY_REAL_SECONDS = 600
+# BAL-D2: the sweep and the zone ramp down to these floors during a session (hits needed below).
+CROSSING_FLOOR_SECONDS = VIBECODING["min_crossing_seconds"]
+ZONE_FLOOR = VIBECODING["min_zone_ratio"]
+HITS_TO_SWEEP_FLOOR = math.ceil(math.log(CROSSING_FLOOR_SECONDS / CROSSING_SECONDS) / math.log(VIBECODING["speed_factor"]))
+HITS_TO_ZONE_FLOOR = math.ceil(math.log(ZONE_FLOOR / ZONE) / math.log(VIBECODING["zone_shrink_factor"]))
+# X-D1: the office has no rent; GDD-D1: payroll comes from prepaid pay boxes.
+OFFICE_RENT_PER_5_DAYS = 0
+# X-D5 / BAL-D3: one open contract until m06, then up to three open at once.
+TUTORIAL_OPEN_LIMIT, FREELANCER_OPEN_LIMIT = 1, 3
 
 # Decided by the catalog (OQ-33): 10 real minutes cover the waking span 08:00 to 04:00.
 WAKE_HOUR, LOCK_HOUR = 8, 28
@@ -24,23 +82,34 @@ HOUR_REAL_SECONDS = DAY_REAL_SECONDS / WAKING_HOURS
 ATTEMPTS_PER_HOUR = HOUR_REAL_SECONDS / CROSSING_SECONDS
 
 # Decided by the catalog. Starting values to tune in tests.
-TOOL_FACTOR = {0: 0.5, 1: 1.0, 2: 1.5, 3: 2.5, 4: 5.0}  # 0 is contingency mode
-TOOL_STAGE = {1: "Freelancer", 2: "Freelancer", 3: "Startup", 4: "Enterprise"}
+TOOL_FACTOR = {tier: TOOLS[tier]["work_factor"] for tier in range(5)}  # 0 is contingency mode
+TOOL_STAGE = {tier: TOOLS[tier]["min_stage"].capitalize() for tier in (1, 2, 3, 4)}
 EQUIPMENT = [  # name, factor, price, stage
-    ("Portátil básico", 1.00, 300, "Freelancer"),
-    ("Computador de escritorio", 1.25, 900, "Freelancer"),
-    ("Workstation", 1.50, 3_000, "Startup"),
-    ("Torre de alto rendimiento", 2.00, 9_000, "Enterprise"),
+    (row["display_name"], row["equipment_factor"], row["price"], row["min_stage"].capitalize()) for row in COMPUTERS
 ]
-SALARY = {"junior": 150, "intermediate": 300, "senior": 550}
+SALARY = {}
+PRODUCTIVITY = {}  # work units per game hour (BAL-D5: REQ 18 exact, no x0.5 and no tier bonus)
+for archetype in ARCHETYPES:
+    level = archetype["level"]
+    assert SALARY.setdefault(level, archetype["daily_salary"]) == archetype["daily_salary"], level
+    assert PRODUCTIVITY.setdefault(level, archetype["work_units_per_hour"]) == archetype["work_units_per_hour"], level
 # GDD-D1 / A28-017: physical-office payroll uses prepaid per-employee pay boxes
 # (`try_purchase`, never creating debt; Enterprise operations admin auto-funds).
 # The 5-day checks below assume every seated employee's pay box is funded daily.
 PAYROLL_MODEL = "pay_box"
 PAYROLL_CREATES_DEBT = False
-PRODUCTIVITY = {"junior": 4, "intermediate": 6, "senior": 9}  # work units per game hour
 EMPLOYEE_START, EMPLOYEE_END_MEAN = 9, 18
 STATE_FACTOR = {"observed": 1.1, "working": 1.0, "distracted": 0.1}
+# GDD-D3 / X-D7, applied on top of BAL-D5: experience adds up to +25 % over 40 worked hours and
+# stress at or above 70 % multiplies the output by 0.9. The model has no per-employee state, so it
+# takes the experience of a new hire over a first 5-day cycle and an assumed share of stressed hours.
+WORKDAY_HOURS = EMPLOYEE_END_MEAN - EMPLOYEE_START
+STRESSED_SHARE = 0.20
+STRESS_FACTOR = 1 - STRESSED_SHARE * (1 - VITALS["stressed_productivity_factor"])
+EXPERIENCE_FACTOR = sum(
+    1 + VITALS["experience_factor_cap"] * min((day + 0.5) * WORKDAY_HOURS / VITALS["experience_hours_to_cap"], 1.0)
+    for day in range(RENEWAL_DAYS)
+) / RENEWAL_DAYS
 PRICE_PER_UNIT = {"Freelancer": 6, "Startup": 12, "Enterprise": 16}
 CONTRACT = {  # work range, deadline range in days
     "Freelancer": ((30, 150), (2, 4)),
@@ -49,9 +118,8 @@ CONTRACT = {  # work range, deadline range in days
 }
 INTRO_CONTRACT = {"work": 20, "price": 200, "deadline_days": 3}
 PRICES = {
-    "Papas (Freelancer)": 35, "Papas (Startup)": 120, "Papas (Enterprise)": 375,
-    "Speedmin (Freelancer)": 70, "Speedmin (Startup)": 240, "Speedmin (Enterprise)": 750,
-    "Human": 60,
+    **{f"Papas ({stage})": price for stage, price in stage_prices(BALANCE_DATA / "shop" / "d2_papas.tres").items()},
+    **{f"Speedmin ({stage})": price for stage, price in stage_prices(BALANCE_DATA / "shop" / "d2_speedmin.tres").items()},
     "Escritorio": 120, "Silla": 40, "Mesa de reuniones": 300,
     "Ducha": 500, "WasteStation": 1_200,
     "Celular nivel 2": 800, "Celular nivel 3": 4_000,
@@ -71,7 +139,7 @@ def player_units_per_day(hours: float, accuracy: float, tool: int, equipment: fl
 def employee_units_per_day(level: str, tool: int, equipment: float, distracted_share: float) -> float:
     hours = EMPLOYEE_END_MEAN - EMPLOYEE_START
     state = distracted_share * STATE_FACTOR["distracted"] + (1 - distracted_share) * STATE_FACTOR["working"]
-    return hours * PRODUCTIVITY[level] * TOOL_FACTOR[tool] * equipment * state
+    return hours * PRODUCTIVITY[level] * TOOL_FACTOR[tool] * equipment * state * EXPERIENCE_FACTOR * STRESS_FACTOR
 
 
 def freelancer_days_to_startup(accuracy: float, hours: float) -> tuple[int, list[str]]:
@@ -145,6 +213,12 @@ def main() -> int:
     assert (START_BALANCE, STARTUP_FEE, ENTERPRISE_FEE) == (-80, 5_000, 100_000)
     assert PAYROLL_MODEL == "pay_box" and not PAYROLL_CREATES_DEBT, "GDD-D1: pay-box payroll never creates debt"
     assert TOOL_PRICE == {1: 80, 2: 150, 3: 300, 4: 1_000} and RENEWAL_DAYS == 5
+    assert OFFICE_RENT_PER_5_DAYS == 0, "X-D1: the office has no rent"
+    assert (TUTORIAL_OPEN_LIMIT, FREELANCER_OPEN_LIMIT) == (1, 3), "X-D5: contract supply caps"
+    assert PRODUCTIVITY == {"junior": 4, "intermediate": 6, "senior": 9}, "BAL-D5: REQ 18 senior output is exactly 9"
+    assert PRICES["Papas (Freelancer)"] == 35 and PRICES["Speedmin (Freelancer)"] == 70
+    assert PRICES["Papas (Startup)"] > PRICES["Papas (Freelancer)"], "BAL-D4: consumable prices scale with the stage"
+    assert (CROSSING_FLOOR_SECONDS, ZONE_FLOOR) == (0.9, 0.12), "BAL-D2: ramp floors"
     assert 15 * TOOL_PRICE[4] == 15_000, "GDD example: 15 stations at level IV"
     assert (ZONE, CROSSING_SECONDS, DAY_REAL_SECONDS) == (0.20, 2, 600)
     assert HOUR_REAL_SECONDS == 30 and ATTEMPTS_PER_HOUR == 15
@@ -188,18 +262,22 @@ def main() -> int:
     supply_rows = []
     for stage, (case, units) in demand.items():
         by_cooldown, by_offers = supply_per_day(stage)
-        assert units <= min(by_cooldown, by_offers), (stage, units, by_cooldown, by_offers)
-        supply_rows.append(f"| {stage} | {case} | {units:,.0f} | {by_cooldown:,.0f} | {by_offers:,.0f} | {units / min(by_cooldown, by_offers) * 100:.0f} % |")
+        # After m06 the Freelancer may hold three open contracts, each finishable within a day.
+        by_open_cap = FREELANCER_OPEN_LIMIT * sum(CONTRACT[stage][0]) / 2 if stage == "Freelancer" else None
+        limit = min(by_cooldown, by_offers, *([by_open_cap] if by_open_cap else []))
+        assert units <= limit, (stage, units, by_cooldown, by_offers, by_open_cap)
+        cap_cell = f"{by_open_cap:,.0f}" if by_open_cap else "none"
+        supply_rows.append(f"| {stage} | {case} | {units:,.0f} | {by_cooldown:,.0f} | {by_offers:,.0f} | {cap_cell} | {units / limit * 100:.0f} % |")
 
     lines = [
         "# Balance baseline",
         "",
         "This file lists the starting balance values behind the resolved open questions and the checks that they pass. "
-        "A script wrote it on 2026-11-28. The script is [`tools/requirements/balance.py`](../../../tools/requirements/balance.py). "
+        "A script wrote it for the 1.1 release (2026-12-14). It reads the shipped .tres resources, so a retune shows here. The script is [`tools/requirements/balance.py`](../../../tools/requirements/balance.py). "
         "Change a value in the script and run it again, and do not edit this file by hand.",
         "",
-        "The values marked GDD are fixed by the GDD. Every other value is a catalog decision: a starting point to tune in tests, "
-        "provisional until the design owner (R5) signs it. The model is deterministic arithmetic on expected values. "
+        "The values marked GDD are fixed by the GDD. Every other value is a catalog decision signed by R5 in #144 as the baseline to tune in tests. "
+        "The model is deterministic arithmetic on expected values. "
         "It takes the accuracy of the player and the distraction of the staff as fixed inputs.",
         "",
         "## Time",
@@ -209,7 +287,7 @@ def main() -> int:
         f"| One game day | {DAY_REAL_SECONDS // 60} real minutes | GDD |",
         f"| Span covered by the game day | {WAKE_HOUR:02d}:00 to 04:00, {WAKING_HOURS} game hours | OQ-33 |",
         f"| One game hour | {HOUR_REAL_SECONDS:.0f} real seconds | OQ-33 |",
-        f"| One bar crossing | {CROSSING_SECONDS} real seconds | GDD |",
+        f"| One bar crossing | {CROSSING_SECONDS:g} real seconds | GDD |",
         f"| Timing attempts per game hour | {ATTEMPTS_PER_HOUR:.0f} | Derived |",
         f"| Timing attempts in a full waking day | {ATTEMPTS_PER_HOUR * WAKING_HOURS:.0f} | Derived |",
         f"| Employee workday | {EMPLOYEE_START:02d}:00 to between 17:00 and 19:00 | OQ-34 |",
@@ -222,7 +300,17 @@ def main() -> int:
     ]
     for lvl in (1, 2, 3, 4):
         lines.append(f"| {'I II III IV'.split()[lvl - 1]} | {TOOL_PRICE[lvl]:,} (GDD) | x{TOOL_FACTOR[lvl]} | {TOOL_STAGE[lvl]} | Baseline factor. Stage from OQ-20. |")
-    lines += ["", "| Computer | Equipment factor | Price | Available from |", "|---|---|---|---|"]
+    lines += [
+        "",
+        f"Vibecoding ramp (BAL-D2, `vibecoding_config.tres`): the sweep starts at {CROSSING_SECONDS:g} s and the zone at {ZONE * 100:.0f} % of the bar. "
+        f"Each hit multiplies the sweep by {VIBECODING['speed_factor']} and the zone by {VIBECODING['zone_shrink_factor']}, down to floors of {CROSSING_FLOOR_SECONDS:g} s and {ZONE_FLOOR * 100:.0f} %. "
+        f"The sweep floor takes {HITS_TO_SWEEP_FLOOR} hits and the zone floor {HITS_TO_ZONE_FLOOR} hits. "
+        f"The attempts per hour of this file use the base {CROSSING_SECONDS:g} s crossing; at the floor a player gets {HOUR_REAL_SECONDS / CROSSING_FLOOR_SECONDS:.0f} attempts per game hour, "
+        f"but with a {ZONE_FLOOR * 100:.0f} % zone, so the hit rate falls. The model keeps the accuracy as a fixed input.",
+        "",
+        "| Computer | Equipment factor | Price | Available from |",
+        "|---|---|---|---|",
+    ]
     for name, factor, price, stage in EQUIPMENT:
         lines.append(f"| {name} | x{factor} | {price:,} | {stage} |")
     lines += [
@@ -232,11 +320,23 @@ def main() -> int:
         "| Level | Salary per day | Work units per game hour |",
         "|---|---|---|",
     ]
-    for level in SALARY:
-        lines.append(f"| {level.capitalize()} | {SALARY[level]} | {PRODUCTIVITY[level]} |")
+    for level in sorted(SALARY, key=SALARY.get):
+        lines.append(f"| {level.capitalize()} | {SALARY[level]} | {PRODUCTIVITY[level]:g} |")
     lines += [
         "",
         f"State factors: observed work x{STATE_FACTOR['observed']}, unobserved work x{STATE_FACTOR['working']}, distracted x{STATE_FACTOR['distracted']}.",
+        "",
+        "The output per hour is exactly the REQ 18 value above (BAL-D5): no x0.5 and no tier bonus. GDD-D3 adds two factors on top, "
+        f"read from `employee_vitals_config.tres`: experience adds up to {VITALS['experience_factor_cap'] * 100:.0f} % over {VITALS['experience_hours_to_cap']:.0f} worked hours, "
+        f"and stress at or above {VITALS['stressed_productivity_threshold']:.0f} % multiplies the output by {VITALS['stressed_productivity_factor']}. "
+        f"The model takes the experience of a new hire over a first {RENEWAL_DAYS}-day cycle (x{EXPERIENCE_FACTOR:.3f}) "
+        f"and assumes {STRESSED_SHARE * 100:.0f} % of the hours stressed (x{STRESS_FACTOR:.3f}). Both are inputs, not measurements.",
+        "",
+        "## Costs and caps",
+        "",
+        f"- Office rent: {OFFICE_RENT_PER_5_DAYS} (X-D1). The GDD has no rent, so the model charges none.",
+        f"- Payroll: prepaid pay boxes, never debt (GDD-D1). Tool renewals: every {RENEWAL_DAYS} days.",
+        f"- Open contracts: {TUTORIAL_OPEN_LIMIT} until the m06 tutorial mission, then up to {FREELANCER_OPEN_LIMIT} at once. A late contract never counts toward the tutorial cap (X-D5).",
         "",
         "## Contracts",
         "",
@@ -307,8 +407,8 @@ def main() -> int:
         "",
         f"A commission returns {COOLDOWN_DAYS} game days after it ends. A stage with n commissions, worked one after another, sustains (n - 1) x mean work / {COOLDOWN_DAYS} work units per day. The offer rate adds a second limit of offers per day x mean work. Each case counts only the commissions of its own stage.",
         "",
-        "| Stage | Case | Work units per day | Limit by cooldown | Limit by offers | Share of the lower limit |",
-        "|---|---|---|---|---|---|",
+        "| Stage | Case | Work units per day | Limit by cooldown | Limit by offers | Limit by open-contract cap | Share of the lowest limit |",
+        "|---|---|---|---|---|---|---|",
         *supply_rows,
         "",
         "The Freelancer and Startup cases run close to the limit. The cooldown and the offer rate are the first values to tune if testers run out of offers.",

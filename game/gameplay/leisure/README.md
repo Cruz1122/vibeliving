@@ -12,13 +12,19 @@ does not use autoloads, absolute node paths or `OS.sleep`.
 | ScrollTok | ramps smoothly from `x1` to `x2.5` over `75` real seconds | `+15` times the phone factor |
 | WasteStation | fixed `x4` | `+20` |
 
+LeisureState is the only owner of the ScrollTok curve (BUG-D8): `SessionFlow`
+starts a `scrolltok` session when the feed opens, ticks it every frame and stops
+it when the feed closes. The legacy `WellbeingCycle.scrolltok_tick` is deleted.
+The clock never leaves `x1`-`x2.5`, immersed or not: the immersion focus is
+visual only (BAL-D7).
+
 Phone factors come from the approved `PhoneTierData` resources in
 `game/content/balance/leisure/phones/`: level 1 is `1.0`, level 2 is `1.5` and
 level 3 is `2.0`. The phone factor only changes ScrollTok dopamine.
 
-Each 30-second pulse is one use of the source for the OQ-29 resistance: the next
-pulse gives 20 % less, with a floor of 20 % of the base gain. Sleeping resets the
-counters and ends the session.
+Each 30-second pulse is one use of the source for the OQ-29 resistance (`x0.8` per
+consecutive pulse, floor `x0.2` of the base gain), also for ScrollTok. The counter
+spans sessions of the same day. Sleeping resets the counters and ends the session.
 
 ## Deadlines and 04:00
 

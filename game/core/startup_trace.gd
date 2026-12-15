@@ -22,15 +22,17 @@ static var _sections: Array[Dictionary] = []
 
 
 ## Arms the trace from [param args], or from the real process args when empty.
-## [param ignore_process_args] makes [param args] the whole story even when empty
-## (a test that needs the trace off whatever flags launched the process).
 ## Idempotent: only the first call (the boot or a test pinning the flag) counts.
-static func boot(args: PackedStringArray = PackedStringArray(), ignore_process_args := false) -> void:
+static func boot(args: PackedStringArray = PackedStringArray()) -> void:
 	if _booted:
 		return
+	var effective := args if not args.is_empty() else _process_args()
+	_arm(effective)
+
+
+static func _arm(effective: PackedStringArray) -> void:
 	_booted = true
 	_finished = false
-	var effective := args if ignore_process_args or not args.is_empty() else _process_args()
 	enabled = effective.has(FLAG)
 	_start_usec = Time.get_ticks_usec()
 	_sections.clear()
@@ -38,9 +40,9 @@ static func boot(args: PackedStringArray = PackedStringArray(), ignore_process_a
 
 ## Test hook: re-arm as if the process launched with [param args]. Production
 ## code never calls this.
-static func reset(args: PackedStringArray, ignore_process_args := false) -> void:
+static func reset(args: PackedStringArray) -> void:
 	_booted = false
-	boot(args, ignore_process_args)
+	_arm(args)
 
 
 ## A start timestamp, or -1 when the trace is off (so section() stays a no-op).
@@ -69,8 +71,7 @@ static func accumulate(name: String, start_usec: int) -> void:
 
 
 ## Records the boot-to-first-frame total as `first_frame` and prints the table.
-## Prints once per boot: a second session start (Continue after the title)
-## finds the trace finished and does nothing.
+## Prints once per boot.
 static func finish() -> void:
 	if not enabled or _finished:
 		return

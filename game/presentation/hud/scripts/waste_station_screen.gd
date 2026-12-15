@@ -441,6 +441,10 @@ func _release_doom_mouse() -> void:
 
 func _exit_tree() -> void:
 	_release_doom_mouse()
+	var boot := get_node_or_null("BootSound") as AudioStreamPlayer
+	if boot != null:
+		boot.stop()
+		boot.stream = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -963,6 +967,8 @@ func _build_ui() -> void:
 
 ## Console boot chime, played once when the station screen opens.
 func _play_boot() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	var boot := AudioStreamPlayer.new()
 	boot.name = "BootSound"
 	boot.stream = preload("res://game/presentation/hud/arcade/sounds/ws_boot.wav")

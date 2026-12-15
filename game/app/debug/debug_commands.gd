@@ -45,7 +45,9 @@ func _register_commands() -> void:
 		"help", "help [comando]",
 		"Muestra la lista de comandos o el detalle de uno.",
 		_cmd_help, PackedStringArray(["?"]), "general",
-		func(_args: PackedStringArray) -> PackedStringArray: return reg.get_command_names(),
+		# Not `reg`: the registry keeps this lambda, and a captured registry would keep itself
+		# (and this binder with its scripts) alive past exit (P01-004).
+		func(_args: PackedStringArray) -> PackedStringArray: return _console.registry.get_command_names(),
 	)
 	reg.register(
 		"clear", "clear",
@@ -267,7 +269,7 @@ func _cmd_status(_args: PackedStringArray) -> Dictionary:
 			stations.size(), employees.size(),
 		],
 		"Contratos: %d ofertas · %d activos · %d listos · %d entregados" % [offers, active, ready, delivered],
-		"Vitales: dopamina=%d%% · sueño=%d%% · estrés=%d%% · rumiación=%d%%" % [
+		"Vitales: dopamina=%d%% · sueño=%d%% · estrés=%d%% · elucubración=%d%%" % [
 			roundi(vitals.get_bar_value(&"dopamine") * 100.0),
 			roundi(vitals.get_bar_value(&"sleep") * 100.0),
 			roundi(vitals.get_bar_value(&"stress") * 100.0),
@@ -887,7 +889,7 @@ func _cmd_vitals(args: PackedStringArray) -> Dictionary:
 		vitals.set_bar_value(&"sleep", 0.0)
 		vitals.set_bar_value(&"stress", 0.0)
 		vitals.set_bar_value(&"rumination", 0.0)
-		return DebugCommandRegistry.ok("Vitales restaurados al óptimo (dopamina=100%, sueño/estrés/rumiación=0%).")
+		return DebugCommandRegistry.ok("Vitales restaurados al óptimo (dopamina=100%, sueño/estrés/elucubración=0%).")
 	var bar_id := StringName(args[0].to_lower())
 	if not VitalsState.BAR_IDS.has(bar_id):
 		return DebugCommandRegistry.err("Barra inválida '%s'. Usa: full, dopamine, sleep, stress, rumination." % args[0])

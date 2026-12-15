@@ -7,6 +7,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://tests/integration/test_model_warmup.gd
 
 const SAMPLE := "res://game/app/session/model_warmup.gd"
+const IN_FLIGHT_SAMPLE := "res://game/presentation/hud/arcade/waste_fog_game.gd"
 const STALE := "res://tests/integration/never_requested_resource.tscn"
 const POLL_LIMIT_FRAMES := 600
 
@@ -19,6 +20,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_threaded_requests_are_collected_by_polling()
+	_test_exit_finishes_in_flight_requests()
 	_test_failed_requests_leave_the_pending_set()
 	_test_headless_default_loads_synchronously()
 	if _failures == 0:
@@ -46,12 +48,23 @@ func _test_threaded_requests_are_collected_by_polling() -> void:
 
 func _test_failed_requests_leave_the_pending_set() -> void:
 	var warmup := ModelWarmup.new()
-	# A pending entry the loader never saw reports INVALID_RESOURCE, the same
-	# status a corrupt file ends in, without the loader's own error output.
+	# A stale path with no loader request exercises the failed-status cleanup branch.
 	warmup._pending[STALE] = true
 	_check(warmup.collect() == 0, "a failed request stops counting as in flight")
 	_check(warmup.pending_count() == 0 and not warmup.is_held(STALE),
 		"a failed request is dropped, not held, and not retried forever")
+
+
+func _test_exit_finishes_in_flight_requests() -> void:
+	var warmup := ModelWarmup.new()
+	warmup.use_threads = true
+	warmup.request(PackedStringArray([IN_FLIGHT_SAMPLE]))
+	var status := ResourceLoader.load_threaded_get_status(IN_FLIGHT_SAMPLE)
+	_check(status == ResourceLoader.THREAD_LOAD_IN_PROGRESS,
+		"the exit-path request is in flight before the owner stops polling")
+	warmup.finish()
+	_check(warmup.pending_count() == 0 and warmup.is_held(IN_FLIGHT_SAMPLE),
+		"finish() takes a threaded request even when the owner stops polling")
 
 
 func _test_headless_default_loads_synchronously() -> void:

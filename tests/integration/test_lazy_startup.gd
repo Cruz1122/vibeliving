@@ -20,7 +20,6 @@ const CARTRIDGE_SCRIPTS: Array[String] = [
 	"res://game/presentation/hud/arcade/waste_doom_game.gd",
 ]
 ## T-233 requirement: a lazily built view opens for the first time within 250 ms.
-## The measured time (about 60 ms headless) is printed for the PR.
 const FIRST_OPEN_BUDGET_MS := 250.0
 
 var _failures := 0
