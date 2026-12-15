@@ -24,7 +24,7 @@
    - **Canonical bars**: `&"dopamine"`, `&"sleep"`, `&"stress"`, `&"rumination"`, normalized in `[0.0, 1.0]`.
    - **Initial synchronization**: Reads each bar with `get_bar_value(bar_id)` and pushes it to `hud_target.set_bar_value(bar_id, value)`.
    - **Reactive updates**: Connects the canonical six-field `value_changed` signal and forwards `affected_bar_value` for `affected_bar_id`. Events with an empty `affected_bar_id` (attribute changes) do not reach the HUD.
-   - **Effective capacity**: When the provider has `get_bar_capacity(bar_id)`, values are clamped to `[0.0, capacity]`. The capacity itself is forwarded through `set_bar_capacity(bar_id, capacity)` only to a HUD that has that method. R4's HUD does not have it yet, so today it receives values only.
+   - **Effective capacity**: When the provider has `get_bar_capacity(bar_id)`, values are clamped to `[0.0, capacity]`. The capacity itself is forwarded through `set_bar_capacity(bar_id, capacity)` only to a HUD that has that method. R4's HUD has it (`Hud.set_bar_capacity`, which shows the padlock and the capped segment), so it receives both values and capacity.
    - **Stub compatibility**: A provider without `value_changed` may still emit the two-argument `bar_changed(bar_id, new_value)` or `vital_changed(bar_id, new_value)` (and expose `get_vital(bar_id)` instead of `get_bar_value`). R4's `BarStateStub` uses `bar_changed`.
    - **Clean teardown (`unbind_vitals_from_hud()`)**: Disconnects the bound signal when unbinding, rebinding, or exiting the scene tree.
 
