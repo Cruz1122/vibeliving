@@ -7,6 +7,14 @@ const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const OPEN_SPAN := 34.0 / 24.0
 const PLACEMENT_LAYER := 1 << 4
 const SWEEP_STEPS := 16
+## Depth of the trigger around the doorway of an automatic door: 1.25 m each side, so a
+## pedestrian on the sidewalk in front of the shop does not open it (A20-016).
+const AUTOMATIC_PASSAGE_DEPTH := 2.5
+## Seconds an automatic door takes to open from closed. A running player (7 m/s) reaches the
+## leaves 0.18 s after crossing the trigger, so the leaves also stop blocking as soon as
+## they start moving (see [method _sync_leaf_collision]): the player never bumps into them.
+const AUTOMATIC_OPEN_SECONDS := 0.4
+const HINGED_MOTION_SECONDS := 0.9
 
 const OPEN_PROMPT := "Abrir o cerrar puerta"
 const BLOCKED_PROMPT := "Sal del marco para cerrar"
@@ -42,6 +50,8 @@ var _motion: Tween
 var _sound_center := Vector3.ZERO
 ## Leaf boxes at every sweep step, in door space: {"shape": BoxShape3D, "pose": Transform3D}.
 var _sweep_poses: Array[Dictionary] = []
+var _leaf_shapes: Array[CollisionShape3D] = []
+var _leaves_block := true
 var _staff_opened := false
 var _staff_hold := 0.0
 
@@ -120,7 +130,7 @@ func bind(player: AnimationPlayer, prefix: String, automatic: bool) -> void:
 	_passage.body_entered.connect(_entered)
 	_passage.body_exited.connect(_exited)
 	add_child(_passage)
-	var passage_size := Vector3(doorway.size.x, doorway.size.y, 7.0 if automatic else 0.54)
+	var passage_size := Vector3(doorway.size.x, doorway.size.y, AUTOMATIC_PASSAGE_DEPTH if automatic else 0.54)
 	_sound_center = doorway.get_center()
 	_add_box(_passage, AABB(doorway.get_center() - passage_size * 0.5, passage_size))
 
@@ -147,7 +157,9 @@ func _mount_leaf(leaf: Node3D, bounds: AABB) -> void:
 	body.name = "DoorCollision"
 	body.sync_to_physics = false
 	leaf.add_child(body)
-	_add_box(body, bounds)
+	var shape := _add_box(body, bounds)
+	if _automatic:
+		_leaf_shapes.append(shape)
 	if not _automatic:
 		var target := WorldInteractable.new()
 		target.interactable_id = &"playtest_door"
@@ -173,13 +185,14 @@ func _sync_prompts() -> void:
 		target.prompt_price = locked_price if locked else 0
 
 
-func _add_box(parent: Node3D, bounds: AABB) -> void:
+func _add_box(parent: Node3D, bounds: AABB) -> CollisionShape3D:
 	var hitbox := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = bounds.size
 	hitbox.shape = shape
 	hitbox.position = bounds.get_center()
 	parent.add_child(hitbox)
+	return hitbox
 
 
 func _toggle(_id: StringName, _player: Node) -> void:
@@ -286,13 +299,14 @@ func _set_open(value: bool) -> void:
 		_motion.kill()
 	var target := 1.0 if value else 0.0
 	_motion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	_motion.tween_method(_apply, _progress, target, (0.65 if _automatic else 0.9) * absf(target - _progress))
+	_motion.tween_method(_apply, _progress, target, (AUTOMATIC_OPEN_SECONDS if _automatic else HINGED_MOTION_SECONDS) * absf(target - _progress))
 	motion_started.emit(value, to_global(_sound_center))
 	_sync_prompts()
 
 
 func _apply(progress: float) -> void:
 	_progress = progress
+	_sync_leaf_collision()
 	for item in _tracks:
 		var leaf: Node3D = item.node
 		var clip: Animation = item.clip
@@ -301,3 +315,18 @@ func _apply(progress: float) -> void:
 			leaf.position = clip.position_track_interpolate(item.track, time)
 		else:
 			leaf.quaternion = clip.rotation_track_interpolate(item.track, time)
+
+
+## An automatic door only moves when the player is already in its trigger, so its leaves
+## solid only while fully shut: the moment they move they must not catch a player who
+## arrives faster than they open.
+func _sync_leaf_collision() -> void:
+	if not _automatic:
+		return
+	var blocks := _progress <= 0.0
+	if blocks == _leaves_block:
+		return
+	_leaves_block = blocks
+	for shape in _leaf_shapes:
+		if is_instance_valid(shape):
+			shape.set_deferred(&"disabled", not blocks)

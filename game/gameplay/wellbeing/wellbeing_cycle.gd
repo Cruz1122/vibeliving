@@ -169,6 +169,15 @@ func get_state_modifiers() -> StateModifiers:
 	return StateModifiers.evaluate(bars, _buff_active, is_psychotic())
 
 
+## Bars that carry a negative modifier right now, keyed by bar id (see
+## [method StateModifiers.debuffed_bars]). The HUD marks them as debuffed.
+func get_debuffed_bars() -> Dictionary:
+	var bars: Dictionary = {}
+	for id: StringName in VitalsState.BAR_IDS:
+		bars[id] = _vitals.get_bar_value(id)
+	return StateModifiers.debuffed_bars(bars, _buff_active, is_psychotic())
+
+
 ## Uses one vaper tier and returns the dopamine gain before clamping. The
 ## tier's stress delta applies in full on every use (19_state_modifiers.md);
 ## only the dopamine shares the OQ-29 resistance, which sleeping resets.

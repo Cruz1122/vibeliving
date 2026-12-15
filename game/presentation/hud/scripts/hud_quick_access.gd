@@ -33,6 +33,12 @@ func apply_style(style: HudStyle) -> void:
 		slot.apply_style(style)
 
 
+## Keeps the slot texts at a readable size on screen whatever the HUD scale.
+func set_ui_scale(ui_scale: float) -> void:
+	for slot in _slots():
+		slot.set_ui_scale(ui_scale)
+
+
 func get_slot_ids() -> Array[StringName]:
 	var ids: Array[StringName] = []
 	for slot in _slots():

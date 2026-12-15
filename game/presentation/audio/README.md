@@ -22,7 +22,7 @@ Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_
 
 ## Buses (stub de #153)
 
-`Master` ← `Music`, `Ambience`, `SFX`, `Voices`; `Crews` → `SFX`. Se crean por código si
+`Master` ← `Music`, `Ambience`, `SFX`; `Crews` y `Voices` → `SFX`. Se crean por código si
 faltan (`ensure_buses`, idempotente); no se toca `project.godot` ni `default_bus_layout`.
 Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 `# PROVISIONAL (R1: disposición final de #153)`

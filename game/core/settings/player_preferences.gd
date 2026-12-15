@@ -18,7 +18,7 @@ const LEGACY_FOV_ASPECT: float = 16.0 / 9.0
 const PAD_SENSITIVITY_MIN: float = 0.25
 const PAD_SENSITIVITY_MAX: float = 3.0
 const DEFAULTS := {
-	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8,
+	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8, &"ambience": 0.8,
 	&"sensitivity": 1.0, &"fov": DEFAULT_FOV, &"ui_scale": 1.0,
 	&"pad_sensitivity": 1.0, &"hold_toggle": false,
 	&"subtitles": true, &"reduce_motion": false, &"bar_values": false, &"objective_markers": true,
@@ -30,6 +30,9 @@ const DEFAULTS := {
 	# Absent in v1.0 settings files: the first launch after the update shows the card once.
 	&"content_warning_acknowledged": false,
 }
+## HUD scale range. The floor keeps quick-slot names and the notices readable.
+const UI_SCALE_MIN: float = 0.8
+const UI_SCALE_MAX: float = 1.25
 const FPS_CAP_OPTIONS: Array[int] = [30, 60, 120, 0]
 const WINDOW_SIZE_OPTIONS: Array[Vector2i] = [
 	Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080),
@@ -98,6 +101,9 @@ func read(key: StringName) -> Variant:
 		return clampf(float(value), FOV_MIN, FOV_MAX)
 	if key == &"pad_sensitivity":
 		return clampf(float(value), PAD_SENSITIVITY_MIN, PAD_SENSITIVITY_MAX)
+	if key == &"ui_scale":
+		# A v1.0.0 save may hold the old 0.6 floor.
+		return clampf(float(value), UI_SCALE_MIN, UI_SCALE_MAX)
 	return value
 
 

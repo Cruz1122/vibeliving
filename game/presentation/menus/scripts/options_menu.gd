@@ -100,10 +100,11 @@ const SWITCH_RIGHT: float = 14.0
 const ROW_INSET: float = 18.0
 
 ## Audio channels shown, in order. # PROVISIONAL (R1: audio buses of #153)
-const CHANNELS: Array[StringName] = [&"master", &"music", &"sfx", &"crews"]
+const CHANNELS: Array[StringName] = [&"master", &"music", &"ambience", &"sfx", &"crews"]
 const CHANNEL_LABELS: Dictionary[StringName, String] = {
 	&"master": "Volumen general",
 	&"music": "Música",
+	&"ambience": "Ambiente",
 	&"sfx": "Efectos",
 	&"crews": "Avisos de Crews",
 }
@@ -133,7 +134,7 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 ## Hold actions as toggles until R1 calls set_hold_toggle.
 @export var default_hold_toggle: bool = false
 ## Interface scale range, as a factor. # PROVISIONAL (R5: the GDD fixes no range)
-@export var ui_scale_min: float = 0.6
+@export var ui_scale_min: float = 0.8
 @export var ui_scale_max: float = 1.25
 ## Interface scale until R1 calls set_ui_scale. # PROVISIONAL (R5: default)
 @export var default_ui_scale: float = 1.0
@@ -182,6 +183,8 @@ const SHADOW_QUALITY_LABELS: Array[String] = ["Baja", "Media", "Alta"]
 			_backdrop.visible = show_backdrop
 
 var _motion_off: bool = false
+## True until a key or pad input arrives; pointer events set it again.
+var _last_input_was_mouse: bool = true
 var _open_tween: Tween
 var _current_page: StringName = HUB
 var _current_preset: StringName = &"high"
@@ -253,7 +256,7 @@ func _ready() -> void:
 	_pad_sensitivity.value_changed.connect(func(v: float) -> void: pad_sensitivity_change_requested.emit(v))
 	_fov = _add_slider_row(_settings_grid, &"fov", "Campo de visión", Vector2(fov_min, fov_max), 1.0, default_fov, _degrees)
 	_fov.value_changed.connect(func(v: float) -> void: fov_change_requested.emit(v))
-	_ui_scale = _add_slider_row(_settings_grid, &"ui_scale", "Escala de la interfaz", Vector2(ui_scale_min, ui_scale_max), 0.05, default_ui_scale, _percent)
+	_ui_scale = _add_slider_row(_settings_grid, &"ui_scale", "Escala del HUD", Vector2(ui_scale_min, ui_scale_max), 0.05, default_ui_scale, _percent)
 	_ui_scale.value_changed.connect(func(v: float) -> void: ui_scale_change_requested.emit(v))
 	_shadow_distance = _add_slider_row(_settings_grid, &"shadow_distance", "Distancia de sombras", Vector2(shadow_distance_min, shadow_distance_max), 5.0, default_shadow_distance, _meters)
 	_shadow_distance.value_changed.connect(func(v: float) -> void: _on_shadow_distance_moved(v))
@@ -810,6 +813,20 @@ func _refresh_shadows_enabled_text() -> void:
 	_sync_row_title(_shadows_enabled_button)
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
+		_last_input_was_mouse = true
+	elif event is InputEventKey or event is InputEventJoypadButton \
+			or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.5):
+		_last_input_was_mouse = false
+
+
+## True while the last input came from the pointer, the only case where hovering a
+## slider may take the focus.
+func is_last_input_mouse() -> bool:
+	return _last_input_was_mouse
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -922,9 +939,11 @@ func _add_slider_row(grid: Container, id: StringName, text: String, limits: Vect
 	slider.set_meta(&"refresh", func() -> void: value_label.text = format.call(slider.value))
 	_refresh(slider)
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	# One selection for mouse and keyboard: hovering a slider takes the focus.
+	# One selection for mouse and keyboard: hovering a slider takes the focus, unless
+	# the last input came from a pad or the keyboard (a page change under a still
+	# pointer must not steal the focus).
 	slider.mouse_entered.connect(func() -> void:
-		if slider.is_visible_in_tree():
+		if slider.is_visible_in_tree() and _last_input_was_mouse:
 			slider.grab_focus())
 	slider.value_changed.connect(func(_v: float) -> void:
 		_refresh(slider)

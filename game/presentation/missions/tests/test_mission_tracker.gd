@@ -57,6 +57,27 @@ func _initialize() -> void:
 			and is_equal_approx(tracker.get_child(0).modulate.a, 1.0),
 		"closing the phone fades the tracker back under the balance")
 
+	# T-322: the inventory and the computer view dock the tracker like the phone does.
+	tracker.set_overlay_open(true)
+	await create_timer(0.4).timeout
+	rect = tracker.get_layout_rect()
+	_check(tracker.is_overlay_open() and tracker.get_child(0).visible and rect.position.x < 48.0,
+		"an overlay view docks the tracker on the left, still visible (%s)" % rect)
+	# A view with a panel in the middle (the inventory) leaves a strip: the tracker narrows
+	# to it and drops its model, so the two never overlap.
+	tracker.set_overlay_open(true, 300.0)
+	await create_timer(0.4).timeout
+	rect = tracker.get_layout_rect()
+	_check(rect.end.x <= 300.0 + 24.0 + 1.0 and rect.position.x >= 0.0, "the docked tracker fits the free strip (%s)" % rect)
+	_check(not tracker.get_model_preview().visible, "the docked tracker drops its model to fit")
+	tracker.layout_for_size(Vector2(1280, 720))
+	_check(tracker.get_layout_rect().end.x <= 324.0 + 1.0, "the strip also holds at 1280x720 (%s)" % tracker.get_layout_rect())
+	tracker.layout_for_size(Vector2(1920, 1080))
+	tracker.set_overlay_open(false)
+	await create_timer(0.4).timeout
+	_check(is_equal_approx(tracker.get_layout_rect().end.x, 1920.0 - 24.0), "closing the overlay returns the tracker")
+	_check(tracker.get_model_preview().visible and is_zero_approx(tracker.get_free_width()), "closing the overlay brings the model back")
+
 	var row: MissionTaskRow = tracker.get_task_row(&"walk")
 	_check(row != null, "the task row can be found by id")
 	_check(row.get_key_glyphs().size() == 1 and not row.get_key_glyphs()[0].is_empty(),
@@ -65,6 +86,19 @@ func _initialize() -> void:
 	tracker.set_ui_scale(1.1)
 	row = tracker.get_task_row(&"walk")
 	_check(row != null and _keycaps_follow_text(row), "a rebuilt row keeps the keycap after the phrase")
+	# T-322: key caps follow the device in use through an injected provider.
+	var pad_mode := [false]
+	tracker.set_glyph_provider(func(action: StringName) -> String:
+		return "A" if pad_mode[0] else "W")
+	row = tracker.get_task_row(&"walk")
+	_check(row.get_key_glyphs() == PackedStringArray(["W"]), "the provider supplies the key cap text (%s)" % [row.get_key_glyphs()])
+	pad_mode[0] = true
+	tracker.refresh_glyphs()
+	_check(row.get_key_glyphs() == PackedStringArray(["A"]), "refresh_glyphs redraws the caps with the pad glyph (%s)" % [row.get_key_glyphs()])
+	tracker.set_glyph_provider(func(_action: StringName) -> String: return "")
+	_check(row.get_key_glyphs().is_empty(), "an empty glyph hides the cap")
+	tracker.set_glyph_provider(Callable())
+	_check(row.get_key_glyphs().size() == 1 and row.get_key_glyphs()[0] != "A", "without a provider the InputMap keycap returns")
 	tracker.set_ui_scale(1.0)
 	tracker.layout_for_size(Vector2(1920, 1080))
 	row = tracker.get_task_row(&"walk")

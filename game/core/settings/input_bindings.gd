@@ -27,8 +27,20 @@ const ACTIONS: Array[Array] = [
 	[&"rotate_left", "Girar a la izquierda"],
 	[&"rotate_right", "Girar a la derecha"], [&"hands_free", "Manos libres"],
 	[&"quick_prev", "Casilla anterior"], [&"quick_next", "Casilla siguiente"],
-	[&"quick_variant", "Cambiar vaper"], [&"pause", "Pausa"],
+	[&"quick_variant", "Cambiar vaper"], [&"attempt", "Intentar (computador)"], [&"pause", "Pausa"],
 ]
+
+## Pairs of actions that may share a binding because they are never active in the same
+## context: [use_item] in the world and while furnishing, [rotate_right] only while
+## furnishing, [assign] only on an employee, [attempt] only at the computer.
+const CONTEXT_PAIRS: Array[Array] = [
+	[&"use_item", &"rotate_right"], [&"use_item", &"assign"], [&"attempt", &"jump"],
+]
+
+## The project's own bindings of every remappable action, read from ProjectSettings once.
+## The live InputMap cannot be the source: by the time a second instance is made (after
+## returning to the title) it already holds the player's bindings.
+static var _project_defaults: Dictionary[StringName, Array] = {}
 
 var _path: String
 var _defaults: Dictionary[StringName, Array] = {}
@@ -36,10 +48,49 @@ var _defaults: Dictionary[StringName, Array] = {}
 
 func _init(path: String = DEFAULT_PATH) -> void:
 	_path = path
+	_capture_project_defaults()
+	for action: StringName in _project_defaults:
+		_defaults[action] = _project_defaults[action]
+
+
+static func _capture_project_defaults() -> void:
+	if not _project_defaults.is_empty():
+		return
 	for entry in ACTIONS:
 		var action: StringName = entry[0]
-		if InputMap.has_action(action):
-			_defaults[action] = InputMap.action_get_events(action).map(func(e: InputEvent) -> InputEvent: return e.duplicate())
+		var setting: Variant = ProjectSettings.get_setting("input/%s" % action, null)
+		var events: Array = []
+		if setting is Dictionary:
+			for event: Variant in (setting as Dictionary).get("events", []):
+				if event is InputEvent:
+					events.append((event as InputEvent).duplicate())
+		elif InputMap.has_action(action):
+			events = InputMap.action_get_events(action).map(func(e: InputEvent) -> InputEvent: return e.duplicate())
+		if not events.is_empty():
+			_project_defaults[action] = events
+
+
+## The actions bound to [param event] other than [param action], for every game action
+## in the InputMap (the menu `ui_*` actions are not game controls and never count).
+## Pairs listed in [constant CONTEXT_PAIRS] are not conflicts.
+static func find_conflicts(action: StringName, event: InputEvent) -> Array[StringName]:
+	var found: Array[StringName] = []
+	var device: StringName = device_of(event)
+	for other: StringName in InputMap.get_actions():
+		if other == action or String(other).begins_with("ui_") or are_context_pair(action, other):
+			continue
+		for candidate: InputEvent in InputMap.action_get_events(other):
+			if device_of(candidate) == device and candidate.is_match(event, true):
+				found.append(other)
+				break
+	return found
+
+
+static func are_context_pair(a: StringName, b: StringName) -> bool:
+	for pair: Array in CONTEXT_PAIRS:
+		if pair.has(a) and pair.has(b):
+			return true
+	return false
 
 
 ## Applies the saved bindings to the InputMap (call once at start).

@@ -62,6 +62,7 @@ func _initialize() -> void:
 	await _test_graphics()
 	await _test_setters()
 	await _test_crews()
+	await _test_hover_focus()
 	await _test_keyboard()
 	await _test_ui_scale()
 	await _test_headers()
@@ -98,7 +99,7 @@ func _test_settings() -> void:
 	await process_frame
 	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
 	_check(_visible_text(options).contains("reducir efectos visuales"), "the accessibility page exposes «Reducir efectos visuales»")
-	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
+	for slider_name: String in ["MasterSlider", "MusicSlider", "AmbienceSlider", "SfxSlider", "CrewsSlider"]:
 		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
 	_check(_events.is_empty(), "opening the options and changing page emits nothing")
 	var grid: Control = options.get_node("%ControlsGrid")
@@ -125,6 +126,15 @@ func _test_settings() -> void:
 	options.get_node("%Vsync").button_pressed = false
 	_check(_events == [[&"vsync_change_requested", false]], "the VSync control emits its intent")
 	_events.clear()
+	# T-328 (A26-009): one slider per channel, and Ambiente is one of them, labelled in Spanish.
+	var volume_grid: Node = options.get_node("%VolumeGrid")
+	var sliders: int = 0
+	for child: Node in volume_grid.get_children():
+		if child is HSlider:
+			sliders += 1
+	_check(sliders == options.CHANNELS.size() and options.CHANNELS.has(&"ambience"), "one slider per channel, with Ambiente (%d)" % sliders)
+	_check(options.CHANNEL_LABELS[&"ambience"] == "Ambiente", "the ambience slider says Ambiente")
+	_check(is_equal_approx(options.get_volume(&"ambience"), options.default_volume), "Ambiente starts at the default volume")
 	for channel: StringName in options.CHANNELS:
 		var slider: HSlider = options.get_node("%VolumeGrid").get_node("%sSlider" % String(channel).capitalize())
 		slider.value = 0.35
@@ -296,9 +306,44 @@ func _test_crews() -> void:
 		before[channel] = options.get_volume(channel)
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	_check(_events == [[&"volume_change_requested", &"crews", 0.0]], "silencing Crews emits only the crews channel at 0")
-	for channel: StringName in [&"master", &"music", &"sfx"]:
+	for channel: StringName in [&"master", &"music", &"ambience", &"sfx"]:
 		_check(is_equal_approx(options.get_volume(channel), before[channel]) and options.get_volume(channel) > 0.0, "silencing Crews keeps %s" % channel)
 	_check(is_zero_approx(options.get_volume(&"crews")), "Crews shows 0")
+	options.free()
+
+
+## T-328 (A31-016): hovering a slider takes the focus only while the pointer was the last
+## device; after a key or pad press the focus stays where the player put it.
+func _test_hover_focus() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	options.open_page(&"sound")
+	await process_frame
+	var master: HSlider = options.get_node("%VolumeGrid").get_node("MasterSlider")
+	var music: HSlider = options.get_node("%VolumeGrid").get_node("MusicSlider")
+	master.grab_focus()
+	_check(options.is_last_input_mouse(), "a fresh menu assumes the pointer")
+	music.mouse_entered.emit()
+	_check(music.has_focus(), "hovering with the mouse takes the focus")
+	var press := InputEventJoypadButton.new()
+	press.button_index = JOY_BUTTON_DPAD_DOWN
+	press.pressed = true
+	root.push_input(press)
+	_check(not options.is_last_input_mouse(), "a pad press makes the pad the last device")
+	master.grab_focus()
+	music.mouse_entered.emit()
+	_check(master.has_focus(), "a still pointer under a page change does not steal the pad focus")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(3, 0)
+	root.push_input(motion)
+	music.mouse_entered.emit()
+	_check(options.is_last_input_mouse() and music.has_focus(), "moving the mouse gives hover focus back")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_DOWN
+	key.pressed = true
+	root.push_input(key)
+	master.grab_focus()
+	music.mouse_entered.emit()
+	_check(master.has_focus(), "a key press also stops the hover focus")
 	options.free()
 
 
@@ -345,7 +390,7 @@ func _walk_focus(options: Control) -> Array[String]:
 	return visited
 
 
-## "Escala de la interfaz": slider with the value written as text, keyboard and pad.
+## "Escala del HUD": slider with the value written as text, keyboard and pad.
 func _test_ui_scale() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
@@ -357,9 +402,9 @@ func _test_ui_scale() -> void:
 	var value_label: Label = grid.get_node("UiScaleValue")
 	var caption_found: bool = false
 	for child: Node in grid.get_children():
-		if child is Label and (child as Label).text == "Escala de la interfaz":
+		if child is Label and (child as Label).text == "Escala del HUD":
 			caption_found = true
-	_check(caption_found, "the row says «Escala de la interfaz»")
+	_check(caption_found, "the row says «Escala del HUD», what it scales (A14-006)")
 	_check(is_equal_approx(options.get_ui_scale(), 1.0) and value_label.text == "100%", "the scale starts at 100% and says it with text")
 	_check(is_equal_approx(slider.min_value, options.ui_scale_min) and is_equal_approx(slider.max_value, options.ui_scale_max) and options.ui_scale_min < 1.0 and options.ui_scale_max > 1.0, "the slider covers the exported range around 100%")
 	_check(_events.is_empty(), "opening the options emits no scale")
@@ -531,7 +576,7 @@ func _test_classic_option_controls() -> void:
 	var slider: HSlider = grid.get_node("MasterSlider")
 	var value: Label = grid.get_node("MasterValue")
 	# One glass blade per setting (caption | value over the slider), aligned on one rail.
-	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 4, "the volume grid lays out four rows")
+	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 5, "the volume grid lays out five rows")
 	_check(grid.cells and grid.CELL_PAD_X > 0.0 and caption != null and caption.position.x >= grid.CELL_PAD_X,
 		"each slider row sits in a padded glass cell, like the on/off rows")
 	_check(caption != null and caption.get_theme_font_size(&"font_size") == 22, "slider captions use 22 px type")
@@ -809,8 +854,8 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
-	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.75
-	_check(log_label.text.contains("ui_scale_change_requested(0.75"), "the playground logs the interface scale")
+	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.85
+	_check(log_label.text.contains("ui_scale_change_requested(0.85"), "the playground logs the interface scale")
 	options.get_node("%InvertY").button_pressed = true
 	_check(log_label.text.contains("invert_y_change_requested(true"), "the playground logs invert-Y")
 	options.get_node("%Fullscreen").button_pressed = true
@@ -819,7 +864,7 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("vsync_change_requested(false"), "the playground logs VSync")
 	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
 	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
-	_check(is_equal_approx(title_options.get_ui_scale(), 0.75), "the playground keeps the interface scale in sync")
+	_check(is_equal_approx(title_options.get_ui_scale(), 0.85), "the playground keeps the interface scale in sync")
 	_check(title_options.is_invert_y() and title_options.is_fullscreen() and not title_options.is_vsync(), "the playground keeps the display and control options in sync")
 	playground.free()
 

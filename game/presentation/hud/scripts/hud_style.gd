@@ -35,7 +35,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export_group("Scale")
 ## Range accepted by Hud.set_ui_scale (the option lives in the menus).
 ## # PROVISIONAL (R5: HUD scale range)
-@export_range(0.3, 1.0, 0.05) var ui_scale_min: float = 0.6
+@export_range(0.3, 1.0, 0.05) var ui_scale_min: float = 0.8
 @export_range(1.0, 2.0, 0.05) var ui_scale_max: float = 1.25
 
 @export_group("Status and notice")
