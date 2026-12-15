@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_test_sleep_resets_vaper_resistance()
 	_test_sleep_ends_the_buff()
 	_test_shower_activates_once_per_cycle()
+	_test_shower_buff_is_once_per_wake_cycle()
 	_test_full_bar_is_the_buff()
 	_test_buff_multiplies_a_vibecoding_hit()
 
@@ -397,6 +398,30 @@ func _test_shower_activates_once_per_cycle() -> void:
 	_check(is_equal_approx(again.work_multiplier, buffed.work_multiplier), "the second shower keeps the work multiplier")
 	_check(is_equal_approx(again.zone_multiplier, buffed.zone_multiplier), "the second shower keeps the zone multiplier")
 	_check(is_equal_approx(again.phrase_seconds_delta, 3.0), "the phrase bonus stays while the buff is active")
+
+
+## A28-022: the buff expiring does not give the player a second shower.
+func _test_shower_buff_is_once_per_wake_cycle() -> void:
+	var cycle: WellbeingCycle = _new_cycle()
+	_vitals.set_bar_value(BAR_STRESS, 0.5)
+	_check(cycle.shower(), "the first shower of the wake cycle works")
+	cycle.advance_real_time(WellbeingCycle.BUFF_DURATION_SECONDS + 1.0)
+	_check(not cycle.is_buff_active(), "the buff expired")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_RUMINATION), 0.0), "the expired buff empties rumination")
+
+	var activations: int = _buff_activations
+	_check(not cycle.shower(), "a shower after the buff expired is refused")
+	_check(not cycle.is_buff_active(), "the refused shower starts no buff")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_STRESS), 0.45), "the refused shower keeps stress")
+	_check(is_equal_approx(_vitals.get_bar_value(BAR_RUMINATION), 0.0), "the refused shower keeps rumination")
+	_check(_buff_activations == activations, "the refused shower emits no buff_activated")
+
+	cycle.sleep_until(23, 0, 8)
+	_check(cycle.shower(), "the first shower after sleeping works again")
+	_check(cycle.is_buff_active(), "the shower after sleeping starts the buff")
+
+	cycle.begin_new_game()
+	_check(cycle.shower(), "a new game allows the shower again")
 
 
 func _test_buff_multiplies_a_vibecoding_hit() -> void:

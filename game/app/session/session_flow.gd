@@ -2622,7 +2622,8 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"office_pay_box":
 			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
-			_wellbeing.shower()
+			if not _wellbeing.shower():
+				_flash_prompt("Ya te bañaste: duerme para otra ducha")
 		&"use_furniture_wardrobe":
 			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":

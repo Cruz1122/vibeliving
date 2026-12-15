@@ -17,8 +17,9 @@ extends RefCounted
 ## provider, and every method here writes through it. `_scrolltok_seconds` only
 ## accumulates the pulses of a feed that is active right now; closing the feed
 ## resets it and a load never resumes a feed, so saving it would invent state.
-## The buff and the vaper resistance are empty at every save: `sleep_until()`
-## clears both before the day change that triggers the autosave.
+## The buff, the vaper resistance and the once-per-wake-cycle shower flag are
+## empty at every save: `sleep_until()` clears all three before the day change
+## that triggers the autosave.
 
 
 ## Emitted when rumination fills and the elucubración buff starts.
@@ -83,6 +84,9 @@ var _vitals: VitalsState
 var _resistance: DopamineResistance = DopamineResistance.new()
 var _scrolltok_seconds: float = 0.0
 var _buff_active: bool = false
+## True once a shower started the buff since the last sleep (A28-022). Cleared
+## by sleep and a new game, so it is always false at a save.
+var _shower_buff_used: bool = false
 var _buff_remaining_seconds: float = 0.0
 var _psychosis_active: bool = false
 
@@ -102,6 +106,7 @@ func begin_new_game() -> void:
 	_vitals.set_bar_value(BAR_RUMINATION, START_RUMINATION)
 	_buff_active = false
 	_buff_remaining_seconds = 0.0
+	_shower_buff_used = false
 	_scrolltok_seconds = 0.0
 	_resistance.reset()
 	refresh_psychosis()
@@ -146,6 +151,7 @@ func sleep_until(hour: int, minute: int, wake_hour: int) -> void:
 	_shift(BAR_SLEEP, hours_slept * SLEEP_HOUR_LOSS)
 	_shift(BAR_STRESS, STRESS_SLEEP_DROP)
 	_resistance.reset()
+	_shower_buff_used = false
 	_clear_buff()
 
 
@@ -198,14 +204,16 @@ func use_vaper(level: int) -> float:
 	return gain
 
 
-## Forces the elucubración buff once per cycle (WEL-011) and lowers stress by
-## 5 points (19_state_modifiers.md). A shower while the buff is active changes
-## nothing: not stress, nor the buff's remaining time or multipliers.
+## Forces the elucubración buff once per wake cycle (WEL-011) and lowers stress
+## by 5 points (19_state_modifiers.md). A shower after the buff was already used
+## since the last sleep, or while it is active, changes nothing: not stress,
+## rumination, nor the buff's remaining time or multipliers.
 func shower() -> bool:
 	# Kept local so the shared constant block stays untouched; provisional balance.
 	const SHOWER_STRESS_DELTA: float = -0.05
-	if _buff_active:
+	if _buff_active or _shower_buff_used:
 		return false
+	_shower_buff_used = true
 	_shift(BAR_STRESS, SHOWER_STRESS_DELTA)
 	_vitals.set_bar_value(BAR_RUMINATION, _vitals.get_bar_capacity(BAR_RUMINATION))
 	_start_buff()
