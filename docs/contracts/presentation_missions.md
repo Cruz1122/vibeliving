@@ -30,10 +30,12 @@ session signals/facts into mission progress; the view only paints what it receiv
 |---|---|
 | `bind(manager: MissionManager)` | Connects `mission_started`, `task_changed`, `mission_finished`, `chain_finished`. Safe before/after `_ready`. |
 | `set_model_library(library: Dictionary)` | `StringName → PackedScene/Mesh`; injected by R1 because presentation cannot load `world/` or `content/`. |
-| `set_ui_scale(scale: float)` | 0.6–1.25, same range as the HUD. Rebuilds fonts and offsets. |
+| `set_ui_scale(scale: float)` | 0.8–1.25, same range as the HUD. Rebuilds fonts and offsets. |
 | `set_reduce_motion(enabled: bool)` | No fades or slide. The mission model never turns: it is drawn once when it changes (A22-008), so there is nothing to stop. |
 | `set_blocked(blocked: bool)` | Hides/shows the whole list without touching the manager. |
 | `set_phone_open(open: bool)` | Moves the list left and fades it while the phone is open; restores its world placement when closed. |
+| `set_overlay_open(open: bool)` | Same placement for any view that opens over the world (the session uses it for the phone, the inventory and the computer). `set_phone_open` is an alias. |
+| `set_glyph_provider(provider: Callable)`, `refresh_glyphs()` | `provider(action: StringName) -> String` gives the key cap text for the device in use (`""` skips the cap); without one the keyboard/mouse bindings of the InputMap show. The session passes its `action_glyph` and calls `refresh_glyphs()` on `input_device_changed`. |
 | `layout_for_size(size: Vector2)` | Test hook that lays out for a fixed viewport (headless `root.size` is unreliable). |
 | `get_title_text()`, `get_count_text()`, `get_task_row(id)`, `get_task_rows()`, `get_model_preview()`, `get_layout_rect()` | Read-only state for tests. |
 

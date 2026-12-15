@@ -19,7 +19,7 @@ const ROW_GAP: float = 12.0
 const PHONE_OPEN_ALPHA: float = 0.82
 const PHONE_FADE_OUT_SECONDS: float = 0.12
 const PHONE_FADE_IN_SECONDS: float = 0.20
-const MIN_SCALE: float = 0.6
+const MIN_SCALE: float = 0.8
 const MAX_SCALE: float = 1.25
 
 var _manager: MissionManager = null
@@ -34,6 +34,7 @@ var _ui_scale := 1.0
 var _reduce_motion := false
 var _blocked := true
 var _phone_open := false
+var _glyph_provider: Callable = Callable()
 var _transitioning := false
 var _forced_size := Vector2.ZERO
 var _fade_tween: Tween
@@ -101,6 +102,13 @@ func set_blocked(blocked: bool) -> void:
 
 ## Moves the tracker out of the phone's content area and fades the transition.
 func set_phone_open(open: bool) -> void:
+	set_overlay_open(open)
+
+
+## Docks the tracker at the left edge, clear of a screen that opens over the world (the
+## phone on the right, the inventory or the computer view in the middle), and fades the
+## transition. The composition picks which views count.
+func set_overlay_open(open: bool) -> void:
 	if open == _phone_open:
 		return
 	_phone_open = open
@@ -125,6 +133,27 @@ func set_phone_open(open: bool) -> void:
 
 func is_phone_open() -> bool:
 	return _phone_open
+
+
+## True while the tracker is docked at the left for an overlay view.
+func is_overlay_open() -> bool:
+	return _phone_open
+
+
+## Where key caps get their text: [param provider] takes an action name and returns the
+## glyph for the device in use ("" skips the action). Without one, the keyboard and
+## mouse bindings of the InputMap are shown. Call [method refresh_glyphs] when the
+## device changes.
+func set_glyph_provider(provider: Callable) -> void:
+	_glyph_provider = provider
+	for row: MissionTaskRow in _rows.values():
+		row.set_glyph_provider(provider)
+
+
+## Redraws the key caps of every row (the last input device changed).
+func refresh_glyphs() -> void:
+	for row: MissionTaskRow in _rows.values():
+		row.rebuild_keys()
 
 
 func is_blocked() -> bool:
@@ -273,6 +302,7 @@ func _show_mission(mission: MissionData) -> void:
 	for task: MissionTaskData in mission.tasks:
 		var row := TaskRow.new()
 		row.name = "Task_" + String(task.id)
+		row.set_glyph_provider(_glyph_provider)
 		row.setup(task, _ui_scale)
 		row.set_reduce_motion(_reduce_motion)
 		_tasks.add_child(row)
