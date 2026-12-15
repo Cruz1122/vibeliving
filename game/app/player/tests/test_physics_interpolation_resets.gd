@@ -82,6 +82,15 @@ func _test_teleports_do_not_smear(player: FpsController) -> void:
 	player._apply_view_smoothing(0.3)
 	_check(_eye(player).distance_to(_body_eye(player)) < 0.001, "reset_pose starts at the new spot")
 
+	# Callers that place the camera by hand snap first: no offset stays on the head.
+	player._tick_from = player.global_position - Vector3(0.1, 0.0, 0.0)
+	player._tick_to = player.global_position
+	player._apply_view_smoothing(0.0)
+	_check(player._view_offset.length() > 0.05, "the head carries an offset between ticks")
+	player.snap_view_smoothing()
+	_check(player._view_offset == Vector3.ZERO and _eye(player).distance_to(_body_eye(player)) < 0.001,
+		"snap_view_smoothing clears the offset and the tick record")
+
 	player.sit_at(Transform3D(Basis.IDENTITY, Vector3(-8.0, 0.0, 3.0)))
 	player._apply_view_smoothing(0.3)
 	_check(_eye(player).distance_to(_body_eye(player)) < 0.001, "sit_at does not smear")

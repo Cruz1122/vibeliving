@@ -846,11 +846,19 @@ func _input(event: InputEvent) -> void:
 		# F or R2: a trigger sends many motion events, so act only when held changes.
 		var down := event.get_action_strength(&"use_item") > 0.5
 		if bool(_preferences.read(&"hold_toggle")):
-			# "Alternar en vez de mantener": each press edge starts or ends the use.
-			if down and not _use_key_down:
-				_use_held = not _use_held
-				_use_selected_item(_use_held)
+			# "Alternar en vez de mantener": a press edge ends a pose that is really being
+			# held (Speedmin, vaper) and otherwise is a plain tap; every other item
+			# finishes its use on its own, so nothing stays latched for a second press.
+			var pressed := down and not _use_key_down
+			# Recorded first: a use that opens a view (the phone) resets it in _set_view.
 			_use_key_down = down
+			if pressed:
+				if _viewmodel.is_use_holding():
+					_use_selected_item(false)
+					_use_held = false
+				else:
+					_use_selected_item(true)
+					_use_held = _viewmodel.is_use_holding()
 		elif down != _use_held:
 			_use_held = down
 			_use_selected_item(down)
@@ -1938,8 +1946,10 @@ func _set_view(view: View) -> void:
 		_finish_station_install()
 	_view = view
 	# A press that changes the view (E opens the phone or the shop) leaves no held
-	# state behind; the next use in the world must start fresh.
+	# state behind; the next use in the world must start fresh. The key release that
+	# follows is ignored outside the world, so the toggle edge detector resets too.
 	_use_held = false
+	_use_key_down = false
 	hud.set_timing_band_active(view == View.COMPUTER)  # keep the vibecoding bar readable only there
 	if view != View.WORLD and is_instance_valid(_player):
 		# A pause during a sprint must show the base FOV and let the options
@@ -4197,6 +4207,10 @@ func _open_waste_station() -> void:
 func _frame_waste_display() -> void:
 	if not _tv_camera_active or not is_instance_valid(_tv_surface):
 		return
+	# The head still carries the view smoothing offset (up to ~12 cm at run speed). The
+	# camera is a child of the head, so clear it before placing the camera by hand.
+	if is_instance_valid(_player):
+		_player.snap_view_smoothing()
 	var bounds := _tv_surface.get_aabb()
 	var aspect := _player_camera.get_viewport().get_visible_rect().size.aspect()
 	var height := maxf(bounds.size.y * _tv_surface.global_basis.y.length(),
@@ -4788,8 +4802,11 @@ func _mark_office_desk(desk: Node3D, employee: Dictionary, chair: int) -> Node3D
 func _focused_office_desk() -> int:
 	if _office_layout.is_empty() or not is_instance_valid(_player_camera):
 		return 0
-	var ray := _player_camera.get_node(^"InteractionRay") as RayCast3D
-	var target := WorldInteractable.find_for_collider(ray.get_collider())
+	if not is_instance_valid(_player):
+		return 0
+	# The controller's own per-tick target is limited to the interaction reach. The ray
+	# is not read here: it is disabled and its last cast can be the 8 m meeting probe.
+	var target := _player.get_focused_interactable()
 	var unit := int(target.get_meta(&"furniture_unit", 0)) if target != null else 0
 	if unit == 0:
 		# A desk missing a computer or a chair has no such key; matching unit 0

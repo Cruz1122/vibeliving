@@ -15,6 +15,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _test_ray_and_collider_cache()
+	await _test_replaced_child_is_not_stale()
 	await _test_step_up_only_on_walls()
 	if _failures.is_empty():
 		print("[test_player_tick_cost] PASS: ray, collider scan and step-up work once, on demand.")
@@ -91,6 +92,35 @@ func _test_ray_and_collider_cache() -> void:
 	await physics_frame
 	_check(player.get_focused_interactable() == late, "an interactable added to the same body is found")
 	stage.free()
+
+
+## A child removed without being freed and replaced keeps the child count and the old
+## node stays valid, so the cache must also check that the target still hangs under the body.
+func _test_replaced_child_is_not_stale() -> void:
+	var env := _stage()
+	var stage: Node3D = env["stage"]
+	var player: FpsController = env["player"]
+	var furniture := _box(stage, "Furniture", Vector3(0.0, 1.0, -1.8), Vector3(0.8, 2.0, 0.4))
+	var old_target := WorldInteractable.new()
+	old_target.interactable_id = &"old_target"
+	old_target.prompt_text = "Viejo"
+	furniture.add_child(old_target)
+	await physics_frame
+	await physics_frame
+	await physics_frame
+	_check(player.get_focused_interactable() == old_target, "the first target is focused")
+	furniture.remove_child(old_target)
+	var new_target := WorldInteractable.new()
+	new_target.interactable_id = &"new_target"
+	new_target.prompt_text = "Nuevo"
+	furniture.add_child(new_target)
+	await physics_frame
+	await physics_frame
+	_check(player.get_focused_interactable() == new_target,
+		"a replacement child with the same child count replaces the removed target")
+	old_target.free()
+	stage.free()
+	await physics_frame
 
 
 func _test_step_up_only_on_walls() -> void:

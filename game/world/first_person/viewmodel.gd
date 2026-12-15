@@ -759,6 +759,12 @@ func play_throw() -> bool:
 	return true
 
 
+## True while a Speedmin or vaper pose loops until [method release_use]. Every other item
+## finishes its use on its own, so a toggled use must not wait for a second press.
+func is_use_holding() -> bool:
+	return _holding
+
+
 func release_use() -> void:
 	if not _holding:
 		return
