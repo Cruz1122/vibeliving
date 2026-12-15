@@ -98,5 +98,42 @@ class CheckLfsThresholdTest(unittest.TestCase):
         self.assertIn('could not run', errors[0])
 
 
+class CheckItchPageTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def _write_itch(self, text):
+        page = self.root / 'docs' / 'release' / 'itch_page.md'
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(text, encoding='utf-8')
+
+    def test_missing_itch_page_is_an_error(self):
+        errors = []
+        vs.check_itch_page(self.root, errors)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('itch_page.md', errors[0])
+
+    def test_forbidden_words_fail(self):
+        for text, needle in [
+            ('El final de Admiria llega.', 'Admiria'),
+            ('Quedan 14 días.', '14-day interval'),
+            ('El epílogo en D2.', 'D2'),
+        ]:
+            with self.subTest(text=text):
+                self._write_itch(text)
+                errors = []
+                vs.check_itch_page(self.root, errors)
+                self.assertTrue(errors, 'expected a forbidden word for: %s' % text)
+                self.assertIn(needle, errors[0])
+
+    def test_clean_page_passes(self):
+        self._write_itch('Estudiaste cinco años para terminar escribiendo prompts.')
+        errors = []
+        vs.check_itch_page(self.root, errors)
+        self.assertEqual(errors, [])
+
+
 if __name__ == '__main__':
     unittest.main()

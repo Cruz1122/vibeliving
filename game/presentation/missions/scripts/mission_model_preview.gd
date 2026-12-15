@@ -3,7 +3,8 @@ extends SubViewportContainer
 ## Small transparent 3D preview used beside the mission copy. It reuses the
 ## framing and lighting rules of the HUD quick-slot preview (same low-poly
 ## models, own world, orthographic camera, transparent background) without
-## touching the HUD itself.
+## touching the HUD itself. The model is drawn once whenever it changes and then stays
+## still, so the preview costs no 3D pass per frame (A22-008).
 
 const FIT_RADIUS: float = 1.0
 const FRAME_MARGIN: float = 1.1
@@ -20,7 +21,6 @@ const AMBIENT := Color(1.0, 1.0, 1.0)
 const AMBIENT_ENERGY: float = 0.42
 const REFLECTION := Color(0.72, 0.72, 0.76)
 const PREVIEW_SIZE: int = 128
-const DEFAULT_SPIN: float = 0.55
 
 var _viewport: SubViewport = null
 var _spin: Node3D = null
@@ -28,7 +28,6 @@ var _fit: Node3D = null
 var _camera: Camera3D = null
 var _model: Resource = null
 var _pending: Resource = null
-var _reduce_motion := false
 var _model_bounds := AABB()
 
 
@@ -36,6 +35,8 @@ func _init() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(112, 112)
+	# stretch resizes the viewport with the container, which clears it: draw it again.
+	resized.connect(_request_render)
 
 
 func _ready() -> void:
@@ -62,6 +63,7 @@ func set_model(model: Resource) -> void:
 		child.queue_free()
 	if model == null:
 		_model_bounds = AABB()
+		_request_render()
 		return
 	var node: Node3D
 	if model is Mesh:
@@ -75,14 +77,20 @@ func set_model(model: Resource) -> void:
 	_fit.add_child(node)
 	_frame(node)
 	_spin.rotation = Vector3.ZERO
+	_request_render()
 
 
-func set_reduce_motion(enabled: bool) -> void:
-	_reduce_motion = enabled
+func _notification(what: int) -> void:
+	# SubViewportContainer switches its viewport back to UPDATE_ALWAYS whenever it is shown
+	# or enters the tree; take that over again and draw one frame.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_request_render()
 
 
-func is_reduce_motion() -> bool:
-	return _reduce_motion
+## Draws the viewport once more (it goes back to UPDATE_DISABLED by itself).
+func _request_render() -> void:
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func get_viewport_node() -> SubViewport:
@@ -101,12 +109,6 @@ func get_model_bounds() -> AABB:
 	return _model_bounds
 
 
-func _process(delta: float) -> void:
-	if _spin == null or _reduce_motion:
-		return
-	_spin.rotate_y(delta * DEFAULT_SPIN)
-
-
 static func is_valid_model(model: Resource) -> bool:
 	if model is Mesh:
 		return true
@@ -123,7 +125,7 @@ func _build_viewport() -> void:
 	_viewport.name = "PreviewViewport"
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
-	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_viewport.size = Vector2i.ONE * PREVIEW_SIZE
 	add_child(_viewport)
 	_spin = Node3D.new()

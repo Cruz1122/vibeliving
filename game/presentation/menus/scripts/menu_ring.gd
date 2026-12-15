@@ -202,7 +202,7 @@ func _snap() -> void:
 
 
 func _process(delta: float) -> void:
-	if reduce_motion or not is_visible_in_tree():
+	if reduce_motion:
 		return
 	var dt: float = minf(delta, 1.0 / 30.0)
 	var moving: bool = false
@@ -275,6 +275,10 @@ func _draw_icon(c: Vector2, r: float, col: Color, index: int) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_SORT_CHILDREN:
 		_layout()
+	elif what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		# A hidden control still gets _process every frame, and READY turns it back on:
+		# only run it while it can be seen.
+		set_process(is_visible_in_tree())
 
 
 func _get_minimum_size() -> Vector2:

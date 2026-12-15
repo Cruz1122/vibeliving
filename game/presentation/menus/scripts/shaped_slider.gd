@@ -97,6 +97,18 @@ func _target_heat() -> float:
 	return 1.0 if has_focus() or _hover or _dragging else 0.0
 
 
+func _notification(what: int) -> void:
+	# The hover fade only needs frames while it can be seen. Hover and focus changes
+	# are missed while hidden, so showing the slider again snaps to the current state.
+	if what != NOTIFICATION_ENTER_TREE and what != NOTIFICATION_READY and what != NOTIFICATION_VISIBILITY_CHANGED:
+		return
+	if not is_visible_in_tree():
+		set_process(false)
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		_heat = _target_heat()
+		queue_redraw()
+
+
 func _process(delta: float) -> void:
 	var target: float = _target_heat()
 	_heat = lerpf(_heat, target, minf(1.0, delta * HEAT_SPEED))

@@ -31,7 +31,7 @@ session signals/facts into mission progress; the view only paints what it receiv
 | `bind(manager: MissionManager)` | Connects `mission_started`, `task_changed`, `mission_finished`, `chain_finished`. Safe before/after `_ready`. |
 | `set_model_library(library: Dictionary)` | `StringName → PackedScene/Mesh`; injected by R1 because presentation cannot load `world/` or `content/`. |
 | `set_ui_scale(scale: float)` | 0.6–1.25, same range as the HUD. Rebuilds fonts and offsets. |
-| `set_reduce_motion(enabled: bool)` | No fades, slide or model spin. |
+| `set_reduce_motion(enabled: bool)` | No fades or slide. The mission model never turns: it is drawn once when it changes (A22-008), so there is nothing to stop. |
 | `set_blocked(blocked: bool)` | Hides/shows the whole list without touching the manager. |
 | `set_phone_open(open: bool)` | Moves the list left and fades it while the phone is open; restores its world placement when closed. |
 | `layout_for_size(size: Vector2)` | Test hook that lays out for a fixed viewport (headless `root.size` is unreliable). |

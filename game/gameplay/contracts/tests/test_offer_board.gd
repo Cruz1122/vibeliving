@@ -32,7 +32,10 @@ func _initialize() -> void:
 	_test_contact_threshold()
 	_test_delivered_count_per_client()
 	_test_outreach_answer_rolls_from_esteem()
+	_test_make_client_offer()
 	_test_ledger_survives_a_reload()
+	_test_client_of_day_is_stable_within_a_day()
+	_test_client_of_day_survives_a_new_board_and_a_reload()
 
 	if _failures == 0:
 		print("PASS test_offer_board")
@@ -287,6 +290,19 @@ func _test_outreach_answer_rolls_from_esteem() -> void:
 	_check(contracts.add_offer(offer), "the outreach offer registers as a normal offer")
 
 
+func _test_make_client_offer() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 25.0), _client(CLIENT_B, 10.0)])
+	var first: Dictionary = board.make_client_offer(CLIENT_A, 3, 1)
+	var second: Dictionary = board.make_client_offer(CLIENT_A, 3, 1)
+	_check(not first.is_empty() and first["client_id"] == CLIENT_A, "make_client_offer builds an offer for an eligible client")
+	_check(not first.has("required_tool_level") and not first.has("required_team_level"), "make_client_offer strips equipment requirements")
+	_check(not second.is_empty() and second["id"] != first["id"], "make_client_offer advances the daily ledger index for unique ids")
+	_check(board.make_client_offer(CLIENT_B, 3, 1).is_empty(), "make_client_offer rejects clients below offer esteem")
+	_check(board.make_client_offer(&"unknown", 3, 1).is_empty(), "make_client_offer rejects unknown clients")
+	var contracts: ContractsState = ContractsStateScript.new()
+	_check(contracts.add_offer(first), "make_client_offer output registers in ContractsState")
+
+
 ## A reload on the same day keeps the outreach cooldown and the offer indexes, so a new
 ## board neither answers twice nor reuses a saved offer id. A save without the
 ## section (v1.0.0) starts empty.
@@ -309,6 +325,62 @@ func _test_ledger_survives_a_reload() -> void:
 	_check(OfferLedger.new().to_save() == {"next_index": {}, "outreach": {}}, "a fresh ledger, what a v1.0.0 save keeps, is empty")
 	_check(not OfferLedger.new().from_save({}), "an empty ledger section is rejected like every save section")
 	_check(not OfferLedger.new().from_save({"next_index": {"5": 2}}), "malformed ledger data is rejected")
+
+
+## T-526: a second roll the same day (a Freelancer delivery tops the board up) keeps the
+## client and does not announce another one; the next day picks a new client.
+func _test_client_of_day_is_stable_within_a_day() -> void:
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0), _client(CLIENT_B, 80.0)])
+	var announced: Array[Dictionary] = []
+	board.client_of_day_changed.connect(func(info: Dictionary) -> void: announced.append(info))
+	for seed: int in [1, 2, 3, 4]:
+		board.roll_day(3, 0, seed)
+	_check(announced.size() == 1, "four rolls on one day announce the client of the day once, got %d" % announced.size())
+	_check(board.get_client_of_day()["client_id"] == announced[0]["client_id"], "later rolls keep the announced client")
+	board.roll_day(4, 0, 1)
+	_check(announced.size() == 2 and board.get_client_of_day()["day"] == 4, "the next day announces its own client")
+
+	var quiet: OfferBoard = _new_board([_client(CLIENT_A, 50.0)])
+	var extra: Array[Dictionary] = []
+	quiet.client_of_day_changed.connect(func(info: Dictionary) -> void: extra.append(info))
+	_check(quiet.ensure_client_of_day(5, 9).get("day", 0) == 5, "ensure_client_of_day publishes without rolling offers")
+	quiet.ensure_client_of_day(5, 9)
+	quiet.roll_day(5, 0, 9)
+	_check(extra.size() == 1, "ensure_client_of_day and roll_day share one client per day, got %d" % extra.size())
+	_check(_new_board([]).ensure_client_of_day(5).is_empty(), "an unconfigured board has no client of the day")
+
+
+## T-526: the client lives in the ledger, so a stage change (new board) and a reload keep
+## it. The two client keys are optional: a section from v1.0.0 or T-511 loads empty, and
+## a malformed one is ignored instead of rejecting the whole section.
+func _test_client_of_day_survives_a_new_board_and_a_reload() -> void:
+	var ledger := OfferLedger.new()
+	var board: OfferBoard = _new_board([_client(CLIENT_A, 50.0), _client(CLIENT_B, 80.0)])
+	board.use_ledger(ledger)
+	board.roll_day(6, 0, 1)
+	var client: Dictionary = board.get_client_of_day()
+	ledger.record_street_encounter(6, &"offer_6", false)
+	var rebuilt: OfferBoard = _new_board([_client(CLIENT_A, 50.0), _client(CLIENT_B, 80.0)])
+	rebuilt.use_ledger(ledger)
+	_check(rebuilt.get_client_of_day() == client, "a new board on the same ledger still knows the client of the day")
+	var announced: Array = []
+	rebuilt.client_of_day_changed.connect(func(info: Dictionary) -> void: announced.append(info))
+	rebuilt.roll_day(6, 0, 5)
+	_check(announced.is_empty() and rebuilt.get_client_of_day() == client, "a new board does not replace today's client")
+
+	var restored := OfferLedger.new()
+	_check(restored.from_save(ledger.to_save()), "a ledger with a client round-trips")
+	_check(restored.get_client_of_day() == client, "the client of the day survives the save")
+	_check(restored.get_street_encounter(6) == {"day": 6, "offer_id": &"offer_6", "done": false}, "the street encounter survives the save")
+	_check(restored.get_street_encounter(7).is_empty(), "the encounter belongs to its day")
+	_check(OfferLedger.new().to_save().size() == 2, "an untouched ledger saves no client keys")
+
+	var legacy := OfferLedger.new()
+	_check(legacy.from_save({"next_index": {}, "outreach": {}}) and legacy.get_client_of_day().is_empty(), "a section without the client keys loads with no client")
+	var malformed := OfferLedger.new()
+	_check(malformed.from_save({"next_index": {}, "outreach": {}, "client_of_day": "x", "street_encounter": {"day": 0}}) \
+		and malformed.get_client_of_day().is_empty() and malformed.get_street_encounter(0).is_empty(),
+		"malformed client keys are ignored, not fatal")
 
 
 class _Wallet:

@@ -46,7 +46,7 @@ Methods of both scenes may be called before the node is in the tree; the state i
 | `stop_purchase_hold() -> void` | R1 (optional) | Lets go of the button: an unfinished hold empties, nothing is emitted. For a release R1 detects itself. |
 | `show_purchase_result(item_id: StringName, accepted: bool, reason: StringName = &"") -> void` | R1 (from R2) | Short line of text next to the label (or where it was). It changes nothing else and goes away after `notice_seconds`. |
 | `set_reduce_motion(enabled: bool) -> void` | R1 | Turns off the fades. The fill always shows: it is the progress. |
-| `get_prompt_item_id()`, `is_prompt_visible()`, `get_prompt_state()`, `get_action_text()`, `is_holding()`, `get_hold_progress()`, `get_notice()`, `is_notice_error()` | Tests, diagnostics | What is shown. `get_prompt_state()` is `&"available"`, `&"locked"`, `&"insufficient_balance"` or empty; `get_hold_progress()` goes from 0 to 1. |
+| `get_prompt_item_id()`, `is_prompt_visible()`, `get_prompt_state()`, `get_action_text()`, `is_holding()`, `get_hold_progress()`, `get_notice()`, `is_notice_error()` | Tests, diagnostics | What is shown. `get_prompt_state()` is `&"available"`, `&"locked"`, `&"insufficient_balance"`, `&"owned"` or empty; `get_hold_progress()` goes from 0 to 1. |
 
 | Export | Default | Meaning |
 |---|---|---|
@@ -64,6 +64,7 @@ Methods of both scenes may be called before the node is in the tree; the state i
 | `locked` | `bool` | Yes | Computed by R1/R2 from `min_stage` and the current stage. **Missing = locked**, with a warning. No line is written (team review of 2/12); the button is dimmed and does not fill. |
 | `min_stage`, `lock_reason` | | No | Accepted but not shown: the label writes no lock text. |
 | `affordable` | `bool` | No | Computed by R2 (ECO-006). `false` shows the line "Saldo insuficiente" on the label and the button does not fill. **Missing = no line**: the purchase goes on and R2 may still reject it. `locked` wins over it. |
+| `owned` | `bool` | No | Computed by R1/R2 (the player already owns this instance). `true` shows the line "Ya lo tienes" on the label, dims the button and returns state `&"owned"`. **Missing = not owned**. |
 
 Other fields (`level`, `description`, ...) are ignored: the label shows only name, price and the button (plus "Saldo insuficiente" when it applies). The label never compares price and balance.
 
@@ -109,6 +110,7 @@ Other fields (`level`, `description`, ...) are ignored: the label shows only nam
 |---|---|---|
 | `&"insufficient_balance"` | "Saldo insuficiente para {nombre}." | — |
 | `&"stage_locked"` | "{nombre} aún no está disponible en tu etapa." | — |
+| `&"already_owned"` | "Ya tienes {nombre}." | — |
 | anything else | "No se pudo comprar {nombre}." | "No se pudo vender {nombre}." |
 
 Notices are a line of text (no box, no alert colors): the words say whether it worked.
@@ -131,7 +133,7 @@ Ordering: the button is already empty when the signal is emitted, so R1 may answ
 
 1. The views never change balance, catalog or assets; what is shown changes only through their methods.
 2. No prices, products or shop names live in the scenes or their scripts.
-3. A locked or unaffordable item cannot emit `purchase_requested`, by mouse or keyboard.
+3. A locked, unaffordable or owned item cannot emit `purchase_requested`, by mouse or keyboard.
 4. Insufficient balance and notices are said with words, never with color alone. A locked item is told by its dimmed button that does not fill (team review of 2/12: no stage line); `show_purchase_result` with `&"stage_locked"` still says it in words.
 5. The label layer never takes mouse clicks.
 6. No autoloads, no `/root/...` paths.
