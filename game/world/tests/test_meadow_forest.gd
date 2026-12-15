@@ -148,13 +148,73 @@ func _check_shadow_policy(forest: Node3D) -> void:
 			"forest cell %s sets visibility_range_end > 0" % cell.name)
 	_check(near_casters > 0, "at least one near forest cell casts shadows (%d)" % near_casters)
 	_check(far_non_casters > 0, "at least one far forest cell skips shadow casting (%d)" % far_non_casters)
+
+	# Changing graphics presets or shadow distance at runtime must re-apply the
+	# forest shadow cutoff instead of sticking to the initial 60 m default.
+	_check(forest.is_in_group(&"shadow_distance_receiver"),
+		"MeadowForest registers in shadow_distance_receiver group for runtime graphics updates")
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(32, 32)
+	get_root().add_child(viewport)
+	var sun := DirectionalLight3D.new()
+	get_root().add_child(sun)
+	var lights: Array[DirectionalLight3D] = [sun]
+	var receivers: Array[Node] = [forest]
+	var caster_counts: Dictionary[StringName, int] = {}
+	for preset: StringName in PlayerPreferences.PRESET_ORDER:
+		var values := PlayerPreferences.preset_values(preset)
+		PlayerPreferences.apply_graphics(
+			viewport, lights, values[&"msaa"], values[&"shadow_distance"],
+			values[&"shadow_quality"], values[&"render_scale"], values[&"shadows_enabled"], receivers)
+		var expected_cutoff := float(values[&"shadow_distance"]) if bool(values[&"shadows_enabled"]) else 0.0
+		var count := 0
+		for cell: MeshInstance3D in cells:
+			var aabb := cell.mesh.get_aabb()
+			var dist := Vector2(clampf(0.0, aabb.position.x, aabb.end.x), clampf(0.0, aabb.position.z, aabb.end.z)).length()
+			var expected_on := expected_cutoff > 0.0 and dist <= expected_cutoff
+			var is_on := cell.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_check(is_on == expected_on,
+				"preset %s (cutoff %.0f m) sets %s (%.1f m) cast_shadow=%s" % [preset, expected_cutoff, cell.name, dist, str(expected_on)])
+			if is_on:
+				count += 1
+		caster_counts[preset] = count
+	_check(caster_counts[&"low"] == 0,
+		"low preset disables all forest shadow casters (got %d)" % caster_counts[&"low"])
+	_check(caster_counts[&"high"] > caster_counts[&"medium"],
+		"switching from medium (60 m) to high (80 m) increases forest shadow casters (%d -> %d)" % [caster_counts[&"medium"], caster_counts[&"high"]])
+	_check(caster_counts[&"epic"] >= caster_counts[&"high"],
+		"switching from high (80 m) to epic (100 m) preserves or increases forest shadow casters (%d -> %d)" % [caster_counts[&"high"], caster_counts[&"epic"]])
+
+	# Individual shadow_distance and shadows_enabled changes also update the forest.
+	PlayerPreferences.apply_graphics_setting(viewport, lights, &"shadow_distance", 60.0, receivers)
+	var after_60 := _count_casting_cells(cells)
+	_check(after_60 == caster_counts[&"medium"],
+		"custom shadow_distance=60 m matches medium caster count (%d vs %d)" % [after_60, caster_counts[&"medium"]])
+	PlayerPreferences.apply_graphics_setting(viewport, lights, &"shadow_distance", 100.0, receivers)
+	var after_100 := _count_casting_cells(cells)
+	_check(after_100 == caster_counts[&"epic"],
+		"custom shadow_distance=100 m matches epic caster count (%d vs %d)" % [after_100, caster_counts[&"epic"]])
+	PlayerPreferences.apply_graphics_setting(viewport, lights, &"shadows_enabled", false, receivers)
+	_check(_count_casting_cells(cells) == 0,
+		"disabling shadows_enabled turns off all forest shadow casters")
+	PlayerPreferences.apply_graphics_setting(viewport, lights, &"shadows_enabled", true, receivers)
+	_check(_count_casting_cells(cells) == caster_counts[&"epic"],
+		"re-enabling shadows_enabled restores forest shadow casters for the current distance")
+
+	sun.free()
+	viewport.free()
 	forest.call(&"apply_shadow_distance", 0.0)
-	var remaining := 0
-	for cell: MeshInstance3D in cells:
-		if cell.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-			remaining += 1
+	var remaining := _count_casting_cells(cells)
 	_check(remaining == 0, "apply_shadow_distance(0.0) disables shadows on every forest cell (got %d)" % remaining)
 	forest.call(&"apply_shadow_distance", cutoff)
+
+
+func _count_casting_cells(cells: Array) -> int:
+	var count := 0
+	for cell: MeshInstance3D in cells:
+		if cell.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			count += 1
+	return count
 
 
 func _check_exclusions(sites: PackedVector3Array, buildings: Array[Rect2], spawn: Vector3, targets: Array[Dictionary]) -> void:

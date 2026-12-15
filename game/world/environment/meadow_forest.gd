@@ -42,6 +42,11 @@ var _variants := PackedInt32Array()
 var _scales := PackedFloat32Array()
 var _yaws := PackedFloat32Array()
 var _cells: Array[MeshInstance3D] = []
+var _shadow_distance: float = DEFAULT_SHADOW_DISTANCE
+
+
+func _ready() -> void:
+	add_to_group(PlayerPreferences.SHADOW_DISTANCE_RECEIVER_GROUP)
 
 
 ## Plants the forest. [param excluded_rects] and [param excluded_discs] (x, z, radius) are world
@@ -183,13 +188,47 @@ func _build_visuals() -> void:
 		visual.visibility_range_end = CELL_VISIBILITY_RANGE_END
 		add_child(visual)
 		_cells.append(visual)
-	apply_shadow_distance(DEFAULT_SHADOW_DISTANCE)
+	apply_shadow_distance(_shadow_distance)
+
+
+## Maps a graphics preset id to its effective forest shadow cutoff (0 when
+## shadows are disabled, -1 for custom/unknown presets).
+static func shadow_distance_for_preset(preset: StringName) -> float:
+	var values := PlayerPreferences.preset_values(preset)
+	if values.is_empty():
+		return -1.0
+	if not bool(values.get(&"shadows_enabled", true)):
+		return 0.0
+	return float(values.get(&"shadow_distance", DEFAULT_SHADOW_DISTANCE))
+
+
+## Re-applies the forest shadow cutoff from [param preset]. Returns false for
+## unknown or custom presets.
+func apply_graphics_preset(preset: StringName) -> bool:
+	var distance := shadow_distance_for_preset(preset)
+	if distance < 0.0:
+		return false
+	apply_shadow_distance(distance)
+	return true
+
+
+func get_shadow_distance() -> float:
+	return _shadow_distance
+
+
+func get_shadow_caster_count() -> int:
+	var count := 0
+	for visual: MeshInstance3D in _cells:
+		if is_instance_valid(visual) and visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			count += 1
+	return count
 
 
 ## Disables directional shadow casting on forest cells whose entire XZ footprint
 ## lies beyond [param max_distance] metres from the street core.
 func apply_shadow_distance(max_distance: float) -> void:
 	var cutoff := maxf(max_distance, 0.0)
+	_shadow_distance = cutoff
 	for visual: MeshInstance3D in _cells:
 		if not is_instance_valid(visual) or visual.mesh == null:
 			continue

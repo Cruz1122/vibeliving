@@ -198,6 +198,7 @@ var _ending_complete := false
 var _last_clock_minute := -1
 var _preferences := PlayerPreferences.new()
 var _cached_shadow_lights: Array[DirectionalLight3D] = []
+var _cached_shadow_receivers: Array[Node] = []
 ## Player key and gamepad bindings (Opciones > Controles), saved apart (7/12).
 var _input_bindings := InputBindings.new()
 ## The last input came from a gamepad (prompts show pad buttons).
@@ -1628,7 +1629,13 @@ func _apply_graphics_option(key: StringName) -> void:
 		var window_size_applied := apply_window_size(Vector2i(_preferences.read(key)))
 		_set_window_size_hint_visible(not window_size_applied and _window_size_mode_blocks_resize())
 	else:
-		PlayerPreferences.apply_graphics_setting(get_viewport(), _active_shadow_lights(), key, _preferences.read(key))
+		PlayerPreferences.apply_graphics_setting(
+			get_viewport(), _active_shadow_lights(), key, _preferences.read(key), _active_shadow_receivers())
+	if key in [&"shadow_distance", &"shadow_quality", &"shadows_enabled"]:
+		PlayerPreferences.apply_shadow_distance(
+			_active_shadow_receivers(),
+			float(_preferences.read(&"shadow_distance")),
+			bool(_preferences.read(&"shadows_enabled")))
 	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
 		_viewmodel.set_flashlight_shadows(
 			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
@@ -1759,6 +1766,7 @@ func _apply_graphics_preferences() -> void:
 	if viewport == null:
 		return
 	_refresh_shadow_lights()
+	_refresh_shadow_receivers()
 	PlayerPreferences.apply_graphics(
 		viewport,
 		_cached_shadow_lights,
@@ -1766,7 +1774,8 @@ func _apply_graphics_preferences() -> void:
 		float(_preferences.read(&"shadow_distance")),
 		int(_preferences.read(&"shadow_quality")),
 		float(_preferences.read(&"render_scale")),
-		bool(_preferences.read(&"shadows_enabled")))
+		bool(_preferences.read(&"shadows_enabled")),
+		_cached_shadow_receivers)
 	# The flashlight spot shadow is an extra depth pass; only high shadow quality
 	# may enable it, and the player's global shadow toggle still applies.
 	if is_instance_valid(_viewmodel):
@@ -1798,6 +1807,11 @@ func _refresh_shadow_lights(tree: SceneTree = null) -> void:
 	_cached_shadow_lights = _shadow_lights(tree)
 
 
+## Refreshes the world shadow-receiver cache (such as MeadowForest) after a mount.
+func _refresh_shadow_receivers(tree: SceneTree = null) -> void:
+	_cached_shadow_receivers = _shadow_receivers(tree)
+
+
 ## Drops freed or detached instances without walking the world on a slider tick.
 func _active_shadow_lights() -> Array[DirectionalLight3D]:
 	var active: Array[DirectionalLight3D] = []
@@ -1808,6 +1822,18 @@ func _active_shadow_lights() -> Array[DirectionalLight3D]:
 		if light.is_inside_tree():
 			active.append(light)
 	_cached_shadow_lights = active
+	return active
+
+
+func _active_shadow_receivers() -> Array[Node]:
+	var active: Array[Node] = []
+	for candidate: Variant in _cached_shadow_receivers:
+		if not is_instance_valid(candidate) or not candidate is Node:
+			continue
+		var receiver := candidate as Node
+		if receiver.is_inside_tree() and not receiver.is_queued_for_deletion():
+			active.append(receiver)
+	_cached_shadow_receivers = active
 	return active
 
 
@@ -1830,6 +1856,21 @@ func _shadow_lights(tree: SceneTree = null) -> Array[DirectionalLight3D]:
 			if fallback_light != null and not lights.has(fallback_light):
 				lights.append(fallback_light)
 	return lights
+
+
+## World nodes that adjust shadow casters when the active preset or shadow
+## distance changes (for example MeadowForest).
+func _shadow_receivers(tree: SceneTree = null) -> Array[Node]:
+	var receivers: Array[Node] = []
+	var active_tree := tree if tree != null else get_tree()
+	if active_tree == null:
+		return receivers
+	for candidate: Node in active_tree.get_nodes_in_group(PlayerPreferences.SHADOW_DISTANCE_RECEIVER_GROUP):
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if candidate.has_method(&"apply_shadow_distance") and not receivers.has(candidate):
+			receivers.append(candidate)
+	return receivers
 
 
 ## True when the driver has a real window: the headless driver must never receive
