@@ -34,6 +34,7 @@ const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
 ## camera (~4.9 m in front, slightly right) stays inside, near the back-left corner.
 const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 0.115, -0.05))
 const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
+const OBJECTIVE_MARKER := preload("res://game/presentation/missions/scripts/objective_marker.gd")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
@@ -210,6 +211,9 @@ var _milestones := RunMilestones.new()
 var _current_project: StringName
 var _mission_manager: MissionManager
 var _mission_tracker: CanvasLayer
+## World marker toward the current objective (TUT-001, UX-D6).
+var _objective_marker: Control
+var _objective_driver := ObjectiveMarkerDriver.new()
 var _last_meeting_context: StringName = &""
 var _last_meeting_result: StringName = &""
 var _watching_employee := false
@@ -498,6 +502,7 @@ func _ready() -> void:
 		if options != null:
 			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
+			options.objective_markers_change_requested.connect(_on_objective_markers_changed)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
 	_refresh_input_bindings()
@@ -575,6 +580,13 @@ func _ready() -> void:
 	_mission_manager.mission_finished.connect(_on_shop_tutorial_mission_finished)
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
+	_objective_marker = OBJECTIVE_MARKER.new() as Control
+	_objective_marker.name = "ObjectiveMarker"
+	app.presentation_mount.add_child(_objective_marker)
+	_mission_manager.mission_started.connect(func(_mission: MissionData) -> void: _refresh_objective_anchor())
+	_mission_manager.task_changed.connect(func(_mission_id: StringName, _task_id: StringName, _current: float,
+			_target: float, _completed: bool) -> void: _refresh_objective_anchor())
+	_mission_manager.chain_finished.connect(_refresh_objective_anchor)
 	_preferences.resolve_quality_preset({
 		"type": RenderingServer.get_video_adapter_type(),
 		"name": RenderingServer.get_video_adapter_name(),
@@ -700,6 +712,7 @@ func _process(delta: float) -> void:
 	_update_daily_gathering(delta)
 	_maybe_show_mission_briefing()
 	_sync_mission_tracker_visibility()
+	_update_objective_marker(delta)
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
@@ -982,10 +995,13 @@ func _begin_play() -> void:
 		"wellbeing": _wellbeing,
 		"waste_screen": _waste_screen,
 	})
+	_objective_driver.setup(_objective_marker, _world)
 	if _new_game:
 		_mission_manager.start_new_run()
 	else:
 		_mission_manager.restore_or_bootstrap()
+	_refresh_objective_anchor()
+	if not _new_game:
 		_restore_tutorial_speedmin_budget()
 		_label_shop_displays()
 		appointments.retry_interrupted(session.clock.get_day())
@@ -1618,6 +1634,9 @@ func _apply_preferences() -> void:
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
 		menu.set_bar_values(bar_values)
+		var embedded := _embedded_options(menu)
+		if embedded != null:
+			embedded.set_objective_markers(_preferences.read(&"objective_markers"))
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1644,8 +1663,38 @@ func _apply_preferences() -> void:
 	if is_instance_valid(_mission_tracker):
 		_mission_tracker.set_reduce_motion(reduced)
 		_mission_tracker.set_ui_scale(scale)
+	if is_instance_valid(_objective_marker):
+		_objective_marker.set_reduce_motion(reduced)
+		_objective_marker.set_ui_scale(scale)
+	_objective_driver.set_enabled(_preferences.read(&"objective_markers"))
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_objective_markers_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"objective_markers")
+	_objective_driver.set_enabled(enabled)
+
+
+## Points the objective marker at the next task's anchor. Cheap to call on every
+## progress signal: the driver rescans the world only when the next task changes.
+func _refresh_objective_anchor() -> void:
+	if not is_instance_valid(_mission_manager):
+		return
+	var from := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
+	_objective_driver.select_next(_mission_manager.get_current_mission(), _mission_manager.get_task_current, from)
+
+
+## The marker shows only in the world view, toward a resolved anchor the player
+## is not already looking at (TUT-001).
+func _update_objective_marker(delta: float) -> void:
+	var focused: Node = _player.get_focused_interactable() if is_instance_valid(_player) else null
+	_objective_driver.update(_view == View.WORLD, _player_camera, focused, delta)
+
+
+## The objective marker driver, for tests and tools.
+func get_objective_driver() -> ObjectiveMarkerDriver:
+	return _objective_driver
 
 
 func _on_bar_values_changed(enabled: bool) -> void:
