@@ -367,8 +367,12 @@ func _process(delta: float) -> void:
 		return
 	_dirty = false
 	_since_evaluate = 0.0
-	if _state.evaluate(_read_fact, _now(), not _preview):
+	var now := _now()
+	if _state.evaluate(_read_fact, now, not _preview):
 		_persist()
+	var completion_delay := _state.completion_delay(now)
+	if completion_delay > 0.0 and completion_delay < EVALUATE_INTERVAL:
+		_since_evaluate = EVALUATE_INTERVAL - completion_delay
 
 
 func _mark_dirty() -> void:
