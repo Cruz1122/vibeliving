@@ -69,6 +69,10 @@ func _run() -> void:
 	_check(is_equal_approx(player.get_field_of_view(), 70.0),
 		"a pause reset applies the configured FOV at once (%.2f)" % player.get_field_of_view())
 
+	# The slider is horizontal degrees: the camera keeps the width, so "90" is 90 across.
+	_check(player.get_node("Head/Camera3D").keep_aspect == Camera3D.KEEP_WIDTH,
+		"the player camera keeps the horizontal FOV")
+
 	# The multiplier is a constant contract, not a magic configurable default.
 	_check(is_equal_approx(FpsController.RUN_FOV_MULTIPLIER, 1.10),
 		"the run multiplier is 1.10")

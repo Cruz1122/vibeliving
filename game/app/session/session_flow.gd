@@ -326,6 +326,8 @@ var _vaper_tier := 0
 const VAPER_NAMES := {1: "Vaper clásico", 2: "Vaper gato", 3: "Vaper cromado"}
 ## use_item (F or R2) is held; a trigger repeats motion events while pressed.
 var _use_held := false
+## The use_item key or trigger is physically down (edge detection for the toggle mode).
+var _use_key_down := false
 ## Models the quick access slots spin (R3 world models), by viewmodel item id.
 const SLOT_MODELS := {
 	&"phone_tier1": preload("res://game/world/environment/playtest_assets/phone_tier1.glb"),
@@ -502,6 +504,8 @@ func _ready() -> void:
 			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
 			options.objective_markers_change_requested.connect(_on_objective_markers_changed)
+			options.pad_sensitivity_change_requested.connect(_save_slider_preference.bind(&"pad_sensitivity"))
+			options.hold_toggle_change_requested.connect(_on_hold_toggle_changed)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
 	_refresh_input_bindings()
@@ -777,19 +781,23 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"assign") and not event.is_echo():
-		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
-			_office_hold_unit = _focused_office_desk()
-			_office_hold_time = 0.0
-			if _office_hold_unit != 0:
-				get_viewport().set_input_as_handled()
-				return
-		elif event.is_action_released(&"assign") and _office_hold_unit != 0:
+		var toggled := bool(_preferences.read(&"hold_toggle"))
+		# Toggle mode: the second press ends the hold as releasing the key would.
+		var ends_hold := (event.is_action_pressed(&"assign") and toggled and _office_hold_unit != 0) \
+			or (event.is_action_released(&"assign") and not toggled and _office_hold_unit != 0)
+		if ends_hold:
 			# A tap shorter than the assign hold is the use_item press it shares F with (A04-014).
 			_cancel_office_hold()
 			_use_selected_item(true)
 			_use_selected_item(false)
 			get_viewport().set_input_as_handled()
 			return
+		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
+			_office_hold_unit = _focused_office_desk()
+			_office_hold_time = 0.0
+			if _office_hold_unit != 0:
+				get_viewport().set_input_as_handled()
+				return
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
 			and event.is_action_pressed(&"interact") and not event.is_echo():
@@ -836,10 +844,16 @@ func _input(event: InputEvent) -> void:
 			return
 	if _view == View.WORLD and event.is_action(&"use_item") and not event.is_echo() and is_instance_valid(_viewmodel):
 		# F or R2: a trigger sends many motion events, so act only when held changes.
-		var held := event.get_action_strength(&"use_item") > 0.5
-		if held != _use_held:
-			_use_held = held
-			_use_selected_item(held)
+		var down := event.get_action_strength(&"use_item") > 0.5
+		if bool(_preferences.read(&"hold_toggle")):
+			# "Alternar en vez de mantener": each press edge starts or ends the use.
+			if down and not _use_key_down:
+				_use_held = not _use_held
+				_use_selected_item(_use_held)
+			_use_key_down = down
+		elif down != _use_held:
+			_use_held = down
+			_use_selected_item(down)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"open_phone") and not event.is_echo():
@@ -1497,8 +1511,16 @@ func _save_slider_preference(value: Variant, key: StringName) -> void:
 			_pause.set_mouse_sensitivity(sensitivity)
 			if is_instance_valid(_player):
 				_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
+		&"pad_sensitivity":
+			var pad := float(_preferences.read(key))
+			for menu: Control in [_title, _pause]:
+				var embedded := _embedded_options(menu)
+				if embedded != null:
+					embedded.set_pad_sensitivity(pad)
+			if is_instance_valid(_player):
+				_player.set_pad_sensitivity(pad)
 		&"fov":
-			var fov := clampf(float(_preferences.read(key)), 60.0, 100.0)
+			var fov := float(_preferences.read(key))
 			_title.set_fov(fov)
 			_pause.set_fov(fov)
 			if is_instance_valid(_player):
@@ -1610,7 +1632,7 @@ func _apply_preferences() -> void:
 		_title.set_volume(channel, volume)
 		_pause.set_volume(channel, volume)
 	var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
-	var fov := clampf(_preferences.read(&"fov"), 60.0, 100.0)
+	var fov := float(_preferences.read(&"fov"))
 	var scale := clampf(_preferences.read(&"ui_scale"), 0.6, 1.25)
 	var subtitles: bool = _preferences.read(&"subtitles")
 	var reduced: bool = _preferences.read(&"reduce_motion")
@@ -1636,6 +1658,8 @@ func _apply_preferences() -> void:
 		var embedded := _embedded_options(menu)
 		if embedded != null:
 			embedded.set_objective_markers(_preferences.read(&"objective_markers"))
+			embedded.set_pad_sensitivity(_preferences.read(&"pad_sensitivity"))
+			embedded.set_hold_toggle(_preferences.read(&"hold_toggle"))
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1668,6 +1692,16 @@ func _apply_preferences() -> void:
 	_objective_driver.set_enabled(_preferences.read(&"objective_markers"))
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_hold_toggle_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"hold_toggle")
+	if is_instance_valid(_player):
+		_player.set_hold_toggle(enabled)
+	# A hold that was already running ends with the mode it started in.
+	_cancel_office_hold()
+	_use_held = false
+	_use_key_down = false
 
 
 func _on_objective_markers_changed(enabled: bool) -> void:
@@ -1715,8 +1749,10 @@ func _apply_camera_preferences() -> void:
 	if is_instance_valid(_player):
 		var sensitivity := clampf(_preferences.read(&"sensitivity"), 0.25, 2.0)
 		_player.mouse_sensitivity = FpsController.DEFAULT_MOUSE_SENSITIVITY * sensitivity
-		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+		_player.set_field_of_view(float(_preferences.read(&"fov")))
 		_player.set_invert_look_y(_preferences.read(&"invert_y"))
+		_player.set_pad_sensitivity(float(_preferences.read(&"pad_sensitivity")))
+		_player.set_hold_toggle(bool(_preferences.read(&"hold_toggle")))
 
 
 ## Applies MSAA, render scale and the sun/moon shadow profile. The world profile is
@@ -1909,7 +1945,7 @@ func _set_view(view: View) -> void:
 		# A pause during a sprint must show the base FOV and let the options
 		# slider preview the configured value instead of the 1.10x boost.
 		_player.set_run_fov_active(false)
-		_player.set_field_of_view(clampf(_preferences.read(&"fov"), 60.0, 100.0))
+		_player.set_field_of_view(float(_preferences.read(&"fov")))
 	if is_instance_valid(_sun_glare):
 		_sun_glare.visible = view == View.WORLD
 		if view != View.WORLD:
@@ -4165,7 +4201,12 @@ func _frame_waste_display() -> void:
 	var height := maxf(bounds.size.y * _tv_surface.global_basis.y.length(),
 		bounds.size.x * _tv_surface.global_basis.x.length() / aspect)
 	# 0.75 leaves the TV bezel visible around the embedded interface.
-	var distance := height * 0.5 / (0.75 * tan(deg_to_rad(_player_camera.fov) * 0.5))
+	# The player camera keeps its width, so its fov is horizontal: the screen has to
+	# fit the vertical half-angle, which is that tangent divided by the aspect.
+	var half_tan := tan(deg_to_rad(_player_camera.fov) * 0.5)
+	if _player_camera.keep_aspect == Camera3D.KEEP_WIDTH:
+		half_tan /= aspect
+	var distance := height * 0.5 / (0.75 * half_tan)
 	var target := _tv_surface.to_global(bounds.get_center())
 	_player_camera.global_position = target + _tv_surface.global_basis.z.normalized() * distance
 	_player_camera.look_at(target, _tv_surface.global_basis.y.normalized())

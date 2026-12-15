@@ -24,6 +24,12 @@ signal jumped
 const DEFAULT_MOVE_SPEED: float = 4.5
 const DEFAULT_MOUSE_SENSITIVITY: float = 0.001
 const DEFAULT_KEYBOARD_LOOK_SPEED: float = 2.0
+## Pad look scale ("Sensibilidad del mando"). The stick curve is strength^2, so a full
+## tilt keeps its speed and a partial tilt gives fine aim.
+const DEFAULT_PAD_SENSITIVITY: float = 1.0
+const MIN_PAD_SENSITIVITY: float = 0.25
+const MAX_PAD_SENSITIVITY: float = 3.0
+const PAD_LOOK_CURVE_EXPONENT: float = 2.0
 const DEFAULT_MAX_PITCH_DEGREES: float = 85.0
 const MIN_PITCH_LIMIT_DEGREES: float = 0.0
 const MAX_PITCH_LIMIT_DEGREES: float = 89.0
@@ -35,7 +41,8 @@ const INTERACTION_MAX_DISTANCE_META: StringName = &"interaction_max_distance"
 ## Maximum number of temporary-exception re-casts per focus update.
 const MAX_INTERACTION_RECASTS: int = 3
 const DEFAULT_INPUT_ENABLED: bool = true
-const DEFAULT_FOV: float = 75.0
+## Horizontal degrees: the player camera keeps the width (see the options slider).
+const DEFAULT_FOV: float = 90.0
 const MIN_FOV: float = 1.0
 const MAX_FOV: float = 179.0
 ## Sprint widens the configured FOV by this factor while the run key is held.
@@ -113,6 +120,10 @@ var _stand_pose := Transform3D.IDENTITY
 var _exit_anchor := Transform3D.IDENTITY
 var _lie_tween: Tween
 var _look_turn: Tween
+var _pad_sensitivity: float = DEFAULT_PAD_SENSITIVITY
+## "Alternar en vez de mantener": run and the interact hold start on one press and end on the next.
+var _hold_toggle := false
+var _run_latched := false
 var _holding := false
 var _hold_target: WorldInteractable = null
 var _hold_elapsed := 0.0
@@ -241,8 +252,29 @@ func is_running() -> bool:
 
 
 func _wants_to_run() -> bool:
-	return input_enabled and Input.is_action_pressed(&"run") \
-		and Input.get_axis(ACTION_MOVE_FORWARD, ACTION_MOVE_BACKWARD) <= 0.0
+	if not input_enabled:
+		return false
+	var asked := _run_latched if _hold_toggle else Input.is_action_pressed(&"run")
+	return asked and Input.get_axis(ACTION_MOVE_FORWARD, ACTION_MOVE_BACKWARD) <= 0.0
+
+
+## Scales the right-stick look speed (multiplier, clamped to the options range).
+func set_pad_sensitivity(value: float) -> void:
+	_pad_sensitivity = clampf(value, MIN_PAD_SENSITIVITY, MAX_PAD_SENSITIVITY)
+
+
+func get_pad_sensitivity() -> float:
+	return _pad_sensitivity
+
+
+## Switches run and the interact hold between "keep pressed" and "press to start, press to end".
+func set_hold_toggle(enabled: bool) -> void:
+	_hold_toggle = enabled
+	_run_latched = false
+
+
+func is_hold_toggle() -> bool:
+	return _hold_toggle
 
 
 func reset_pose(spawn: Transform3D) -> void:
@@ -502,6 +534,7 @@ func _update_fov(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_fov(delta)
+	_apply_pad_look(delta)
 	if not is_lying():
 		var target_height := _seated_eye if _seated else _head_height
 		_head.position.y = lerpf(_head.position.y, target_height, 1.0 - exp(-STEP_CAMERA_RESPONSE * delta))
@@ -552,28 +585,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
 		return
+	if _hold_toggle and event.is_action_pressed(&"run"):
+		_run_latched = not _run_latched
+		return
 	if event.is_action_pressed(ACTION_INTERACT):
 		var seconds := _focused_hold_seconds()
-		if seconds > 0.0:
+		if _hold_toggle and _holding:
+			# Second press of the toggle: same as letting go of the key.
+			_release_hold()
+		elif seconds > 0.0:
 			_begin_hold(seconds)
 		else:
 			try_interact()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_released(ACTION_INTERACT) and _holding:
+	if event.is_action_released(ACTION_INTERACT) and _holding and not _hold_toggle:
 		_release_hold()
 		get_viewport().set_input_as_handled()
 
 
 func _physics_process(delta: float) -> void:
-	if input_enabled and not _sleeping:
-		var look_input := Input.get_vector(
-			ACTION_LOOK_LEFT,
-			ACTION_LOOK_RIGHT,
-			ACTION_LOOK_UP,
-			ACTION_LOOK_DOWN
-		)
-		_rotate_view(look_input * key_look_speed * delta)
 	if _seated:
 		velocity = Vector3.ZERO
 		_update_focus()
@@ -594,6 +625,9 @@ func _physics_process(delta: float) -> void:
 			jumped.emit()
 	var direction := transform.basis * Vector3(move_input.x, ZERO_AXIS_SPEED, move_input.y)
 	var speed := run_speed if _wants_to_run() else move_speed
+	if _run_latched and move_input.is_zero_approx():
+		# A toggled run ends when the player stops, as letting go of the key would.
+		_run_latched = false
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	var start := global_position
@@ -676,6 +710,24 @@ func _rotate_view(amount: Vector2) -> void:
 	var pitch := amount.y if invert_look_y else -amount.y
 	_head.rotation.x = clampf(_head.rotation.x + pitch, -limit, limit)
 	looked.emit(amount)
+
+
+## Stick (and look-key) turn, run every rendered frame so it stays smooth above the physics
+## rate. Speed is key_look_speed * pad sensitivity * strength^2 * frame delta.
+func _apply_pad_look(delta: float) -> void:
+	if not input_enabled or _sleeping:
+		return
+	var look_input := Input.get_vector(
+		ACTION_LOOK_LEFT,
+		ACTION_LOOK_RIGHT,
+		ACTION_LOOK_UP,
+		ACTION_LOOK_DOWN
+	)
+	var strength := look_input.length()
+	if strength <= 0.0:
+		return
+	var shaped := look_input * pow(strength, PAD_LOOK_CURVE_EXPONENT - 1.0)
+	_rotate_view(shaped * key_look_speed * _pad_sensitivity * delta)
 
 
 ## Interactable currently under the reticle, or null. Read-only for prompts and
@@ -836,6 +888,7 @@ func _apply_input_enabled() -> void:
 	if input_enabled:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
+		_run_latched = false
 		_clear_focus()
 		velocity.x = ZERO_AXIS_SPEED
 		velocity.z = ZERO_AXIS_SPEED

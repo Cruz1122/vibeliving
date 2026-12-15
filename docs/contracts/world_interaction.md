@@ -57,9 +57,9 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | Action / Event | Type | Owner | Required / Optional | Description |
 |---|---|---|---|---|
 | `move_forward`, `move_backward`, `move_left`, `move_right` | `InputEventAction` | R1 (`project.godot`) | **Required** | Horizontal movement plane input relative to controller yaw. |
-| `run` | `InputEventAction` | R1 (`project.godot`) | Optional | Sprints at `run_speed` while grounded and not moving backward. |
+| `run` | `InputEventAction` | R1 (`project.godot`) | Optional | Sprints at `run_speed` while grounded and not moving backward. With `set_hold_toggle(true)` one press starts the sprint and the next (or stopping) ends it. |
 | `jump` | `InputEventAction` | R1 (`project.godot`) | Optional | Starts a jump from the ground at `jump_speed` and emits `jumped`. |
-| `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. |
+| `InputEventMouseMotion` / `look_left`, `look_right`, `look_up`, `look_down` | Mouse motion / `InputEventAction` | R1 (`project.godot`) | **Required** | Yaw rotation on the `CharacterBody3D` and clamped pitch rotation on the camera pivot. The stick/keys turn in `_process` (frame delta) at `key_look_speed * pad sensitivity * strength^2` rad/s, so a full tilt keeps `key_look_speed`. |
 | `interact` | `InputEventAction` | R1 (`project.godot`) | **Required** | Triggers `request_interaction(self)` on the currently focused `WorldInteractable`, or starts a hold interaction when the target defines `hold_seconds > 0`. |
 | `use_item` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Uses or activates the currently equipped quick-slot item in `game/app/session/`. |
 | `open_phone`, `pause` | `InputEventAction` | R1 (`project.godot`) | Optional (forwarded/handled at composition level) | Shortcut intents routed by R1 to toggle R4 overlays and controller input state. |
@@ -84,7 +84,8 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | `sit_at(seat_pose: Transform3D, eye_height := 1.15, swivel: Node3D = null, furniture: Node3D = null) -> void` / `stand_up() -> void` | Methods | R1 (`game/app/`) | Optional | — | Places the controller in a seated pose (with optional swivel chair pivot and furniture reference) or stands up. Also exposes `is_seated()`, `is_sitting_on(furniture)`, and `get_seated_furniture()`. |
 | `lie_on_bed(pose: Transform3D, eye_height := 0.16) -> void` / `wake_up() -> void` / `set_sleeping(active: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Enters/exits bed sleep pose with look/movement disabled. Also exposes `is_lying()` and `is_sleeping()`. |
 | `look_at_world(world_point: Vector3) -> void` / `turn_to_world(world_point: Vector3, seconds := 0.55) -> void` | Methods | R1 (`game/app/`) | Optional | — | Aims yaw/pitch directly or eased via tween toward a world point. |
-| `set_field_of_view(degrees: float) -> void` / `set_run_fov_active(active: bool) -> void` / `set_invert_look_y(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Applies options FOV, sprint FOV multiplier state, and Y-axis look inversion. Read-only getters: `get_configured_field_of_view()`, `get_field_of_view()`, `is_run_fov_active()`, `get_head_pitch()`, `is_running()`. |
+| `set_field_of_view(degrees: float) -> void` / `set_run_fov_active(active: bool) -> void` / `set_invert_look_y(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | — | Applies options FOV (horizontal degrees: the player camera uses `KEEP_WIDTH`, default 90, slider 70-110), sprint FOV multiplier state, and Y-axis look inversion. Read-only getters: `get_configured_field_of_view()`, `get_field_of_view()`, `is_run_fov_active()`, `get_head_pitch()`, `is_running()`. |
+| `set_pad_sensitivity(value: float) -> void` / `set_hold_toggle(enabled: bool) -> void` | Methods | R1 (`game/app/`) | Optional | `1.0` / `false` | Pad look multiplier (clamped to `0.25`-`3.0`) and the «Alternar en vez de mantener» mode: run and the interact hold start on one press and end on the next. Getters: `get_pad_sensitivity()`, `is_hold_toggle()`. |
 | `try_interact() -> bool` / `has_interaction_focus() -> bool` / `get_focused_interactable() -> WorldInteractable` / `get_focused_prompt_price() -> int` / `reset_pose(spawn: Transform3D) -> void` | Methods | R1 (`game/app/`) | Optional | — | Focus queries, programmatic interaction trigger, and full pose reset. |
 
 ## Outputs, events, and signals
@@ -182,6 +183,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | 2026-12-13 | Align contract with shipped API (`approved` status, `0.001` mouse sensitivity, run/jump/use_item, sit/bed/look/FOV APIs, bounded ray re-cast, per-target `interaction_max_distance`, and `clear_interaction_exceptions`). | `fix/t-119-interaction-ray-reach` | R1 (`@Cruz1122`) |
 | 2026-12-13 | A missing `prompt_text` no longer falls back to the id (warns once per id and hides the prompt); adds `PLAYER_GROUP` and the blocked-door prompt rule. | P-32 T-325 | Pending R3, R4 |
 | 2026-12-14 | Rooms, the kill plane and the hinged-door sweep test `PLAYER_GROUP`; staff-opened doors close again; adds the sweep refusal prompt. | P-16 T-128 | Pending R3 |
+| 2026-12-14 | Pad look sensitivity and curve in `_process`, hold/toggle mode, and the horizontal FOV (`KEEP_WIDTH`, default 90, 1.0 vertical values converted once). | P-38 T-320 | Pending R1 |
 
 ## Hold interactions
 
@@ -195,3 +197,9 @@ Owned furniture, including the starting house furniture, exposes an optional `ho
 | `hold_cancelled` | `interactable_id: StringName` | The target lost focus, was disabled, or was removed before completion. |
 
 `is_holding()` and `get_hold_progress()` report the current state. The session composition in `game/app/` tags mounted inventory units with `furniture_unit` and `hold_seconds`.
+
+Options keys (`settings.cfg`, read by `game/app/session`): `pad_sensitivity` (default `1.0`),
+`hold_toggle` (default `false`) and `fov` (horizontal degrees, default `90`, range 70-110). A
+1.0 file without the first two reads the defaults; its vertical `fov` is converted once at 16:9
+(marker key `fov_horizontal`). Menu intents: `pad_sensitivity_change_requested`,
+`hold_toggle_change_requested` on the embedded OptionsMenu (Controles and Accesibilidad).

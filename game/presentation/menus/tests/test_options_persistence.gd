@@ -13,6 +13,7 @@ const VALUES := {
 	&"sensitivity": 1.6, &"fov": 88.0, &"ui_scale": 1.15,
 	&"subtitles": false, &"reduce_motion": true, &"bar_values": true,
 	&"invert_y": true, &"fullscreen": true, &"vsync": false,
+	&"pad_sensitivity": 1.8, &"hold_toggle": true,
 	&"quality_preset": &"epic", &"msaa": 3, &"shadow_distance": 95.0,
 	&"shadow_quality": 2, &"render_scale": 0.88,
 }
@@ -32,6 +33,7 @@ func _initialize() -> void:
 	_test_old_settings_file()
 	await _test_options_reach_preferences()
 	await _test_objective_markers_option()
+	await _test_pad_and_hold_options()
 	_remove(_roundtrip_path)
 	_remove(_wiring_path)
 	if _failures == 0:
@@ -90,6 +92,29 @@ func _test_objective_markers_option() -> void:
 	await process_frame
 	_check(PlayerPreferences.new(_wiring_path).read(&"objective_markers") == false,
 		"turning the toggle off stores objective_markers false")
+	_remove(_wiring_path)
+
+
+## T-320: the pad slider and the hold/toggle switch emit intents that reach storage.
+func _test_pad_and_hold_options() -> void:
+	var prefs := PlayerPreferences.new(_wiring_path)
+	var options: Control = (load(OPTIONS_PATH) as PackedScene).instantiate()
+	root.add_child(options)
+	await process_frame
+	options.pad_sensitivity_change_requested.connect(func(v: float) -> void: prefs.write(&"pad_sensitivity", v))
+	options.hold_toggle_change_requested.connect(func(v: bool) -> void: prefs.write(&"hold_toggle", v))
+	var slider: HSlider = options.get_node("%ControlsGrid").get_node("PadSensitivitySlider")
+	_check(is_equal_approx(slider.value, 1.0), "the pad slider starts at 1x")
+	slider.value = 2.0
+	var toggle: Button = options.get_node("%HoldToggle")
+	_check(toggle.text == "Alternar en vez de mantener: No", "the hold toggle starts off and reads in Spanish")
+	toggle.button_pressed = true
+	_check(toggle.text.ends_with("Sí") and options.is_hold_toggle(), "the toggle reads on")
+	options.free()
+	await process_frame
+	var reloaded := PlayerPreferences.new(_wiring_path)
+	_check(is_equal_approx(float(reloaded.read(&"pad_sensitivity")), 2.0), "the pad sensitivity is stored")
+	_check(reloaded.read(&"hold_toggle") == true, "the hold toggle is stored")
 	_remove(_wiring_path)
 
 
