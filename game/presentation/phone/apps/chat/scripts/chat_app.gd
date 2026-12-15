@@ -152,6 +152,11 @@ var _team_view: Control = null   # only in the app that hosts the team view
 var _has_team: bool = false
 var _team_open: bool = false
 var _team_state: Dictionary = {}
+## Team view rebuilds wait for the end of the frame, and for the app to be shown (A16-002).
+var _team_queued := false
+var _team_stale := false
+## Times the team view was rebuilt; the tests count the coalescing with it.
+var _team_view_updates := 0
 var _team_summary: Label = null
 var _meetings_view: Control = null   # only in the app that hosts the daily meetings
 var _has_meetings: bool = false
@@ -328,11 +333,37 @@ func set_team(state: Dictionary) -> void:
 	if first:
 		_build_team_view()
 		_rebuild()   # adds the way in to the list
-	_team_view.set_team(state)
+		_apply_team()
+		return
+	_queue_team()
+
+
+func _queue_team() -> void:
+	if not is_visible_in_tree():
+		_team_stale = true
+		return
+	if _team_queued:
+		return
+	_team_queued = true
+	_apply_team.call_deferred()
+
+
+func _apply_team() -> void:
+	_team_queued = false
+	_team_stale = false
+	if _team_view == null:
+		return
+	_team_view_updates += 1
+	_team_view.set_team(_team_state)
 	if _team_summary != null:
-		_team_summary.text = TeamView.summary_text(state)
+		_team_summary.text = TeamView.summary_text(_team_state)
 	if _team_open:
-		_subtitle.text = TeamView.summary_text(state)
+		_subtitle.text = TeamView.summary_text(_team_state)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and _team_stale and is_visible_in_tree():
+		_queue_team()
 
 
 ## Opens the team view (does nothing if this app does not host it).

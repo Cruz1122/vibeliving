@@ -6,6 +6,7 @@ var _company: CompanyState
 var _phone: Control
 var _audio: Node
 var _can_interact: Callable = Callable()
+var _refresh_queued := false
 
 
 func _init(company: CompanyState, phone: Control, audio: Node, can_interact: Callable = Callable()) -> void:
@@ -17,7 +18,21 @@ func _init(company: CompanyState, phone: Control, audio: Node, can_interact: Cal
 	_phone.fire_requested.connect(_fire)
 	_phone.assign_requested.connect(_assign)
 	_phone.tool_change_requested.connect(_change_tool)
-	_company.team_changed.connect(refresh)
+	_company.team_changed.connect(_queue_refresh)
+
+
+## A hire, an assignment and the minute's work can each emit team_changed in one
+## frame; one refresh at the end of the frame shows them all (A02-025).
+func _queue_refresh() -> void:
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	_flush_refresh.call_deferred()
+
+
+func _flush_refresh() -> void:
+	_refresh_queued = false
+	refresh()
 
 
 func refresh() -> void:

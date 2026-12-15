@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await _test_replies()
 	await _test_banner()
 	await _test_focus_survives_rebuild()
+	await _test_team_view_coalesces()
 	await _test_playground()
 	if _failures == 0:
 		print("test_chat_apps: all checks passed")
@@ -251,6 +252,32 @@ func _test_focus_survives_rebuild() -> void:
 	phone.add_chat_message(&"f8", "Panadería", "Responde")
 	_check(root.gui_get_focus_owner() == chat.get_offer_buttons(&"fo")[0], "an offer button keeps focus when the thread rebuilds")
 	phone.free()
+
+
+## Several team changes in one frame rebuild the team view once, and a hidden
+## phone waits until it is shown (T-220: A02-025, A16-002).
+func _test_team_view_coalesces() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	phone.show_employee(&"e1", "Ana", &"development", &"junior", 100, &"desk_1", &"", &"idle", {})
+	phone.open_app(&"crews")
+	var app: Control = _app(phone)
+	await process_frame
+	var before: int = app._team_view_updates
+	for index in 3:
+		phone.show_employee(&"e%d" % (index + 2), "Dev %d" % index, &"development", &"junior", 100, &"desk_1", &"", &"idle", {})
+	_check(app._team_view_updates == before, "team changes inside a frame wait for its end")
+	await process_frame
+	_check(app._team_view_updates == before + 1, "three team changes in one frame rebuild the team view once")
+	phone.hide()
+	phone.show_employee(&"e9", "Oculto", &"development", &"junior", 100, &"desk_1", &"", &"idle", {})
+	await process_frame
+	_check(app._team_view_updates == before + 1, "a hidden phone does not rebuild the team view")
+	phone.show()
+	await process_frame
+	_check(app._team_view_updates == before + 2, "showing the phone rebuilds the team view it missed")
+	phone.queue_free()
+	await process_frame
 
 
 func _app(phone: Control) -> Control:

@@ -1026,10 +1026,13 @@ func advance_work_to(minute: float) -> void:
 		var previous: float = _minute
 		var boundary: float = floorf(_minute / MINUTES_PER_HOUR + 1.0) * MINUTES_PER_HOUR
 		var stop: float = minf(minute, boundary)
+		var before: Array = _observable_team()
 		_minute = stop
 		for id: StringName in _employees.keys():
 			_work(_employees[id], id, stop - previous)
-		if not _employees.is_empty():
+		# Every listener rebuilds its team view, so a minute that changes nothing
+		# a view can show emits nothing (A06-013).
+		if _observable_team() != before:
 			team_changed.emit()
 
 
@@ -1065,6 +1068,16 @@ func advance_day(day: int) -> void:
 		employee.set_bar_value(&"sleep", 0.0)
 		employee.start_new_day()
 	team_changed.emit()
+
+
+## What get_employees() can show for each employee: the saved record plus the
+## status and work permission that the clock decides.
+func _observable_team() -> Array:
+	var snapshot: Array = []
+	for id: StringName in _employees:
+		var employee: EmployeeState = _employees[id]
+		snapshot.append([employee.to_save(), _status(employee), _employee_can_work(employee)])
+	return snapshot
 
 
 # --- Save (core_save.md) ---
