@@ -18,6 +18,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_layout()
+	await _test_shared_material_and_instance_uniforms()
 	await _test_bar_labels()
 	await _test_alert_glyph()
 	await _test_icon_reactivity()
@@ -39,12 +40,12 @@ func _test_layout() -> void:
 		_check(icon.get_global_rect().position.x < 40.0 and bar.get_global_rect().position.x < 80.0, "%s: icon and bar sit all the way left" % bar_id)
 		_check(icon.get_global_rect().intersects(bar.get_global_rect()) and icon.get_global_rect().position.x < bar.get_global_rect().position.x, "%s: the icon sits on the left end of the bar" % bar_id)
 		# ...and the bar is cut around it, so it never shows behind the badge (8/12).
-		var notch_center: Vector2 = bar.material.get_shader_parameter(&"notch_center")
-		var notch_radius: float = bar.material.get_shader_parameter(&"notch_radius")
+		var notch_center: Vector2 = row.get_bar_shader_parameter(&"notch_center")
+		var notch_radius: float = row.get_bar_shader_parameter(&"notch_radius")
 		var badge_center: Vector2 = icon.get_global_rect().get_center() - bar.get_global_rect().position
 		_check(notch_radius > icon.size.x * 0.5 and notch_center.distance_to(badge_center) < 1.0, "%s: the bar is cut around the badge" % bar_id)
 		var sides: int = QuickShape.SIDES[icon.get_figure()]
-		_check(sides > 0 and bar.material.get_shader_parameter(&"tip_sides") == sides, "%s: the bar's tip takes the badge's %d sides" % [bar_id, sides])
+		_check(sides > 0 and row.get_bar_shader_parameter(&"tip_sides") == sides, "%s: the bar's tip takes the badge's %d sides" % [bar_id, sides])
 		_check(icon.badge, "%s: the icon has its glass badge" % bar_id)
 		# The badge is a quick access figure, never the circle (user, 7/12).
 		_check(icon.get_figure() != QuickShape.Kind.CIRCLE and icon.get_badge_outline().size() >= 3, "%s: the badge is a polygon figure, not a circle" % bar_id)
@@ -66,6 +67,48 @@ func _test_layout() -> void:
 	_check(order == ["DopamineRow", "RuminationRow", "SleepRow", "StressRow"], "order: dopamine, rumination, sleep, stress (%s)" % [order])
 	_check(_row(hud, &"dopamine").get_node("Icon").gradient != null, "the dopamine trophy takes the bar's gradient")
 	_check(_row(hud, &"stress").get_node("Icon").kind == 2 and _row(hud, &"stress").get_node("Icon").get_glyph_polygons().size() == 1, "stress shows a one-piece gauge dial")
+	hud.free()
+
+
+## T-203 (P01-009): all HUD bar rows share one ShaderMaterial resource (carrying the
+## shared dopamine gradient sampler) and drive per-row state via instance uniforms;
+## idle bar icons do not rebuild polylines every frame.
+func _test_shared_material_and_instance_uniforms() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.transition_duration = 0.0
+	var shared_material: ShaderMaterial = _row(hud, &"dopamine").get_node("Bar").material as ShaderMaterial
+	_check(shared_material != null, "bars have a ShaderMaterial")
+	_check(shared_material.get_shader_parameter(&"fill_gradient") is GradientTexture1D,
+		"shared bar material carries the dopamine fill_gradient texture")
+	var test_values: Dictionary = {&"dopamine": 0.25, &"rumination": 0.5, &"sleep": 0.75, &"stress": 0.4}
+	for bar_id: StringName in ROWS:
+		hud.set_bar_value(bar_id, test_values[bar_id])
+	await process_frame
+	for bar_id: StringName in ROWS:
+		var bar: ColorRect = _row(hud, bar_id).get_node("Bar") as ColorRect
+		_check(bar.material == shared_material, "%s shares the single ShaderMaterial resource" % bar_id)
+		var state: Variant = bar.get_instance_shader_parameter(&"bar_state")
+		_check(state is Vector4, "%s sets per-instance bar_state uniform" % bar_id)
+		if state is Vector4:
+			var v: Vector4 = state as Vector4
+			_check(is_equal_approx(v.x, test_values[bar_id]), "%s instance value matches %.2f (got %.2f)" % [bar_id, test_values[bar_id], v.x])
+			_check((v.z > 0.5) == (bar_id == &"dopamine"), "%s instance use_gradient flag matches" % bar_id)
+			_check((v.w > 0.5) == (bar_id == &"rumination"), "%s instance liquid flag matches" % bar_id)
+		var geom: Variant = bar.get_instance_shader_parameter(&"bar_geom")
+		_check(geom is Vector4 and roundi((geom as Vector4).z) == QuickShape.SIDES[_row(hud, bar_id).get_node("Icon").get_figure()],
+			"%s instance bar_geom carries tip_sides" % bar_id)
+	var sleep_color: Variant = (_row(hud, &"sleep").get_node("Bar") as ColorRect).get_instance_shader_parameter(&"fill_color")
+	var stress_color: Variant = (_row(hud, &"stress").get_node("Bar") as ColorRect).get_instance_shader_parameter(&"fill_color")
+	_check(sleep_color is Color and stress_color is Color and not (sleep_color as Color).is_equal_approx(stress_color as Color),
+		"rows carry distinct per-instance fill_color values")
+	# Idle icons (no debuff, no cap, no pulse/beat change) should not redraw every frame.
+	var sleep_icon: Control = _row(hud, &"sleep").get_node("Icon")
+	await process_frame
+	var redraws_before: int = sleep_icon.get_redraw_count()
+	for i in 10:
+		await process_frame
+	_check(sleep_icon.get_redraw_count() == redraws_before,
+		"idle bar icon performs 0 redraws across 10 frames (got %d)" % (sleep_icon.get_redraw_count() - redraws_before))
 	hud.free()
 
 
@@ -177,8 +220,7 @@ func _test_debuff() -> void:
 	await create_timer(0.6).timeout
 	_check(is_equal_approx(row.get_debuff_strength(), 1.0), "the debuff fades in (%.2f)" % row.get_debuff_strength())
 	_check(is_equal_approx(row.get_node("Icon").debuff, 1.0), "the icon shows the debuff badge")
-	var material: ShaderMaterial = row.get_node("Bar").material
-	_check(is_equal_approx(material.get_shader_parameter(&"debuff"), 1.0), "the bar draws the debuff")
+	_check(is_equal_approx(row.get_bar_shader_parameter(&"debuff"), 1.0), "the bar draws the debuff")
 	_check(not hud.is_bar_debuffed(&"stress") and _row(hud, &"stress").get_debuff_strength() == 0.0, "other bars are not debuffed")
 	hud.set_bar_debuff(&"sleep", true, 0.4)
 	await create_timer(0.6).timeout
@@ -200,12 +242,12 @@ func _test_debuff() -> void:
 func _test_capacity() -> void:
 	var hud: Control = await _make_hud()
 	var row: Control = _row(hud, &"sleep")
-	var material: ShaderMaterial = row.get_node("Bar").material
 	_check(not row.is_capped() and is_equal_approx(hud.get_bar_capacity(&"sleep"), 1.0), "no limit by default")
 	hud.set_bar_capacity(&"sleep", 0.6)
 	_check(row.is_capped() and is_equal_approx(hud.get_bar_capacity(&"sleep"), 0.6), "set_bar_capacity caps the bar")
 	await create_timer(0.9).timeout
-	_check(is_equal_approx(material.get_shader_parameter(&"capacity"), 0.6), "the limit slides to 60 %% (%.2f)" % material.get_shader_parameter(&"capacity"))
+	var cap_param: float = row.get_bar_shader_parameter(&"capacity")
+	_check(is_equal_approx(cap_param, 0.6), "the limit slides to 60 %% (%.2f)" % cap_param)
 	_check(row.get_node("Icon").capped, "the icon shows the padlock")
 	hud.set_bar_debuff(&"sleep", true)
 	_check(row.is_capped() and row.is_debuffed(), "drain and cap can be on together")

@@ -365,8 +365,7 @@ func _motion_snapshot(row: Node) -> Dictionary:
 
 
 func _param(row: Node, param: StringName) -> Variant:
-	var material := (row.get_node("Bar") as ColorRect).material as ShaderMaterial
-	var value: Variant = material.get_shader_parameter(param)
+	var value: Variant = row.get_bar_shader_parameter(param)
 	return 0.0 if value == null else value
 
 

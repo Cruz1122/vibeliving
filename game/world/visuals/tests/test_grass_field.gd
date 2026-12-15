@@ -57,18 +57,37 @@ func _configure(field: GrassField) -> void:
 
 
 func _check_volume(field: GrassField) -> void:
-	var multi := field.multimesh
-	_assert(multi != null, "the field owns a MultiMesh")
-	if multi == null:
-		return
-	_assert(multi.transform_format == MultiMesh.TRANSFORM_3D, "instances use full 3D transforms")
-	_assert(multi.use_colors, "instances carry a green variation colour")
+	_assert(field.multimesh == null, "the root GrassField delegates drawing to chunk MultiMeshes")
+	var chunks := field.get_chunks()
+	_assert(field.get_chunk_count() > 1 and chunks.size() == field.get_chunk_count(),
+		"the field splits tufts into multiple culled chunks (got %d)" % field.get_chunk_count())
+	var total_instances := 0
+	var shared_material := field.get_wind_material()
+	var blade_mesh := field.get_blade_mesh()
+	for chunk in chunks:
+		var multi := chunk.multimesh
+		_assert(multi != null, "chunk %s owns a MultiMesh" % chunk.name)
+		if multi == null:
+			continue
+		_assert(multi.transform_format == MultiMesh.TRANSFORM_3D, "chunk %s uses full 3D transforms" % chunk.name)
+		_assert(multi.use_colors, "chunk %s carries green variation colours" % chunk.name)
+		_assert(multi.mesh == blade_mesh, "chunk %s shares the procedural blade mesh" % chunk.name)
+		_assert(chunk.material_override == shared_material, "chunk %s shares the wind shader material" % chunk.name)
+		_assert(chunk.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"chunk %s stays out of the shadow pass" % chunk.name)
+		_assert(chunk.visibility_range_end > 0.0,
+			"chunk %s sets visibility_range_end > 0 (got %.1f)" % [chunk.name, chunk.visibility_range_end])
+		var bounds := multi.custom_aabb
+		_assert(bounds.size.x <= field.chunk_size + 2.0 and bounds.size.z <= field.chunk_size + 2.0,
+			"chunk %s XZ bounds fit within the %.0f m cell (%s)" % [chunk.name, field.chunk_size, bounds.size])
+		total_instances += multi.instance_count
+	_assert(total_instances == field.get_tuft_count(),
+		"chunk instance counts sum to total tuft count (%d vs %d)" % [total_instances, field.get_tuft_count()])
 	_assert(field.get_tuft_count() >= 2_000, "at least 2,000 instanced tufts (got %d)" % field.get_tuft_count())
 	_assert(field.get_blade_count() >= 6_000, "at least 6,000 blades (got %d)" % field.get_blade_count())
 	_assert(field.get_patch_count() == 3, "the field keeps its three patches")
 	_assert(field.get_exclusion_count() == 2, "the field keeps its rectangle and disc exclusions")
 
-	var blade_mesh := field.get_blade_mesh()
 	_assert(blade_mesh.get_surface_count() == 1, "the whole field uses one surface")
 	var aabb := blade_mesh.get_aabb()
 	_assert(aabb.size.y > 0.2, "the blade tuft has real height, not a flat plane (%.3f m)" % aabb.size.y)
@@ -78,27 +97,28 @@ func _check_volume(field: GrassField) -> void:
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	_assert(vertices.size() == 21, "three blades per tuft (7 vertices each, got %d)" % vertices.size())
 	_assert(indices.size() == 45, "three blades of five non-degenerate triangles (got %d indices)" % indices.size())
-	_assert(field.get_blade_count() == multi.instance_count * 3, "blade count matches the instance count")
+	_assert(field.get_blade_count() == total_instances * 3, "blade count matches the chunked instance count")
 
 	var heights := 0
-	for index in mini(multi.instance_count, 500):
+	var tuft_count := field.get_tuft_count()
+	for index in mini(tuft_count, 500):
 		var tuft := field.get_tuft_transform(index)
 		if tuft.basis.y.length() > 0.2:
 			heights += 1
-	_assert(heights == mini(multi.instance_count, 500), "every sampled tuft keeps a visible vertical scale")
+	_assert(heights == mini(tuft_count, 500), "every sampled tuft keeps a visible vertical scale")
 	_assert(field.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"grass does not enter the expensive shadow pass")
 
 
 func _check_placement(field: GrassField) -> void:
-	var multi := field.multimesh
-	if multi == null:
+	var tuft_count := field.get_tuft_count()
+	if tuft_count == 0:
 		return
 	var outside := 0
 	var excluded := 0
 	var on_island := 0
 	var on_lot := 0
-	for index in multi.instance_count:
+	for index in tuft_count:
 		var origin := field.get_tuft_transform(index).origin
 		var xz := Vector2(origin.x, origin.z)
 		if EXCLUSION.has_point(xz) or xz.distance_to(EXCLUSION_DISC_CENTER) < EXCLUSION_DISC_RADIUS:
@@ -137,6 +157,13 @@ func _check_map_placement() -> void:
 	var grass := map.get_node_or_null("GrassField") as GrassField
 	_assert(grass != null, "the playtest map adds the grass field")
 	if grass != null:
+		_assert(grass.get_chunk_count() > 1, "the map grass field builds multiple culled chunks (got %d)" % grass.get_chunk_count())
+		var all_chunks_ranged := true
+		for chunk in grass.get_chunks():
+			if chunk.visibility_range_end <= 0.0 or chunk.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				all_chunks_ranged = false
+				break
+		_assert(all_chunks_ranged, "every map grass chunk has visibility_range_end > 0 and shadows disabled")
 		_assert(grass.get_tuft_count() >= 2_000, "the map field keeps at least 2,000 tufts (got %d)" % grass.get_tuft_count())
 		_assert(grass.get_blade_count() >= 6_000, "the map field keeps at least 6,000 blades (got %d)" % grass.get_blade_count())
 		_assert(grass.get_patch_count() == 13, "the map declares the island, four lots and eight edge bands")
@@ -219,18 +246,15 @@ func _check_determinism(field: GrassField) -> void:
 	twin.tuft_seed = field.tuft_seed
 	root.add_child(twin)
 	await process_frame
-	var first: MultiMesh = field.multimesh
-	var second: MultiMesh = twin.multimesh
-	_assert(second != null and first != null, "both fields build a MultiMesh")
-	if first != null and second != null:
-		_assert(first.instance_count == second.instance_count, "the same seed builds the same tuft count")
-		var mismatches := 0
-		for index in mini(first.instance_count, second.instance_count):
-			if not field.get_tuft_transform(index).is_equal_approx(twin.get_tuft_transform(index)):
-				mismatches += 1
-			if not field.get_tuft_color(index).is_equal_approx(twin.get_tuft_color(index)):
-				mismatches += 1
-		_assert(mismatches == 0, "the same seed rebuilds identical instances (%d mismatches)" % mismatches)
+	_assert(field.get_chunk_count() == twin.get_chunk_count(), "the same seed builds the same chunk count")
+	_assert(field.get_tuft_count() == twin.get_tuft_count(), "the same seed builds the same tuft count")
+	var mismatches := 0
+	for index in mini(field.get_tuft_count(), twin.get_tuft_count()):
+		if not field.get_tuft_transform(index).is_equal_approx(twin.get_tuft_transform(index)):
+			mismatches += 1
+		if not field.get_tuft_color(index).is_equal_approx(twin.get_tuft_color(index)):
+			mismatches += 1
+	_assert(mismatches == 0, "the same seed rebuilds identical instances (%d mismatches)" % mismatches)
 	twin.queue_free()
 	await process_frame
 

@@ -58,6 +58,12 @@ const SHADOW_MODE_BY_QUALITY: Array[int] = [
 	DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,
 ]
 const SHADOW_BLUR_BY_QUALITY: Array[float] = [0.0, 0.8, 1.5]
+## Directional and positional shadow atlas sizes (px) for quality 0/1/2.
+const DIRECTIONAL_SHADOW_SIZE_BY_QUALITY: Array[int] = [1024, 2048, 4096]
+const POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY: Array[int] = [1024, 2048, 2048]
+## SceneTree group for world nodes (such as MeadowForest) that adjust shadow
+## casters when the active preset or shadow distance changes.
+const SHADOW_DISTANCE_RECEIVER_GROUP: StringName = &"shadow_distance_receiver"
 
 var _path: String
 var _config := ConfigFile.new()
@@ -203,24 +209,68 @@ func write_preset(preset: StringName) -> bool:
 	return true
 
 
+static func directional_shadow_size_for_quality(shadow_quality: int) -> int:
+	var quality := clampi(shadow_quality, 0, DIRECTIONAL_SHADOW_SIZE_BY_QUALITY.size() - 1)
+	return DIRECTIONAL_SHADOW_SIZE_BY_QUALITY[quality]
+
+
+static func positional_shadow_atlas_size_for_quality(shadow_quality: int) -> int:
+	var quality := clampi(shadow_quality, 0, POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY.size() - 1)
+	return POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY[quality]
+
+
+static func _apply_shadow_atlas_sizes(viewport: Viewport, quality: int) -> void:
+	RenderingServer.directional_shadow_atlas_set_size(DIRECTIONAL_SHADOW_SIZE_BY_QUALITY[quality], true)
+	if viewport != null:
+		viewport.positional_shadow_atlas_size = POSITIONAL_SHADOW_ATLAS_SIZE_BY_QUALITY[quality]
+
+
+## Applies the effective directional shadow cutoff to world shadow receivers
+## (such as MeadowForest). When shadows are disabled, the cutoff drops to 0.
+static func apply_shadow_distance(receivers: Array[Node], shadow_distance: float, shadows_enabled: bool = true) -> void:
+	var cutoff := clampf(shadow_distance, 10.0, 200.0) if shadows_enabled else 0.0
+	for receiver: Node in receivers:
+		if is_instance_valid(receiver) and receiver.has_method(&"apply_shadow_distance"):
+			receiver.call(&"apply_shadow_distance", cutoff)
+
+
 ## Applies a graphics profile. [param viewport] is the 3D viewport of the game
-## (MSAA and render scale); [param lights] are the shadow-casting sun and moon.
-static func apply_graphics(viewport: Viewport, lights: Array[DirectionalLight3D], msaa: int, shadow_distance: float, shadow_quality: int, render_scale: float, shadows_enabled: bool = true) -> void:
+## (MSAA and render scale); [param lights] are the shadow-casting sun and moon;
+## [param shadow_receivers] are world nodes that gate shadow casters by distance.
+static func apply_graphics(
+	viewport: Viewport,
+	lights: Array[DirectionalLight3D],
+	msaa: int,
+	shadow_distance: float,
+	shadow_quality: int,
+	render_scale: float,
+	shadows_enabled: bool = true,
+	shadow_receivers: Array[Node] = [],
+) -> void:
 	if viewport != null:
 		viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X)
 		viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
 	var quality := clampi(shadow_quality, 0, SHADOW_MODE_BY_QUALITY.size() - 1)
+	_apply_shadow_atlas_sizes(viewport, quality)
+	var clamped_distance := clampf(shadow_distance, 10.0, 200.0)
 	for light: DirectionalLight3D in lights:
 		if not is_instance_valid(light):
 			continue
 		light.shadow_enabled = shadows_enabled
-		light.directional_shadow_max_distance = clampf(shadow_distance, 10.0, 200.0)
+		light.directional_shadow_max_distance = clamped_distance
 		light.directional_shadow_mode = SHADOW_MODE_BY_QUALITY[quality]
 		light.shadow_blur = SHADOW_BLUR_BY_QUALITY[quality]
+	apply_shadow_distance(shadow_receivers, clamped_distance, shadows_enabled)
 
 
 ## Applies one graphics preference to the supplied runtime objects only.
-static func apply_graphics_setting(viewport: Viewport, lights: Array[DirectionalLight3D], key: StringName, value: Variant) -> bool:
+static func apply_graphics_setting(
+	viewport: Viewport,
+	lights: Array[DirectionalLight3D],
+	key: StringName,
+	value: Variant,
+	shadow_receivers: Array[Node] = [],
+) -> bool:
 	match key:
 		&"fps_cap":
 			var fps_cap := int(value)
@@ -232,24 +282,50 @@ static func apply_graphics_setting(viewport: Viewport, lights: Array[Directional
 			if viewport != null:
 				viewport.scaling_3d_scale = clampf(float(value), 0.5, 1.0)
 		&"shadow_distance":
+			var clamped_distance := clampf(float(value), 10.0, 200.0)
 			for light: DirectionalLight3D in lights:
 				if is_instance_valid(light):
-					light.directional_shadow_max_distance = clampf(float(value), 10.0, 200.0)
+					light.directional_shadow_max_distance = clamped_distance
+			apply_shadow_distance(shadow_receivers, clamped_distance, _lights_shadows_enabled(lights))
 		&"shadow_quality":
 			var quality := clampi(int(value), 0, SHADOW_MODE_BY_QUALITY.size() - 1)
+			_apply_shadow_atlas_sizes(viewport, quality)
 			for light: DirectionalLight3D in lights:
 				if is_instance_valid(light):
 					if quality > 0:
 						light.shadow_enabled = true
 					light.directional_shadow_mode = SHADOW_MODE_BY_QUALITY[quality]
 					light.shadow_blur = SHADOW_BLUR_BY_QUALITY[quality]
+			if quality > 0 and not shadow_receivers.is_empty():
+				apply_shadow_distance(shadow_receivers, _lights_shadow_distance(lights), true)
 		&"shadows_enabled":
+			var enabled := bool(value)
 			for light: DirectionalLight3D in lights:
 				if is_instance_valid(light):
-					light.shadow_enabled = bool(value)
+					light.shadow_enabled = enabled
+			if not shadow_receivers.is_empty():
+				apply_shadow_distance(shadow_receivers, _lights_shadow_distance(lights), enabled)
 		_:
 			return false
 	return true
+
+
+static func _lights_shadows_enabled(lights: Array[DirectionalLight3D]) -> bool:
+	var found_valid := false
+	for light: DirectionalLight3D in lights:
+		if not is_instance_valid(light):
+			continue
+		found_valid = true
+		if light.shadow_enabled:
+			return true
+	return not found_valid
+
+
+static func _lights_shadow_distance(lights: Array[DirectionalLight3D]) -> float:
+	for light: DirectionalLight3D in lights:
+		if is_instance_valid(light):
+			return light.directional_shadow_max_distance
+	return float(DEFAULTS[&"shadow_distance"])
 
 
 ## A 1.0 file stored the vertical FOV; the slider now reads horizontal degrees. The
