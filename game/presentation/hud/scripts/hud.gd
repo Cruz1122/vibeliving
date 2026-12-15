@@ -9,7 +9,7 @@ extends Control
 ## User decisions of 2/12: sleep and stress keep their effects of before 1/12, growing
 ## with the value (dark blue screen and eyelids; red edge glow, bar pulse and red tint
 ## at 100 %), and rumination shines only at 100 %, for a while.
-## #189: a notice when an unexpected event starts or ends (and a chip under the clock
+## #189: a notice when an unexpected event starts or ends (and a chip under the bars
 ## while it lasts), and the panel that E opens on an employee (state, assign, fire).
 ## Screen effects by well-being (#179): extreme sleep (from style.sleep_extreme_start)
 ## adds slower, heavier eyelids and a darker vignette; dopamine flashes briefly each time
@@ -32,7 +32,6 @@ signal employee_panel_closed(employee_id: StringName)
 ## Upper bound of the doze eyelid, whatever a style resource says (A12-013).
 const SLEEP_DOZE_EYELID_CAP: float = 0.9
 
-const StatusRow = preload("res://game/presentation/hud/scripts/hud_status.gd")
 const BalancePill = preload("res://game/presentation/hud/scripts/hud_balance.gd")
 const LockNotice = preload("res://game/presentation/hud/scripts/hud_lock_notice.gd")
 const QuickAccess = preload("res://game/presentation/hud/scripts/hud_quick_access.gd")
@@ -93,6 +92,7 @@ var _placing_event_notice: bool = false
 var _notice_placements: int = 0
 var _layout_queued: bool = false
 var _layout_frame: int = -1
+var _day: int = 0
 var _clock_minutes: int = -1   # last time shown, in minutes since 00:00; -1 before the first
 var _values: Dictionary[StringName, float] = {}
 var _labelled_values: Dictionary[StringName, float] = {}   # value when the labels last showed
@@ -449,15 +449,15 @@ func set_day(day: int) -> void:
 	if day < FIRST_DAY:
 		push_warning("Hud.set_day: day %d ignored." % day)
 		return
-	_status().show_day(day)
+	_day = day
 
 
 ## Last day received; 0 before the first one.
 func get_day() -> int:
-	return _status().get_day()
+	return _day
 
 
-## Shows the wall-clock time in the clock pill below the bars (UX-D3). The 04:00 notice
+## Shows the wall-clock time next to the balance. The 04:00 notice
 ## uses it too. When the clock crosses style.day_end_cue_hour (03:00) on its way to the
 ## lock, a one-time notice says the time limit is near. [param minute] is optional, so
 ## GameClock.hour_changed can connect here directly. Times outside 00:00-23:59 are
@@ -466,8 +466,8 @@ func set_time(hour: int, minute: int = 0) -> void:
 	if hour < 0 or hour > LAST_HOUR or minute < 0 or minute > LAST_MINUTE:
 		push_warning("Hud.set_time: time %d:%d ignored." % [hour, minute])
 		return
-	_status().show_time(hour, minute)
-	_notice().show_time(_status().get_time_text())
+	_balance().show_time(hour, minute)
+	_notice().show_time(_balance().get_time_text())
 	_cue_day_end(hour * 60 + minute)
 
 
@@ -660,7 +660,7 @@ func set_quick_access_input_enabled(enabled: bool) -> void:
 
 ## An unexpected event started (CON-026; R2 emits `event_started(event_id)`, #164). The
 ## HUD shows a notice at the top center for style.event_notice_seconds and a chip under
-## the clock until [method show_event_ended]. [param event_id]: `&"ai_outage"`,
+## the bars until [method show_event_ended]. [param event_id]: `&"ai_outage"`,
 ## `&"employee_absence"`, `&"requirements_change"`, `&"connectivity"`; another id is
 ## shown as "Suceso inesperado" with a warning. [param detail] is the domain's own line
 ## (who is absent, until when). A repeated start only refreshes the detail. Notices that
@@ -672,7 +672,7 @@ func show_event_started(event_id: StringName, detail: String = "") -> void:
 	_queue_layout()
 
 
-## Puts an event that was already going on back under the clock without any notice (a
+## Puts an event that was already going on back under the bars without any notice (a
 ## loaded game or a remounted view replays the events that are running, A12-010). Same
 ## rules as [method show_event_started] otherwise.
 func restore_event(event_id: StringName, detail: String = "") -> void:
@@ -720,7 +720,7 @@ func get_active_events() -> Array[StringName]:
 	return ids
 
 
-## Texts of the chips under the clock (tests).
+## Texts of the chips under the bars (tests).
 func get_event_chip_texts() -> PackedStringArray:
 	return _event_chips().get_texts()
 
@@ -776,10 +776,6 @@ func _margin() -> Control:
 	return $Margin as Control
 
 
-func _status() -> StatusRow:
-	return $Margin/Rows/Status as StatusRow
-
-
 func _balance() -> BalancePill:
 	return $BalancePill as BalancePill
 
@@ -804,11 +800,10 @@ func _employee_panel() -> EmployeePanel:
 	return $EmployeePanel as EmployeePanel
 
 
-## The bars and the clock, without the event chips under them: the notices at the top
-## center only have to dodge what reaches their height.
+## Bounds of the vitals bars, used to place the notices.
 func _bars_rect() -> Rect2:
 	var rect: Rect2 = ($Margin/Rows/DopamineRow as Control).get_global_rect()
-	for node: Control in [$Margin/Rows/SleepRow, $Margin/Rows/StressRow, $Margin/Rows/RuminationRow, $Margin/Rows/Status]:
+	for node: Control in [$Margin/Rows/SleepRow, $Margin/Rows/StressRow, $Margin/Rows/RuminationRow]:
 		rect = rect.merge(node.get_global_rect())
 	return rect
 

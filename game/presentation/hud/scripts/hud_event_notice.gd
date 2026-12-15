@@ -1,7 +1,7 @@
 extends PanelContainer
 ## Notice at the top center when an unexpected event starts or ends (CON-026, OQ-13,
 ## #189): icon, title, line and the domain's detail. It goes away by itself after a few
-## seconds; the HUD keeps a chip under the clock while the event lasts. Display only.
+## seconds; the HUD keeps a chip under the bars while the event lasts. Display only.
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md).
 

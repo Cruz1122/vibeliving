@@ -98,6 +98,7 @@ var _bundle_key: String = ""
 var _bundle: _ShapeMeshBundle = null
 var _layered_key: String = ""
 var _layered_mesh: ArrayMesh = null
+var _morph_ribbons: Array[ArrayMesh] = []
 var _geometry_build_count: int = 0
 var _redraw_count: int = 0
 var _polyline_draw_count: int = 0
@@ -122,7 +123,8 @@ func _notification(what: int) -> void:
 	# only run it while it can be seen.
 	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
 		set_process(is_visible_in_tree())
-	elif what == NOTIFICATION_RESIZED and _glass != null:
+	# A slot can receive its initial size before entering the tree.
+	if _glass != null and (what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_RESIZED):
 		_glass.position = size * 0.5
 
 
@@ -220,6 +222,8 @@ func _draw() -> void:
 
 ## Draws cached geometry on the turning child. Morph frames still use the uncached outline.
 func _draw_glass() -> void:
+	# Canvas draw commands only hold the mesh RID. Keep the morph ribbons alive until redraw.
+	_morph_ribbons.clear()
 	_glass.self_modulate = self_modulate
 	if size.x < 2.0 or size.y < 2.0:
 		return
@@ -243,6 +247,7 @@ func _draw_glass() -> void:
 		var glow_pts: PackedVector2Array = _scaled(outline, 1.0 + 5.0 / maxf(size.x, 1.0))
 		var glow_mesh: ArrayMesh = build_aa_ribbon_mesh(glow_pts, 6.0 * inv_scale, 2.0 * inv_scale)
 		if glow_mesh != null:
+			_morph_ribbons.append(glow_mesh)
 			_glass.draw_mesh(glow_mesh, null, Transform2D.IDENTITY, Color(tint.lightened(0.2), GLOW_ALPHA))
 	_glass.draw_colored_polygon(outline, fill)
 	if not elongate:
@@ -250,9 +255,11 @@ func _draw_glass() -> void:
 		var inner_pts: PackedVector2Array = _scaled(outline, 1.0 - 4.0 / maxf(size.x, 1.0))
 		var inner_mesh: ArrayMesh = build_aa_ribbon_mesh(inner_pts, width * 0.6, inv_scale)
 		if inner_mesh != null:
+			_morph_ribbons.append(inner_mesh)
 			_glass.draw_mesh(inner_mesh, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.1))
 	var rim_mesh: ArrayMesh = build_aa_ribbon_mesh(outline, width, inv_scale)
 	if rim_mesh != null:
+		_morph_ribbons.append(rim_mesh)
 		_glass.draw_mesh(rim_mesh, null, Transform2D.IDENTITY, get_border_color())
 
 

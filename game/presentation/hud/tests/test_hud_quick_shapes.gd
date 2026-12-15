@@ -18,6 +18,7 @@ var _failures: int = 0
 
 
 func _initialize() -> void:
+	await _test_glass_center()
 	await _test_shapes()
 	await _test_shapes_by_distance()
 	await _test_tint_and_spin()
@@ -34,6 +35,22 @@ func _initialize() -> void:
 	if _failures == 0:
 		print("PASS test_hud_quick_shapes")
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_glass_center() -> void:
+	var shape := QuickShape.new()
+	shape.reduce_motion = true
+	shape.size = Vector2(88, 88)
+	root.add_child.call_deferred(shape)
+	await process_frame
+	var glass := shape.get_node("Glass") as Node2D
+	_check(glass.position.is_equal_approx(shape.get_content_rect().get_center()),
+		"the glass is centered when the slot was sized before entering the tree")
+	shape.spin_angle = PI / 3.0
+	shape.size *= 1.2
+	_check(glass.position.is_equal_approx(shape.get_content_rect().get_center()),
+		"the glass stays centered after rotating and resizing")
+	shape.free()
 
 
 func _test_shapes() -> void:

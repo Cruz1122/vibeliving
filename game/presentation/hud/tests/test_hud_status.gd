@@ -13,7 +13,7 @@ const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin"]
 const SAWING_STRIP_RATIO: float = 0.267
 const NEW_GAME_BALANCE: int = -80
 const BALANCE_LABEL: String = "BalancePill/Row/Value"
-const TIME_LABEL: String = "Margin/Rows/Status/Clock/Row/Time"
+const TIME_LABEL: String = "BalancePill/Row/Time"
 ## Gap of the HUD groups to the screen edges at scale 1.
 const EDGE_MARGIN: float = 24.0
 
@@ -32,7 +32,6 @@ func _initialize() -> void:
 	await _test_day_and_time()
 	await _test_lock_notice()
 	await _test_clock_and_day_end_cue()
-	await _test_debt_marker()
 	await _test_quick_slots()
 	await _test_quick_input()
 	await _test_quick_input_contexts()
@@ -72,7 +71,17 @@ func _test_balance() -> void:
 	_check(shape.get_content_rect().encloses(Rect2(icon.position, icon.size)), "the icon stays inside the glass")
 	hud.set_balance(-5)
 	_check(shape.tint == Palette.TEXT_MUTED, "a debt tints the glass muted, not red (got %s)" % shape.tint)
-	_check(not hud.get_node("Margin/Rows/Status").is_ancestor_of(label), "the balance no longer sits next to the clock")
+	var time: Label = hud.get_node(TIME_LABEL)
+	var clock: Control = hud.get_node("BalancePill/Row/Clock")
+	var clock_icon: Control = clock.get_node("Icon")
+	_check(clock_icon.kind == clock_icon.Kind.CLOCK and clock_icon.color == icon.color, "the time uses the white clock icon")
+	_check(clock.kind == shape.kind and clock.size.is_equal_approx(shape.size), "the clock and money use matching glass badges")
+	_check(time.get_theme_font(&"font") == label.get_theme_font(&"font")
+		and time.get_theme_font_size(&"font_size") == label.get_theme_font_size(&"font_size")
+		and time.get_theme_constant(&"outline_size") == label.get_theme_constant(&"outline_size"),
+		"the time and money use matching typography")
+	_check(not _labels(hud.get_node("BalancePill")).any(func(item: Label) -> bool: return item.text == "deuda"),
+		"the negative amount has no separate debt label")
 	hud.free()
 
 
@@ -119,12 +128,10 @@ func _test_clock_and_day_end_cue() -> void:
 	hud.style = hud.style.duplicate()
 	hud.style.event_notice_seconds = 0.2
 	hud.style.lock_notice_fade = 0.0
-	var status: Control = hud.get_node("Margin/Rows/Status")
+	var time: Label = hud.get_node(TIME_LABEL)
 	hud.set_time(13, 20)
 	await process_frame
-	_check(status.is_visible_in_tree() and hud.get_node(TIME_LABEL).is_visible_in_tree() and hud.get_node(TIME_LABEL).text == "13:20", "the clock pill is visible and shows the hour")
-	_check(hud.get_node("Margin/Rows").get_global_rect().encloses(status.get_global_rect()), "the clock pill sits inside the bars column")
-	_check(hud._bars_rect().encloses(status.get_global_rect()), "the notices dodge the clock pill too")
+	_check(time.is_visible_in_tree() and time.text == "13:20", "the clock is visible and shows the hour")
 	hud.set_time(2, 59)
 	_check(not hud.is_event_notice_visible(), "no cue before 03:00")
 	hud.set_time(3, 0)
@@ -160,24 +167,6 @@ func _test_clock_and_day_end_cue() -> void:
 	await process_frame
 	_check(not reused.is_event_notice_visible(), "a load from 01:00 to 03:30 in the same HUD does not play the cue")
 	reused.free()
-
-
-## A12-014: a debt carries a glyph and the word «deuda», not only a minus sign and a colour.
-func _test_debt_marker() -> void:
-	var hud: Control = await _make_hud()
-	var pill: Control = hud.get_node("BalancePill")
-	_check(not pill.is_debt_marked(), "no debt marker before a balance arrives")
-	hud.set_balance(-80)
-	await process_frame
-	var tag: Control = pill.get_node("Row/DebtTag")
-	_check(pill.is_debt_marked() and tag.is_visible_in_tree() and tag.get_node("Word").text == "deuda" and tag.get_node("Mark").is_visible_in_tree(), "a negative balance shows the glyph and the word «deuda»")
-	hud.set_balance(0)
-	_check(not pill.is_debt_marked(), "a zero balance is no debt")
-	hud.set_balance(150)
-	_check(not pill.is_debt_marked(), "a positive balance is no debt")
-	hud.set_balance(-1)
-	_check(pill.is_debt_marked(), "any negative balance is a debt")
-	hud.free()
 
 
 func _test_lock_notice() -> void:
@@ -405,23 +394,26 @@ func _test_layout(container_size: Vector2) -> void:
 	var tag: String = "%dx%d: " % [container_size.x, container_size.y]
 	var screen := Rect2(Vector2.ZERO, container_size)
 	var bars: Rect2 = _rect(hud, "Margin/Rows/DopamineRow").merge(_rect(hud, "Margin/Rows/RuminationRow"))
-	var status: Rect2 = _rect(hud, "Margin/Rows/Status")
+	var time: Rect2 = _rect(hud, TIME_LABEL)
+	var amount: Rect2 = _rect(hud, BALANCE_LABEL)
 	var notice: Rect2 = _rect(hud, "LockNotice")
 	var quick: Rect2 = hud.get_node("QuickAccess").get_content_rect()
 	var balance: Rect2 = _rect(hud, "BalancePill")
-	for part: Rect2 in [bars, status, notice, quick, balance]:
+	for part: Rect2 in [bars, notice, quick, balance]:
 		_check(screen.encloses(part), tag + "%s inside the screen" % part)
-	_check(hud.get_node("Margin/Rows/Status").visible, tag + "the clock is on the HUD (UX-D3)")
+	_check(balance.encloses(time) and time.position.x >= amount.end.x
+		and is_equal_approx(time.get_center().y, amount.get_center().y),
+		tag + "the time sits to the right of the amount on the same row")
 	_check(absf(balance.end.x - (container_size.x - EDGE_MARGIN)) < 1.0 and absf(balance.position.y - EDGE_MARGIN) < 1.0, tag + "the balance pill sits in the top right corner (%s)" % balance)
-	_check(not balance.intersects(bars.merge(status)) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
-	_check(not notice.intersects(bars.merge(status)), tag + "the notice does not touch the bars or the status")
-	_check(not quick.intersects(notice) and not quick.intersects(bars.merge(status)), tag + "the quick access touches nothing else")
+	_check(not balance.intersects(bars) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
+	_check(not notice.intersects(bars), tag + "the notice does not touch the bars")
+	_check(not quick.intersects(notice) and not quick.intersects(bars), tag + "the quick access touches nothing else")
 	_check(absf(quick.get_center().x - container_size.x * 0.5) < 1.0, tag + "quick access centered")
 	_check(absf(notice.get_center().x - container_size.x * 0.5) < 1.0, tag + "notice centered")
 	# Known overlap, documented in the contract: R1 hides the quick access in meetings.
 	var strip := Rect2(0.0, container_size.y * (1.0 - SAWING_STRIP_RATIO), container_size.x, container_size.y * SAWING_STRIP_RATIO)
 	_check(strip.encloses(quick), tag + "the quick access lies wholly inside the El Aserrador strip, so hiding it clears the strip")
-	_check(not strip.intersects(bars.merge(status)) and not strip.intersects(notice) and not strip.intersects(balance), tag + "nothing else enters the El Aserrador strip")
+	_check(not strip.intersects(bars) and not strip.intersects(notice) and not strip.intersects(balance), tag + "nothing else enters the El Aserrador strip")
 	# Labels are not cut off.
 	for label: Label in _labels(hud):
 		_check(label.size.x + 0.5 >= label.get_minimum_size().x, tag + "'%s' fits" % label.text)

@@ -22,7 +22,7 @@ script = ExtResource("1_balance")
 [node name="Row" type="HBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
 [node name="Shape" type="Control" parent="Row"]
 custom_minimum_size = Vector2(64, 64)
@@ -43,3 +43,22 @@ size_flags_vertical = 4
 theme_type_variation = &"BoldLabel"
 theme_override_font_sizes/font_size = 26
 text = "-- lucas"
+
+[node name="Clock" type="Control" parent="Row"]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+script = ExtResource("3_shape")
+
+[node name="Icon" type="Control" parent="Row/Clock"]
+layout_mode = 0
+mouse_filter = 2
+script = ExtResource("2_icon")
+
+[node name="Time" type="Label" parent="Row"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"BoldLabel"
+theme_override_font_sizes/font_size = 26
+text = "--:--"
