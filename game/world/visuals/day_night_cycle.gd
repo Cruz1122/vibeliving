@@ -122,7 +122,7 @@ var _transition_duration: float = 0.0
 var _transition_from: float = 0.0
 var _transition_to: float = 0.0
 var _light_accumulator: float = 0.0
-var _sky_quality: int = SKY_QUALITY_HIGH
+var _sky_quality: int = SKY_QUALITY_MEDIUM
 var _weather = SkyWeatherScript.new()
 
 @onready var _sun: DirectionalLight3D = get_node_or_null(^"Sun") as DirectionalLight3D
@@ -227,6 +227,20 @@ func is_transition_active() -> bool:
 	return _transition_active
 
 
+## Maps a graphics preset id to its sky quality level, or -1 for custom/unknown.
+static func sky_quality_for_preset(preset: StringName) -> int:
+	match preset:
+		&"low":
+			return SKY_QUALITY_LOW
+		&"medium":
+			return SKY_QUALITY_MEDIUM
+		&"high":
+			return SKY_QUALITY_HIGH
+		&"epic":
+			return SKY_QUALITY_EPIC
+	return -1
+
+
 ## Applies one of the four authored sky costs. Weather, cloud colors and
 ## signature events do not change when only the quality level changes.
 func set_sky_quality(level: int) -> void:
@@ -234,11 +248,18 @@ func set_sky_quality(level: int) -> void:
 	_apply_sky_quality()
 
 
+## Currently applied sky quality level (0..3).
+func get_sky_quality() -> int:
+	return _sky_quality
+
+
 func _apply_sky_quality() -> void:
+	if _environment != null:
+		_environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	if _sky_material == null:
 		return
-	var layer_count := 3
-	var ray_taps := 5
+	var layer_count := 2
+	var ray_taps := 3
 	var detail := false
 	var fx_quality := _sky_quality
 	match _sky_quality:

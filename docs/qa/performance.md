@@ -170,6 +170,38 @@ Performance measurements are pending, blocked by host thermal limits. No benchma
 | B1 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 | B2 | Pending | Pending | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
 
+### T-208 measurement status
+
+UHD 630 per-pixel floor A/B toggles (`sky quality`, `reflected_light_source`, `adjustment_enabled`, `tonemap`, `fog`) and B3/B4 before/after runs are pending, blocked by host thermal limits. Deterministic tests in `game/world/visuals/tests/test_visual_profile.gd` verify that `reflected_light_source` stays `REFLECTION_SOURCE_DISABLED`, the default sky matches medium cost, and the integrated-GPU `low` preset applies `SKY_QUALITY_LOW` (1 cloud layer, 0 god-ray taps) with the `0.67` render-scale floor. Run these exact commands during the coordinator benchmark window:
+
+```bash
+export XDG_DATA_HOME="$HOME/.cache/vl-bench"
+OUT=/tmp/vl-t208
+mkdir -p "$OUT"
+# B3 & B4 on UHD 630 (3 interleaved runs each, RUN=1..3, before and after)
+for RUN in 1 2 3; do
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/office_playtest.tscn --view office --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --max-p95-ms 33.3 --out "$OUT/B3-$RUN.json"
+  godot --windowed --path . -s res://tools/benchmark_fps.gd -- \
+    --scene res://game/app/model_playtest.tscn --view street --preset auto \
+    --expect-adapter 'UHD Graphics' --windowed --width 1920 --height 1080 \
+    --seconds 20 --warmup 5 --hour 12 --out "$OUT/B4-$RUN.json"
+done
+# Empty-frame floor isolation on UHD 630 (hide world/canvas/subviewports and compare preset:low / rscale:0.5)
+godot --windowed --path . -s res://tools/perf_ab.gd -- --windowed --view street \
+  --preset auto --expect-adapter 'UHD Graphics' --width 1920 --height 1080 --hour 12 \
+  --condition hide:WorldMount --condition hide:PresentationMount/Hud --condition vp \
+  --condition preset:low --condition rscale:0.5 --out "$OUT/t208-uhd630-ab.json"
+```
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| B3 (UHD 630, office, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| B4 (UHD 630, street, auto) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+| UHD 630 empty-frame floor (environment/sky A/B) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ## Release baseline
 
 The coordinator will record three runs per scenario on an idle machine. The initial tooling checks run on a shared host, where concurrent work makes absolute frame and startup timings noisy.
