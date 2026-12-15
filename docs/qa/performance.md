@@ -143,6 +143,24 @@ build takes about 140 ms and the drink coolers 11 ms (both under the 150 ms bar 
 top-5 entry on their own). B5 `startup_ms` on the target laptop is pending, blocked by
 host thermal limits.
 
+### T-214 creator preview (informative, headless)
+
+The character creator renders the live house through the world's `World3D`, so the
+preview camera also drew the whole city. The map now puts everything outside the
+player's house (`House` and the furniture the player placed in it excepted) on
+`RenderLayers.CITY` (bit 18) before the static batch, which keeps each mesh's layers
+on its batches. `use_live_room()` drops that bit from the preview camera's cull mask;
+every other camera keeps the full mask.
+
+Evidence: `tests/integration/test_creator_home_room.gd` prints, for a fresh playtest
+world, 877 meshes hidden from the preview and 59 house meshes (69 with the wardrobe
+open) still drawn. Draw calls and p95 of the creator screen
+(`model_playtest --view spawn`) before/after are pending, blocked by host thermal limits.
+
+| Scenario | Before p95 | After p95 | Before draw calls | After draw calls | Status |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Creator preview (`--view spawn`) | Pending | Pending | Pending | Pending | pending, blocked by host thermal limits |
+
 ### T-209 measurement status
 
 Performance measurements are pending, blocked by host thermal limits. No benchmark was run for this PR.

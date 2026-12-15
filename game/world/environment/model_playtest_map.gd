@@ -19,6 +19,7 @@ const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const StartupTrace := preload("res://game/core/startup_trace.gd")
+const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -310,10 +311,33 @@ func _ready() -> void:
 	_meadow_forest(ground, canyon as CanyonRim)
 	_talk_to_shop_clerks()
 	_spawn_pedestrians(ground)
+	_assign_city_layer()
 	_setup_interior_culling()
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+## Moves everything outside the player's house to the city render layer, so the
+## character creator's preview camera (which omits that layer) draws only the
+## avatar and the house instead of the whole neighbourhood (T-214). The main
+## camera keeps the full mask, so the street looks the same. Runs before the
+## static batch, which keeps each mesh's layers on the batches it builds.
+func _assign_city_layer() -> void:
+	for child in get_children():
+		if child.name == &"House":
+			continue
+		_set_city_layer(child)
+
+
+func _set_city_layer(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).layers = RenderLayers.CITY
+	for child in node.get_children():
+		# The player's own furniture stays on the default layer: the preview shows it.
+		if node == _furnished_items and child.name == &"House":
+			continue
+		_set_city_layer(child)
 
 
 func _process(delta: float) -> void:
