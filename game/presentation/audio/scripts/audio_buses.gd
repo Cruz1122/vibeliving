@@ -4,8 +4,10 @@ extends RefCounted
 ## loading the preferences stays with R1.
 ##   const AudioBuses = preload("res://game/presentation/audio/scripts/audio_buses.gd")
 ##
-## Routing: every bus sends to Master, except Crews, which sends to SFX. So every sound
-## effect leaves through SFX, and lowering Crews leaves the rest untouched (UIX-015).
+## Routing: every bus sends to Master, except Crews and Voices, which send to SFX. So every
+## sound effect leaves through SFX, and lowering Crews leaves the rest untouched (UIX-015).
+## The voice blips have no slider of their own: they follow Efectos, so a player who
+## turns Efectos down hears no blips either.
 ## # PROVISIONAL (R1: final layout of #153; if R1 ships a default_bus_layout with these
 ## names, nothing is created here)
 
@@ -15,11 +17,11 @@ const BUSES: Array[Array] = [
 	[&"Ambience", &"Master"],
 	[&"SFX", &"Master"],
 	[&"Crews", &"SFX"],
-	[&"Voices", &"Master"],
+	[&"Voices", &"SFX"],
 ]
 
 ## Channel of the options menu (#177 emits master, music, sfx, crews) -> bus.
-## ambience and voices have no slider yet: they stay at 1.0 unless R1 sends them.
+## voices has no slider (it follows sfx through its send) and stays at 1.0 unless R1 sends it.
 const CHANNEL_BUSES: Dictionary[StringName, StringName] = {
 	&"master": &"Master",
 	&"music": &"Music",

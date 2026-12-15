@@ -42,15 +42,15 @@ Al entrar al árbol, `ensure_buses()` crea por código los buses que falten (ide
 | `Ambience` | `Master` | `&"ambience"` |
 | `SFX` | `Master` | `&"sfx"` |
 | `Crews` | `SFX` | `&"crews"` |
-| `Voices` | `Master` | `&"voices"` |
+| `Voices` | `SFX` | `&"voices"` |
 
-Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía a `SFX`, así que bajar `crews` no toca nada más (UIX-015). Los canales `master`, `music`, `sfx` y `crews` son los que emite el menú de opciones (#177); `ambience` y `voices` no tienen deslizador y quedan en 1.0 salvo que R1 los mande. `# PROVISIONAL (R1: disposición final de #153)`
+Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía a `SFX`, así que bajar `crews` no toca nada más (UIX-015). Los blips de voz van por `Voices`, que también envía a `SFX`: sin deslizador propio, siguen al de Efectos. Los canales `master`, `music`, `ambience`, `sfx` y `crews` son los que emite el menú de opciones; `voices` no tiene deslizador y queda en 1.0 salvo que R1 lo mande. `# PROVISIONAL (R1: disposición final de #153)`
 
 ### Métodos públicos (nodo raíz)
 
 | Firma | Quién llama | Descripción |
 |---|---|---|
-| `play_cue(cue: StringName, world_position: Variant = null) -> bool` | R1 | Suena el cue. Si se proporciona un `Vector3`, el sonido se reproduce en esa posición con atenuación por distancia, en un grupo acotado de `AudioStreamPlayer3D` (`POSITIONAL_POOL_SIZE` = 8) que se reutiliza: pasado el límite, el cue nuevo toma el jugador más antiguo. Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
+| `play_cue(cue: StringName, world_position: Variant = null) -> bool` | R1 | Suena el cue. Si se proporciona un `Vector3`, el sonido se reproduce en esa posición con atenuación por distancia, en un grupo acotado de `AudioStreamPlayer3D` (`POSITIONAL_POOL_SIZE` = 8) que se reutiliza: pasado el límite, el cue nuevo toma el jugador cuyo cue empezó antes (nunca el que acaba de empezar). Desconocido: `push_warning` y `false`. La notificación con Crews silenciado: `false`, sin sonido. Los cues con variantes (`step`) rotan en orden, nunca al azar. |
 | `play_purchase_result(accepted: bool) -> bool` | R1 | Junto a `shop.show_purchase_result`: caja registradora si R2 aceptó, aviso de error si no. **Nunca** con la intención `purchase_requested`. |
 | `play_meeting_result(won: bool) -> bool` | R1 | Victoria o derrota de El Aserrador según el veredicto de R2. |
 | `play_interaction(interaction_kind: StringName) -> bool` | R1 o `bind_avatar` | `workstation`, `seat`, `meeting` → sentarse; `stand` → levantarse; `device`, `consumable`, `leisure`, `sleep` → usar objeto; `portal` → puerta. Otros tipos: silencio y `false`. `# PROVISIONAL (R1/R3: tipos de interacción)` |

@@ -9,6 +9,7 @@ const DirectorScene: PackedScene = preload("res://game/presentation/audio/audio_
 const SubtitleBarScene: PackedScene = preload("res://game/presentation/audio/subtitle_bar.tscn")
 const PlaygroundScene: PackedScene = preload("res://game/presentation/audio/audio_playground.tscn")
 const AudioCatalog = preload("res://game/presentation/audio/scripts/audio_catalog.gd")
+const AudioBuses = preload("res://game/presentation/audio/scripts/audio_buses.gd")
 const WavInfo = preload("res://game/presentation/audio/tests/wav_info.gd")
 
 
@@ -86,6 +87,13 @@ func _test_blips() -> void:
 	director.syllable_interval = 0.03
 	var voice: AudioStreamPlayer = director.get_node("Voice")
 	_check(voice.bus == &"Voices", "the vocalization plays on the Voices bus")
+	# Voices has no slider: its blips must still obey Efectos, or a player who silenced
+	# the effects keeps hearing them. Muting the SFX channel silences the Voices path.
+	_check(AudioBuses.bus_reaches(&"Voices", &"SFX"), "the Voices bus sends through SFX, so Efectos controls the blips")
+	var sfx_bus := AudioServer.get_bus_index(&"SFX")
+	AudioBuses.set_channel_volume(&"sfx", 0.0)
+	_check(AudioServer.is_bus_mute(sfx_bus) and AudioBuses.bus_reaches(voice.bus, &"SFX"), "Efectos at 0 mutes the bus the blips travel through")
+	AudioBuses.set_channel_volume(&"sfx", 1.0)
 	var played: Array = []
 	director.voice_blip_played.connect(func(speaker: String, index: int) -> void: played.append([speaker, index]))
 	var text := "Necesito que la plataforma sea escalable"
