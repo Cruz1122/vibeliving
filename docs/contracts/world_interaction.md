@@ -186,6 +186,7 @@ Hinged doors keep their two prompts in `game/world/environment/model_playtest_do
 | 2026-12-14 | Pad look sensitivity and curve in `_process`, hold/toggle mode, and the horizontal FOV (`KEEP_WIDTH`, default 90, 1.0 vertical values converted once). | P-38 T-320 | Pending R1 |
 | 2026-12-14 | `physics/common/physics_interpolation` is on; the player chain and `AppRoot` stay on live transforms and the player draws its head between the last two physics ticks (yaw/pitch are never delayed); every teleport resets it. | P-38 T-321 | Pending R1 |
 | 2026-12-14 | Jump feel: `jump_speed` `3.7`, 0.1 s coyote time and jump buffer, takeoff speed kept in the air with reduced air control. | P-38 T-423 | Pending R1, R5 |
+| 2026-12-14 | Per-tick cost: the scene `InteractionRay` is disabled and queried once per tick by the controller (`force_raycast_update` only); the focused collider's children are scanned once per collider; the step-up probe runs only after a wall collision in the same tick. No API change. | P-38 T-225 | Pending R1 |
 
 ## Hold interactions
 
