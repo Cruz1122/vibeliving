@@ -281,6 +281,16 @@ var _office_actions: Control
 var _office_action_employee: StringName = &""
 var _office_action_mode: StringName = &""
 var _office_portraits: Dictionary = {}
+## Day and minute the laptop texts last showed; -1 after a team change (A01-005).
+var _office_schedule_stamp := -1
+## Laptop text refreshes so far; the polling test counts them.
+var _office_schedule_refreshes := 0
+## "<glyph> · Levantarse", built once per device and bindings (A04-006).
+var _stand_prompt_text := ""
+var _stand_prompt_pad := false
+var _shop_labels_queued := false
+## Shop relabels so far; the polling test counts them.
+var _shop_relabels := 0
 var _pay_messages: Dictionary = {}
 ## PolicyLog.hour_tick of the last policy-error banner: one banner per in-game hour.
 var _policy_alert_tick := -1
@@ -673,10 +683,18 @@ func _on_input_bindings_reset() -> void:
 
 ## Sends the current bindings to both options screens (title and pause).
 func _refresh_input_bindings() -> void:
+	_stand_prompt_text = ""
 	for menu: Control in [_title, _pause]:
 		var options := _embedded_options(menu)
 		if options != null:
 			options.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
+
+
+func _stand_prompt() -> String:
+	if _stand_prompt_text.is_empty() or _stand_prompt_pad != _using_pad:
+		_stand_prompt_pad = _using_pad
+		_stand_prompt_text = "%s · Levantarse" % action_glyph(&"interact")
+	return _stand_prompt_text
 
 
 func _embedded_options(menu: Control) -> Control:
@@ -731,7 +749,7 @@ func _process(delta: float) -> void:
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
 	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
-		_prompt.text = "%s · Levantarse" % action_glyph(&"interact")
+		_prompt.text = _stand_prompt()
 		_prompt.show()
 	_sync_visit_prompt()
 	var running := _view == View.WORLD and is_instance_valid(_player) \
@@ -3241,7 +3259,7 @@ func _visit_block_reason() -> String:
 
 func _sync_visit_prompt() -> void:
 	var visitor := _client_visits.visitor
-	if not is_instance_valid(visitor):
+	if _view != View.WORLD or not is_instance_valid(visitor):
 		return
 	var talk := WorldInteractable.find_for_collider(visitor)
 	if talk == null:
@@ -3610,14 +3628,23 @@ func _restore_tutorial_speedmin_budget() -> void:
 		economy.credit(shortfall, &"tutorial_speedmin_shortfall")
 
 
+## A payroll or a purchase moves the balance several times in one frame; one relabel
+## at its end shows the last balance (A01-024).
 func _on_shop_balance_changed(_balance: int) -> void:
-	if is_instance_valid(_world):
-		_label_shop_displays()
+	if is_instance_valid(_world) and not _shop_labels_queued:
+		_shop_labels_queued = true
+		_flush_shop_labels.call_deferred()
+
+
+func _flush_shop_labels() -> void:
+	_shop_labels_queued = false
+	_label_shop_displays()
 
 
 func _label_shop_displays() -> void:
 	if not is_instance_valid(_world):
 		return
+	_shop_relabels += 1
 	var tutorial_locked := _tutorial_shops_locked()
 	var products := {}
 	for shop in [&"d2", &"ntronix"]:
@@ -4402,6 +4429,7 @@ func _enterprise_furniture_missing() -> String:
 
 
 func _sync_office_team() -> void:
+	_office_schedule_stamp = -1
 	_sync_office_banner()
 	company.sync_workstations(_office_ready, true, _office_station_computers)
 	var employees := company.get_employees()
@@ -4437,9 +4465,16 @@ func _sync_office_team() -> void:
 
 
 func _update_office_schedule() -> void:
-	if not is_instance_valid(_office_video):
+	# Nothing here is on screen outside the world view (A01-005).
+	if not is_instance_valid(_office_video) or _view != View.WORLD:
 		return
 	var minute := session.clock.get_hour() * 60 + session.clock.get_minute()
+	# Laptop texts follow the minute's work and the team; shifts and startles stay per frame.
+	var stamp := session.clock.get_day() * 24 * 60 + minute
+	var refresh_displays := stamp != _office_schedule_stamp
+	if refresh_displays:
+		_office_schedule_stamp = stamp
+		_office_schedule_refreshes += 1
 	var play_video := false
 	var working_count := 0
 	var office_prefix := ""
@@ -4463,8 +4498,10 @@ func _update_office_schedule() -> void:
 				if not is_instance_valid(display):
 					display = OFFICE_LAPTOP_DISPLAY.attach(computer)
 					computer.set_meta(&"employee_display", display)
-				var tool := OfficeBilling.TOOLS[_effective_tool(employee.station_id)]
-				display.show_work(tool.display_name, _project_title(employee.project_id), _project_progress(employee.project_id))
+					refresh_displays = true
+				if refresh_displays:
+					var tool := OfficeBilling.TOOLS[_effective_tool(employee.station_id)]
+					display.show_work(tool.display_name, _project_title(employee.project_id), _project_progress(employee.project_id))
 			elif is_instance_valid(display):
 				display.hide()
 		if actor.is_showing_phone() and _within_startle_reach(actor):
