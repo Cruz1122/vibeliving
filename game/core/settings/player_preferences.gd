@@ -9,9 +9,18 @@ extends RefCounted
 
 const DEFAULT_PATH := "user://settings.cfg"
 const SECTION := "options"
+## The FOV slider is horizontal degrees (the player camera keeps the width).
+const FOV_MIN: float = 70.0
+const FOV_MAX: float = 110.0
+const DEFAULT_FOV: float = 90.0
+## 1.0 stored the vertical FOV of a 16:9 view; this is the aspect used to convert it once.
+const LEGACY_FOV_ASPECT: float = 16.0 / 9.0
+const PAD_SENSITIVITY_MIN: float = 0.25
+const PAD_SENSITIVITY_MAX: float = 3.0
 const DEFAULTS := {
 	&"master": 0.8, &"music": 0.8, &"sfx": 0.8, &"crews": 0.8,
-	&"sensitivity": 1.0, &"fov": 75.0, &"ui_scale": 1.0,
+	&"sensitivity": 1.0, &"fov": DEFAULT_FOV, &"ui_scale": 1.0,
+	&"pad_sensitivity": 1.0, &"hold_toggle": false,
 	&"subtitles": true, &"reduce_motion": false, &"bar_values": false, &"objective_markers": true,
 	&"invert_y": false, &"fullscreen": false, &"vsync": true,
 	&"quality_preset": &"medium", &"msaa": 1, &"shadow_distance": 60.0,
@@ -61,6 +70,7 @@ func _init(path: String = DEFAULT_PATH) -> void:
 		var error := _config.load(path)
 		if error != OK:
 			push_warning("Could not load preferences at %s: %s" % [path, error_string(error)])
+	_migrate_vertical_fov()
 
 
 func read(key: StringName) -> Variant:
@@ -78,7 +88,19 @@ func read(key: StringName) -> Variant:
 		return fallback
 	if key == &"render_scale":
 		return clampf(float(value), 0.5, 1.0)
+	if key == &"fov":
+		return clampf(float(value), FOV_MIN, FOV_MAX)
+	if key == &"pad_sensitivity":
+		return clampf(float(value), PAD_SENSITIVITY_MIN, PAD_SENSITIVITY_MAX)
 	return value
+
+
+## Horizontal degrees that give the same view as [param vertical] degrees on a 16:9
+## screen, rounded to the slider step and kept inside the slider.
+static func vertical_to_horizontal_fov(vertical: float) -> float:
+	var half := tan(deg_to_rad(clampf(vertical, 1.0, 179.0)) * 0.5)
+	var horizontal := rad_to_deg(2.0 * atan(half * LEGACY_FOV_ASPECT))
+	return clampf(roundf(horizontal), FOV_MIN, FOV_MAX)
 
 
 ## Whether [param key] exists in the loaded settings file, independent of its fallback.
@@ -228,6 +250,21 @@ static func apply_graphics_setting(viewport: Viewport, lights: Array[Directional
 		_:
 			return false
 	return true
+
+
+## A 1.0 file stored the vertical FOV; the slider now reads horizontal degrees. The
+## marker key makes the conversion run once, so a later choice is never converted.
+func _migrate_vertical_fov() -> void:
+	if has_key(&"fov_horizontal"):
+		return
+	var has_fov := has_key(&"fov")
+	var stored: Variant = _config.get_value(SECTION, &"fov") if has_fov else 0.0
+	_config.set_value(SECTION, &"fov_horizontal", true)
+	if not has_fov or (typeof(stored) != TYPE_FLOAT and typeof(stored) != TYPE_INT):
+		return
+	_config.set_value(SECTION, &"fov", vertical_to_horizontal_fov(float(stored)))
+	_dirty = true
+	flush()
 
 
 func _is_amd_apu_name(name: String) -> bool:
