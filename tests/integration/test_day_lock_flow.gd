@@ -72,8 +72,10 @@ func _run() -> void:
 	phone.open_app(&"scrolltok")
 	phone.scrolltok_start_requested.emit()
 	flow._process(75.0)
-	_check(phone.get_current_app() == &"scrolltok" and is_equal_approx(clock.time_scale, 2.5),
-		"ScrollTok can run and accelerate at 04:00")
+	# BUG-D8: LeisureState owns the curve and rejects a session on a locked clock, so the feed
+	# opens at 04:00 but never speeds up or pays dopamine pulses there.
+	_check(phone.get_current_app() == &"scrolltok" and is_equal_approx(clock.time_scale, 1.0) and not flow._leisure.is_active(),
+		"ScrollTok opens at 04:00 without a session or a speed-up")
 	clock.advance(30.0)
 	_check(clock.is_locked() and clock.get_hour() == 4 and clock.get_minute() == 0,
 		"ScrollTok cannot advance the clock beyond 04:00")
