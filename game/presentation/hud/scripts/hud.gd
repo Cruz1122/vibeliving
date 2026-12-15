@@ -40,6 +40,7 @@ const ItemWheel = preload("res://game/presentation/hud/scripts/hud_item_wheel.gd
 const EventNotice = preload("res://game/presentation/hud/scripts/hud_event_notice.gd")
 const EventChips = preload("res://game/presentation/hud/scripts/hud_event_chips.gd")
 const EmployeePanel = preload("res://game/presentation/hud/scripts/hud_employee_panel.gd")
+const ShaderParams = preload("res://game/presentation/hud/scripts/hud_shader_params.gd")
 ## Unexpected events of the GDD (CON-026, OQ-13). Other ids are shown with a generic title.
 const EVENT_IDS: Array[StringName] = [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity"]
 const LAST_HOUR: int = 23
@@ -1001,8 +1002,8 @@ func _process_stress(delta: float) -> void:
 	else:
 		_stress_pulse_hz = 0.0
 	var material := _stress_tint.material as ShaderMaterial
-	material.set_shader_parameter(&"edge_strength", _stress_edge)
-	material.set_shader_parameter(&"pulse", pulse)
+	ShaderParams.set_if_changed(material, &"edge_strength", _stress_edge)
+	ShaderParams.set_if_changed(material, &"pulse", pulse)
 	_stress_tint.visible = _stress_edge > 0.001 or is_stress_tint_active()
 
 
@@ -1036,9 +1037,9 @@ func _process_sleep(delta: float) -> void:
 	_psychosis_lift = move_toward(_psychosis_lift, 1.0 if _psychosis else 0.0, delta * style.sleep_fade_speed)
 	eyelid *= 1.0 - _psychosis_lift
 	var material := _sleep_tint.material as ShaderMaterial
-	material.set_shader_parameter(&"strength", _sleep_strength)
-	material.set_shader_parameter(&"eyelid", eyelid)
-	material.set_shader_parameter(&"edge_alpha", style.sleep_tint_edge_alpha + style.sleep_extreme_edge_boost * _sleep_extreme)
+	ShaderParams.set_if_changed(material, &"strength", _sleep_strength)
+	ShaderParams.set_if_changed(material, &"eyelid", eyelid)
+	ShaderParams.set_if_changed(material, &"edge_alpha", style.sleep_tint_edge_alpha + style.sleep_extreme_edge_boost * _sleep_extreme)
 	_sleep_tint.visible = _sleep_strength > 0.001
 
 
@@ -1077,15 +1078,15 @@ func _process_dopamine(delta: float) -> void:
 		breath = lerpf(0.5 + 0.5 * sin(_breath_phase * TAU), 1.0, _dopamine_flash)
 		_wave_phase += delta * lerpf(style.dopamine_wave_speed_min, style.dopamine_wave_speed_max, _dopamine_strength)
 	var material := _dopamine_aura.material as ShaderMaterial
-	material.set_shader_parameter(&"strength", _dopamine_strength)
-	material.set_shader_parameter(&"anim_time", _dopamine_time)
-	material.set_shader_parameter(&"breath", breath)
-	material.set_shader_parameter(&"wave_phase", _wave_phase)
+	ShaderParams.set_if_changed(material, &"strength", _dopamine_strength)
+	ShaderParams.set_if_changed(material, &"anim_time", _dopamine_time)
+	ShaderParams.set_if_changed(material, &"breath", breath)
+	ShaderParams.set_if_changed(material, &"wave_phase", _wave_phase)
 	# reduce_motion is read every frame, so the options menu can toggle it live.
-	material.set_shader_parameter(&"aura_speed", 0.0 if still else style.dopamine_aura_speed)
+	ShaderParams.set_if_changed(material, &"aura_speed", 0.0 if still else style.dopamine_aura_speed)
 	var boost: float = 1.0 + style.dopamine_full_flash_boost * _dopamine_flash
-	material.set_shader_parameter(&"edge_alpha", minf(style.dopamine_aura_alpha * boost, 1.0))
-	material.set_shader_parameter(&"wave_glow", 0.0 if still else style.dopamine_wave_glow * boost)
+	ShaderParams.set_if_changed(material, &"edge_alpha", minf(style.dopamine_aura_alpha * boost, 1.0))
+	ShaderParams.set_if_changed(material, &"wave_glow", 0.0 if still else style.dopamine_wave_glow * boost)
 
 
 func _apply_style() -> void:

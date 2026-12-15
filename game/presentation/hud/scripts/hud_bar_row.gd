@@ -19,6 +19,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 const BarIcon = preload("res://game/presentation/hud/scripts/hud_bar_icon.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
+const ShaderParams = preload("res://game/presentation/hud/scripts/hud_shader_params.gd")
 
 ## The FULL_SHINE effect started (true) or stopped (false) on screen. It starts only once
 ## the shown value reaches 100 %, so the HUD syncs the sparkles with it.
@@ -300,8 +301,8 @@ func get_debuff_strength() -> float:
 func _refresh_debuff() -> void:
 	if _material == null:
 		return
-	_material.set_shader_parameter(&"debuff", _debuff)
-	_material.set_shader_parameter(&"debuff_time", _debuff_time)
+	ShaderParams.set_if_changed(_material, &"debuff", _debuff)
+	ShaderParams.set_if_changed(_material, &"debuff_time", _debuff_time)
 	_icon.debuff = _debuff
 
 
@@ -383,7 +384,7 @@ func _process(delta: float) -> void:
 		_refresh_debuff()
 	if _capacity_flash > 0.0:
 		_capacity_flash = move_toward(_capacity_flash, 0.0, delta / CAPACITY_FLASH)
-		_material.set_shader_parameter(&"capacity_flash", _capacity_flash)
+		ShaderParams.set_if_changed(_material, &"capacity_flash", _capacity_flash)
 	if _style == null:
 		return
 	match effect:
@@ -419,7 +420,7 @@ func _process_pulse(delta: float) -> void:
 	# Redden in sync with the beat, from the current base color (orange, or red at 100 %).
 	var base: Color = critical_color if _critical else fill_color
 	var live: Color = base.lerp(_style.stress_pulse_color, _style.stress_pulse_redden * beat)
-	_material.set_shader_parameter(&"fill_color", live)
+	ShaderParams.set_if_changed(_material, &"fill_color", live)
 	# The thermometer throbs and reddens with the bar (team, 7/12).
 	_icon.beat = beat
 	_icon.color = live if icon_color.a <= 0.0 else icon_color.lerp(live, beat)
@@ -449,17 +450,17 @@ func _process_full_shine(delta: float) -> void:
 	var fade: float = maxf(_style.rumination_full_fade, 0.001)
 	_intensity = clampf(_full_left / fade, 0.0, 1.0)
 	if _intensity <= 0.0:
-		_material.set_shader_parameter(&"glow", 0.0)
+		ShaderParams.set_if_changed(_material, &"glow", 0.0)
 		_icon.beat = 0.0
 		_refresh_fill()
 		return
 	if _style.reduce_motion:
 		# A still glow: the information stays, nothing moves.
-		_material.set_shader_parameter(&"glow", _style.rumination_full_glow * 0.6 * _intensity)
+		ShaderParams.set_if_changed(_material, &"glow", _style.rumination_full_glow * 0.6 * _intensity)
 		return
 	_phase += delta * _style.rumination_shine_speed * 0.5
 	var shine: float = 0.5 + 0.5 * sin(_phase * TAU)
-	_material.set_shader_parameter(&"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
+	ShaderParams.set_if_changed(_material, &"glow", _style.rumination_full_glow * (0.35 + 0.65 * shine) * _intensity)
 	_icon.beat = shine * _intensity
 	_icon.gradient_phase = _phase * 0.15  # the sparks turn slowly with the shine
 
@@ -470,8 +471,8 @@ func _process_liquid(delta: float) -> void:
 	if not _style.reduce_motion:
 		_time += delta * _style.liquid_wave_speed
 		_slosh = move_toward(_slosh, 0.0, delta * 1.2)
-	_material.set_shader_parameter(&"liquid_time", _time)
-	_material.set_shader_parameter(&"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
+	ShaderParams.set_if_changed(_material, &"liquid_time", _time)
+	ShaderParams.set_if_changed(_material, &"liquid_amp_px", _style.liquid_wave_px + _style.liquid_slosh_px * _slosh)
 
 
 func _full_seconds() -> float:
@@ -486,11 +487,11 @@ func _ramp(start: float) -> float:
 
 
 func _set_motion(scroll: float, wobble: float, shimmer: float, glow: float) -> void:
-	_material.set_shader_parameter(&"anim_time", _time)
-	_material.set_shader_parameter(&"scroll_offset", scroll)
-	_material.set_shader_parameter(&"wobble", wobble)
-	_material.set_shader_parameter(&"shimmer", shimmer)
-	_material.set_shader_parameter(&"glow", glow)
+	ShaderParams.set_if_changed(_material, &"anim_time", _time)
+	ShaderParams.set_if_changed(_material, &"scroll_offset", scroll)
+	ShaderParams.set_if_changed(_material, &"wobble", wobble)
+	ShaderParams.set_if_changed(_material, &"shimmer", shimmer)
+	ShaderParams.set_if_changed(_material, &"glow", glow)
 
 
 func _apply(value: float) -> void:

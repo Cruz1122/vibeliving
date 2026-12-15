@@ -26,6 +26,7 @@ func _initialize() -> void:
 	await _test_growth()
 	await _test_growth_tween_and_reduce_motion()
 	await _test_selection_before_ready()
+	await _test_idle_spin_does_not_redraw()
 	for ui_scale: float in [0.6, 1.0, 1.25]:
 		await _test_no_overlap(ui_scale)
 	if _failures == 0:
@@ -132,6 +133,35 @@ func _test_tint_and_spin() -> void:
 	before = shape.spin_angle
 	await create_timer(0.3).timeout
 	_check(shape.spin_angle == before, "reduce_motion stops the turn")
+	hud.free()
+
+
+## T-202 (P01-007): the idle spin turns the drawn glass instead of redrawing it, so a
+## settled figure costs no tessellation per frame.
+func _test_idle_spin_does_not_redraw() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.reduce_motion = false
+	hud.set_selected_quick_slot(&"vaper")
+	await create_timer(0.6).timeout  # let the grow tween and the morph settle
+	var counter: Array[int] = [0]
+	var angles: Array[float] = []
+	for slot_id in SLOT_IDS:
+		var shape: Control = _slot(hud, slot_id).get_shape_node()
+		angles.append(shape.spin_angle)
+		for node: CanvasItem in [shape] + shape.find_children("*", "CanvasItem", true, false):
+			if node is TextureRect:
+				continue  # the model preview is content, not glass
+			node.draw.connect(func() -> void: counter[0] += 1)
+	for _i in 30:
+		await process_frame
+	_check(counter[0] == 0, "idle quick access figures redraw nothing over 30 frames (%d draws)" % counter[0])
+	for i in SLOT_IDS.size():
+		var shape: Control = _slot(hud, SLOT_IDS[i]).get_shape_node()
+		_check(shape.spin_angle != angles[i], "%s: the figure still turns" % SLOT_IDS[i])
+		var glass: Node2D = shape.get_node_or_null("Glass")
+		_check(glass != null and is_equal_approx(glass.rotation, shape.spin_angle), "%s: the drawn glass turns with spin_angle" % SLOT_IDS[i])
+		var preview: Control = shape.get_node("Preview")
+		_check(is_zero_approx(preview.rotation) and is_zero_approx(shape.rotation), "%s: the content never turns" % SLOT_IDS[i])
 	hud.free()
 
 
