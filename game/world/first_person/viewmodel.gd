@@ -126,6 +126,8 @@ func _ready() -> void:
 	process_priority = 100
 	visibility_changed.connect(_sync_rig_visibility)
 	_sync_rig_visibility()
+	# The host camera is already smoothed by the player, so the rig follows it live.
+	_rig.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_follow_host()
 	# A sibling of the viewmodel under the host camera, not a child: the hands
 	# take no private light, and this one lights the real world from the eye.
