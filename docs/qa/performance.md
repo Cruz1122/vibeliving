@@ -402,3 +402,20 @@ XDG_DATA_HOME="$HOME/.cache/vl-bench" prime-run godot --windowed --path . \
 Repeat `--condition` to test more conditions. The available conditions are `hide:NODE_PATH` relative to the scene, `script:PATH_SUBSTRING` to stop process and physics callbacks, `shadows`, `lights` or `lights:LIGHT_CLASS`, `vp` or `vp:PATH_SUBSTRING` to stop SubViewport updates, `rscale:0.5`, and `preset:low` (or another named preset). The preset condition applies the graphics settings in memory.
 
 Each condition gets an adjacent baseline block. The runner alternates block order across cycles and restores the changed properties after each condition. `--cycles` defaults to 6, `--block` to 0.4 seconds, and `--settle-frames` to 4. A `noop` pair runs in every cycle as a noise control. The JSON includes every pair, the median of the paired p50 deltas, and node processing time measured between two ordered `_process` callbacks. A negative delta means the condition took less time. Treat effects comparable to the `noop` delta as inconclusive.
+
+## P-31 optimization round
+
+### O1: HUD canvas layers
+
+Attribution and post-change capture use `perf_ab.gd` with interleaved `noop` blocks, Godot 4.7.2, GL Compatibility, GTX 1650, office noon view, high preset, and 1920×1080. The first four-cycle capture attributed 77 draw calls to `PresentationMount/Hud/Margin/Rows`, 56 to `QuickAccess`, and 8 to `Reticle`; the status notice and employee panel scenes start hidden. The measured target was to reduce repeated canvas submissions while keeping the HUD visible and visually equivalent.
+
+The settled quick-access glass layers and the bar-icon glass badges now combine into one vertex-colored `ArrayMesh` surface per item. Morphing quick-access figures keep their existing transient draw path. The sheen remains fixed while the glass spins. Existing preview viewports continue to render on change and update only for the selected model's bounded spin steps.
+
+| Capture | HUD visible draw calls | Hide HUD draw calls | Hide HUD p50 delta | Noop p50 delta |
+| --- | ---: | ---: | ---: | ---: |
+| Before, supplied release measurement | 954 | 799 | -3.7 ms | +0.3 ms |
+| O1, six interleaved pairs | 919 | 799 | -5.76 ms (range -10.35 to -3.99) | +1.24 ms |
+
+O1 removes 35 draw calls per frame from the visible HUD in this view. In the O1 child attribution capture, hiding `Margin/Rows` reduced 919 to 862 draw calls with a median p50 delta of -4.20 ms; hiding `QuickAccess` reduced 919 to 875 calls with a median delta of -1.36 ms. Paired frame-time deltas are noisy on this host; all six hide-HUD pairs were negative, while the noop median was +1.24 ms. Treat draw-call reduction as the primary result and the frame-time delta as indicative. The original and post-change JSON are `/tmp/o1-hud-attribution-core.json` and `/tmp/o1-hud-post-total-ab.json` on the measurement host.
+
+Regression checks assert one settled mesh surface per quick-access glass and per bar icon badge. `test_hud_quick_shapes.gd` and `test_hud_bars.gd` also retain their idle redraw checks, and `test_quick_slot_previews.gd` covers viewport update cadence.

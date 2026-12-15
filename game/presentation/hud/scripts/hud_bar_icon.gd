@@ -170,6 +170,8 @@ var _xf := Transform2D.IDENTITY
 var _side: float = 1.0
 var _badge_key: String = ""
 var _badge_bundle: _BadgeMeshBundle = null
+var _badge_composite_key: String = ""
+var _badge_composite: ArrayMesh = null
 var _redraw_count: int = 0
 
 
@@ -267,22 +269,56 @@ func _draw_badge(s: float, center: Vector2, glow: float, pulse: float) -> void:
 	if bundle == null or bundle.fill == null:
 		return
 	var xform := Transform2D(0.0, center)
+	var meshes: Array[ArrayMesh] = []
+	var transforms: Array[Transform2D] = []
+	var colors: Array[Color] = []
 	if glow > 0.0:
 		for i in 3:
 			var k: float = float(i + 1) / 3.0
 			var halo_scale: float = 1.0 + 0.1 * k + 0.06 * pulse * glow
-			draw_mesh(bundle.fill, null, xform.scaled_local(Vector2(halo_scale, halo_scale)), Color(base, 0.16 * glow * (1.0 - k * 0.6)))
-	draw_mesh(bundle.fill, null, xform, Color(Palette.TRACK, 0.72))
-	draw_mesh(bundle.fill, null, xform, Color(base, QuickShape.FILL_ALPHA))
-	draw_mesh(bundle.fill, null, xform.scaled_local(Vector2(0.78, 0.78)), Color(base.darkened(0.5), 0.12))
+			meshes.append(bundle.fill)
+			transforms.append(xform.scaled_local(Vector2(halo_scale, halo_scale)))
+			colors.append(Color(base, 0.16 * glow * (1.0 - k * 0.6)))
+	meshes.append(bundle.fill)
+	transforms.append(xform)
+	colors.append(Color(Palette.TRACK, 0.72))
+	meshes.append(bundle.fill)
+	transforms.append(xform)
+	colors.append(Color(base, QuickShape.FILL_ALPHA))
+	meshes.append(bundle.fill)
+	transforms.append(xform.scaled_local(Vector2(0.78, 0.78)))
+	colors.append(Color(base.darkened(0.5), 0.12))
 	if bundle.sheen != null:
-		draw_mesh(bundle.sheen, null, xform, Color(1, 1, 1, QuickShape.SHEEN_ALPHA))
+		meshes.append(bundle.sheen)
+		transforms.append(xform)
+		colors.append(Color(1, 1, 1, QuickShape.SHEEN_ALPHA))
 	if bundle.inner != null:
-		draw_mesh(bundle.inner, null, xform, Color(1, 1, 1, 0.1))
+		meshes.append(bundle.inner)
+		transforms.append(xform)
+		colors.append(Color(1, 1, 1, 0.1))
 	var ring: Color = base.lightened(0.15).lerp(Color.WHITE, 0.25 * glow * pulse)
 	ring.a = lerpf(0.55, 1.0, smoothstep(0.0, 0.6, level))
 	if bundle.rim != null:
-		draw_mesh(bundle.rim, null, xform, ring)
+		meshes.append(bundle.rim)
+		transforms.append(xform)
+		colors.append(ring)
+	var composite_key: String = "%s:%s:%s:%s:%s" % [
+		_badge_key,
+		base.to_html(true),
+		("%.4f" % glow),
+		("%.4f" % pulse),
+		("%.4f" % ring.a),
+	]
+	if composite_key != _badge_composite_key or _badge_composite == null:
+		_badge_composite = QuickShape.build_composite_mesh(meshes, transforms, colors)
+		_badge_composite_key = composite_key
+	if _badge_composite != null:
+		draw_mesh(_badge_composite, null)
+
+
+## Number of mesh surfaces used by the glass medallion (tests).
+func get_badge_surface_count() -> int:
+	return _badge_composite.get_surface_count() if _badge_composite != null else 0
 
 
 func _get_or_build_badge(s: float, rim_width: float) -> _BadgeMeshBundle:

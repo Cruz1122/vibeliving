@@ -87,7 +87,10 @@ func _test_shared_material_and_instance_uniforms() -> void:
 	await process_frame
 	for bar_id: StringName in ROWS:
 		var bar: ColorRect = _row(hud, bar_id).get_node("Bar") as ColorRect
+		var icon: Control = _row(hud, bar_id).get_node("Icon")
 		_check(bar.material == shared_material, "%s shares the single ShaderMaterial resource" % bar_id)
+		_check(icon.get_badge_surface_count() == 1,
+			"%s badge layers share one mesh surface (got %d)" % [bar_id, icon.get_badge_surface_count()])
 		var state: Variant = bar.get_instance_shader_parameter(&"bar_state")
 		_check(state is Vector4, "%s sets per-instance bar_state uniform" % bar_id)
 		if state is Vector4:
