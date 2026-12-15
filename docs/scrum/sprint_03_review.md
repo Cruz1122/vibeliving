@@ -123,6 +123,14 @@ Nota: la prueba de cada tarjeta se asignó por el nombre del archivo de prueba; 
 | Contratos de R4 | Los 8 `presentation_*` y `diegetic_screens` siguen en estado «propuesto» | R1, R2, R3 y R5 |
 | Derechos de los audios sintetizados | El registro (30/11) los lista como «Pendiente de verificación» | R5 (#150) |
 
+### 3.3 Anexo de aceptación T01–T11, 15/12/2026
+
+**Verificado:** los exports Linux x86_64 y Windows Desktop x86_64 se generaron desde `export_presets.cfg`. Cinco sesiones automatizadas, con perfiles aislados y semillas `5201`–`5205`, abrieron el export Linux, mostraron la misión inicial con `−80 lucas`, el inventario con un celular y la pantalla de inicio del celular en el reloj de juego `1:10`. Las capturas y los hashes están en [`acceptance_T01_T11.md`](../qa/acceptance_T01_T11.md) y `/tmp/p52a/sessions-five/`. El primer contrato no se alcanzó y no hay captura de ese punto. El artefacto Windows se exportó correctamente; sus pruebas de inicio, interacción, guardado y salida requieren una máquina Windows y no se reclaman como ejecutadas.
+
+**Solo diseñado o pendiente:** la exportación Linux no completó las pruebas T01–T11 de principio a fin. No se completaron el primer contrato, las diez pulsaciones, las reuniones, los cobros periódicos, los ascensos, la jornada, el guardado y la recarga, la supervisión de empleados, el efecto de bienestar ni el final. La matriz conserva esos casos como `NOT VERIFIABLE` (Linux: 0 PASS, 0 FAIL, 11 NOT VERIFIABLE; runtime Windows: 0 PASS, 0 FAIL, 11 NOT VERIFIABLE). Las 97 pruebas automatizadas del proyecto fuente pasaron y se registran como apoyo; no reemplazan la ejecución del export. Las cinco sesiones automatizadas tampoco miden comprensión ni sustituyen participantes humanos. Una exploración adicional creó un perfil de LinkedOut y abrió Crews, que mostró cero estaciones y cero candidatos; no alcanzó el contrato y esa captura no se presenta como evidencia del contrato.
+
+El arranque gráfico Linux repitió errores del renderer `Parameter "mesh" is null` aunque la escena siguió visible. Se abrió el issue [#486](https://github.com/Cruz1122/vibeliving/issues/486). El informe [`acceptance_T01_T11.md`](../qa/acceptance_T01_T11.md) contiene los hashes, pasos, estados y límites de evidencia.
+
 ## 4. Decisiones abiertas para R5 (registrar frente al GDD 1.1.0)
 
 1. **ASE-006:** El Aserrador usa letras regadas por la pantalla, una a una, en vez de casillas (decisión del equipo del 1/12).
