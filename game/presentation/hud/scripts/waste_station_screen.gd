@@ -263,36 +263,27 @@ func back() -> void:
 
 ## Obstacles jumped in this session (display only).
 func get_score() -> int:
-	if _cartridge == 0:
+	if _cartridge == 0 and is_cartridge_built(CARTRIDGE_TACO):
 		return _taco.get_score()
 	return 0
 
 
 func get_bumps() -> int:
-	if _cartridge == 0:
+	if _cartridge == 0 and is_cartridge_built(CARTRIDGE_TACO):
 		return 1 if _taco.is_game_over() else 0
 	return 0
 
 
 func get_runner_height() -> float:
-	if _cartridge == 0:
+	if _cartridge == 0 and is_cartridge_built(CARTRIDGE_TACO):
 		return _taco.get_height()
 	return 0.0
 
 
-## Cartridge module under the shared screen (tests and debug tooling).
+## Cartridge module under the shared screen (tests and debug tooling). Null until
+## that cartridge has been built (see `is_cartridge_built`); reading never builds.
 func get_cartridge_module() -> Node3D:
-	match _cartridge:
-		0:
-			return _taco
-		1:
-			return _arena
-		2:
-			return _orbit_game
-		3:
-			return _fog_game
-		_:
-			return _doom
+	return _built_module(clampi(_cartridge, 0, CARTRIDGE_DOOM))
 
 
 ## Makes the runner jump (only while a session is on and the runner is on the road).

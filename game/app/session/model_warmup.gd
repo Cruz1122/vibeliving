@@ -13,6 +13,9 @@ var _pending: Dictionary[String, bool] = {}
 var _held: Dictionary[String, Resource] = {}
 ## Paths waiting for a blocking load in `collect()` instead of a loader thread.
 var _deferred: PackedStringArray = PackedStringArray()
+## Loads on the loader thread. Off under the headless dummy renderer (see
+## `request()`); a test turns it on to exercise the threaded path.
+var use_threads: bool = DisplayServer.get_name() != "headless"
 
 
 ## Queues every path that is not requested or held yet. Missing files are skipped.
@@ -24,14 +27,15 @@ func request(paths: PackedStringArray) -> void:
 		if path.is_empty() or _pending.has(path) or _held.has(path) or _deferred.has(path) \
 				or not ResourceLoader.exists(path):
 			continue
-		if DisplayServer.get_name() == "headless":
+		if not use_threads:
 			_deferred.append(path)
 		elif ResourceLoader.load_threaded_request(path) == OK:
 			_pending[path] = true
 
 
 ## Takes the scenes that finished loading (and loads the headless ones). Returns
-## how many are still in flight; call again later to take them.
+## how many are still in flight. The owner must keep calling until it returns 0:
+## a request still loading is not fetched otherwise and stays pending forever.
 func collect() -> int:
 	for path in _deferred:
 		_held[path] = ResourceLoader.load(path)
@@ -44,6 +48,10 @@ func collect() -> int:
 			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 				push_warning("Model warm-up could not load %s; it will load on first use." % path)
 				_pending.erase(path)
+	return _pending.size()
+
+
+func pending_count() -> int:
 	return _pending.size()
 
 

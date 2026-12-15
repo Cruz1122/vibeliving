@@ -19,10 +19,9 @@ const CARTRIDGE_SCRIPTS: Array[String] = [
 	"res://game/presentation/hud/arcade/waste_fog_game.gd",
 	"res://game/presentation/hud/arcade/waste_doom_game.gd",
 ]
-## The T-233 / PERF-D7 budget for a lazily built view. Headless runs are slower
-## than the target laptop, so the assertion keeps a wide margin and the measured
-## time is printed for the PR.
-const FIRST_OPEN_BUDGET_MS := 1000.0
+## T-233 requirement: a lazily built view opens for the first time within 250 ms.
+## The measured time (about 60 ms headless) is printed for the PR.
+const FIRST_OPEN_BUDGET_MS := 250.0
 
 var _failures := 0
 
@@ -36,6 +35,7 @@ func _run() -> void:
 	# renderer reuse mesh RIDs and report spurious errors from the map build.
 	await _test_models_are_warmed_while_loading()
 	await _test_cartridges_build_on_first_open()
+	_test_readers_before_ready()
 	if _failures == 0:
 		print("PASS test_lazy_startup")
 	else:
@@ -89,12 +89,26 @@ func _test_cartridges_build_on_first_open() -> void:
 	_check(screen.is_cartridge_built(1) and not screen.is_cartridge_built(2),
 		"ending the session builds nothing else")
 
-	# The public module accessor still answers for a cartridge that was never opened.
+	# The readers only look: a cartridge that was never started stays unbuilt.
 	screen.open_menu(3)
-	var fog := screen.get_cartridge_module() as Node3D
-	_check(fog != null and screen.is_cartridge_built(3), "get_cartridge_module builds on demand")
+	_check(screen.get_cartridge_module() == null and not screen.is_cartridge_built(3),
+		"get_cartridge_module does not build a cartridge")
+	screen.open_menu(0)
+	_check(screen.get_score() == 0 and screen.get_bumps() == 0 and screen.get_runner_height() == 0.0
+			and not screen.is_cartridge_built(0),
+		"the score readers answer 0 without building Taco Express")
 	# Not freed: tearing a built cartridge down under the headless dummy renderer
 	# reports leaked mesh RIDs that the validator counts as failures.
+
+
+func _test_readers_before_ready() -> void:
+	# Before _ready there is no SubViewport: a reader that built a cartridge would crash.
+	var screen := SCREEN.instantiate() as Control
+	_check(screen.get_score() == 0 and screen.get_bumps() == 0 and screen.get_runner_height() == 0.0,
+		"the score readers answer 0 before the screen is ready")
+	_check(screen.get_cartridge_module() == null and not screen.is_cartridge_built(0),
+		"get_cartridge_module answers null before the screen is ready")
+	screen.free()
 
 
 func _test_models_are_warmed_while_loading() -> void:
@@ -118,6 +132,19 @@ func _test_models_are_warmed_while_loading() -> void:
 			missing.append(path)
 	_check(missing.is_empty(), "every furniture and mission model is cached once the world is loaded (missing %d: %s)"
 		% [missing.size(), ", ".join(missing.slice(0, 3))])
+
+	# A request still loading when the world finishes is taken by later frames.
+	var warmup: ModelWarmup = flow.get(&"_model_warmup")
+	warmup.use_threads = true
+	warmup.request(PackedStringArray(["res://game/app/session/model_warmup.gd"]))
+	flow.set(&"_warmup_polling", warmup.pending_count() > 0)
+	for frame in 120:
+		if warmup.pending_count() == 0:
+			break
+		await process_frame
+	_check(warmup.pending_count() == 0 and warmup.is_held("res://game/app/session/model_warmup.gd")
+			and not flow.get(&"_warmup_polling"),
+		"the session flow keeps collecting a late warm-up request, then stops polling")
 
 	var waste: Control = flow.get(&"_waste_screen")
 	var built := 0
