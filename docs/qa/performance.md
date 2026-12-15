@@ -442,3 +442,35 @@ The office conditions show no draw-call change from positional lights or hiding 
 Frame-time deltas are inconclusive. The office `noop` paired deltas ranged from -13.85 to +27.95 ms before and -0.68 to +1.69 ms after. Street `noop` deltas ranged from -11.15 to +7.21 ms before and -0.89 to +0.62 ms after. Treat the p50 deltas above as attribution only, not as a measured speedup.
 
 The captures are `/tmp/o2-office-before.json`, `/tmp/o2-office-final.json`, `/tmp/o2-street-before.json`, and `/tmp/o2-street-after.json` on the measurement host. `test_light_budget.gd` checks office room counts, shadow flags, distance fade, and floor culling. `test_street_lamps.gd` checks local spot ranges, night brightness, fade settings, and the two pooled draw instances.
+
+### O3b: long-frame hitch follow-up
+
+The reported UHD 630 and GTX 1650 hitches did not reproduce in this single-user measurement session. I captured three alternating 20-second office traces per adapter at 1920×1080 and noon. The GTX 1650 used the `high` preset. The UHD 630 used `auto`, which resolved to `low`. Each trace kept draw calls constant. None had a frame over 50 ms. The UHD 630 had one frame over 33.3 ms across all three traces.
+
+| Adapter | p50 ms, median and range | p95 ms, median and range | p99 ms, median and range | Max ms, median and range | Frames over 50 ms | Draw calls per frame |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GTX 1650 | 4.87 (4.84 to 4.96) | 6.17 (6.07 to 6.23) | 7.14 (6.70 to 7.39) | 19.33 (11.21 to 31.79) | 0 of 11,825 | 904 |
+| UHD 630 | 20.40 (20.12 to 20.64) | 23.18 (22.79 to 23.33) | 24.68 (24.21 to 26.77) | 29.41 (26.47 to 48.13) | 0 of 2,993 | 731 |
+
+The logger sampled the highest `scaling_cur_freq` across CPU cores once per second while each benchmark ran. The observed sample range was 2.88 to 4.30 GHz with the GTX 1650 and 3.40 to 4.40 GHz with the UHD 630. The samples did not show the reported ~800 MHz clamp. These runs rule out a sustained clamp during this session. They do not prove what caused the earlier hitches, which were recorded while other Godot jobs were active.
+
+Twelve-cycle `perf_ab.gd` runs compared the listed conditions with adjacent baseline blocks. Each run used 0.4-second blocks. Values below are median paired p50 deltas. A negative delta means the condition took less time. The `noop` delta is the noise control for that run.
+
+| UHD 630 condition | Targets | Median p50 delta | Noop p50 delta | Draw calls, baseline to condition |
+| --- | ---: | ---: | ---: | ---: |
+| `script:day_night_cycle.gd` | 1 | +0.10 ms | +0.07 ms | 731 to 731 |
+| `script:audio_director.gd` | 1 | +0.34 ms | +0.07 ms | 731 to 731 |
+| `vp` | 16 | +0.08 ms | +0.07 ms | 731 to 731 |
+| `script:session_flow.gd` | 1 | -0.28 ms | +0.07 ms | 731 to 731 |
+| `script:mannequin_pedestrian.gd` | 4 | +0.27 ms | -0.10 ms | 731 to 731 |
+| `script:office_worker.gd` | 1 | -0.02 ms | -0.01 ms | 731 to 731 |
+| `script:phone.gd` | 1 | -0.02 ms | -0.15 ms | 731 to 731 |
+| `script:hud_event_notice.gd` | 1 | +0.27 ms | -0.15 ms | 731 to 731 |
+| `script:waste_station_screen.gd` | 1 | -0.04 ms | -0.15 ms | 731 to 731 |
+| `hide:PresentationMount/Hud` | 1 | -3.04 ms | +0.07 ms | 731 to 611 |
+
+The script and viewport deltas were within the run's noop variation. Hiding the HUD reduced its draw submissions by 120 and lowered p50, which matches its steady rendering cost. It did not isolate a long-frame hitch. The harness records p50 per block, so these A/B runs cannot attribute p95 or p99 spikes that were absent from the baseline traces.
+
+The `client_visits.gd` and `model_warmup.gd` helpers extend `RefCounted`, so `perf_ab.gd` cannot disable them with `script:`. The test pins the clock at noon and disables clock processing. It does not trigger day changes or autosaves. These event paths remain unmeasured.
+
+No game change is supported by this evidence. The earlier reports are consistent with host contention because the current single-user session did not reproduce them, but the cause remains inconclusive. The six benchmark JSON files, six frame CSV files, CPU-frequency log, and `perf_ab` JSON reports are in `/tmp/o3b-hitches` on the measurement host.
