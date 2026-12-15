@@ -34,6 +34,9 @@ const BRIEFING_TARGETS: Array[StringName] = [
 	&"dopamine", &"rumination", &"sleep", &"stress", &"quick_access", &"reticle",
 ]
 const COORDINATOR_PATH := "res://game/content/balance/employees/employee_coordinador_reuniones.tres"
+const SHOP_DIR := "res://game/content/balance/shop/"
+const STARTUP_CONTRACT_DIR := "res://game/content/contracts/startup/"
+const OPENVIBE_PATH := "res://game/content/balance/tools/tool_tier_2_openvibe.tres"
 
 var _failures := 0
 
@@ -84,11 +87,11 @@ func _initialize() -> void:
 	_check(_task_fact(chain, &"m07_home_showroom", &"offer") == &"state:contract_negotiation",
 		"the second offer waits for its meeting")
 	_check(_task_facts(chain, &"m03_basic_consumerism") == [
-			&"event:read_vitals_bars",
-			&"state:focus_product:speedmin", &"state:inventory:speedmin", &"state:view_inventory",
+			&"event:read_vitals_bars", &"state:view_inventory",
+			&"state:focus_product:speedmin", &"state:inventory:speedmin",
 			&"state:quick_item:speedmin", &"state:selected_quick_item:speedmin",
 			&"event:consumable:speedmin",
-		], "M03 explains the bars, then buys, assigns, selects and consumes Speedmin in order")
+		], "M03 explains the bars, opens the inventory, then buys, checks, selects and consumes Speedmin in order")
 	_check(_task_keys(chain, &"m03_basic_consumerism", &"open_inventory") == [&"inventory"],
 		"opening the inventory shows the inventory keycap")
 	_check(_task_fact(chain, &"m05_sleep_for_the_weak", &"sleep_after_delivery") == &"event:tutorial_sleep",
@@ -124,6 +127,7 @@ func _initialize() -> void:
 	_check_costs_and_milestones(chain)
 	_check_m10_order(chain)
 	_check_m13_coordinator(chain)
+	_check_review_copy(chain)
 	_check_retired_ids(chain)
 	_check_fact_names(chain)
 	_check_completable_in_order(chain)
@@ -276,6 +280,82 @@ func _check_m13_coordinator(chain: MissionChainData) -> void:
 	_check(ids.find(&"delegate") == ids.find(&"coordinator") + 1, "delegating comes right after hiring the coordinator")
 	for id: StringName in [&"policy", &"coordinator", &"delegate"]:
 		_check(_task_text(chain, &"m13_enterprise_top_floor", id).contains("Crews"), "m13 %s points to Crews" % id)
+
+
+## P-34 review: copy that must match what the game really does and costs.
+func _check_review_copy(chain: MissionChainData) -> void:
+	var door := _task_text(chain, &"m01_first_steps", &"interact")
+	_check(door.contains("puerta") and not door.contains("cama"),
+		"the first interaction names the door: interacting with the bed starts sleep and skips the day")
+	var m03: Array[StringName] = []
+	for task: MissionTaskData in _mission(chain, &"m03_basic_consumerism").tasks:
+		m03.append(task.id)
+	_check(m03.find(&"open_inventory") < m03.find(&"buy"),
+		"opening the inventory comes before the purchase, so auto-assign cannot leave it pending")
+	_check(_task_keys(chain, &"m03_basic_consumerism", &"assign").is_empty()
+		and _task_text(chain, &"m03_basic_consumerism", &"assign").begins_with("Comprueba"),
+		"the Speedmin is auto-assigned on purchase, so the assign task only asks to check it")
+	_check(_task_text(chain, &"m08_dopamine_express", &"swipe").contains("rueda"),
+		"the swipe task names its input")
+	for id: StringName in [&"scrolltok", &"stopify"]:
+		_check(_task_keys(chain, &"m08_dopamine_express", id) == [&"open_phone"],
+			"m08 %s shows the phone key" % id)
+	var seat := _task_text(chain, &"m10_people_pretending", &"seat")
+	_check(seat.contains("Asigna") and seat.contains("empleado") and not seat.contains("elígelo"),
+		"the seat task says the desk is assigned to the employee")
+	_check(_task_text(chain, &"m13_enterprise_top_floor", &"coordinator").contains("puesto libre"),
+		"hiring the coordinator needs a free workstation")
+	_check_costs_match_data(chain)
+
+
+## Prices in the copy are the shop and tool prices, and one Startup contract
+## pays for the cheapest station right after the 5.000 lucas fee emptied the wallet.
+func _check_costs_match_data(chain: MissionChainData) -> void:
+	var desk := _shop_price(&"escritorio")
+	var chair := _shop_price(&"silla")
+	var computer := _cheapest_computer_price()
+	_check(desk > 0 and chair > 0 and computer > 0, "the desk, chair and a computer are sold at Ntronix")
+	var station := _task_text(chain, &"m09_startup_pretend", &"station")
+	_check(station.contains("Ntronix") and station.contains("escritorio (%d lucas)" % desk)
+		and station.contains("silla (%d)" % chair), "the station task says where and for how much desk and chair are bought")
+	_check(_task_text(chain, &"m09_startup_pretend", &"computer").contains("desde %d lucas" % computer),
+		"the computer task names the cheapest computer price")
+	var tool: ToolTierData = load(OPENVIBE_PATH)
+	_check(tool != null and _task_text(chain, &"m12_better_tools_same_vices", &"tool_ii").contains("%d lucas" % tool.price_per_5_days),
+		"the OpenVibe task names its install price")
+	var cheapest_contract := 0
+	for file: String in DirAccess.get_files_at(STARTUP_CONTRACT_DIR):
+		if file.ends_with(".tres"):
+			var contract: ContractData = load(STARTUP_CONTRACT_DIR + file)
+			if contract != null and contract.stage == &"startup":
+				cheapest_contract = contract.base_price if cheapest_contract == 0 else mini(cheapest_contract, contract.base_price)
+	_check(cheapest_contract >= desk + chair + computer,
+		"one Startup contract (%d) pays the cheapest station (%d) after the fee" % [cheapest_contract, desk + chair + computer])
+
+
+func _shop_price(item_id: StringName) -> int:
+	for item: ShopItemData in _shop_items():
+		if item.id == item_id:
+			return item.price
+	return 0
+
+
+func _cheapest_computer_price() -> int:
+	var best := 0
+	for item: ShopItemData in _shop_items():
+		if item.category == &"computer" and (best == 0 or item.price < best):
+			best = item.price
+	return best
+
+
+func _shop_items() -> Array[ShopItemData]:
+	var items: Array[ShopItemData] = []
+	for file: String in DirAccess.get_files_at(SHOP_DIR):
+		if file.ends_with(".tres"):
+			var item: ShopItemData = load(SHOP_DIR + file) as ShopItemData
+			if item != null and item.shop_id == &"ntronix":
+				items.append(item)
+	return items
 
 
 ## Tasks whose fact or target changed take a new id, so latched v1.0 progress

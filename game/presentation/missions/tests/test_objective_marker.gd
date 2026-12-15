@@ -54,6 +54,22 @@ func _test_marker(script: GDScript) -> void:
 	_check(marker.get_marker_position().x >= 0.0 and marker.get_marker_position().y >= 0.0,
 		"a marker never leaves the screen")
 
+	# The session feeds the marker every frame: an unchanged target must not relayout.
+	var label: Label = marker.get_node(^"Distance")
+	marker.set_target(Vector2(400, 300), true, 12.4)
+	label.size = Vector2(500, 500)
+	marker.set_target(Vector2(400, 300), true, 12.3)
+	_check(label.size == Vector2(500, 500), "the same position and text skip the label relayout")
+	marker.set_target(Vector2(420, 300), true, 12.3)
+	_check(label.size != Vector2(500, 500), "a moved target relays the label out")
+	label.size = Vector2(500, 500)
+	marker.set_target(Vector2(420, 300), true, 25.0)
+	_check(label.size != Vector2(500, 500) and marker.get_distance_text() == "25 m", "a new distance text relays the label out")
+	marker.clear_target()
+	label.size = Vector2(500, 500)
+	marker.set_target(Vector2(420, 300), true, 25.0)
+	_check(label.size != Vector2(500, 500) and label.visible, "showing the marker again lays it out even at the same spot")
+
 	var base_radius: float = marker.get_marker_radius()
 	marker.set_ui_scale(1.5)
 	_check(is_equal_approx(marker.get_marker_radius(), base_radius * 1.5), "ui_scale grows the marker")
