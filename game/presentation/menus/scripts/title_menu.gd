@@ -20,6 +20,9 @@ signal new_game_requested()
 signal continue_requested()
 ## The player wants to close the game.
 signal quit_requested()
+## The player opened Créditos. The title shows the panel itself and nothing leaves the
+## title: R1 listens only to refresh the contributors (set_credits) or play a cue.
+signal credits_requested()
 ## Forwarded from the embedded options screen.
 signal volume_change_requested(channel: StringName, value: float)
 ## Forwarded from the embedded options screen.
@@ -120,9 +123,11 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 @onready var _continue_button: Button = %ContinueButton
 @onready var _new_game_button: Button = %NewGameButton
 @onready var _options_button: Button = %OptionsButton
+@onready var _credits_button: Button = %CreditsButton
 @onready var _quit_button: Button = %QuitButton
 @onready var _options: Control = $OptionsMenu
 @onready var _confirm: Control = %Confirm
+@onready var _credits: Control = %Credits
 @onready var _icons: Array[Node] = $Center/Stack/Icons.get_children()
 
 
@@ -134,6 +139,8 @@ func _ready() -> void:
 	_options_button.pressed.connect(_show_options)
 	_quit_button.pressed.connect(_request_quit)
 	_options.back_requested.connect(_on_options_back)
+	_credits_button.pressed.connect(_show_credits)
+	_credits.back_requested.connect(_on_credits_back)
 	_options.volume_change_requested.connect(volume_change_requested.emit)
 	_options.mouse_sensitivity_change_requested.connect(mouse_sensitivity_change_requested.emit)
 	_options.fov_change_requested.connect(fov_change_requested.emit)
@@ -222,6 +229,17 @@ func is_options_open() -> bool:
 	return _options.visible
 
 
+## Contributors listed by Créditos: Dictionaries with `role`, `handle` and `area`, for
+## example the `credits_entries` of the ending script. It emits nothing.
+func set_credits(entries: Array) -> void:
+	_credits.set_entries(entries)
+
+
+## True while the credits panel is open.
+func is_credits_open() -> bool:
+	return _credits.is_open()
+
+
 ## Forwarded to the options screen (no intent emitted).
 func set_volume(channel: StringName, value: float) -> void:
 	_options.set_volume(channel, value)
@@ -284,6 +302,7 @@ func reset_title() -> void:
 	_room.push = 0.0
 	_close_confirm()
 	_options.hide()
+	_credits.close()
 	_center.show()
 	show()
 	_focus_default.call_deferred()
@@ -301,7 +320,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or is_confirm_open() or is_options_open():
+	if not visible or is_confirm_open() or is_options_open() or is_credits_open():
 		return
 	if event.is_action_pressed(&"ui_accept") or (InputMap.has_action(&"ui_confirm") and event.is_action_pressed(&"ui_confirm")):
 		get_viewport().set_input_as_handled()
@@ -359,6 +378,20 @@ func _on_options_back() -> void:
 	_options_button.grab_focus()
 
 
+func _show_credits() -> void:
+	if _exiting:
+		return
+	_lock_entries(true)
+	_credits.open()
+	credits_requested.emit()
+
+
+func _on_credits_back() -> void:
+	_credits.close()
+	_lock_entries(false)
+	_credits_button.grab_focus()
+
+
 func _request_quit() -> void:
 	if not _exiting:
 		quit_requested.emit()
@@ -385,7 +418,7 @@ func _has_entries() -> bool:
 
 func _apply_save_status() -> void:
 	_close_confirm()
-	_lock_entries(is_options_open())
+	_lock_entries(is_options_open() or is_credits_open())
 	_start_button.visible = not _has_entries()
 	_entries.visible = _has_entries()
 	_continue_button.visible = _save_status == &"READY"
@@ -401,7 +434,7 @@ func _owns_focus() -> bool:
 
 
 func _focus_default() -> void:
-	if _exiting or is_confirm_open() or is_options_open() or not is_visible_in_tree():
+	if _exiting or is_confirm_open() or is_options_open() or is_credits_open() or not is_visible_in_tree():
 		return
 	if not _has_entries():
 		_start_button.grab_focus()
@@ -463,6 +496,8 @@ func _apply_reduce_motion() -> void:
 	_continue_button.reduce_motion = reduce_motion
 	_new_game_button.reduce_motion = reduce_motion
 	_options_button.reduce_motion = reduce_motion
+	_credits_button.reduce_motion = reduce_motion
+	_credits.reduce_motion = reduce_motion
 	_quit_button.reduce_motion = reduce_motion
 	_options.set_reduce_motion(reduce_motion)
 	_confirm.reduce_motion = reduce_motion

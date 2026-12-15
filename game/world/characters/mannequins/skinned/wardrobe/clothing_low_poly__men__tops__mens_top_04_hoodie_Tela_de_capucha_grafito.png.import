@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drm8n63bef2xu"
-path="res://.godot/imported/clothing_low_poly__men__tops__mens_top_04_hoodie_Tela de capucha grafito.png-cdec3645c8918f79729d1614bfe46869.ctex"
+path="res://.godot/imported/clothing_low_poly__men__tops__mens_top_04_hoodie_Tela_de_capucha_grafito.png-d23766da44ba4ea66c40642346721571.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__men__tops__mens_top_04_hoodie_Tela de capucha grafito.png"
-dest_files=["res://.godot/imported/clothing_low_poly__men__tops__mens_top_04_hoodie_Tela de capucha grafito.png-cdec3645c8918f79729d1614bfe46869.ctex"]
+source_file="res://game/world/characters/mannequins/skinned/wardrobe/clothing_low_poly__men__tops__mens_top_04_hoodie_Tela_de_capucha_grafito.png"
+dest_files=["res://.godot/imported/clothing_low_poly__men__tops__mens_top_04_hoodie_Tela_de_capucha_grafito.png-d23766da44ba4ea66c40642346721571.ctex"]
 
 [params]
 

@@ -9,6 +9,7 @@ extends SceneTree
 
 const MAIN := preload("res://game/app/app_root.tscn")
 const PLAYTEST_MAP := preload("res://game/world/environment/model_playtest_map.tscn")
+const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 
 var _failures := 0
 var _save_path := "user://creator_home_room_%d.save" % OS.get_process_id()
@@ -90,12 +91,37 @@ func _check_home(creator: Control, flow: Node, label: String) -> Array[Node3D]:
 		"%s: the creator camera stands inside the live house" % label)
 	_check(root.disable_3d, "%s: the main view skips 3D while the creator covers it" % label)
 	_check(camera.cull_mask & (1 << 19) == 0, "%s: the creator camera skips the first-person held layer" % label)
+	_check(camera.cull_mask & RenderLayers.CITY == 0 and camera.cull_mask & 1 != 0,
+		"%s: the creator camera omits the city layer but draws the house" % label)
+	_check_city_layer(flow._world, label)
 	_check(not flow._viewmodel.visible, "%s: the first-person viewmodel is hidden" % label)
 	var hidden: Array[Node3D] = creator.get_hidden_props()
 	for prop in hidden:
 		_check(flow._placed_furniture.values().has(prop) and not prop.visible,
 			"%s: a hidden piece is the live placed furniture itself" % label)
 	return hidden
+
+
+## The street, terrain and other buildings sit on the city layer; the house and
+## the furniture the player placed in it stay on the default layer.
+func _check_city_layer(world: Node, label: String) -> void:
+	var house := world.get_node("House") as Node3D
+	var city := 0
+	var house_on_city := 0
+	var house_total := 0
+	for mesh: GeometryInstance3D in world.find_children("*", "GeometryInstance3D", true, false):
+		var on_city := mesh.layers & RenderLayers.CITY != 0
+		if house.is_ancestor_of(mesh) or world.get_node("FurnishedItems/House").is_ancestor_of(mesh):
+			house_total += 1
+			house_on_city += 1 if on_city else 0
+		elif on_city:
+			city += 1
+	print("[creator-city] %s: %d city meshes hidden from the preview, %d house meshes drawn" % [
+		label, city, house_total])
+	_check(city > 100, "%s: the city meshes sit on the city layer (%d)" % [label, city])
+	_check(house_on_city == 0, "%s: no house mesh sits on the city layer (%d)" % [label, house_on_city])
+	_check(world.get_node("Spawn") != null and (world.get_node("PlaytestGround") as Node3D) != null,
+		"%s: the map keeps its ground and spawn" % label)
 
 
 func _check_restored(flow: Node, hidden: Array[Node3D], viewmodel_visible: bool, label: String) -> void:

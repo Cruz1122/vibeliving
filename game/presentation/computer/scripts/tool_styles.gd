@@ -5,8 +5,8 @@ extends RefCounted
 ## computer and the four dashboards use only the short palette of the theme (purple
 ## background and panels, one action green, TEXT and TEXT_MUTED). No extra accent color
 ## at any level. Each tool keeps its background of GDD table 10 (VIB-020), made sober:
-## I light, II dark, III a soft purple gradient, IV a deeper one, only purples of the
-## palette family. On top, one subtle identity that is not a color: II terminal font
+## I light, II dark, III a soft purple gradient, IV a deeper and more saturated one,
+## only purples of the palette family. On top, one subtle identity that is not a color: II terminal font
 ## with square corners, III the "AI-Powered" badge with rounder cards, IV the badge and
 ## drawn sparkles next to the title (over-generated look). Cards, buttons and badges
 ## stay neutral at every level.
@@ -31,7 +31,10 @@ const LIGHT_BACKGROUND := Color(0.91, 0.894, 0.945)   # E8E4F1, level I
 const LIGHT_PANEL := Color(0.976, 0.969, 0.992)       # F9F7FD, level I cards and sidebar
 const PURPLE_SOFT := Color(0.27, 0.205, 0.38)         # 453461, end of the III gradient
 const PURPLE_DEEP := Color(0.137, 0.102, 0.196)       # 231A32, start of the IV gradient
-const PURPLE_BRIGHT := Color(0.33, 0.25, 0.46)        # 544075, end of the IV gradient
+## T-534 (GDD-D2): the IV end stop is the most saturated surface, so decorative
+## saturation rises strictly I < III < IV. Only this surface escalates: the timing bar,
+## the cards and every text color stay identical at every level.
+const PURPLE_BRIGHT := Color(0.36, 0.22, 0.60)        # 5C3899, end of the IV gradient
 ## Every color allowed besides the palette (palette test).
 const SURFACES: Array[Color] = [LIGHT_BACKGROUND, LIGHT_PANEL, PURPLE_SOFT, PURPLE_DEEP, PURPLE_BRIGHT]
 
