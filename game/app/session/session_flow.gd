@@ -35,6 +35,7 @@ const CinematicModels = preload("res://game/app/session/cinematic_models.gd")
 ## camera (~4.9 m in front, slightly right) stays inside, near the back-left corner.
 const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 0.115, -0.05))
 const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
+const OBJECTIVE_MARKER := preload("res://game/presentation/missions/scripts/objective_marker.gd")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
@@ -86,7 +87,6 @@ const PRODUCT_MODELS := "res://game/presentation/_models/products/"
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const FURNITURE_PLACEMENT := preload("res://game/world/placement/furniture_placement.gd")
 const FurnitureFeedback := preload("res://game/app/session/furniture_feedback.gd")
-const HudIcon := preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const AUDIO := preload("res://game/presentation/audio/audio_director.tscn")
 const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn")
 # «Crea tu personaje» (R4): a new game picks the protagonist's sex and hair before S01.
@@ -212,6 +212,9 @@ var _milestones := RunMilestones.new()
 var _current_project: StringName
 var _mission_manager: MissionManager
 var _mission_tracker: CanvasLayer
+## World marker toward the current objective (TUT-001, UX-D6).
+var _objective_marker: Control
+var _objective_driver := ObjectiveMarkerDriver.new()
 var _last_meeting_context: StringName = &""
 var _last_meeting_result: StringName = &""
 var _watching_employee := false
@@ -365,7 +368,6 @@ var _screen_units: Dictionary[int, MeshInstance3D] = {}
 var _fade: ColorRect
 var _sleeping := false
 var _fade_running := false
-var _briefing_read: MissionTaskData
 const MissionBriefing := preload("res://game/presentation/missions/scripts/mission_briefing.gd")
 
 
@@ -508,6 +510,7 @@ func _ready() -> void:
 		if options != null:
 			_wire_graphics_options(options)
 			options.input_binding_change_requested.connect(_on_input_binding_change)
+			options.objective_markers_change_requested.connect(_on_objective_markers_changed)
 			options.input_bindings_reset_requested.connect(_on_input_bindings_reset)
 	_input_bindings.load_saved()
 	_refresh_input_bindings()
@@ -587,6 +590,13 @@ func _ready() -> void:
 	_mission_manager.mission_finished.connect(_on_shop_tutorial_mission_finished)
 	_mission_tracker.bind(_mission_manager)
 	_mission_tracker.set_model_library(MISSION_MODEL_PATHS)
+	_objective_marker = OBJECTIVE_MARKER.new() as Control
+	_objective_marker.name = "ObjectiveMarker"
+	app.presentation_mount.add_child(_objective_marker)
+	_mission_manager.mission_started.connect(func(_mission: MissionData) -> void: _refresh_objective_anchor())
+	_mission_manager.task_changed.connect(func(_mission_id: StringName, _task_id: StringName, _current: float,
+			_target: float, _completed: bool) -> void: _refresh_objective_anchor())
+	_mission_manager.chain_finished.connect(_refresh_objective_anchor)
 	_preferences.resolve_quality_preset({
 		"type": RenderingServer.get_video_adapter_type(),
 		"name": RenderingServer.get_video_adapter_name(),
@@ -712,6 +722,7 @@ func _process(delta: float) -> void:
 	_update_daily_gathering(delta)
 	_maybe_show_mission_briefing()
 	_sync_mission_tracker_visibility()
+	_update_objective_marker(delta)
 	if _is_furnishing():
 		if _viewmodel.is_equipping():
 			_furniture_hint.text = "Equipando caja…   |   Esc · Cancelar"
@@ -994,10 +1005,13 @@ func _begin_play() -> void:
 		"wellbeing": _wellbeing,
 		"waste_screen": _waste_screen,
 	})
+	_objective_driver.setup(_objective_marker, _world)
 	if _new_game:
 		_mission_manager.start_new_run()
 	else:
 		_mission_manager.restore_or_bootstrap()
+	_refresh_objective_anchor()
+	if not _new_game:
 		_restore_tutorial_speedmin_budget()
 		_label_shop_displays()
 		appointments.retry_interrupted(session.clock.get_day())
@@ -1650,6 +1664,9 @@ func _apply_preferences() -> void:
 		menu.set_subtitles(subtitles)
 		menu.set_reduce_motion(reduced)
 		menu.set_bar_values(bar_values)
+		var embedded := _embedded_options(menu)
+		if embedded != null:
+			embedded.set_objective_markers(_preferences.read(&"objective_markers"))
 		menu.set_invert_y(invert_y)
 		menu.set_fullscreen(fullscreen)
 		menu.set_vsync(vsync)
@@ -1676,8 +1693,38 @@ func _apply_preferences() -> void:
 	if is_instance_valid(_mission_tracker):
 		_mission_tracker.set_reduce_motion(reduced)
 		_mission_tracker.set_ui_scale(scale)
+	if is_instance_valid(_objective_marker):
+		_objective_marker.set_reduce_motion(reduced)
+		_objective_marker.set_ui_scale(scale)
+	_objective_driver.set_enabled(_preferences.read(&"objective_markers"))
 	_apply_camera_preferences()
 	_apply_graphics_preferences()
+
+
+func _on_objective_markers_changed(enabled: bool) -> void:
+	_save_preference(enabled, &"objective_markers")
+	_objective_driver.set_enabled(enabled)
+
+
+## Points the objective marker at the next task's anchor. Cheap to call on every
+## progress signal: the driver rescans the world only when the next task changes.
+func _refresh_objective_anchor() -> void:
+	if not is_instance_valid(_mission_manager):
+		return
+	var from := _player.global_position if is_instance_valid(_player) else Vector3.ZERO
+	_objective_driver.select_next(_mission_manager.get_current_mission(), _mission_manager.get_task_current, from)
+
+
+## The marker shows only in the world view, toward a resolved anchor the player
+## is not already looking at (TUT-001).
+func _update_objective_marker(delta: float) -> void:
+	var focused: Node = _player.get_focused_interactable() if is_instance_valid(_player) else null
+	_objective_driver.update(_view == View.WORLD, _player_camera, focused, delta)
+
+
+## The objective marker driver, for tests and tools.
+func get_objective_driver() -> ObjectiveMarkerDriver:
+	return _objective_driver
 
 
 func _on_bar_values_changed(enabled: bool) -> void:
@@ -1973,13 +2020,22 @@ func _sync_mission_tracker_visibility() -> void:
 func _pending_mission_briefing() -> MissionTaskData:
 	if not is_instance_valid(_mission_manager):
 		return null
-	var mission := _mission_manager.get_current_mission()
-	if mission != null:
-		for task: MissionTaskData in mission.tasks:
-			if task != _briefing_read and not task.briefing_steps.is_empty() \
-					and _mission_manager.get_task_current(task.id) < task.target:
-				return task
-	return null
+	return _mission_manager.pending_briefing()
+
+
+## Screen rect a briefing step highlights: a HUD bar, the quick access bar, or
+## the reticle for something in the world or on the phone (T-512).
+func _briefing_target_rect(target: StringName) -> Rect2:
+	if target == &"quick_access":
+		var quick := hud.get_node_or_null(^"QuickAccess") as Control
+		if quick != null and quick.is_visible_in_tree():
+			return quick.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, quick.size)
+	elif target != &"reticle":
+		var bar: Rect2 = hud.get_bar_tour_rect(target)
+		if bar.has_area():
+			return bar
+	var center := get_viewport().get_visible_rect().get_center()
+	return Rect2(center - Vector2(70, 70), Vector2(140, 140))
 
 
 func _maybe_show_mission_briefing() -> void:
@@ -1997,13 +2053,12 @@ func _maybe_show_mission_briefing() -> void:
 	dialog.name = "MissionBriefing"
 	dialog.theme = hud.theme
 	var acknowledge := func() -> void:
-		_briefing_read = task
-		_mission_manager.report(task.fact, task.target)
+		_mission_manager.acknowledge_briefing(task)
 		_set_view(View.WORLD)
 		dialog.queue_free()
 	dialog.completed.connect(acknowledge)
 	app.presentation_mount.add_child(dialog)
-	dialog.setup(task.briefing_steps, hud.get_bar_tour_rect)
+	dialog.setup(task.briefing_steps, _briefing_target_rect)
 	_set_view(View.MISSION_BRIEFING)
 
 
@@ -2363,7 +2418,7 @@ func _inventory_entry(id: StringName, title: String, description: String, count:
 		placeable: bool, product: StringName = id) -> Dictionary:
 	return {"id": id, "display_name": title, "description": description, "count": count,
 		"placeable": placeable and count > 0, "model": _product_model(product),
-		"icon_kind": _product_icon(product)}
+		"stand_flat": product == &"papas"}
 
 
 func _product_description(product: StringName) -> String:
@@ -2377,37 +2432,31 @@ func _product_description(product: StringName) -> String:
 
 
 func _product_model(product: StringName) -> Resource:
-	var file := ""
-	if product == &"phone" or String(product).begins_with("celular_nivel_"):
-		file = "phone_tier1.glb"
-	elif product == &"vaper" or String(product).begins_with("vaper_nivel_"):
-		file = "vape_tier1.glb"
-	else:
-		match product:
-			&"papas":
-				file = "potato_chips.glb"
-			&"speedmin":
-				file = "speedmin.glb"
-			&"wastestation":
-				file = "waste_station.glb"
-	if not file.is_empty():
-		return load(PRODUCT_MODELS + file)
+	match product:
+		&"phone":
+			return SLOT_MODELS.get(_physical_phone_item, SLOT_MODELS[&"phone_tier1"])
+		&"celular_nivel_2":
+			return SLOT_MODELS[&"phone_tier2"]
+		&"celular_nivel_3":
+			return SLOT_MODELS[&"phone_tier3"]
+		&"vaper":
+			var tier := _current_vaper_tier()
+			return SLOT_MODELS.get(StringName("vape_tier%d" % maxi(tier, 1)), SLOT_MODELS[&"vape_tier1"])
+		&"vaper_nivel_1":
+			return SLOT_MODELS[&"vape_tier1"]
+		&"vaper_nivel_2":
+			return SLOT_MODELS[&"vape_tier2"]
+		&"vaper_nivel_3":
+			return SLOT_MODELS[&"vape_tier3"]
+		&"papas":
+			return SLOT_MODELS[&"potato_chips"]
+		&"speedmin":
+			return SLOT_MODELS[&"speedmin"]
+		&"wastestation":
+			return load(PRODUCT_MODELS + "waste_station.glb")
 	if _world.has_method(&"furniture_model"):
 		return _world.furniture_model(product)
 	return null
-
-
-func _product_icon(product: StringName) -> int:
-	if product == &"phone" or String(product).begins_with("celular_nivel_"):
-		return HudIcon.Kind.PHONE
-	if product == &"vaper" or String(product).begins_with("vaper_nivel_"):
-		return HudIcon.Kind.VAPER
-	match product:
-		&"papas":
-			return HudIcon.Kind.PAPAS
-		&"speedmin":
-			return HudIcon.Kind.SPEEDMIN
-	return -1
 
 
 func _assign_quick_item(index: int, product: StringName) -> void:
@@ -3767,24 +3816,16 @@ func _refresh_quick_inventory() -> void:
 		var product: StringName = items[index] if index < items.size() else &""
 		var count := _inventory.available_units(product).size()
 		var show_count := true
-		var icon := HudIcon.Kind.FURNITURE
 		match product:
 			&"":
-				icon = HudIcon.Kind.EMPTY
 				show_count = false
-			&"papas":
-				icon = HudIcon.Kind.PAPAS
-			&"speedmin":
-				icon = HudIcon.Kind.SPEEDMIN
 			&"phone", &"celular_nivel_2", &"celular_nivel_3":
-				icon = HudIcon.Kind.PHONE
 				count = 1 if product == &"phone" else count
 				show_count = false
 			&"vaper", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3":
-				icon = HudIcon.Kind.VAPER
 				count = vapers if product == &"vaper" else count
 				show_count = false
-		hud.configure_quick_slot(slots[index], _quick_item_name(product), icon, show_count)
+		hud.configure_quick_slot(slots[index], _quick_item_name(product), show_count, product == &"papas")
 		hud.set_quick_slot_count(slots[index], count)
 	_refresh_slot_previews()
 
@@ -3878,7 +3919,7 @@ func _process_item_wheel(delta: float) -> void:
 		return
 	_wheel_slot = _hold_slot
 	_wheel_pointer = Vector2.ZERO
-	hud.open_item_wheel(_wheel_slot, options, _wheel_current(_wheel_slot))
+	hud.open_item_wheel(options, _wheel_current(_wheel_slot))
 	_sync_bar_labels_hold()
 	_player.set_input_enabled(false)
 
@@ -3910,14 +3951,20 @@ func _wheel_options(slot: StringName) -> Array:
 	if _slot_kind(slot) == &"vaper":
 		for tier in _owned_vaper_tiers():
 			var id := StringName("vape_tier%d" % tier)
-			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": SLOT_MODELS.get(id)})
+			options.append({"id": id, "label": VAPER_NAMES.get(tier, "Vaper %d" % tier), "model": _wheel_model(id, &"vape_tier1")})
 	elif _slot_kind(slot) == &"phone":
 		for tier: PhoneTierData in _phone_tiers:
 			if tier.shop_item_id == &"" or _inventory.count_owned(tier.shop_item_id) > 0:
 				for feature: String in tier.unlocked_features:
 					if feature.begins_with("phone_tier"):
-						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": SLOT_MODELS.get(StringName(feature))})
+						options.append({"id": StringName(feature), "label": "Celular nivel %d" % tier.level, "model": _wheel_model(StringName(feature), &"phone_tier1")})
 	return options
+
+
+## Model of a wheel cell: the variant's own, else the base model of its kind, so a tier
+## missing from [constant SLOT_MODELS] never draws an empty cell.
+func _wheel_model(id: StringName, fallback: StringName) -> Resource:
+	return SLOT_MODELS.get(id, SLOT_MODELS[fallback])
 
 
 func _wheel_current(slot: StringName) -> StringName:
@@ -3931,16 +3978,31 @@ func is_item_wheel_open() -> bool:
 	return not _wheel_slot.is_empty()
 
 
-## Each slot spins the model of what it holds; an empty slot keeps its drawn icon.
+## Each slot spins the 3D model of what it holds; an empty or unowned slot draws nothing.
 func _refresh_slot_previews() -> void:
 	var slots: Array[StringName] = hud.get_quick_slot_ids()
 	var items := _inventory.quick_items()
 	for index in slots.size():
 		var product: StringName = items[index] if index < items.size() else &""
-		var model: Resource = _product_model(product) if _is_placeable(product) \
-				else SLOT_MODELS.get(_product_item(product))
+		var model: Resource = _slot_preview_model(product)
 		if hud.get_slot_preview(slots[index]) != model:
 			hud.set_slot_preview(slots[index], model)
+
+
+func _slot_preview_model(product: StringName) -> Resource:
+	if product == &"":
+		return null
+	if _is_placeable(product):
+		return _product_model(product) if not _inventory.available_units(product).is_empty() else null
+	match product:
+		&"phone":
+			return _product_model(&"phone")
+		&"vaper":
+			return _product_model(&"vaper") if _current_vaper_tier() > 0 else null
+		&"celular_nivel_2", &"celular_nivel_3", &"vaper_nivel_1", &"vaper_nivel_2", &"vaper_nivel_3", \
+				&"papas", &"speedmin":
+			return _product_model(product) if _inventory.count_owned(product) > 0 else null
+	return _product_model(product) if not _inventory.available_units(product).is_empty() else null
 
 
 ## Product of a quick slot ("phone", "vaper", a tier or a consumable).
@@ -4165,7 +4227,7 @@ func _route_screen_input(event: InputEvent) -> void:
 
 
 func _on_phone_swiped(forward: bool) -> void:
-	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh):
+	if _view == View.PHONE and is_instance_valid(_physical_phone_mesh) and not _preferences.read(&"reduce_motion"):
 		_viewmodel.play_phone_swipe(forward)
 
 
@@ -4271,6 +4333,8 @@ func _mount_physical_offices() -> void:
 
 func _refresh_office_layout() -> void:
 	_meeting_setup_cache.clear()
+	if _world.has_method(&"invalidate_office_navigation"):
+		_world.invalidate_office_navigation()  # Placed or stored furniture changes the walkable cells.
 	if _physical_doors.is_empty():
 		_sync_office_banner()
 		return

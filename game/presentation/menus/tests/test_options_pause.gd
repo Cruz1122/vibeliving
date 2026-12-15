@@ -554,7 +554,7 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 25, "the options keep seven on/off rows (T-310 adds the bar values) and eighteen graphics cells")
+	_check(toggles.size() == 26, "the options keep eight on/off rows (T-310 adds the bar values, T-306 the objective markers) and eighteen graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat

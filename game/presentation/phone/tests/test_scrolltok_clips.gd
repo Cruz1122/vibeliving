@@ -14,6 +14,7 @@ func _initialize() -> void:
 	await _test_shuffle_without_repeats()
 	await _test_frozen_when_stopped()
 	await _test_video_mode_explains_refusal()
+	await _test_swipe_reported_with_reduce_motion()
 	_test_sources_are_local()
 	if _failures == 0:
 		print("test_scrolltok_clips: all checks passed")
@@ -80,6 +81,22 @@ func _test_shuffle_without_repeats() -> void:
 	_check(order_a != order_b or count < 3, "the order is shuffled (two seeds, two orders)")
 	app.get_parent().free()
 	other.get_parent().free()
+
+
+## A swipe is reported (the m08 "desliza un video" task listens to it) in the 3D feed and
+## with reduce_motion on: only the slide animation depends on the setting.
+func _test_swipe_reported_with_reduce_motion() -> void:
+	for reduced: bool in [false, true]:
+		var app: Control = await _app(7)
+		app.reduce_motion = reduced
+		app.set_active(true)
+		var swipes: Array[int] = [0]
+		app.clip_swiped.connect(func(_forward: bool) -> void: swipes[0] += 1)
+		app.next_clip()
+		_check(swipes[0] == 1, "a swipe is reported with reduce_motion %s (got %d)" % [reduced, swipes[0]])
+		app._next_clip(false)   # the feed's own timer
+		_check(swipes[0] == 1, "the automatic advance is not a swipe (got %d)" % swipes[0])
+		app.get_parent().free()
 
 
 func _test_frozen_when_stopped() -> void:

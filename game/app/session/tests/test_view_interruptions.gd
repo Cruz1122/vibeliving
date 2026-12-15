@@ -260,7 +260,7 @@ func _check_briefing_guards(flow: Node) -> void:
 	flow._maybe_show_mission_briefing()
 	_check(flow._view == flow.View.MISSION_BRIEFING, "an idle player can open a mission briefing")
 	_discard_briefing(flow)
-	flow._briefing_read = task
+	flow._mission_manager.acknowledge_briefing(task)
 	station_parent.queue_free()
 	await process_frame
 
