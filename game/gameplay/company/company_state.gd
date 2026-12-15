@@ -172,6 +172,8 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _day: int = FIRST_DAY
 ## Clock reading of the last hour processed. Not saved: saves run at 08:00.
 var _minute: float = WAKE_HOUR * MINUTES_PER_HOUR
+## What advance_work_to last announced with team_changed; never saved.
+var _shown_team: Array = []
 ## Room the player stands in. Not saved: the app sets it after a load.
 var _player_room: StringName = NONE
 ## Station id -> {room, tier, renewal_day, player}, in placement order.
@@ -1026,13 +1028,16 @@ func advance_work_to(minute: float) -> void:
 		var previous: float = _minute
 		var boundary: float = floorf(_minute / MINUTES_PER_HOUR + 1.0) * MINUTES_PER_HOUR
 		var stop: float = minf(minute, boundary)
-		var before: Array = _observable_team()
 		_minute = stop
 		for id: StringName in _employees.keys():
 			_work(_employees[id], id, stop - previous)
 		# Every listener rebuilds its team view, so a minute that changes nothing
-		# a view can show emits nothing (A06-013).
-		if _observable_team() != before:
+		# a view can show emits nothing (A06-013). The snapshot is the last one
+		# emitted, so a change made elsewhere (a delivered project, an absence) is
+		# still announced by the next minute.
+		var snapshot: Array = _observable_team()
+		if snapshot != _shown_team:
+			_shown_team = snapshot
 			team_changed.emit()
 
 

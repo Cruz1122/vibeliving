@@ -152,7 +152,8 @@ var _team_view: Control = null   # only in the app that hosts the team view
 var _has_team: bool = false
 var _team_open: bool = false
 var _team_state: Dictionary = {}
-## Team view rebuilds wait for the end of the frame, and for the app to be shown (A16-002).
+## A hidden phone keeps only the latest team state and rebuilds once when shown (A16-002).
+## A visible one rebuilds at once: the phone's setters are synchronous by contract.
 var _team_queued := false
 var _team_stale := false
 ## Times the team view was rebuilt; the tests count the coalescing with it.
@@ -339,13 +340,10 @@ func set_team(state: Dictionary) -> void:
 
 
 func _queue_team() -> void:
-	if not is_visible_in_tree():
+	if is_visible_in_tree():
+		_apply_team()
+	else:
 		_team_stale = true
-		return
-	if _team_queued:
-		return
-	_team_queued = true
-	_apply_team.call_deferred()
 
 
 func _apply_team() -> void:
@@ -362,8 +360,9 @@ func _apply_team() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED and _team_stale and is_visible_in_tree():
-		_queue_team()
+	if what == NOTIFICATION_VISIBILITY_CHANGED and _team_stale and is_visible_in_tree() and not _team_queued:
+		_team_queued = true
+		_apply_team.call_deferred()
 
 
 ## Opens the team view (does nothing if this app does not host it).

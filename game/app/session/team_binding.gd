@@ -7,6 +7,7 @@ var _phone: Control
 var _audio: Node
 var _can_interact: Callable = Callable()
 var _refresh_queued := false
+var _refreshed_frame := -1
 
 
 func _init(company: CompanyState, phone: Control, audio: Node, can_interact: Callable = Callable()) -> void:
@@ -22,12 +23,16 @@ func _init(company: CompanyState, phone: Control, audio: Node, can_interact: Cal
 
 
 ## A hire, an assignment and the minute's work can each emit team_changed in one
-## frame; one refresh at the end of the frame shows them all (A02-025).
+## frame (A02-025). The first refreshes at once, because callers read the phone
+## right after a hire; the rest share one refresh at the end of the frame.
 func _queue_refresh() -> void:
-	if _refresh_queued:
-		return
-	_refresh_queued = true
-	_flush_refresh.call_deferred()
+	var frame := Engine.get_process_frames()
+	if _refreshed_frame != frame:
+		_refreshed_frame = frame
+		refresh()
+	elif not _refresh_queued:
+		_refresh_queued = true
+		_flush_refresh.call_deferred()
 
 
 func _flush_refresh() -> void:

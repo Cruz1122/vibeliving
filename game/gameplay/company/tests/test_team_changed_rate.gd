@@ -46,6 +46,14 @@ func _initialize() -> void:
 		company.advance_work_to(minute)
 	_check(_emissions == 10, "each minute of real work is shown (got %d)" % _emissions)
 
+	# Finished elsewhere: the next idle minute still announces the junior's new status.
+	contracts.add_work(PROJECT, 10000.0)
+	_emissions = 0
+	company.advance_work_to(10 * 60 + 21)
+	_check(_emissions == 1, "a project finished outside the minute is announced once (got %d)" % _emissions)
+	company.advance_work_to(10 * 60 + 22)
+	_check(_emissions == 1, "and only once (got %d)" % _emissions)
+
 	if _failures == 0:
 		print("PASS test_team_changed_rate")
 	quit(0 if _failures == 0 else 1)
