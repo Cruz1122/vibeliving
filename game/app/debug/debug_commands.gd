@@ -45,7 +45,9 @@ func _register_commands() -> void:
 		"help", "help [comando]",
 		"Muestra la lista de comandos o el detalle de uno.",
 		_cmd_help, PackedStringArray(["?"]), "general",
-		func(_args: PackedStringArray) -> PackedStringArray: return reg.get_command_names(),
+		# Not `reg`: the registry keeps this lambda, and a captured registry would keep itself
+		# (and this binder with its scripts) alive past exit (P01-004).
+		func(_args: PackedStringArray) -> PackedStringArray: return _console.registry.get_command_names(),
 	)
 	reg.register(
 		"clear", "clear",
