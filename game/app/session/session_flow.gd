@@ -1,6 +1,8 @@
 extends Node
 
 const StartupTrace := preload("res://game/core/startup_trace.gd")
+const SHOWER_REFUSED_USED := "Ya te bañaste: duerme para otra ducha"
+const SHOWER_REFUSED_BUFF := "Ya estás elucubrando: la ducha no suma nada ahora"
 const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
@@ -101,6 +103,8 @@ const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
+## _consume_portion result: the consumable's effect is full, nothing was spent.
+const PORTION_REFUSED := -2
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
@@ -169,7 +173,8 @@ var progression := CompanyProgression.new(economy)
 # Every acceptance asks for a meeting; the narrative decides which meetings play
 # (#154): El Aserrador stays locked until S04, which needs a night's sleep, not a
 # fixed day.
-var contracts := ContractsState.new({"sawing_unlock_day": GameClock.FIRST_DAY})
+var _content := SessionContent.new()
+var contracts := ContractsState.new(_contract_config())
 var company := CompanyState.new(economy, progression, contracts)
 var _office_billing := OfficeBilling.new(economy, progression)
 var _office_crews := OfficeCrews.new()
@@ -185,7 +190,6 @@ var scope_changes: ScopeChanges
 var consumables: ConsumablesInventory
 var policies: EnterprisePolicies
 
-var _content := SessionContent.new()
 var _inventory := ShopInventory.new(economy, _content.shop_catalog())
 var _phone_tiers: Array[PhoneTierData] = _content.phone_tiers()
 var _offers: OfferBoard
@@ -387,7 +391,7 @@ func _ready() -> void:
 	if not Input.get_connected_joypads().is_empty():
 		_using_pad = true
 	var vitals := app.get_player_vitals()
-	_wellbeing = WellbeingCycle.new(vitals)
+	_wellbeing = WellbeingCycle.new(vitals, _content.wellbeing_rates())
 	_wellbeing.buff_activated.connect(_sync_computer_zone)
 	_wellbeing.buff_ended.connect(_sync_computer_zone)
 	_leisure = LeisureState.new(session.clock, vitals)
@@ -810,10 +814,8 @@ func _process(delta: float) -> void:
 		var focus := smoothstep(0.0, 1.0, _scrolltok_focus)
 		_phone.set_scrolltok_focus(focus)
 		_viewmodel.set_phone_focus(_physical_phone_mesh, focus, _preferences.read(&"reduce_motion"))
-	if _scrolltok:
-		var phone_tier := _active_phone_tier()
-		var dopamine_factor := phone_tier.dopamine_factor if phone_tier != null else 1.0
-		session.clock.time_scale = _wellbeing.scrolltok_tick(delta, dopamine_factor, _scrolltok_focus)
+	if _scrolltok and _leisure != null and _leisure.get_source() == LeisureState.SOURCE_SCROLLTOK:
+		_leisure.tick(delta)
 	if _view == View.WASTE_STATION and _leisure != null and _leisure.is_active() \
 			and _leisure.get_source() == LeisureState.SOURCE_WASTESTATION:
 		_leisure.tick(delta)
@@ -2755,7 +2757,11 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"office_pay_box":
 			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
-			_wellbeing.shower()
+			# Read the reason before showering: shower() also refuses while a buff from
+			# a full rumination bar is running, and that player has not showered yet.
+			var buff_running := _wellbeing.is_buff_active()
+			if not _wellbeing.shower():
+				_flash_prompt(SHOWER_REFUSED_BUFF if buff_running else SHOWER_REFUSED_USED)
 		&"use_furniture_wardrobe":
 			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":
@@ -3479,7 +3485,9 @@ func _on_npc_talk_dismissed() -> void:
 ## it always did. The fade and the lowered camera are a detached visual layer,
 ## so a day-14 ending or a test never waits on a cosmetic tween.
 func _begin_sleep(target: Node = null) -> void:
-	if _sleeping or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
+	# The fade is the only cosmetic lock: a second E on the bed while it runs must not
+	# skip another day (A01-011).
+	if _sleeping or _fade_running or _view != View.WORLD or not is_instance_valid(_player) or _fade == null:
 		return
 	_sleeping = true
 	_prompt.hide()
@@ -3495,6 +3503,9 @@ func _begin_sleep(target: Node = null) -> void:
 	var sleep_hour := clock.get_hour_float()
 	_advance_office_work()
 	_wellbeing.sleep_until(clock.get_hour(), clock.get_minute(), GameClock.WAKE_HOUR)
+	# clock.sleep() emits no hour_changed, so the night must age the active consumable
+	# here or its bonus and end penalty would dodge the sleep (A09-004).
+	consumables.advance_game_hours(_hours_until_wake(sleep_hour))
 	_report_sleep_objectives(clock.get_day() + 1)
 	clock.sleep()
 	if not _milestones.has_scene(RunMilestones.SCENE_ASERRADOR) \
@@ -3522,6 +3533,13 @@ func _begin_sleep(target: Node = null) -> void:
 	if not _fade_running:
 		_fade_running = true
 		await _play_sleep_fade()
+
+
+## Game hours between [param from_hour] and the next wake-up hour; a full day when
+## the player lies down exactly at wake-up.
+func _hours_until_wake(from_hour: float) -> float:
+	var hours := fposmod(float(GameClock.WAKE_HOUR) - from_hour, float(GameClock.HOURS_PER_DAY))
+	return hours if hours > 0.0 else float(GameClock.HOURS_PER_DAY)
 
 
 func _report_sleep_objectives(next_day: int) -> void:
@@ -3864,6 +3882,13 @@ func _sell_item(asset_id: StringName) -> void:
 	_refresh_shop()
 
 
+## The balance rules from content plus the session's own sawing unlock day.
+func _contract_config() -> Dictionary:
+	var config := _content.contract_rules_config()
+	config["sawing_unlock_day"] = GameClock.FIRST_DAY
+	return config
+
+
 func _active_phone_tier() -> PhoneTierData:
 	var best: PhoneTierData = null
 	for tier: PhoneTierData in _phone_tiers:
@@ -4178,6 +4203,8 @@ func _on_viewmodel_action(item: StringName) -> void:
 			var left := -1
 			if _inventory.hold_tick_seconds(product) <= 0.0:
 				left = _consume_portion(product)
+				if left == PORTION_REFUSED:
+					return
 			elif _inventory.count_owned(product) > 0:
 				# Held sips were applied per tick; the clip end only decides the throw.
 				left = _inventory.get_remaining_uses(product)
@@ -4201,8 +4228,14 @@ func _on_viewmodel_hold_ticked(item: StringName) -> void:
 
 ## Spends one bite or sip of [param product] and applies its share of the
 ## effect; the first one of a packet or can also takes its effect unit.
-## Returns the portions left, or -1 when none is owned.
+## Returns the portions left, -1 when none is owned or [constant PORTION_REFUSED]
+## when the effect is already full.
 func _consume_portion(product: StringName) -> int:
+	# A full effect refuses the portion before the bite is spent, so it stays in the
+	# packet (A09-005).
+	if _inventory.count_owned(product) > 0 and consumables.is_effect_full(product):
+		_flash_prompt("Ya sientes todo el efecto: espera a que baje")
+		return PORTION_REFUSED
 	var left := _inventory.use_consumable(product)
 	if left < 0:
 		return left
@@ -5251,17 +5284,37 @@ func _on_day_locked() -> void:
 	_refresh_clock()
 
 
+## ScrollTok is a LeisureState session (BUG-D8): it owns the x1-x2.5 clock curve
+## and the dopamine pulses with DopamineResistance. The immersion focus is
+## visual only and never raises the clock.
 func _set_scrolltok(active: bool) -> void:
 	if active and not events.is_service_available(UnexpectedEvents.SERVICE_SCROLLTOK):
 		_scrolltok = false
 		_phone.set_scrolltok_active(false)
-		_wellbeing.stop_scrolltok()
-		session.clock.time_scale = 1.0
+		_stop_scrolltok_session()
 		return
 	_scrolltok = active
 	_phone.set_scrolltok_active(active)
-	if not active:
-		_wellbeing.stop_scrolltok()
+	if active:
+		_start_scrolltok_session()
+	else:
+		_stop_scrolltok_session()
+
+
+func _start_scrolltok_session() -> void:
+	if _leisure == null or _leisure.is_active() or session.clock.is_locked():
+		return
+	var phone_tier := _active_phone_tier()
+	if phone_tier != null:
+		_leisure.set_phone_level(phone_tier.level)
+	_leisure.start(LeisureState.SOURCE_SCROLLTOK)
+
+
+func _stop_scrolltok_session() -> void:
+	if _leisure != null and _leisure.is_active() \
+			and _leisure.get_source() == LeisureState.SOURCE_SCROLLTOK:
+		_leisure.stop()
+	if _leisure == null or not _leisure.is_active():
 		session.clock.time_scale = 1.0
 
 
