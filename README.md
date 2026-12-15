@@ -33,7 +33,7 @@ Descarga y extrae el ZIP de [VibeLiving v1.0.0 para Windows o Linux](https://git
 | Usar o colocar el objeto seleccionado | F |
 | Abrir el celular o el inventario | P o Tab |
 | Elegir un acceso rápido | 1–4 |
-| Pausar u ocultar una ayuda del tutorial | Esc o F1 |
+| Pausar | Esc |
 
 ## Ejecutar desde el código
 

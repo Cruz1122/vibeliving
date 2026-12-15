@@ -1,6 +1,6 @@
 extends Control
 ## One quick access slot (redesign of the team, 12/12): a glass figure (hud_quick_shape.gd)
-## holds the drawn icon or the spinning 3D model. The figure depends on the distance to
+## holds the spinning 3D model of the item (an empty slot draws nothing). The figure depends on the distance to
 ## the selected slot (circle, heptagon, hexagon, pentagon, rhombus; the quick access
 ## sets it with [method set_shape_kind] and it morphs), it is tinted with the colour of
 ## the item inside (hud_item_tint.gd) and it turns very slowly. The name sits below the
@@ -13,12 +13,11 @@ extends Control
 ## figure (they do not follow the growth), so their rows align across slots. Internal to
 ## hud_quick_access.tscn.
 ## Team decision of 1/12: a slot with a model shows it spinning slowly in its own small
-## SubViewport (own 3D world, camera and light). Without a model it keeps the drawn icon,
-## and no SubViewport exists, so only occupied slots render.
+## SubViewport (own 3D world, camera and light). Without a model the slot stays empty (no 2D icon
+## node exists) and no SubViewport exists, so only occupied slots render.
 
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
-const HudIcon = preload("res://game/presentation/hud/scripts/hud_icon.gd")
 const QuickShape = preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const ItemTint = preload("res://game/presentation/hud/scripts/hud_item_tint.gd")
 const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
@@ -46,6 +45,8 @@ const EMPTY_ALPHA: float = 0.45
 ## Fallbacks used until the HUD applies its style.
 const DEFAULT_RESOLUTION: int = 96
 const DEFAULT_SPIN: float = 0.6
+## Most turn steps (and re-renders) per second of the selected slot's preview.
+const SPIN_HZ: float = 12.0
 ## Framing of the preview, the same for any model whatever its scale or origin: its
 ## bounds are centered on the spin pivot and scaled to a bounding sphere of radius 1;
 ## the orthographic camera frames that sphere with a margin, so it never clips while
@@ -76,7 +77,9 @@ const REFLECTION := Color(0.72, 0.72, 0.76)
 
 @export var slot_id: StringName = &""
 @export var display_name: String = ""
-@export var icon_kind: HudIcon.Kind = HudIcon.Kind.PHONE
+## Stands a flat model upright (a bag of chips lying on its side); set per product by
+## [method configure_item].
+@export var stand_flat: bool = false
 ## Consumables show how many units are left.
 @export var consumable: bool = false
 
@@ -87,28 +90,25 @@ var _grow: float = 1.0
 var _grow_tween: Tween = null
 var _style: HudStyle
 var _model: Resource = null
-var _stand_flat := false
 var _viewport: SubViewport = null
 var _spin: Node3D = null
 var _camera: Camera3D = null
 var _fit: Node3D = null
 var _model_bounds: AABB = AABB()
+var _spin_debt: float = 0.0
 var _tint_override: Color = Color(0, 0, 0, 0)
-## Scale of the icon or model inside the figure, around its center. The quick bar keeps
+## Scale of the model inside the figure, around its center. The quick bar keeps
 ## 1.0; the item wheel enlarges its options a little without changing any slot size.
 var content_scale: float = 1.0
 
 @onready var _shape: QuickShape = $Shape
 @onready var _number_label: Control = $Number
 @onready var _count_label: Label = $Count
-@onready var _icon: Control = $Shape/Icon
 @onready var _preview: TextureRect = $Shape/Preview
 @onready var _name_label: Label = $Name
 
 
 func _ready() -> void:
-	_icon.kind = icon_kind
-	_stand_flat = icon_kind == HudIcon.Kind.PAPAS
 	_name_label.text = display_name
 	_shape.border_width = BORDER
 	_count_label.add_theme_stylebox_override(&"normal", _make_badge())
@@ -117,13 +117,16 @@ func _ready() -> void:
 		_build_preview(_model)
 	_grow = SELECTED_SCALE if _selected else 1.0
 	_refresh()
+	_update_processing()
 
 
 func apply_style(style: HudStyle) -> void:
 	_style = style
 	_shape.reduce_motion = style.reduce_motion
+	_shape.motion_source = style
 	if _viewport != null:
 		_viewport.size = Vector2i.ONE * _resolution()
+		_request_render()
 
 
 func set_number(number: int) -> void:
@@ -131,12 +134,10 @@ func set_number(number: int) -> void:
 	_refresh()
 
 
-func configure_item(title: String, icon: HudIcon.Kind, show_count: bool) -> void:
+func configure_item(title: String, show_count: bool = false, flat_model: bool = false) -> void:
 	_name_label.text = title
-	_icon.kind = icon
-	var stand_flat := icon == HudIcon.Kind.PAPAS
-	if stand_flat != _stand_flat:
-		_stand_flat = stand_flat
+	if flat_model != stand_flat:
+		stand_flat = flat_model
 		if _model != null and is_node_ready():
 			_build_preview(_model)
 	consumable = show_count
@@ -159,6 +160,7 @@ func set_selected(selected: bool) -> void:
 	if selected == _selected:
 		return
 	_selected = selected
+	_update_processing()
 	var target: float = SELECTED_SCALE if selected else 1.0
 	if _grow_tween != null:
 		_grow_tween.kill()
@@ -203,7 +205,7 @@ func set_spin_direction(direction: float) -> void:
 	_shape.spin_direction = signf(direction) if direction != 0.0 else 1.0
 
 
-## Enlarges [param value] times the icon or model inside the figure, around its center,
+## Enlarges [param value] times the model inside the figure, around its center,
 ## without touching the slot or the figure (the item wheel shows its options bigger).
 func set_content_scale(value: float) -> void:
 	content_scale = value
@@ -211,7 +213,7 @@ func set_content_scale(value: float) -> void:
 
 
 ## Forces the tint of the figure; a transparent colour goes back to the automatic one
-## (from the model, else from the icon).
+## (from the model, else neutral).
 func set_tint(color: Color) -> void:
 	_tint_override = color
 	_refresh()
@@ -243,7 +245,7 @@ func get_fill_color() -> Color:
 	return _shape.get_fill_color()
 
 
-## The figure node, for tests that measure where the icon and badges go.
+## The figure node, for tests that measure where the model and badges go.
 func get_shape_node() -> Control:
 	return _shape
 
@@ -261,7 +263,7 @@ static func is_valid_model(model: Resource) -> bool:
 
 
 ## Shows [param model] (a valid model, see [method is_valid_model]) spinning in the slot,
-## or the drawn icon again with null.
+## or an empty slot again with null.
 func set_preview(model: Resource) -> void:
 	_model = model
 	if not is_node_ready():
@@ -271,6 +273,7 @@ func set_preview(model: Resource) -> void:
 	else:
 		_build_preview(model)
 	_refresh()
+	_update_processing()
 
 
 func has_preview() -> bool:
@@ -297,12 +300,42 @@ func get_preview_model_center() -> Vector3:
 	return _model_bounds.get_center()
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_update_processing()
+
+
+## True while the slot has something to animate: only the selected slot with a model
+## turns its preview (A12-003); the other slots were drawn once when their model was set.
+func is_animating() -> bool:
+	return _spin != null and _selected and is_visible_in_tree()
+
+
+func _update_processing() -> void:
+	var animating: bool = is_animating()
+	if not animating:
+		_spin_debt = 0.0
+	set_process(animating)
+
+
 func _process(delta: float) -> void:
-	if _style != null:
-		_shape.reduce_motion = _style.reduce_motion
-	if _spin == null or (_style != null and _style.reduce_motion):
+	# reduce_motion is read every frame so the options can toggle it live.
+	if not is_animating() or (_style != null and _style.reduce_motion):
+		_spin_debt = 0.0
 		return
-	_spin.rotate_y(delta * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
+	_spin_debt += delta
+	if _spin_debt < 1.0 / SPIN_HZ:
+		return
+	_spin.rotate_y(_spin_debt * (_style.quick_preview_spin_speed if _style != null else DEFAULT_SPIN))
+	_spin_debt = 0.0
+	_request_render()
+
+
+## Draws the preview once more (the viewport goes back to UPDATE_DISABLED by itself).
+func _request_render() -> void:
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _build_preview(model: Resource) -> void:
@@ -311,7 +344,7 @@ func _build_preview(model: Resource) -> void:
 		_viewport.name = "PreviewViewport"
 		_viewport.own_world_3d = true
 		_viewport.transparent_bg = true
-		_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_viewport.size = Vector2i.ONE * _resolution()
 		add_child(_viewport)
 		_spin = Node3D.new()
@@ -353,13 +386,14 @@ func _build_preview(model: Resource) -> void:
 	else:
 		node = (model as PackedScene).instantiate() as Node3D
 	_fit.add_child(node)
-	_frame(node, _stand_flat)
+	_frame(node, stand_flat)
 	_spin.rotation = Vector3.ZERO
+	_request_render()
 
 
 ## Centers [param node] on the spin pivot, optionally stands a flat Papas model upright,
 ## and scales it to the fixed frame of the camera.
-func _frame(node: Node3D, stand_flat: bool) -> void:
+func _frame(node: Node3D, flat: bool) -> void:
 	var bounds: AABB = _bounds(node, Transform3D.IDENTITY)
 	var radius: float = bounds.size.length() * 0.5
 	if radius <= 0.0:
@@ -367,7 +401,7 @@ func _frame(node: Node3D, stand_flat: bool) -> void:
 		_model_bounds = AABB()
 		return
 	var orientation := Basis.IDENTITY
-	if stand_flat and _lies_flat(bounds.size):
+	if flat and _lies_flat(bounds.size):
 		orientation = Basis(Vector3.RIGHT, PI * 0.5)  # its top (+Y) turns to the camera (+Z)
 	var fit_basis: Basis = orientation.scaled(Vector3.ONE * (FIT_RADIUS / radius))
 	_fit.transform = Transform3D(fit_basis, -(fit_basis * bounds.get_center()))
@@ -435,16 +469,16 @@ func _refresh() -> void:
 	_count_label.text = "x%d" % _count if consumable else ""
 	_count_label.visible = consumable
 	var shown: bool = _model != null
-	_icon.visible = not shown
 	_preview.visible = shown
 	var alpha: float = EMPTY_ALPHA if consumable and _count == 0 else 1.0
-	_icon.modulate.a = alpha
 	_preview.modulate.a = alpha
 	custom_minimum_size = SIZE
 	_shape.selected = _selected
-	var tint: Color = ItemTint.resolve(_tint_override, _model, icon_kind)
-	if _tint_override.a <= 0.0 and icon_kind != HudIcon.Kind.EMPTY:
-		tint = ItemTint.soften(tint)
+	var tint: Color = ItemTint.NEUTRAL
+	if _tint_override.a > 0.0:
+		tint = _tint_override
+	elif _model != null:
+		tint = ItemTint.soften(ItemTint.resolve(Color(0, 0, 0, 0), _model, -1))
 	_shape.tint = tint
 	(_count_label.get_theme_stylebox(&"normal") as StyleBoxFlat).border_color = _shape.get_border_color()
 	_layout()
@@ -455,7 +489,7 @@ func _set_grow(value: float) -> void:
 	_layout()
 
 
-## Places the figure centered in its cell, the icon or model inside it, the badges on its
+## Places the figure centered in its cell, the model inside it, the badges on its
 ## resting edge and the name row below the room reserved for the growth.
 func _layout() -> void:
 	if not is_node_ready():
@@ -469,9 +503,8 @@ func _layout() -> void:
 	var content: Rect2 = _shape.get_content_rect()
 	var content_size: Vector2 = content.size * content_scale
 	var content_at: Vector2 = content.get_center() - content_size * 0.5
-	for node: Control in [_icon, _preview]:
-		node.position = content_at
-		node.size = content_size
+	_preview.position = content_at
+	_preview.size = content_size
 	_name_label.position = Vector2(0.0, NAME_TOP)
 	_name_label.size = Vector2(size.x, NAME_HEIGHT)
 	_place_badge(_number_label, NUMBER_DIRECTION)

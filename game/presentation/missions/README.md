@@ -18,7 +18,7 @@ que pida la misión/tarea.
 
 ## Playground
 
-Recorre las 14 misiones sin jugar, con botones para rellenar una tarea, completarla,
+Recorre las 12 misiones sin jugar, con botones para rellenar una tarea, completarla,
 completar la misión, saltar entre misiones, activar el recorrido automático y probar
 `reduce_motion` y la escala:
 
@@ -33,7 +33,27 @@ godot --headless --path . -s res://game/presentation/missions/tests/test_mission
 godot --headless --path . -s res://tests/integration/test_mission_flow.gd
 godot --headless --path . -s res://game/app/missions/tests/test_mission_playground.gd
 ```
-
 Para ver la UI en el juego real, corre `game/app/app_root.tscn` o `main.tscn`
 con ventana; no uses capturas headless para juzgar el anclaje (en headless el
 tamaño de la ventana no es fiable).
+
+## Cadena y pasos del tutorial (TUT)
+
+La cadena trae **12 misiones**, en este orden (`mission_chain.tres`): `m01_first_steps`,
+`m02_phone_unemployment`, `m04_dashboard_nobody_asked`, `m05_sleep_for_the_weak`,
+`m03_basic_consumerism`, `m07_home_showroom`, `m06_boss_does_not_love_you`,
+`m08_dopamine_express`, `m09_startup_pretend`, `m10_people_pretending`,
+`m12_better_tools_same_vices`, `m13_enterprise_top_floor`. Los ids `m11` y `m14` no existen.
+
+Correspondencia aproximada con los pasos del catálogo (`12_interface_controls_tutorial.md`):
+
+- **TUT-002** (moverse y abrir el celular) → `m01_first_steps`, `m02_phone_unemployment`.
+- **TUT-003** (LinkedOut y Crews) → `m02_phone_unemployment` (perfil y Mensajes).
+- **TUT-004 / TUT-005** (primer encargo, portátil y entrega) → `m04_dashboard_nobody_asked`.
+- **TUT-006** (barras, compra y descanso) → `m05_sleep_for_the_weak`, `m03_basic_consumerism`.
+- **TUT-007** (dormir varios días → cinemática del cuento → Aserrador) **no tiene misión propia**: el
+  desbloqueo del Aserrador es un hito narrativo que dispara el sueño, entre `m03_basic_consumerism` y
+  `m06_boss_does_not_love_you`.
+- **TUT-008** (primera reunión) → `m07_home_showroom`, `m06_boss_does_not_love_you`.
+- **TUT-009** (Startup) → `m09_startup_pretend`, `m10_people_pretending`.
+- **TUT-010** (Enterprise) → `m13_enterprise_top_floor`.
