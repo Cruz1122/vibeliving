@@ -23,12 +23,10 @@ const LIGHT_UPDATE_SECONDS: float = 1.0 / LIGHT_UPDATE_HERTZ
 ## past this threshold (0.25 game minutes = 0.125 real seconds), while cheap
 ## per-frame uniforms (sun/moon direction, cloud wind, lightning/meteors) stay smooth.
 const COLOR_UPDATE_HOUR_STEP: float = 1.0 / 240.0
-## The sleep sunrise is a three-second time-lapse over 3-4 game hours. At 0.5 Hz
-## the light would snap tens of degrees, so the aim runs at 20 Hz during the
-## transition (about 1.5 deg per step) and is forced onto the final hour at the
-## end. The burst is bounded to the transition.
-const TRANSITION_LIGHT_UPDATE_HERTZ: float = 20.0
-const TRANSITION_LIGHT_UPDATE_SECONDS: float = 1.0 / TRANSITION_LIGHT_UPDATE_HERTZ
+## The sleep sunrise is a short time-lapse over 3-4 game hours. The visible sky
+## updates every frame while the directional-light aim stays on the 5 Hz cadence,
+## forced onto the exact start and end hours so the world never wakes with stale
+## shadows.
 const MIN_TRANSITION_SECONDS: float = 0.001
 const DEFAULT_HOUR: float = 12.0
 ## Nightfall now finishes at 19:00. The evening blend keeps its current start
@@ -146,7 +144,7 @@ func _ready() -> void:
 	_hour = fposmod(initial_hour, HOURS_PER_DAY)
 	_apply_shadow_distance()
 	_apply_sky_quality()
-	_apply_time(_hour, true)
+	_apply_time(_hour, true, true, 0.0, true)
 
 
 func _process(delta: float) -> void:
@@ -159,15 +157,13 @@ func _process(delta: float) -> void:
 func advance(delta: float) -> void:
 	if not is_finite(delta) or delta < 0.0:
 		return
-	var light_period := TRANSITION_LIGHT_UPDATE_SECONDS if _transition_active else LIGHT_UPDATE_SECONDS
 	_light_accumulator += delta
-	var apply_lights := _light_accumulator >= light_period
+	var apply_lights := _light_accumulator >= LIGHT_UPDATE_SECONDS
 	if apply_lights:
-		_light_accumulator = fposmod(_light_accumulator, light_period)
+		_light_accumulator = fposmod(_light_accumulator, LIGHT_UPDATE_SECONDS)
 	if _transition_active:
 		_transition_elapsed += delta
 		var t := clampf(_transition_elapsed / maxf(_transition_duration, MIN_TRANSITION_SECONDS), 0.0, 1.0)
-		_apply_time(lerpf(_transition_from, _transition_to, t), true, apply_lights, delta)
 		if t >= 1.0:
 			_transition_active = false
 			_override_active = false
@@ -175,14 +171,16 @@ func advance(delta: float) -> void:
 			if is_instance_valid(_clock):
 				final_hour = _clock.get_hour_float()
 			# The last transition frame may not have aimed the lights; force the
-			# final hour so the world never wakes with stale shadows.
-			_apply_time(final_hour, true, true)
+			# final hour and light orientation so the world never wakes with stale shadows.
 			_light_accumulator = 0.0
+			_apply_time(final_hour, true, true, delta, true)
+			return
+		_apply_time(lerpf(_transition_from, _transition_to, t), true, apply_lights, delta, false)
 		return
 	if _override_active or not is_instance_valid(_clock):
-		_apply_time(_hour, false, false, delta)
+		_apply_time(_hour, false, false, delta, false)
 		return
-	_apply_time(_clock.get_hour_float(), false, apply_lights, delta)
+	_apply_time(_clock.get_hour_float(), false, apply_lights, delta, false)
 
 
 ## Makes the cycle follow [param clock]. A null clock keeps the current reading.
@@ -190,14 +188,14 @@ func bind_clock(clock: GameClock) -> void:
 	_clock = clock
 	_override_active = false
 	if is_instance_valid(_clock):
-		_apply_time(_clock.get_hour_float(), true)
+		_apply_time(_clock.get_hour_float(), true, true, 0.0, true)
 
 
 ## Pins a reading for tests and screenshots. [method bind_clock] resumes live
 ## time and is the normal path used by the session.
 func set_time_of_day(hour: float) -> void:
 	_override_active = true
-	_apply_time(hour, true)
+	_apply_time(hour, true, true, 0.0, true)
 
 
 ## Plays a short sunrise over the sky while the clock is already at the new day.
@@ -217,7 +215,8 @@ func play_sunrise_transition(from_hour: float, to_hour: float, duration: float =
 	_transition_elapsed = 0.0
 	_transition_active = true
 	_override_active = true
-	_apply_time(start, true)
+	_light_accumulator = 0.0
+	_apply_time(start, true, true, 0.0, true)
 
 
 ## Drops the pinned reading and returns to the bound clock, if any.
@@ -225,7 +224,7 @@ func release_time_override() -> void:
 	_transition_active = false
 	_override_active = false
 	if is_instance_valid(_clock):
-		_apply_time(_clock.get_hour_float(), true)
+		_apply_time(_clock.get_hour_float(), true, true, 0.0, true)
 
 
 ## Current wall-clock hour the cycle is displaying, in [0.0, 24.0).
@@ -303,7 +302,13 @@ static func _wrapped_hour_distance(a: float, b: float) -> float:
 	return minf(diff, HOURS_PER_DAY - diff)
 
 
-func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, delta: float = 0.0) -> void:
+func _apply_time(
+	hour: float,
+	force_sky: bool = false,
+	apply_lights: bool = true,
+	delta: float = 0.0,
+	force_lights: bool = false,
+) -> void:
 	if not is_finite(hour):
 		return
 	var wrapped := fposmod(hour, HOURS_PER_DAY)
@@ -314,13 +319,13 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 	var weather_type: int = int(_weather.weather_type)
 	var color_hour_delta := _wrapped_hour_distance(wrapped, _last_color_hour) \
 		if _last_color_hour >= 0.0 else HOURS_PER_DAY
-	var need_color_update: bool = force \
+	var need_color_update: bool = force_sky \
 		or _last_color_hour < 0.0 \
 		or color_hour_delta >= COLOR_UPDATE_HOUR_STEP \
 		or weather_day != _last_color_day \
 		or weather_type != _last_color_weather_type \
 		or absf(flash - _last_color_flash) > 0.001
-	if not force and not hour_moved and not weather_changed and not apply_lights and not need_color_update:
+	if not force_sky and not force_lights and not hour_moved and not weather_changed and not apply_lights and not need_color_update:
 		return
 	_hour = wrapped
 
@@ -389,7 +394,7 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 
 		if _sun != null:
 			_sun.visible = sun_energy > 0.005
-			if force or _sun.visible:
+			if force_lights or _sun.visible:
 				_apply_grazing_shadow(_sun, elevation, SUN_SHADOW_OPACITY)
 			_sun.light_color = sun_color
 			_sun.light_energy = maxf(sun_energy, MIN_SUN_ENERGY)
@@ -397,7 +402,7 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 		if _moon != null:
 			var moon_light_energy := moon_energy + LIGHTNING_MOON_ENERGY * flash
 			_moon.visible = moon_light_energy > 0.01
-			if force or _moon.visible:
+			if force_lights or _moon.visible:
 				_apply_grazing_shadow(_moon, -elevation, MOON_SHADOW_OPACITY)
 			_moon.light_color = MOON_LIGHT_COLOR
 			_moon.light_energy = moon_light_energy
@@ -430,19 +435,19 @@ func _apply_time(hour: float, force: bool = false, apply_lights: bool = true, de
 
 	var sun_just_shown := _sun != null and not was_sun_visible and _sun.visible
 	var moon_just_shown := _moon != null and not was_moon_visible and _moon.visible
-	if _sun != null and (force or ((apply_lights or sun_just_shown) and _sun.visible)):
+	if _sun != null and (force_lights or ((apply_lights or sun_just_shown) and _sun.visible)):
 		_aim_light(_sun, sun_direction)
-	if _moon != null and (force or ((apply_lights or moon_just_shown) and _moon.visible)):
+	if _moon != null and (force_lights or ((apply_lights or moon_just_shown) and _moon.visible)):
 		_aim_light(_moon, moon_direction)
 
 	if _sky_material != null:
-		if force or hour_moved or need_color_update:
+		if force_sky or hour_moved or need_color_update:
 			_sky_material.set_shader_parameter(&"sun_direction", sun_direction)
 			_sky_material.set_shader_parameter(&"moon_direction", moon_direction)
-		if force or _weather.wind_offset != _last_wind_offset:
+		if force_sky or _weather.wind_offset != _last_wind_offset:
 			_last_wind_offset = _weather.wind_offset
 			_sky_material.set_shader_parameter(&"cloud_offset", _weather.wind_offset)
-		if force or _weather.fx_time != _last_fx_time or absf(flash - _last_fx_flash) > 0.0001:
+		if force_sky or _weather.fx_time != _last_fx_time or absf(flash - _last_fx_flash) > 0.0001:
 			_last_fx_time = _weather.fx_time
 			_last_fx_flash = flash
 			_sky_material.set_shader_parameter(&"lightning_flash", flash)

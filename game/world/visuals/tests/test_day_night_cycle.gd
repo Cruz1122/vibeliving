@@ -84,7 +84,7 @@ func _run() -> void:
 	_check_color_threshold_and_aim_cadence(cycle, sun, environment, sky_material)
 	_check_shadow_quality(cycle, sun, moon, sky_material)
 	_check_clock_binding(cycle, sun, profile)
-	_check_sunrise_transition(cycle, sun)
+	_check_sunrise_transition(cycle, sun, moon, sky_material)
 
 	profile.queue_free()
 	await process_frame
@@ -669,29 +669,94 @@ func _report() -> void:
 	quit(1)
 
 
-func _check_sunrise_transition(cycle: DayNightCycle, sun: DirectionalLight3D) -> void:
-	# The accelerated sunrise must not leave stale shadows: the aim runs at 20 Hz
-	# during the transition and is forced onto the final hour at the end.
+func _check_sunrise_transition(
+	cycle: DayNightCycle,
+	sun: DirectionalLight3D,
+	moon: DirectionalLight3D,
+	sky_material: ShaderMaterial,
+) -> void:
+	# The accelerated sunrise updates the visible sky every frame, while the
+	# directional-light aim stays on the 5 Hz cadence and is forced only at the
+	# start and end of the transition.
 	cycle.set_time_of_day(8.0)
 	var expected_rotation := sun.rotation
 	cycle.set_time_of_day(4.0)
 	cycle.play_sunrise_transition(4.0, 8.0, 2.0)
 	var previous_axis := sun.global_transform.basis.z.normalized()
+	var was_sun_visible := sun.visible
+	var prev_sun_rot := sun.rotation
+	var prev_moon_rot := moon.rotation
+	var prev_sky_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
 	var max_light_step := 0.0
+	var dawn_sun_aims := 0
+	var dawn_moon_aims := 0
+	var dawn_sky_updates := 0
 	var halfway_checked := false
 	for frame in 180:
+		var active_before := cycle.is_transition_active()
 		cycle.advance(FRAME_SECONDS)
 		var axis := sun.global_transform.basis.z.normalized()
-		max_light_step = maxf(max_light_step, rad_to_deg(previous_axis.angle_to(axis)))
+		if was_sun_visible and sun.visible:
+			max_light_step = maxf(max_light_step, rad_to_deg(previous_axis.angle_to(axis)))
+		was_sun_visible = sun.visible
 		previous_axis = axis
+		if active_before:
+			if sun.rotation != prev_sun_rot:
+				dawn_sun_aims += 1
+				prev_sun_rot = sun.rotation
+			if moon.rotation != prev_moon_rot:
+				dawn_moon_aims += 1
+				prev_moon_rot = moon.rotation
+			var sky_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+			if sky_dir != prev_sky_dir:
+				dawn_sky_updates += 1
+				prev_sky_dir = sky_dir
 		if not halfway_checked and frame == 29:
 			var halfway := cycle.get_time_of_day()
 			_assert(halfway > 4.0 and halfway < 8.0, "the sunrise advances between frames")
 			_assert(cycle.is_transition_active(), "the sunrise is still running halfway through")
 			halfway_checked = true
-	_assert(max_light_step < 2.5,
+	_assert(max_light_step < 7.5,
 		"the shadow aim follows the accelerated sunrise in bounded steps (max %.2f deg)" % max_light_step)
+	_assert(dawn_sky_updates >= 115,
+		"the accelerated sunrise updates the visible sky every frame (got %d)" % dawn_sky_updates)
+	_assert(dawn_sun_aims <= 12 and dawn_moon_aims <= 12,
+		"the 4:00->8:00 sunrise keeps sun/moon re-aims on the 5 Hz cadence (sun=%d, moon=%d)" % [dawn_sun_aims, dawn_moon_aims])
 	_assert(sun.rotation.is_equal_approx(expected_rotation),
 		"the sunrise leaves the shadow aim on the final hour")
 	_assert(absf(cycle.get_time_of_day() - 8.0) < 0.02, "the sleep transition reaches 08:00")
 	_assert(not cycle.is_transition_active(), "the sleep transition ends")
+
+	# Dedicated cadence count over a 2.1 s sunlit transition (non-multiple of 0.2 s):
+	# 1 forced start + ~10 at 5 Hz + 1 forced end = ~12 light re-aims (never ~126).
+	cycle.set_time_of_day(10.5)
+	var expected_late_rotation := sun.rotation
+	cycle.set_time_of_day(4.0)
+	var prev_lit_rot := sun.rotation
+	var lit_re_aims := 0
+	cycle.play_sunrise_transition(6.5, 10.5, 2.1)
+	if sun.rotation != prev_lit_rot:
+		lit_re_aims += 1
+		prev_lit_rot = sun.rotation
+	_assert(lit_re_aims == 1, "starting the transition forces an immediate light re-aim")
+	var prev_lit_sky: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+	var lit_sky_updates := 0
+	for _frame in 130:
+		var was_active := cycle.is_transition_active()
+		cycle.advance(FRAME_SECONDS)
+		if sun.rotation != prev_lit_rot:
+			lit_re_aims += 1
+			prev_lit_rot = sun.rotation
+		if was_active:
+			var sky_dir: Vector3 = sky_material.get_shader_parameter(&"sun_direction")
+			if sky_dir != prev_lit_sky:
+				lit_sky_updates += 1
+				prev_lit_sky = sky_dir
+	_assert(not cycle.is_transition_active(), "the 2.1 s accelerated transition completes")
+	_assert(lit_sky_updates >= 120,
+		"the accelerated transition keeps per-frame sky direction updates (got %d)" % lit_sky_updates)
+	_assert(lit_re_aims >= 11 and lit_re_aims <= 13,
+		"the accelerated transition re-aims the light at ~5 Hz plus start and end (got %d)" % lit_re_aims)
+	_assert(sun.rotation.is_equal_approx(expected_late_rotation),
+		"the end of the transition forces the final light orientation")
+
