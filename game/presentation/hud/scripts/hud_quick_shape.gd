@@ -96,6 +96,8 @@ var _morph: float = 1.0
 var _tween: Tween = null
 var _bundle_key: String = ""
 var _bundle: _ShapeMeshBundle = null
+var _layered_key: String = ""
+var _layered_mesh: ArrayMesh = null
 var _geometry_build_count: int = 0
 var _redraw_count: int = 0
 var _polyline_draw_count: int = 0
@@ -224,18 +226,10 @@ func _draw_glass() -> void:
 	if _morph >= 1.0:
 		_glass.draw_set_transform(Vector2.ZERO)
 		var bundle: _ShapeMeshBundle = _get_or_build_bundle()
-		if bundle == null or bundle.fill == null:
+		var layered: ArrayMesh = _get_or_build_layered_mesh(bundle) if bundle != null else null
+		if layered == null:
 			return
-		var fill := Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA)
-		if selected and not elongate and bundle.glow != null:
-			_glass.draw_mesh(bundle.glow, null, Transform2D.IDENTITY, Color(tint.lightened(0.2), GLOW_ALPHA))
-		_glass.draw_mesh(bundle.fill, null, Transform2D.IDENTITY, fill)
-		if not elongate:
-			_glass.draw_mesh(bundle.fill, null, Transform2D.IDENTITY.scaled_local(Vector2(0.78, 0.78)), Color(tint.darkened(0.5), 0.12))
-		if not elongate and bundle.inner != null:
-			_glass.draw_mesh(bundle.inner, null, Transform2D.IDENTITY, Color(1, 1, 1, 0.1))
-		if bundle.rim != null:
-			_glass.draw_mesh(bundle.rim, null, Transform2D.IDENTITY, get_border_color())
+		_glass.draw_mesh(layered, null)
 		return
 	_glass.draw_set_transform(-size * 0.5)
 	var outline: PackedVector2Array = _outline_at(0.0)
@@ -261,9 +255,51 @@ func _draw_glass() -> void:
 	if rim_mesh != null:
 		_glass.draw_mesh(rim_mesh, null, Transform2D.IDENTITY, get_border_color())
 
+
+func _get_or_build_layered_mesh(bundle: _ShapeMeshBundle) -> ArrayMesh:
+	var key: String = "%s:%s:%s" % [
+		_bundle_key,
+		tint.to_html(true),
+		"selected" if selected else "rest",
+	]
+	if key == _layered_key and _layered_mesh != null:
+		return _layered_mesh
+	var meshes: Array[ArrayMesh] = []
+	var transforms: Array[Transform2D] = []
+	var colors: Array[Color] = []
+	if selected and not elongate and bundle.glow != null:
+		meshes.append(bundle.glow)
+		transforms.append(Transform2D.IDENTITY)
+		colors.append(Color(tint.lightened(0.2), GLOW_ALPHA))
+	meshes.append(bundle.fill)
+	transforms.append(Transform2D.IDENTITY)
+	colors.append(Color(tint, FILL_ALPHA_SELECTED if selected else FILL_ALPHA))
+	if not elongate:
+		meshes.append(bundle.fill)
+		transforms.append(Transform2D.IDENTITY.scaled_local(Vector2(0.78, 0.78)))
+		colors.append(Color(tint.darkened(0.5), 0.12))
+		if bundle.inner != null:
+			meshes.append(bundle.inner)
+			transforms.append(Transform2D.IDENTITY)
+			colors.append(Color(1, 1, 1, 0.1))
+	if bundle.rim != null:
+		meshes.append(bundle.rim)
+		transforms.append(Transform2D.IDENTITY)
+		colors.append(get_border_color())
+	_layered_mesh = build_composite_mesh(meshes, transforms, colors)
+	_layered_key = key
+	return _layered_mesh
+
 ## Number of geometry mesh builds performed by this shape (tests).
 func get_geometry_build_count() -> int:
 	return _geometry_build_count
+
+
+## Number of mesh surfaces used by the settled glass draw (tests).
+func get_glass_surface_count() -> int:
+	var bundle: _ShapeMeshBundle = _get_or_build_bundle()
+	var layered: ArrayMesh = _get_or_build_layered_mesh(bundle) if bundle != null else null
+	return layered.get_surface_count() if layered != null else 0
 
 
 ## Number of `_draw()` calls performed by this shape (tests).
@@ -457,6 +493,42 @@ static func build_polygons_mesh(polys: Array[PackedVector2Array]) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## Combines ordered 2D mesh layers into one vertex-colored surface. This keeps the
+## original alpha blend order while submitting the glass as one canvas mesh.
+static func build_composite_mesh(meshes: Array[ArrayMesh], transforms: Array[Transform2D], tints: Array[Color]) -> ArrayMesh:
+	if meshes.is_empty() or meshes.size() != transforms.size() or meshes.size() != tints.size():
+		return null
+	var vertices := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for layer_index in meshes.size():
+		var source: ArrayMesh = meshes[layer_index]
+		if source == null:
+			continue
+		for surface_index in source.get_surface_count():
+			var source_arrays: Array = source.surface_get_arrays(surface_index)
+			var source_vertices: PackedVector2Array = source_arrays[Mesh.ARRAY_VERTEX]
+			var source_colors: PackedColorArray = source_arrays[Mesh.ARRAY_COLOR]
+			var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
+			var base_index: int = vertices.size()
+			for vertex_index in source_vertices.size():
+				vertices.append(transforms[layer_index] * source_vertices[vertex_index])
+				var vertex_color: Color = source_colors[vertex_index] if source_colors.size() == source_vertices.size() else Color.WHITE
+				colors.append(vertex_color * tints[layer_index])
+			for index in source_indices:
+				indices.append(base_index + index)
+	if indices.is_empty():
+		return null
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var composite := ArrayMesh.new()
+	composite.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return composite
 
 
 ## Builds a closed antialiased stroke ribbon as an ArrayMesh (replaces draw_polyline AA).

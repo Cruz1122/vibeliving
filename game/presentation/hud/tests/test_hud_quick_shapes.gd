@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _test_shapes_by_distance()
 	await _test_tint_and_spin()
 	await _test_cached_geometry_and_redraws()
+	await _test_single_surface_glass()
 	await _test_layout_inside_slot()
 	await _test_badges()
 	await _test_growth()
@@ -208,6 +209,17 @@ func _test_cached_geometry_and_redraws() -> void:
 		await process_frame
 	_check(spinning_shape.get_redraw_count() == rm_spinning_before and balance_shape.get_redraw_count() == rm_balance_before,
 		"reduce_motion performs 0 redraws across 12 frames")
+	hud.free()
+
+
+func _test_single_surface_glass() -> void:
+	var hud: Control = await _make_hud()
+	hud.set_selected_quick_slot(&"phone")
+	await create_timer(0.45).timeout
+	for slot_id in SLOT_IDS:
+		var shape: Control = _slot(hud, slot_id).get_shape_node()
+		_check(shape.get_glass_surface_count() == 1,
+			"%s: settled glass layers share one mesh surface (got %d)" % [slot_id, shape.get_glass_surface_count()])
 	hud.free()
 
 
