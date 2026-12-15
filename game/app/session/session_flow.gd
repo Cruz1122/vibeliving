@@ -99,6 +99,8 @@ const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
+## _consume_portion result: the consumable's effect is full, nothing was spent.
+const PORTION_REFUSED := -2
 const SCROLLTOK_FOCUS_SECONDS := 16.0
 const SCROLLTOK_RELEASE_SECONDS := 0.35
 
@@ -4055,6 +4057,8 @@ func _on_viewmodel_action(item: StringName) -> void:
 			var left := -1
 			if _inventory.hold_tick_seconds(product) <= 0.0:
 				left = _consume_portion(product)
+				if left == PORTION_REFUSED:
+					return
 			elif _inventory.count_owned(product) > 0:
 				# Held sips were applied per tick; the clip end only decides the throw.
 				left = _inventory.get_remaining_uses(product)
@@ -4078,8 +4082,14 @@ func _on_viewmodel_hold_ticked(item: StringName) -> void:
 
 ## Spends one bite or sip of [param product] and applies its share of the
 ## effect; the first one of a packet or can also takes its effect unit.
-## Returns the portions left, or -1 when none is owned.
+## Returns the portions left, -1 when none is owned or [constant PORTION_REFUSED]
+## when the effect is already full.
 func _consume_portion(product: StringName) -> int:
+	# A full effect refuses the portion before the bite is spent, so it stays in the
+	# packet (A09-005).
+	if _inventory.count_owned(product) > 0 and consumables.is_effect_full(product):
+		_flash_prompt("Ya sientes todo el efecto: espera a que baje")
+		return PORTION_REFUSED
 	var left := _inventory.use_consumable(product)
 	if left < 0:
 		return left
