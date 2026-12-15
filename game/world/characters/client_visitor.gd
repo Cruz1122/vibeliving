@@ -101,18 +101,13 @@ func place_along(distance: float) -> void:
 		var segment := flat.length()
 		var last := index == _route.size() - 1
 		if left < segment or last:
-			var travel := minf(left, segment)
+			# Stop short of the last point so the normal walk finishes the route and
+			# still emits reached_door or starts sitting.
+			var travel := minf(left, maxf(segment - 4.0 * ARRIVE, 0.0)) if last else left
 			if segment > 0.001:
 				global_position = from + flat * (travel / segment)
-			else:
-				global_position = to
 			_cursor = index
 			_face(flat, 1.0)
-			if last and left >= segment - ARRIVE:
-				_reached = true
-				global_position = to
-				_cursor = _route.size()
-				_play_loop(&"Reposo")
 			_plant()
 			return
 		left -= segment
