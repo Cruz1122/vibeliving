@@ -99,7 +99,14 @@ func _test_inventory() -> void:
 	inventory.show()
 	_check(inventory.is_processing(), "shown inventory follows its tip again")
 	for preview in _nodes_with_script(inventory, INVENTORY_SCRIPTS + "item_preview.gd"):
-		_check(preview.is_processing() == preview.is_visible_in_tree(), "shown inventory: preview %s processes only while visible" % preview.name)
+		# T-213: only a visible preview that spins, has a model and may move asks for frames.
+		var expected: bool = preview.is_visible_in_tree() and preview.spinning and preview.has_model() and not preview.reduce_motion
+		_check(preview.is_processing() == expected, "shown inventory: preview %s processes only while it can turn (%s)" % [preview.name, expected])
+	var big: Node = inventory.get_detail_preview()
+	big.set_model(BoxMesh.new())
+	_check(big.is_processing(), "shown inventory: the details preview turns once it has a model")
+	big.set_model(null)
+	_check(not big.is_processing(), "shown inventory: the details preview idles again without a model")
 	inventory.free()
 
 

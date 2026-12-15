@@ -78,7 +78,7 @@ func _test_new_run_and_reload() -> void:
 	await process_frame
 	_check(flow.is_scene_completed(&"S01") and hud.visible, "S01 ends once and control returns in the house")
 	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "the first mission follows S01")
-	_check(tracker.get_task_rows().size() == 5, "the first mission shows its five tasks")
+	_check(tracker.get_task_rows().size() == 6, "the first mission shows its six tasks, the inventory step included")
 
 	var phone: Control = ui.get_node("Phone")
 	_press_action(&"open_phone")

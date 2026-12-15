@@ -204,10 +204,13 @@ func _test_lives_in_crews() -> void:
 	phone.open_app(&"chateo")
 	_check(_app(phone).find_child("TeamRow", true, false) == null, "Chateo does not show the team row")
 	phone.open_app(&"crews")
+	_check(phone.has_method(&"is_team_open") and not phone.call(&"is_team_open"),
+		"Crews on its chats does not count as the team view")
 	var row: Button = _app(phone).find_child("TeamRow", true, false)
 	_check(row != null, "Crews shows the team row on top of its chats (OQ-14)")
 	row.pressed.emit()
 	_check(_app(phone).is_team_open(), "the row opens the team view")
+	_check(phone.has_method(&"is_team_open") and phone.call(&"is_team_open"), "the phone reports the open team view")
 	_check(_has_text(_view(phone), "Sin candidatos hoy. Podrás contratar desde Startup."), "an empty team view says why in Freelancer")
 	phone.go_home()
 	phone.open_team()

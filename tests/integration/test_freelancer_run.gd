@@ -280,6 +280,11 @@ func _test_company(app: AppRoot) -> Dictionary:
 	flow._milestones.set_mission_state({})
 	flow._mission_manager.restore_or_bootstrap()
 	_check(flow._mission_manager.get_completed_missions().has(&"m03_basic_consumerism"), "the shop tutorial is behind a Startup run")
+	# This run drives the shop and the stations, not the m09 briefings (T-512):
+	# read them so no briefing takes the view from the FPS interactions.
+	for task: MissionTaskData in flow._mission_manager.get_current_mission().tasks:
+		if not task.briefing_steps.is_empty():
+			flow._mission_manager.acknowledge_briefing(task)
 	await _interact(app, &"shop_ntronix")
 	var shop: Control = ui.get_node("SellPanel")
 	_check(shop.visible, "the Ntronix counter opens the sell panel")
