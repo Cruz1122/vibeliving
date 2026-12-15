@@ -18,6 +18,7 @@ Implements issue [#120](https://github.com/Cruz1122/vibeliving/issues/120)
 | `get_promotion_fee(stage: StringName) -> int` | 5,000 for Startup, 100,000 for Enterprise | 0 for any other stage. For the door text (PRG-015). |
 | `try_promote(target_stage: StringName, day: int) -> bool` | `true` when the stage was bought | See rules 1 to 4. |
 | `advance_day(day: int) -> void` | | Call from `GameClock.day_changed(day)`. |
+| `get_enterprise_day() -> int` | Day Enterprise was first reached, or `NO_DAY` | Saved. Read-only; the missions goal counts the days held. |
 | `is_ending_triggered() -> bool` | `true` once the ending fired | Saved. Not the finished flag: see the wiring notes. |
 | `to_save() -> Dictionary` | `{"stage": StringName, "enterprise_day": int, "ending_triggered": bool}` | Save provider (`docs/contracts/core_save.md`). No side effects. |
 | `from_save(data: Dictionary) -> bool` | `true` when applied | Quiet restore. See rule 7. |

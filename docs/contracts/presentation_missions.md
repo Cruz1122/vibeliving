@@ -146,6 +146,22 @@ Facts for actionable objectives (T-302):
   `meeting_chairs`, m09 `station` and `hire`, m10 `assign` and `daily`, m12
   `project`, m13 `policy`.
 
+## Enterprise goal after the chain (T-546, A30-015)
+
+- `MissionManager.get_long_term_goal() -> MissionData`: once the chain is
+  finished, while the stage is Enterprise and the ending has not fired, a
+  runtime mission `enterprise_goal` with one task: «Día N en Enterprise. Paga la
+  nómina en la Caja de nómina y entrega los proyectos», where N counts the days
+  since the purchase (`CompanyProgression.get_enterprise_day()`). Otherwise
+  `null`. It is not in the chain and never saved, so `MissionState.restore()`
+  accepts finished v1.0 saves unchanged.
+- Signal `goal_changed(goal)`: after `chain_finished`, after restoring a
+  finished chain, on each `GameClock.day_changed`, and with `null` when the
+  ending fires.
+- The tracker shows the goal in place of a mission, with no task count and no
+  counter. TUT-010/TUT-012: it never shows the days left, the 14-day delay or
+  any ending hint.
+
 ## Progress and save
 
 - The tracker keeps all tasks of the active mission and removes each one after
