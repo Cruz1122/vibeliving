@@ -63,6 +63,18 @@ title_menu.continue_requested.connect(func() -> void:
 
 Tras los créditos: volver a llamar `set_save_status(...)` (será `FINISHED`) y `reset_title()`.
 
+### `content_warning.tscn`
+
+Aviso de contenido de la primera partida (REL-006): una tarjeta a pantalla completa sobre el título, con el texto de la ficción (vapeo ficticio y referencias satíricas) y un botón «Entendido». `# PROVISIONAL (R5: copy)`.
+
+| Tipo | Firma | Cuándo |
+|---|---|---|
+| Señal | `acknowledged()` | El jugador la salta (botón, `ui_accept`, `ui_cancel` o `ui_back`). Una sola vez. |
+| Método | `set_acknowledged(done: bool) -> void` | R1 dice si ya se vio: `true` oculta la tarjeta y no emite. Por defecto la tarjeta está visible. |
+| Método | `is_pending() -> bool` | La tarjeta está en pantalla esperando al jugador. |
+
+R1 (`session_flow.gd`) guarda la marca `content_warning_acknowledged` en `user://settings.cfg` (ausente en las preferencias de la v1.0: se muestra una vez) y mantiene oculto el título mientras la tarjeta espera.
+
 ### `loading_screen.tscn`
 
 R1 decide cuándo empieza, en qué fase va y cuándo termina. El progreso son fases de arranque, no bytes leídos.

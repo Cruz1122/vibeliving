@@ -12,6 +12,8 @@ const CREDITS_SAMPLE: Array[Dictionary] = [
 	{"role": "R1 — Líder técnico", "handle": "@sample_one", "area": "Arquitectura y motor"},
 	{"role": "R5 — Diseño", "handle": "@sample_two", "area": "Narrativa y pruebas"},
 ]
+const WARNING_PATH := "res://game/presentation/menus/content_warning.tscn"
+const WARNING_PREFERENCES_PATH := "user://test_menus_content_warning.cfg"
 
 var _failures: int = 0
 
@@ -19,6 +21,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_title()
 	await _test_title_credits()
+	await _test_content_warning()
 	await _test_options()
 	await _test_pause()
 	await _test_hidden_pause_keeps_title_focus()
@@ -148,6 +151,48 @@ func _test_title_credits() -> void:
 	_check(not title.is_credits_open(), "ui_cancel closes the credits")
 	_check(leaves[0] == 0 and asked[0] == 2, "closing the credits leaves the title untouched")
 	title.free()
+	await process_frame
+
+
+## T-532 (REL-006): the first launch shows a skippable card; once acknowledged (a preferences
+## flag, absent in v1.0 settings) it never shows again.
+func _test_content_warning() -> void:
+	DirAccess.remove_absolute(WARNING_PREFERENCES_PATH)
+	var first_launch := PlayerPreferences.new(WARNING_PREFERENCES_PATH)
+	_check(first_launch.read(&"content_warning_acknowledged") == false, "a fresh or v1.0 settings file has not acknowledged the warning")
+	var card: Control = _spawn(WARNING_PATH)
+	card.set_acknowledged(first_launch.read(&"content_warning_acknowledged"))
+	await process_frame
+	await process_frame
+	var answers: Array[int] = [0]
+	card.acknowledged.connect(func() -> void: answers[0] += 1)
+	_check(card.visible and card.is_pending(), "the first launch shows the content warning")
+	var text: String = card.get_node("%Message").text.to_lower()
+	_check(text.contains("vapeo") and text.contains("sátira") and text.contains("ficticio"), "the card names the fictional vaping and the satire")
+	_check(card.get_node("%AcceptButton").has_focus(), "the card selects its button for the keyboard")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(answers[0] == 1 and not card.visible and not card.is_pending(), "Enter skips the card and emits acknowledged once")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(answers[0] == 1, "a second Enter does nothing")
+	first_launch.write(&"content_warning_acknowledged", true)
+	card.free()
+
+	var second_launch := PlayerPreferences.new(WARNING_PREFERENCES_PATH)
+	_check(second_launch.read(&"content_warning_acknowledged") == true, "the acknowledgement is stored in the preferences")
+	var again: Control = _spawn(WARNING_PATH)
+	again.set_acknowledged(second_launch.read(&"content_warning_acknowledged"))
+	await process_frame
+	_check(not again.visible and not again.is_pending(), "the acknowledged flag hides the card on the second launch")
+	again.free()
+
+	var other: Control = _spawn(WARNING_PATH)
+	await process_frame
+	other.get_node("%AcceptButton").pressed.emit()
+	_check(not other.visible, "the button skips the card")
+	other.free()
+	DirAccess.remove_absolute(WARNING_PREFERENCES_PATH)
 	await process_frame
 
 

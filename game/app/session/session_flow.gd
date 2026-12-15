@@ -36,6 +36,7 @@ const HOME_PREVIEW_STAND := Transform3D(Basis(Vector3.UP, -2.30), Vector3(1.85, 
 const MISSION_TRACKER := preload("res://game/presentation/missions/mission_tracker.tscn")
 const OBJECTIVE_MARKER := preload("res://game/presentation/missions/scripts/objective_marker.gd")
 const TITLE := preload("res://game/presentation/menus/title_menu.tscn")
+const CONTENT_WARNING := preload("res://game/presentation/menus/content_warning.tscn")
 const PAUSE := preload("res://game/presentation/menus/pause_menu.tscn")
 const LOADING := preload("res://game/presentation/menus/loading_screen.tscn")
 const SHOP_TUTORIAL_MISSION: StringName = &"m03_basic_consumerism"
@@ -218,6 +219,7 @@ var _last_meeting_context: StringName = &""
 var _last_meeting_result: StringName = &""
 var _watching_employee := false
 var _title: Control
+var _content_warning: Control
 var _loading: CanvasLayer
 var _phone: Control
 var _shop: Control
@@ -475,9 +477,9 @@ func _ready() -> void:
 	_title.continue_requested.connect(_prepare_continue)
 	_title.exit_transition_finished.connect(_begin_play)
 	_title.quit_requested.connect(_quit_game)
+	_title.set_credits(ENDING_SCRIPT.credits_entries)
 	_loading = LOADING.instantiate() as CanvasLayer
 	app.presentation_mount.add_child(_loading)
-	_title.set_credits(ENDING_SCRIPT.credits_entries)
 
 	_pause = _mount(PAUSE)
 	_pause.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
@@ -617,8 +619,26 @@ func _ready() -> void:
 	_fade.hide()
 	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
+	_show_content_warning_once(not continue_after_reload.is_empty())
 	if not continue_after_reload.is_empty():
 		_continue_from_reload.call_deferred()
+
+
+## REL-006: the card stands in for the title until the player skips it, once per install.
+## A reload that continues a run (debug) never shows it.
+func _show_content_warning_once(continuing_run: bool) -> void:
+	_content_warning = _mount(CONTENT_WARNING)
+	var seen: bool = _preferences.read(&"content_warning_acknowledged") or continuing_run
+	_content_warning.set_acknowledged(seen)
+	_content_warning.acknowledged.connect(_on_content_warning_acknowledged)
+	if _content_warning.is_pending():
+		_title.hide()
+
+
+func _on_content_warning_acknowledged() -> void:
+	_preferences.write(&"content_warning_acknowledged", true)
+	if _view == View.TITLE:
+		_title.reset_title()
 
 
 func get_debug_console() -> DebugConsole:
