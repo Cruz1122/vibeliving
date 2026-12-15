@@ -74,6 +74,90 @@ def check_lfs_threshold(root, errors):
         )
 
 
+# Every game folder that ships these files must be declared in a LICENSES.md (REL-007).
+ASSET_EXTENSIONS = ('.glb', '.blend', '.png', '.ogg', '.wav')
+LICENSES_FILE = 'LICENSES.md'
+ASSET_ROOT = 'game'
+
+
+def list_tracked_paths(root):
+    """Return every path in the Git index as a POSIX string, relative to root."""
+    listing = subprocess.run(
+        ['git', 'ls-files', '--cached', '-z'],
+        cwd=root, capture_output=True, check=True,
+    ).stdout.decode('utf-8', 'surrogateescape')
+    return [path for path in listing.split('\0') if path]
+
+
+def _names_folder(text, folder):
+    """True when text names folder as a path: the folder itself, optionally with
+    one file or glob segment below it (`props/`, `props/chair.glb`, `props/*.glb`).
+    A longer path (`props/old/x.glb`), a longer name (`props_old`) or a path that
+    only ends in the folder (`my/props`) does not count."""
+    pattern = (
+        r'(?<![\w./-])' + re.escape(folder)
+        + r'(?:/[^\s`|)\]/]*)?(?![\w/-])'
+    )
+    return re.search(pattern, text) is not None
+
+
+def find_uncovered_asset_folders(root, tracked=None):
+    """Return the tracked game folders that hold asset files without a LICENSES.md entry.
+
+    A folder is covered by a LICENSES.md in the folder itself, or by a LICENSES.md
+    in an ancestor under game/ that names the folder (repo-relative or relative to
+    that LICENSES.md).
+    """
+    tracked = list_tracked_paths(root) if tracked is None else tracked
+    tracked_set = set(tracked)
+    folders = sorted({
+        path.rsplit('/', 1)[0] for path in tracked
+        if path.startswith(ASSET_ROOT + '/') and '/' in path
+        and path.lower().endswith(ASSET_EXTENSIONS)
+    })
+    texts = {}
+
+    def licenses_text(directory):
+        licenses = f'{directory}/{LICENSES_FILE}'
+        if licenses not in tracked_set:
+            return None
+        if licenses not in texts:
+            texts[licenses] = (Path(root) / licenses).read_text(encoding='utf-8', errors='replace')
+        return texts[licenses]
+
+    uncovered = []
+    for folder in folders:
+        directory = folder
+        covered = False
+        while True:
+            text = licenses_text(directory)
+            if text is not None:
+                relative = folder[len(directory) + 1:]
+                if directory == folder or _names_folder(text, folder) or (relative and _names_folder(text, relative)):
+                    covered = True
+                    break
+            if directory == ASSET_ROOT:
+                break
+            directory = directory.rsplit('/', 1)[0]
+        if not covered:
+            uncovered.append(folder)
+    return uncovered
+
+
+def check_asset_licenses(root, errors):
+    try:
+        uncovered = find_uncovered_asset_folders(root)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        stderr = getattr(exc, 'stderr', None) or b''
+        errors.append(f'Asset licence check could not run: {exc} {stderr.decode(errors="replace").strip()}')
+        return
+    for folder in uncovered:
+        errors.append(
+            f'{folder} holds asset files but no {LICENSES_FILE} in it or in a parent folder names it; '
+            'see docs/qa/rights_and_licenses_registry.md'
+        )
+
+
 def check_itch_page(root, errors):
     """The itch.io page draft must exist and must not reveal the ending (#202).
 
@@ -120,6 +204,7 @@ def main():
                 if imported not in allowed:
                     errors.append(f'Hard reference from {owner} to {imported} in {relative}; use a contract/injection')
     check_lfs_threshold(ROOT, errors)
+    check_asset_licenses(ROOT, errors)
     check_itch_page(ROOT, errors)
     if (ROOT / '.godot').exists():
         print('Notice: .godot/ exists locally; Git should ignore it.')

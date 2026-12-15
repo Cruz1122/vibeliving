@@ -135,5 +135,101 @@ class CheckItchPageTest(unittest.TestCase):
         self.assertEqual(errors, [])
 
 
+@mock.patch.dict(os.environ, ISOLATED_GIT_ENV)
+class GitRepoTestCase(unittest.TestCase):
+    """Base class: a throwaway Git repository whose index is the tracked set."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True, capture_output=True)
+
+    def track(self, name, data=b'x'):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode('utf-8'))
+        subprocess.run(['git', 'add', '--', name], cwd=self.root, check=True, capture_output=True)
+
+
+class CheckAssetLicensesTest(GitRepoTestCase):
+    def run_check(self):
+        errors = []
+        vs.check_asset_licenses(self.root, errors)
+        return errors
+
+    def test_asset_folder_without_licenses_entry_fails(self):
+        self.track('game/world/props/chair.glb')
+        errors = self.run_check()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('game/world/props', errors[0])
+        self.assertIn('LICENSES.md', errors[0])
+
+    def test_every_asset_extension_is_checked(self):
+        for ext in ('glb', 'blend', 'png', 'ogg', 'wav'):
+            with self.subTest(ext=ext):
+                self.setUp()
+                self.track(f'game/world/props/a.{ext}')
+                self.assertEqual(len(self.run_check()), 1)
+
+    def test_licenses_file_in_the_same_folder_covers_it(self):
+        self.track('game/world/props/chair.glb')
+        self.track('game/world/props/LICENSES.md', '# own folder')
+        self.assertEqual(self.run_check(), [])
+
+    def test_ancestor_licenses_naming_the_repo_path_covers_it(self):
+        self.track('game/world/props/chair.glb')
+        self.track('game/world/LICENSES.md', '| `game/world/props/` | Blender | no | ok |')
+        self.assertEqual(self.run_check(), [])
+
+    def test_ancestor_licenses_naming_the_relative_path_covers_it(self):
+        self.track('game/world/props/chair.glb')
+        self.track('game/world/LICENSES.md', '| `props/` | Blender |')
+        self.assertEqual(self.run_check(), [])
+
+    def test_ancestor_licenses_naming_a_file_in_the_folder_covers_it(self):
+        self.track('game/world/props/chair.glb')
+        self.track('game/world/LICENSES.md', '`props/chair.glb` was made in Blender')
+        self.assertEqual(self.run_check(), [])
+
+    def test_ancestor_licenses_that_does_not_name_the_folder_fails(self):
+        self.track('game/world/props/chair.glb')
+        self.track('game/world/LICENSES.md', 'Generic text with no folder paths.')
+        self.assertEqual(len(self.run_check()), 1)
+
+    def test_naming_the_parent_does_not_cover_the_child(self):
+        self.track('game/world/chars/skinned/wardrobe/shirt.glb')
+        self.track('game/world/LICENSES.md', '`chars/` and `chars/skinned/` only')
+        self.assertEqual(len(self.run_check()), 1)
+
+    def test_naming_a_deeper_folder_does_not_cover_the_shallower_one(self):
+        self.track('game/world/chars/shirt.glb')
+        self.track('game/world/LICENSES.md', '`chars/skinned/wardrobe/` only')
+        self.assertEqual(len(self.run_check()), 1)
+
+    def test_a_similar_folder_name_does_not_cover(self):
+        self.track('game/world/props/chair.glb')
+        self.track('game/world/LICENSES.md', '`props_old/` and `my_props/`')
+        self.assertEqual(len(self.run_check()), 1)
+
+    def test_folders_without_assets_and_paths_outside_game_are_ignored(self):
+        self.track('game/world/props/chair.gd')
+        self.track('tools/data/sample.png')
+        self.track('game/world/props/notes.md')
+        self.assertEqual(self.run_check(), [])
+
+    def test_each_uncovered_folder_is_reported_once(self):
+        self.track('game/world/a/one.png')
+        self.track('game/world/a/two.png')
+        self.track('game/world/b/one.wav')
+        self.assertEqual(len(self.run_check()), 2)
+
+    def test_folder_names_with_spaces_and_unicode_are_handled(self):
+        self.track('game/world/música grande/a.ogg')
+        errors = self.run_check()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('música grande', errors[0])
+
+
 if __name__ == '__main__':
     unittest.main()
