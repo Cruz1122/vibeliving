@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_reset_restores_project_defaults()
 	_test_reset_after_a_new_instance()
 	_test_conflicts()
+	_test_pad_defaults()
 	_test_context_pairs()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(CONFIG_PATH))
 	if _failures == 0:
@@ -26,7 +27,7 @@ func _initialize() -> void:
 
 
 func _test_reset_restores_project_defaults() -> void:
-	var bindings: InputBindings = InputBindingsScript.new(CONFIG_PATH)
+	var bindings = InputBindingsScript.new(CONFIG_PATH)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_K
 	_check(bindings.set_binding(&"jump", key), "a keyboard binding is accepted")
@@ -38,11 +39,11 @@ func _test_reset_restores_project_defaults() -> void:
 ## The bug: after returning to the title the session makes a new InputBindings, which used
 ## to snapshot the player's bindings (already in the InputMap) as the "defaults".
 func _test_reset_after_a_new_instance() -> void:
-	var first: InputBindings = InputBindingsScript.new(CONFIG_PATH)
+	var first = InputBindingsScript.new(CONFIG_PATH)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_L
 	first.set_binding(&"interact", key)
-	var second: InputBindings = InputBindingsScript.new(CONFIG_PATH)
+	var second = InputBindingsScript.new(CONFIG_PATH)
 	second.reset()
 	_check(_matches_project(&"interact"), "a second instance resets to the project default, not to the player's key")
 	_check(not _has_key(&"interact", KEY_L), "the player's key is gone after the reset")
@@ -51,38 +52,60 @@ func _test_reset_after_a_new_instance() -> void:
 
 
 func _test_conflicts() -> void:
-	var bindings: InputBindings = InputBindingsScript.new(CONFIG_PATH)
+	var bindings = InputBindingsScript.new(CONFIG_PATH)
 	bindings.reset()
 	var space := InputEventKey.new()
 	space.physical_keycode = KEY_SPACE
-	var found: Array[StringName] = bindings.find_conflicts(&"interact", space)
+	var found: Array[StringName] = InputBindingsScript.find_conflicts(&"interact", space)
 	_check(found.has(&"jump"), "Space is already jump")
 	_check(not found.has(&"interact"), "an action never conflicts with itself")
 	var unused := InputEventKey.new()
 	unused.physical_keycode = KEY_F9
-	_check(bindings.find_conflicts(&"interact", unused).is_empty(), "an unused key has no conflict")
+	_check(InputBindingsScript.find_conflicts(&"interact", unused).is_empty(), "an unused key has no conflict")
 	# Game actions outside the remappable list count too (the hotbar keys, for instance).
 	var one := InputEventKey.new()
 	one.physical_keycode = KEY_1
-	_check(bindings.find_conflicts(&"interact", one).has(&"quick_1"), "a hotbar key conflicts although quick_1 is not in the menu")
+	_check(InputBindingsScript.find_conflicts(&"interact", one).has(&"quick_1"), "a hotbar key conflicts although quick_1 is not in the menu")
 	var accept := InputEventKey.new()
 	accept.physical_keycode = KEY_ENTER
-	_check(not bindings.find_conflicts(&"interact", accept).has(&"ui_accept"), "ui_* actions are not game controls")
+	_check(not InputBindingsScript.find_conflicts(&"interact", accept).has(&"ui_accept"), "ui_* actions are not game controls")
 	var pad_a := InputEventJoypadButton.new()
 	pad_a.button_index = JOY_BUTTON_A
-	_check(bindings.find_conflicts(&"interact", pad_a).has(&"jump") and not bindings.find_conflicts(&"interact", space).has(&"ui_cancel"),
+	_check(InputBindingsScript.find_conflicts(&"interact", pad_a).has(&"jump") and not InputBindingsScript.find_conflicts(&"interact", space).has(&"ui_cancel"),
 		"conflicts are looked up per device")
+
+
+## A31-012 handoff: the actions that had no pad binding have one, and attempt is remappable.
+func _test_pad_defaults() -> void:
+	for action: StringName in [&"inventory", &"assign", &"rotate_left", &"rotate_right", &"inventory_store", &"attempt"]:
+		var has_pad := false
+		for event: InputEvent in _project_events(action):
+			has_pad = has_pad or event is InputEventJoypadButton
+		_check(has_pad, "%s has a default pad binding" % action)
+	var labels: Array = []
+	for entry: Array in InputBindingsScript.ACTIONS:
+		labels.append(entry[0])
+	_check(labels.has(&"attempt"), "attempt is remappable from the controls page")
+	# Defaults the table lists must not warn about each other (jump and attempt share a pad button).
+	var seen := {}
+	for entry: Array in InputBindingsScript.ACTIONS:
+		for event: InputEvent in _project_events(entry[0]):
+			if event is InputEventJoypadButton:
+				var key: int = (event as InputEventJoypadButton).button_index
+				if seen.has(key):
+					_check(InputBindingsScript.are_context_pair(seen[key], entry[0]), "pad button %d is shared by %s and %s without a context pair" % [key, seen[key], entry[0]])
+				seen[key] = entry[0]
 
 
 func _test_context_pairs() -> void:
 	_check(InputBindingsScript.are_context_pair(&"use_item", &"assign"), "use_item and assign never share a context")
 	_check(InputBindingsScript.are_context_pair(&"rotate_right", &"use_item"), "use_item and rotate_right never share a context")
 	_check(not InputBindingsScript.are_context_pair(&"jump", &"interact"), "jump and interact do")
-	var bindings: InputBindings = InputBindingsScript.new(CONFIG_PATH)
+	var bindings = InputBindingsScript.new(CONFIG_PATH)
 	bindings.reset()
 	var f := InputEventKey.new()
 	f.physical_keycode = KEY_F
-	_check(not bindings.find_conflicts(&"assign", f).has(&"use_item"), "F on assign is not a conflict with use_item")
+	_check(not InputBindingsScript.find_conflicts(&"assign", f).has(&"use_item"), "F on assign is not a conflict with use_item")
 
 
 func _project_events(action: StringName) -> Array:

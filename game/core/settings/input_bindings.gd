@@ -27,13 +27,15 @@ const ACTIONS: Array[Array] = [
 	[&"rotate_left", "Girar a la izquierda"],
 	[&"rotate_right", "Girar a la derecha"], [&"hands_free", "Manos libres"],
 	[&"quick_prev", "Casilla anterior"], [&"quick_next", "Casilla siguiente"],
-	[&"quick_variant", "Cambiar vaper"], [&"pause", "Pausa"],
+	[&"quick_variant", "Cambiar vaper"], [&"attempt", "Intentar (computador)"], [&"pause", "Pausa"],
 ]
 
 ## Pairs of actions that may share a binding because they are never active in the same
 ## context: [use_item] in the world and while furnishing, [rotate_right] only while
-## furnishing, [assign] only on an employee.
-const CONTEXT_PAIRS: Array[Array] = [[&"use_item", &"rotate_right"], [&"use_item", &"assign"]]
+## furnishing, [assign] only on an employee, [attempt] only at the computer.
+const CONTEXT_PAIRS: Array[Array] = [
+	[&"use_item", &"rotate_right"], [&"use_item", &"assign"], [&"attempt", &"jump"],
+]
 
 ## The project's own bindings of every remappable action, read from ProjectSettings once.
 ## The live InputMap cannot be the source: by the time a second instance is made (after
@@ -71,7 +73,7 @@ static func _capture_project_defaults() -> void:
 ## The actions bound to [param event] other than [param action], for every game action
 ## in the InputMap (the menu `ui_*` actions are not game controls and never count).
 ## Pairs listed in [constant CONTEXT_PAIRS] are not conflicts.
-func find_conflicts(action: StringName, event: InputEvent) -> Array[StringName]:
+static func find_conflicts(action: StringName, event: InputEvent) -> Array[StringName]:
 	var found: Array[StringName] = []
 	var device: StringName = device_of(event)
 	for other: StringName in InputMap.get_actions():

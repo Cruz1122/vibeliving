@@ -84,6 +84,15 @@ var _swap: Button
 ## Set when a new binding collided with another action: the binding that action can take
 ## in exchange (the one the changed action just lost). Cleared when listening starts.
 var _swap_offer: Dictionary = {}
+## Warning about a game action that is not in the table (the hotbar keys, for instance),
+## set when a binding collides with it. Cleared when listening starts.
+var _extra_conflict: String = ""
+## Names of the game actions that have no row in the table.
+const HIDDEN_ACTION_LABELS := {
+	&"quick_1": "Casilla 1", &"quick_2": "Casilla 2", &"quick_3": "Casilla 3", &"quick_4": "Casilla 4",
+	&"quick_wheel_up": "Rueda de casillas ↑", &"quick_wheel_down": "Rueda de casillas ↓",
+	&"inventory_store": "Guardar en inventario",
+}
 
 
 func _ready() -> void:
@@ -318,6 +327,8 @@ func _refresh_warning() -> void:
 				conflicts.append("%s: %s y %s" % [text, names.get(seen[key], seen[key]), names.get(action, action)])
 			else:
 				seen[key] = action
+	if not _extra_conflict.is_empty():
+		conflicts.append(_extra_conflict)
 	_warning.text = "Teclas repetidas (se permiten en contextos distintos): %s" % ", ".join(PackedStringArray(conflicts))
 	_warning.visible = not conflicts.is_empty()
 	_refresh_swap(names)
@@ -346,6 +357,18 @@ func _on_swap_pressed() -> void:
 	_swap.visible = false
 	# The other action takes what the changed action lost; the session then re-sends the bindings.
 	binding_change_requested.emit(offer["other"], offer["previous"])
+
+
+## "key: A y B" for the first game action outside the table that already uses
+## [param event] (InputBindings scans every non-ui action), or "".
+func _hidden_conflict(action: StringName, event: InputEvent) -> String:
+	for other: StringName in InputBindings.find_conflicts(action, event):
+		if not _bindings.has(other):
+			var names := {}
+			for entry: Array in _labels:
+				names[StringName(entry[0])] = String(entry[1])
+			return "%s: %s y %s" % [describe(event), names.get(action, action), HIDDEN_ACTION_LABELS.get(other, other)]
+	return ""
 
 
 ## The other action of the table that already uses [param event] in [param device]'s
@@ -387,6 +410,7 @@ func _show_binding(button: Button, text: String, as_cap: bool = true) -> void:
 func _start_listen(button: Button, action: StringName, device: StringName) -> void:
 	_cancel_listen()
 	_swap_offer = {}
+	_extra_conflict = ""
 	_refresh_warning()
 	_listening = button
 	_listen_action = action
@@ -428,6 +452,8 @@ func _input(event: InputEvent) -> void:
 	_cancel_listen()
 	_swap_offer = {"action": action, "other": other, "device": device, "previous": previous} \
 		if other != &"" and previous != null else {}
+	_extra_conflict = _hidden_conflict(action, chosen)
+	_refresh_warning()
 	binding_change_requested.emit(action, chosen)
 
 

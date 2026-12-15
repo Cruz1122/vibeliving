@@ -168,6 +168,22 @@ func _test_conflicts_and_swap(options: Control, remap: Control) -> void:
 		"swapping gives interact the key jump had (Q)")
 	_check(not swap.visible, "the offer is used up")
 
+	# A key that a game action outside the table already uses (the hotbar) is reported too.
+	remap.listen(&"jump", &"keyboard")
+	var one := InputEventKey.new()
+	one.physical_keycode = KEY_1
+	one.pressed = true
+	root.push_input(one)
+	_check(remap.get_node("ConflictWarning").visible and remap.get_warning_text().contains("Casilla 1"),
+		"binding 1 to jump warns about the hotbar slot (%s)" % remap.get_warning_text())
+	remap.listen(&"jump", &"keyboard")
+	_check(not remap.get_node("ConflictWarning").visible or not remap.get_warning_text().contains("Casilla 1"), "listening again clears that warning")
+	remap.listen(&"jump", &"keyboard")
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	root.push_input(esc)
+
 
 func _check(condition: bool, label: String) -> void:
 	if not condition:
