@@ -231,6 +231,9 @@ var _creator: Control
 ## The placed wardrobe whose doors stand open while its clothes menu is shown.
 var _wardrobe_model: Node3D
 var _ending: Control
+var _ending_script: Resource = ENDING_SCRIPT
+## Bumped on every console gesture, so a fallback timer only ends its own gesture.
+var _console_gesture_serial := 0
 ## Contract of the meeting that S04 opened or the negotiation is running for.
 var _meeting_contract: StringName
 var _active_meeting_mode: StringName = &""
@@ -784,6 +787,10 @@ func _input(event: InputEvent) -> void:
 				talk_key = talk_event.keycode
 			if _npc_talk.try_number(talk_key):
 				get_viewport().set_input_as_handled()
+		return
+	if _view == View.CONSOLE_GESTURE and event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		_set_view(View.WORLD)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"assign") and not event.is_echo():
 		if event.is_action_pressed(&"assign") and _view == View.WORLD and not _is_furnishing():
@@ -1345,7 +1352,13 @@ func _play_ending() -> void:
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_set_view(View.CINEMATIC)
-	_ending.play_ending(ENDING_SCRIPT)
+	if not _ending.play_ending(_ending_script):
+		# A script the ending cannot play must not leave the run in a hidden cinematic (A13-004).
+		push_warning("SessionFlow: the ending could not play; finishing the run without it.")
+		_ending.queue_free()
+		_ending = null
+		_set_view(View.WORLD)
+		_finish_ending()
 
 
 func _finish_ending() -> void:
@@ -2689,6 +2702,21 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 				_viewmodel.show()
 				if not _viewmodel.play_gesture(&"waste_station_controller"):
 					_open_waste_station()
+				else:
+					_arm_console_gesture_timeout()
+
+
+## A gesture whose clip never reports its end returns to the world (A01-023).
+## The timer stops while the tree is paused, so a pause does not eat the clip.
+func _arm_console_gesture_timeout() -> void:
+	_console_gesture_serial += 1
+	var seconds: float = _viewmodel.get_gesture_seconds() + 0.5
+	get_tree().create_timer(seconds, false).timeout.connect(_end_stalled_console_gesture.bind(_console_gesture_serial))
+
+
+func _end_stalled_console_gesture(serial: int) -> void:
+	if serial == _console_gesture_serial and _view == View.CONSOLE_GESTURE:
+		_set_view(View.WORLD)
 
 
 ## Schedules a face-to-face client visit, or brings them in immediately.

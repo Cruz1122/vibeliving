@@ -276,6 +276,16 @@ func play_gesture(item_id: StringName) -> bool:
 	return true
 
 
+## Seconds of the held model's equip and use clips: the most a play_gesture() takes.
+func get_gesture_seconds() -> float:
+	var seconds := 0.0
+	if is_instance_valid(_animation):
+		for clip: StringName in [&"equip", &"use"]:
+			if _animation.has_animation(clip):
+				seconds += _animation.get_animation(clip).length
+	return seconds
+
+
 func show_phone_ui(item: StringName, texture: Texture2D) -> MeshInstance3D:
 	equip(item)
 	_feed.close_feed()
