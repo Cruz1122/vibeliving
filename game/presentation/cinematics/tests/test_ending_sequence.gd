@@ -50,6 +50,7 @@ func _initialize() -> void:
 	await _test_hold_skips_the_rest_of_the_ending()
 	await _test_click_escape_and_hint()
 	await _test_focus_loss_pauses()
+	await _test_focus_return_guards()
 	_test_reading_floor()
 	_test_durations_fit_script()
 	await _test_no_real_names()
@@ -343,6 +344,41 @@ func _test_focus_loss_pauses() -> void:
 	await process_frame
 	await process_frame
 	_check(seq._beat_elapsed > frozen, "the beat timer runs again")
+	seq.free()
+
+
+## Review fix (T-331): a key held when the focus left is released with it, and the click that
+## brings the window back is not an advance.
+func _test_focus_return_guards() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.hold_skip_seconds = 0.2
+	seq.play_ending(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_ENTER))
+	var beat: int = seq.get_beat_index()
+	_check(seq._hold.is_down(), "the advance key starts a hold")
+	seq.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not seq._hold.is_down(), "losing the focus releases the hold")
+	root.push_input(_key(KEY_ENTER, false))
+	seq.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	for _i in 30:
+		await process_frame
+	_check(seq.is_playing() and seq.get_beat_index() == beat, "the hold does not complete after the refocus with no key held")
+	_check(is_zero_approx(seq.get_hold_fill_ratio()), "the hold fill stays empty after the refocus")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(seq.get_beat_index() == beat, "the click that refocuses the window does not advance")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	await create_timer(0.4).timeout
+	root.push_input(click)
+	_check(seq.get_beat_index() == beat + 1, "a click after the guard advances again")
+	root.push_input(released)
 	seq.free()
 
 

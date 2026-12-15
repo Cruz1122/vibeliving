@@ -10,6 +10,9 @@ const Palette := preload("res://game/presentation/theme/scripts/palette.gd")
 
 ## Actions that advance a cinematic (the keyboard also has Esc, the mouse its left button).
 const ADVANCE_ACTIONS: Array[StringName] = [&"ui_confirm", &"ui_accept", &"ui_cancel"]
+## Milliseconds after the window gets its focus back during which a mouse click is not an
+## advance: it is the click that refocused the window, not a decision about the story.
+const FOCUS_CLICK_GUARD_MSEC: int = 300
 ## Keys shown in the hint, in order, with the Spanish name of the ones that differ.
 const KEY_NAMES: Dictionary = {KEY_SPACE: "Espacio", KEY_ESCAPE: "Esc", KEY_ENTER: "Enter"}
 
@@ -23,6 +26,7 @@ var _dark_label: Label
 var _down: bool = false
 var _held_for: float = 0.0
 var _focus_paused: bool = false
+var _focus_returned_msec: int = -FOCUS_CLICK_GUARD_MSEC
 var _mode_before: Node.ProcessMode = Node.PROCESS_MODE_INHERIT
 
 
@@ -99,20 +103,33 @@ func set_hint_text(text: String) -> void:
 
 ## Freezes [param owner] (its timers, its stage and its input) while the window has no
 ## focus and gives it back when the focus returns, so a player who tabs out does not
-## miss the story (T-331, A13-009).
+## miss the story (T-331, A13-009). A disabled owner never sees the release of a key that
+## was held when the focus left, so the hold is released here: it must not complete after
+## the refocus with no key down. The click that refocuses the window is ignored for
+## [constant FOCUS_CLICK_GUARD_MSEC] (see [method is_refocus_click]).
 func set_focus_paused(owner: Node, paused: bool) -> void:
 	if paused == _focus_paused:
 		return
 	_focus_paused = paused
 	if paused:
+		release()
 		_mode_before = owner.process_mode
 		owner.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
 		owner.process_mode = _mode_before
+		_focus_returned_msec = Time.get_ticks_msec()
 
 
 func is_focus_paused() -> bool:
 	return _focus_paused
+
+
+## True for a mouse click that arrives right after the focus came back: the beat timer
+## stood still while the window was out, so the guard of the beat no longer protects
+## against it.
+func is_refocus_click(event: InputEvent) -> bool:
+	return event is InputEventMouseButton \
+		and Time.get_ticks_msec() - _focus_returned_msec < FOCUS_CLICK_GUARD_MSEC
 
 
 func press() -> void:

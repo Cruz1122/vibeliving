@@ -265,6 +265,9 @@ func get_absent_ids() -> PackedStringArray:
 func _input(event: InputEvent) -> void:
 	if _state == State.IDLE:
 		return
+	if _hold.is_refocus_click(event):
+		get_viewport().set_input_as_handled()
+		return
 	if allow_advance and HoldSkipHint.is_advance_event(event) and not event.is_echo():
 		if event.is_pressed():
 			_hold.press()
