@@ -25,16 +25,21 @@ func _run() -> void:
 	bank.call(&"build", roundabout)
 	await process_frame
 	var spots := bank.find_children("*", "SpotLight3D", false, false)
-	var pools := bank.find_children("*", "MeshInstance3D", false, false)
+	var pools := bank.find_children("*", "MultiMeshInstance3D", false, false)
 	var street := 7 + int(bank.call(&"surrounding_count"))
 	var expected := street + 1
 	_assert(spots.size() == expected, "every luminaire, including the centre plaza lamp, gets a spotlight")
-	_assert(pools.size() == expected, "every luminaire gets a ground pool")
+	_assert(pools.size() == 2, "street and centre pools each use one draw instance")
+	var pool_instances := 0
+	for node in pools:
+		var pool := node as MultiMeshInstance3D
+		pool_instances += pool.multimesh.instance_count if pool != null and pool.multimesh != null else 0
+	_assert(pool_instances == expected, "every luminaire keeps its ground pool transform")
 	var plaza := _spot_near(spots, Vector2.ZERO, 3.0)
 	_assert(plaza != null and plaza.global_position.y > 8.0, "the centre lamp is taller than the street posts")
 	_assert(plaza != null and plaza.light_energy >= 8.0, "the centre lamp lights the island more strongly")
 	_assert(plaza != null and plaza.spot_angle <= 42.0, "the centre lamp stays on the island")
-	_assert(plaza != null and plaza.spot_range <= 18.0, "the centre lamp does not flood the ring")
+	_assert(plaza != null and plaza.spot_range <= 14.0, "the centre lamp does not flood the ring")
 	_assert(roundabout.find_child("Farola central brazo", true, false) == null, "the centre lamp has no side arm")
 	_assert_center_bulb_on_tip(roundabout)
 	_assert(_has_spot_near(spots, Vector2(-6.15, -21.0)), "the opposite north sidewalk has a lamp")
@@ -56,6 +61,9 @@ func _run() -> void:
 		_assert(direction.dot(Vector3.DOWN) > 0.95, "the spotlight aims down from the bulb")
 		_assert(spot.light_energy > 1.0, "the lamp is lit at night by default")
 		_assert(not spot.shadow_enabled, "the pool stays soft, without a hard shadow")
+		_assert(spot.spot_range <= 12.0, "street light ranges stay local")
+		_assert(spot.distance_fade_enabled and spot.distance_fade_length > 0.0,
+			"street spotlights fade with distance")
 		if spot.name == "CenterLampSpot":
 			continue
 		_assert(spot.spot_angle >= 50.0, "the street cones stay wide enough to cover the pavement")
@@ -140,6 +148,14 @@ func _assert_street_lamp_lights_cache() -> void:
 	lights.set("positions", PackedVector3Array([Vector3(0.0, 4.0, 0.0), Vector3(8.0, 4.0, 0.0)]))
 	parent.add_child(lights)
 	await process_frame
+	var spawned := lights.find_children("*", "OmniLight3D", false, false)
+	_assert(spawned.size() == 2, "each blockout lamp gets one local OmniLight")
+	for node in spawned:
+		var omni := node as OmniLight3D
+		_assert(omni.omni_range <= 5.5, "blockout lamp ranges stay local")
+		_assert(not omni.shadow_enabled, "blockout lamps stay shadowless")
+		_assert(omni.distance_fade_enabled and omni.distance_fade_length > 0.0,
+			"blockout lamps fade with distance")
 	lights.call(&"apply_hour", 12.0)
 	var day_writes := int(lights.call(&"get_state_write_count"))
 	lights.call(&"apply_hour", 12.0)

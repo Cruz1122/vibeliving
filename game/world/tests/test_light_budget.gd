@@ -21,6 +21,17 @@ func _run() -> void:
 	for _i in 4:
 		await process_frame
 	await physics_frame
+	for node in map.find_children("*", "Light3D", true, false):
+		var light := node as Light3D
+		if light is OmniLight3D or light is SpotLight3D:
+			_check(not light.shadow_enabled,
+				"positional lights stay shadowless: %s" % light.get_path())
+			_check(light.distance_fade_enabled and light.distance_fade_length > 0.0,
+				"positional lights use distance fade: %s" % light.get_path())
+	_check(map.get_node(^"StartupOffice/Lights").find_children("*", "OmniLight3D", false, false).size() == 4,
+		"Startup keeps one positional light per room")
+	_check(map.get_node(^"EnterpriseOffice/Lights").find_children("*", "OmniLight3D", false, false).size() == 9,
+		"Enterprise keeps one positional light per room")
 
 	var bank := map.get_node(^"StreetLamps") as Node3D
 	var spots := bank.find_children("*", "SpotLight3D", false, false)
@@ -99,8 +110,20 @@ func _run() -> void:
 		"Startup lights turn on when the camera enters a room")
 	_check(_visible_lights_under(map.get_node(^"EnterpriseOffice/Lights")).is_empty(),
 		"Enterprise lights stay off while the camera is in Startup")
+	var startup_front := map.get_node(^"StartupOffice/Lights/F0Front") as OmniLight3D
+	var startup_upper := map.get_node(^"StartupOffice/Lights/F1Front") as OmniLight3D
+	_check(startup_front.is_visible_in_tree(), "the occupied office floor keeps its lights")
+	_check(not startup_upper.visible, "other office floors disable their lights")
 	_check(_visible_light_count(map) <= light_budget,
 		"visible world lights stay within max_renderable_lights inside Startup")
+
+	var upper_room := map.get_node(^"StartupOffice/Rooms/F1Front") as Area3D
+	var upper_volume := upper_room.get_node(^"Volume") as CollisionShape3D
+	camera.global_position = upper_volume.global_position
+	map.call(&"refresh_interior_culling")
+	await process_frame
+	_check(startup_upper.is_visible_in_tree(), "the upper office floor lights when occupied")
+	_check(not startup_front.visible, "the lower office floor turns off when not visible")
 
 	var d2_door := _door_position(map.get_node(^"D2/d2/EntranceDoor"))
 	camera.global_position = d2_door + Vector3(0.0, 0.0, 8.0)

@@ -501,6 +501,7 @@ func _viewer_is_inside_room(room: Area3D, viewer_pos: Vector3) -> bool:
 func _apply_interior_culling(viewer_pos: Vector3) -> void:
 	_last_cull_pos = viewer_pos
 	var occupied := _occupied_building(viewer_pos)
+	_update_office_floor_lights(office_room_at(viewer_pos))
 	var indoors := occupied != &""
 	if indoors != _viewer_indoors:
 		# The street cannot be seen from inside: its walkers sleep until the player comes out.
@@ -516,6 +517,24 @@ func _apply_interior_culling(viewer_pos: Vector3) -> void:
 			want = _distance_to_interior_sq(entry, viewer_pos) <= cull_distance * cull_distance
 		_set_building_interior_visible(building_id, want)
 		entry.cull_evaluated = true
+
+
+## Office partitions hide the other floors while the player is inside a room.
+## Keep every light when the player is outside a known room so the facade view
+## through windows remains unchanged.
+func _update_office_floor_lights(room_id: StringName) -> void:
+	var floor_id := String(room_id).get_slice("_", 1) if not room_id.is_empty() else ""
+	for office_path: NodePath in [^"StartupOffice", ^"EnterpriseOffice"]:
+		var lights := get_node_or_null(NodePath(String(office_path) + "/Lights")) as Node3D
+		if lights == null:
+			continue
+		for child: Node in lights.get_children():
+			var light := child as Light3D
+			if light == null:
+				continue
+			var on_floor := floor_id.is_empty() or String(light.name).to_lower().begins_with(floor_id)
+			if light.visible != on_floor:
+				light.visible = on_floor
 
 
 func _distance_to_interior_sq(entry: InteriorEntry, viewer_pos: Vector3) -> float:
@@ -1106,8 +1125,12 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 		for x in [-3.2, 3.2]:
 			var light := OmniLight3D.new()
 			light.position = Vector3(x, 2.8, -0.45)
-			light.omni_range = 8.0
+			light.omni_range = 6.0
 			light.light_energy = 0.65
+			light.shadow_enabled = false
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = 16.0
+			light.distance_fade_length = 8.0
 			interior.add_child(light)
 		_quiet_ceiling_lamps(building)
 		_stock_d2(interior)
@@ -1118,8 +1141,12 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 		for x in [-3.2, 3.2]:
 			var light := OmniLight3D.new()
 			light.position = Vector3(x, 2.8, -0.45)
-			light.omni_range = 8.0
+			light.omni_range = 6.0
 			light.light_energy = 0.65
+			light.shadow_enabled = false
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = 16.0
+			light.distance_fade_length = 8.0
 			props.add_child(light)
 		_stock_ntronix(interior, props)
 		_ntronix_upper(interior, props, building)
@@ -2056,8 +2083,12 @@ func _ntronix_upper(interior: Node3D, props: Node3D, building: Node3D) -> void:
 			Vector3(-4.2, NT_UPPER_Y + 2.5, 2.6), Vector3(3.4, NT_UPPER_Y + 2.5, 2.6)]:
 		var light := OmniLight3D.new()
 		light.position = at
-		light.omni_range = 9.5
+		light.omni_range = 7.0
 		light.light_energy = 1.05
+		light.shadow_enabled = false
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 16.0
+		light.distance_fade_length = 8.0
 		props.add_child(light)
 		_nt_box(props, Vector3(2.6, 0.06, 0.5), Vector3(at.x, NT_UPPER_Y + NT_UPPER_WALL - 0.34, at.z),
 			panel_material, false, "UpperCeilingLight")
@@ -2949,6 +2980,10 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 		task_light.position = at + Vector3(-0.40, 2.65, -0.20)
 		task_light.omni_range = 3.2
 		task_light.light_energy = 0.65
+		task_light.shadow_enabled = false
+		task_light.distance_fade_enabled = true
+		task_light.distance_fade_begin = 10.0
+		task_light.distance_fade_length = 5.0
 		interior.add_child(task_light)
 	else:
 		# Seat the register on the glass lid, not on the taller frame rail that
