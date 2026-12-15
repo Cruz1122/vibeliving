@@ -158,6 +158,32 @@ def check_asset_licenses(root, errors):
         )
 
 
+def find_orphan_uid_files(root, tracked=None):
+    """Return tracked `<file>.uid` sidecars whose `<file>` is not tracked.
+
+    Godot writes a `.uid` next to each script, shader and resource. When the
+    owner is deleted or renamed and the sidecar stays, the stale uid keeps
+    resolving to nothing and collides with the next file that reuses it.
+    """
+    tracked = list_tracked_paths(root) if tracked is None else tracked
+    tracked_set = set(tracked)
+    return sorted(
+        path for path in tracked_set
+        if path.endswith('.uid') and path[:-len('.uid')] not in tracked_set
+    )
+
+
+def check_orphan_uid_files(root, errors):
+    try:
+        orphans = find_orphan_uid_files(root)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        stderr = getattr(exc, 'stderr', None) or b''
+        errors.append(f'Orphan .uid check could not run: {exc} {stderr.decode(errors="replace").strip()}')
+        return
+    for path in orphans:
+        errors.append(f'{path} is a .uid sidecar without its tracked script or resource; delete it or restore the file')
+
+
 def check_itch_page(root, errors):
     """The itch.io page draft must exist and must not reveal the ending (#202).
 
@@ -205,6 +231,7 @@ def main():
                     errors.append(f'Hard reference from {owner} to {imported} in {relative}; use a contract/injection')
     check_lfs_threshold(ROOT, errors)
     check_asset_licenses(ROOT, errors)
+    check_orphan_uid_files(ROOT, errors)
     check_itch_page(ROOT, errors)
     if (ROOT / '.godot').exists():
         print('Notice: .godot/ exists locally; Git should ignore it.')

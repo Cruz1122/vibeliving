@@ -231,5 +231,40 @@ class CheckAssetLicensesTest(GitRepoTestCase):
         self.assertIn('música grande', errors[0])
 
 
+class CheckOrphanUidFilesTest(GitRepoTestCase):
+    def run_check(self):
+        errors = []
+        vs.check_orphan_uid_files(self.root, errors)
+        return errors
+
+    def test_uid_without_its_script_fails(self):
+        self.track('game/core/gone.gd.uid', 'uid://abc')
+        errors = self.run_check()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('game/core/gone.gd.uid', errors[0])
+
+    def test_uid_next_to_its_script_passes(self):
+        self.track('game/core/there.gd')
+        self.track('game/core/there.gd.uid', 'uid://abc')
+        self.assertEqual(self.run_check(), [])
+
+    def test_uid_of_a_shader_or_resource_follows_the_same_rule(self):
+        self.track('game/core/a.gdshader.uid', 'uid://abc')
+        self.track('game/core/b.tres', '')
+        self.track('game/core/b.tres.uid', 'uid://def')
+        errors = self.run_check()
+        self.assertEqual(len(errors), 1)
+        self.assertIn('a.gdshader.uid', errors[0])
+
+    def test_untracked_sibling_does_not_count(self):
+        self.track('game/core/ghost.gd.uid', 'uid://abc')
+        (self.root / 'game/core/ghost.gd').write_text('extends Node\n')
+        self.assertEqual(len(self.run_check()), 1)
+
+    def test_uid_name_with_spaces_is_handled(self):
+        self.track('game/core/un archivo.gd.uid', 'uid://abc')
+        self.assertEqual(len(self.run_check()), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
