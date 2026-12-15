@@ -34,6 +34,7 @@ func _run() -> void:
 
 	await _test_double_bed_use_sleeps_once(flow)
 	await _test_sleep_ages_active_consumable(app, flow)
+	_test_shower_refusal_names_the_reason(flow)
 	_check(not (ui.get_node("Hud") as Control).has_signal(&"dozed_off"), "the HUD has no dozed_off signal")
 
 	app.free()
@@ -87,3 +88,20 @@ func _check(condition: bool, label: String) -> void:
 	if not condition:
 		_failures += 1
 		printerr("FAIL: ", label)
+
+
+
+## T-400 review: the shower also refuses while a rumination buff runs; that player has not
+## showered, so the prompt must not say "Ya te bañaste".
+func _test_shower_refusal_names_the_reason(flow: Node) -> void:
+	var wellbeing: WellbeingCycle = flow._wellbeing
+	wellbeing._shower_buff_used = false
+	wellbeing._start_buff()
+	flow._on_interaction(&"use_furniture_shower", &"", null)
+	_check(flow._prompt.text == flow.SHOWER_REFUSED_BUFF,
+		"a running rumination buff explains the refusal, got '%s'" % flow._prompt.text)
+	wellbeing._buff_active = false
+	wellbeing._shower_buff_used = true
+	flow._on_interaction(&"use_furniture_shower", &"", null)
+	_check(flow._prompt.text == flow.SHOWER_REFUSED_USED,
+		"a used shower asks the player to sleep, got '%s'" % flow._prompt.text)

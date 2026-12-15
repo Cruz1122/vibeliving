@@ -122,7 +122,7 @@ static func _in_band(phrase: AserradorPhraseData, band: DifficultyVocabularyTier
 
 
 func vibecoding_config() -> Dictionary:
-	var tunables := load(VIBECODING_PATH) as VibecodingConfigData
+	var tunables := _load_tunables(VIBECODING_PATH, VibecodingConfigData.new()) as VibecodingConfigData
 	var factors: Dictionary[StringName, float] = {}
 	var zone_factors: Dictionary[StringName, float] = {}
 	var team_factors: Dictionary[int, float] = {}
@@ -160,7 +160,7 @@ func vibecoding_config() -> Dictionary:
 ## Payout, quality and esteem rules for ContractsState (ECO-018). The caller adds its own
 ## entries, such as the sawing unlock day, on top.
 func contract_rules_config() -> Dictionary:
-	var rules := load(CONTRACT_RULES_PATH) as ContractRulesData
+	var rules := _load_tunables(CONTRACT_RULES_PATH, ContractRulesData.new()) as ContractRulesData
 	return {
 		"starting_quality": rules.starting_quality,
 		"default_quality_expected": rules.default_quality_expected,
@@ -180,7 +180,7 @@ func contract_rules_config() -> Dictionary:
 
 
 func wellbeing_rates() -> WellbeingRatesData:
-	return load(WELLBEING_RATES_PATH) as WellbeingRatesData
+	return _load_tunables(WELLBEING_RATES_PATH, WellbeingRatesData.new()) as WellbeingRatesData
 
 
 func shop_catalog() -> Array[ShopItemData]:
@@ -206,3 +206,13 @@ func phone_tiers() -> Array[PhoneTierData]:
 				tiers.append(tier)
 	tiers.sort_custom(func(a: PhoneTierData, b: PhoneTierData) -> bool: return a.level < b.level)
 	return tiers
+
+
+## Loads a balance resource, falling back to the schema defaults (which equal the shipped
+## values) so a broken edit to the .tres names the file instead of crashing SessionFlow.
+static func _load_tunables(path: String, fallback: Resource) -> Resource:
+	var loaded := load(path)
+	if loaded == null or not is_instance_of(loaded, fallback.get_script()):
+		push_error("SessionContent: cannot load balance resource %s; using built-in defaults" % path)
+		return fallback
+	return loaded

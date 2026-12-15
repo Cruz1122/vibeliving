@@ -1,5 +1,7 @@
 extends Node
 
+const SHOWER_REFUSED_USED := "Ya te bañaste: duerme para otra ducha"
+const SHOWER_REFUSED_BUFF := "Ya estás elucubrando: la ducha no suma nada ahora"
 const InputBindings = preload("res://game/core/settings/input_bindings.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 const OFFICE_ACTIONS := preload("res://game/presentation/office/scripts/office_actions.gd")
@@ -2622,8 +2624,11 @@ func _on_interaction(id: StringName, _kind: StringName, target: Node) -> void:
 		&"office_pay_box":
 			_open_pay_box(target.get_meta(&"employee"))
 		&"use_furniture_shower":
+			# Read the reason before showering: shower() also refuses while a buff from
+			# a full rumination bar is running, and that player has not showered yet.
+			var buff_running := _wellbeing.is_buff_active()
 			if not _wellbeing.shower():
-				_flash_prompt("Ya te bañaste: duerme para otra ducha")
+				_flash_prompt(SHOWER_REFUSED_BUFF if buff_running else SHOWER_REFUSED_USED)
 		&"use_furniture_wardrobe":
 			_open_wardrobe(target.get_meta(&"wardrobe_model", null) as Node3D)
 		&"bed":
