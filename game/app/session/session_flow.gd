@@ -158,6 +158,15 @@ var save_path: String = SaveService.DEFAULT_SAVE_PATH
 var physical_displays := false
 var preview_all_shop_items := false
 var skip_intro_after_creation := false
+## Builds the run in named stages with a drawn frame between them, so the loading
+## screen shows real progress (one house block per finished stage) instead of a
+## single frozen frame. Off under the headless dummy renderer: tests read the
+## world right after _begin_play(), and a test that needs the stages turns it on.
+var staged_loading := DisplayServer.get_name() != "headless"
+## Names of _begin_play's stages, in order (loading screen copy).
+const PLAY_STAGES: PackedStringArray = ["Levantando la casa", "Ordenando la partida", "Conectando la interfaz", "Repartiendo las misiones"]  # PROVISIONAL (R5: copy)
+## True while _begin_play waits between stages: the half-built run must not tick.
+var _building := false
 ## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
 static var debug_tools_gate := Callable()
 ## Test seam: overrides [method content_warning_disabled] for the next flow.
@@ -819,6 +828,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if _building:
+		return
 	if _warmup_polling:
 		_warmup_polling = _model_warmup.collect() > 0
 	_advance_office_work(true)
@@ -888,6 +899,8 @@ func _notification(what: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	_track_input_device(event)
+	if _building:
+		return
 	if is_instance_valid(_debug_console) and _debug_console.is_open():
 		return
 	if is_instance_valid(_npc_talk) and _npc_talk.visible:
@@ -1065,19 +1078,38 @@ func _continue_from_reload() -> void:
 		_begin_play()
 
 
-## Covers the title's exit and the synchronous world build below. The build runs
-## in one frame, so the status set here is the one on screen while it runs.
+## Covers the title's exit and the world build below (see _begin_play's stages).
 func _start_loading(progress: float) -> void:
 	_loading.start_loading("Construyendo el mundo", _title.exit_duration)  # PROVISIONAL (R5: copy)
 	_loading.set_progress(progress)
 
 
+## Builds the run in PLAY_STAGES. Each stage is announced on the loading screen
+## before it runs; with staged_loading the screen draws it (and places the block of
+## the stage before) between stages, so its progress is the real one.
 func _begin_play() -> void:
-	if is_instance_valid(_world):
+	if is_instance_valid(_world) or _building:
 		return  # The title's exit and a Continue reload can both arrive (A01-021).
+	var stages: Array[Callable] = [_play_stage_world, _play_stage_run, _play_stage_interface, _play_stage_missions]
+	for i in stages.size():
+		_loading.set_stage(i, stages.size(), PLAY_STAGES[i])
+		if staged_loading:
+			_building = true
+			await get_tree().create_timer(_loading.get_stage_pause(), true, false, true).timeout
+			await get_tree().process_frame
+			_building = false
+			if not is_inside_tree():
+				return
+		stages[i].call()
+	_finish_play_start()
+
+
+func _play_stage_world() -> void:
 	_phone.set_day(session.clock.get_day())
 	_mount_world()
-	_loading.set_progress(60.0, "Preparando la partida")
+
+
+func _play_stage_run() -> void:
 	_sync_doors()
 	_configure_stage()
 	if _new_game:
@@ -1115,13 +1147,18 @@ func _begin_play() -> void:
 		_legacy_office_stations.clear()
 		for entry: Dictionary in _office_crews.get_messages():
 			_phone.add_staff_crews_message(entry, false)
+
+
+func _play_stage_interface() -> void:
 	_sync_waste_console()
 	_sync_phone_appearance()
 	_refresh_quick_inventory()
 	_team.refresh()
-	_loading.set_progress(85.0, "Conectando la interfaz")
 	app.bind_vitals_to_hud(app.get_player_vitals(), hud)
 	hud.set_balance(economy.get_balance())
+
+
+func _play_stage_missions() -> void:
 	_mission_manager.bind({
 		"session_flow": self,
 		"player": _player,
@@ -1154,6 +1191,9 @@ func _begin_play() -> void:
 		_label_shop_displays()
 		appointments.retry_interrupted(session.clock.get_day())
 	_refresh_clock()
+
+
+func _finish_play_start() -> void:
 	if _new_game:
 		_create_character()
 	elif progression.is_ending_triggered():

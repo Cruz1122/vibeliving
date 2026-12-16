@@ -46,12 +46,12 @@ func _run() -> void:
 	screen.finish_loading("Listo")
 	_check(screen.get_shown_progress() < 100.0 and screen.is_loading() and screen.visible,
 		"finish_loading does not complete the screen before the bar reads 100")
-	await create_timer(0.2).timeout
+	await create_timer(0.5).timeout  # the bar fills and the last house blocks land together
 	_check(screen.get_shown_progress() >= 100.0 and screen.get_status_text() == "Listo",
 		"reaching 100 is the completion")
 	_check(screen.get_node(^"Root").mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"the game receives the mouse once the bar is full")
-	await create_timer(0.25).timeout
+	await create_timer(0.3).timeout
 	_check(not screen.visible and not screen.is_loading(), "the screen leaves after the bar reaches 100")
 
 	screen.climb_seconds = 2.4
