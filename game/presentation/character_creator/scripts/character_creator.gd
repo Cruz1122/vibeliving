@@ -19,6 +19,10 @@ extends Control
 signal look_confirmed(look: Dictionary)
 ## Emitted on back from Phase 1 (or ui_cancel on Phase 1).
 signal back_requested()
+## The volume pill moved the master volume (same contract as the options menu).
+signal volume_change_requested(channel: StringName, value: float)
+## The volume pill let go of its slider: time to store the preferences.
+signal preferences_commit_requested()
 
 enum Step { IDENTITY = 0, HAIR = 1 }
 
@@ -28,6 +32,8 @@ const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
+const GlassButton := preload("res://game/presentation/character_creator/scripts/creator_glass_button.gd")
+const ShapedSlider := preload("res://game/presentation/menus/scripts/shaped_slider.gd")
 const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn")
 ## The question home asks in the new-game creator (the run has not started yet, so
 ## leaving drops the character being made).
@@ -92,6 +98,11 @@ var _dragging := false
 var _confirmed_frame := -1
 ## Asks before home leaves Phase 1 (new game only; see set_confirm_exit).
 var _exit_confirm: Control
+## Top-right speaker and the master volume pill it opens.
+var _volume_button: Button
+var _volume_pill: PanelContainer
+var _volume_slider: HSlider
+var _volume_label: Label
 ## Global pose of the character's spot: identity in the creator's own studio,
 ## the live room's stand after use_live_room(). Camera framing is relative to it.
 var _stage := Transform3D.IDENTITY
@@ -127,6 +138,7 @@ var _icon_play: ImageTexture
 
 
 func _ready() -> void:
+	_build_volume()
 	_style()
 	var group := ButtonGroup.new()
 	_male_button.button_group = group
@@ -175,7 +187,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _asking_exit():
 		return
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-		if _name_input.has_focus():
+		if is_volume_open():
+			close_volume()
+		elif _name_input.has_focus():
 			focus_default()
 		else:
 			_on_back_pressed()
@@ -191,6 +205,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		_dragging = event.pressed
+		if event.pressed:
+			close_volume(false)
 		if event.pressed and _name_input.has_focus():
 			_name_input.release_focus()
 		accept_event()
@@ -649,8 +665,45 @@ func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 	for btn: Button in _glass_buttons:
 		btn.reduce_motion = enabled
+	_volume_slider.reduce_motion = enabled
 	if _exit_confirm != null:
 		_exit_confirm.reduce_motion = enabled
+
+
+## Shows the stored master volume (0..1) without emitting a change.
+func set_volume(value: float) -> void:
+	if is_nan(value):
+		return
+	_volume_slider.set_value_no_signal(clampf(value, 0.0, 1.0))
+	_refresh_volume_label()
+
+
+func get_volume() -> float:
+	return _volume_slider.value
+
+
+## Opens the master volume pill next to the speaker and selects its slider.
+func open_volume() -> void:
+	_volume_pill.visible = true
+	_volume_button.set_pressed_no_signal(true)
+	_volume_button.refresh_visual(not reduce_motion)
+	_volume_slider.grab_focus.call_deferred()
+
+
+## Closes the pill; [param refocus] gives the focus back to the speaker.
+func close_volume(refocus: bool = true) -> void:
+	if not is_volume_open():
+		return
+	_volume_pill.visible = false
+	_volume_button.set_pressed_no_signal(false)
+	_volume_button.refresh_visual(not reduce_motion)
+	preferences_commit_requested.emit()
+	if refocus:
+		_volume_button.grab_focus.call_deferred()
+
+
+func is_volume_open() -> bool:
+	return _volume_pill != null and _volume_pill.visible
 
 
 ## The new-game creator asks before home leaves it; the wardrobe never asks.
@@ -822,6 +875,102 @@ func _match_hair_color(col: Color) -> int:
 	return -1
 
 
+## Top-right corner: a glass speaker (the same polygon language as the bottom row)
+## that opens a glass pill with the options' master slider, so the volume can be set
+## without leaving the creator.
+func _build_volume() -> void:
+	var corner := HBoxContainer.new()
+	corner.name = "VolumeCorner"
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.alignment = BoxContainer.ALIGNMENT_END
+	corner.add_theme_constant_override(&"separation", 12)
+	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	corner.offset_right = -36.0
+	corner.offset_top = 36.0
+	add_child(corner)
+
+	_volume_pill = PanelContainer.new()
+	_volume_pill.name = "VolumePill"
+	_volume_pill.visible = false
+	_volume_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volume_pill.add_theme_stylebox_override(&"panel", _glass_pill_style(18, 4))
+	corner.add_child(_volume_pill)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	_volume_pill.add_child(row)
+	_volume_slider = ShapedSlider.new()
+	_volume_slider.name = "VolumeSlider"
+	_volume_slider.min_value = 0.0
+	_volume_slider.max_value = 1.0
+	_volume_slider.step = 0.05
+	_volume_slider.value = 0.8
+	_volume_slider.custom_minimum_size = Vector2(200, 40)
+	_volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volume_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_volume_slider.tooltip_text = "Volumen general"
+	row.add_child(_volume_slider)
+	_volume_label = Label.new()
+	_volume_label.name = "VolumeValue"
+	_volume_label.custom_minimum_size = Vector2(64, 0)
+	_volume_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_volume_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_volume_label.theme_type_variation = &"BoldLabel"
+	_volume_label.add_theme_font_size_override(&"font_size", 22)
+	_volume_label.add_theme_color_override(&"font_color", Palette.TEXT)
+	_volume_label.add_theme_constant_override(&"outline_size", 0)
+	row.add_child(_volume_label)
+	_volume_slider.value_changed.connect(func(v: float) -> void:
+		_refresh_volume_label()
+		volume_change_requested.emit(&"master", v))
+	_volume_slider.drag_ended.connect(func(_changed: bool) -> void: preferences_commit_requested.emit())
+
+	_volume_button = GlassButton.new()
+	_volume_button.name = "VolumeButton"
+	_volume_button.custom_minimum_size = Vector2(56, 56)
+	_volume_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volume_button.toggle_mode = true
+	_volume_button.tooltip_text = "Volumen"
+	_volume_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_volume_button.idle_tint = QuickShape.NEUTRAL
+	_volume_button.idle_kind = QuickShape.Kind.HEXAGON
+	_volume_button.active_kind = QuickShape.Kind.CIRCLE
+	_volume_button.icon = _speaker_icon()
+	_volume_button.toggled.connect(func(on: bool) -> void:
+		if on:
+			open_volume()
+		else:
+			close_volume())
+	corner.add_child(_volume_button)
+	_refresh_volume_label()
+
+
+func _refresh_volume_label() -> void:
+	_volume_label.text = "%d%%" % roundi(_volume_slider.value * 100.0)
+
+
+## Smooth anti-aliased speaker with two sound waves for the volume button (32x32).
+func _speaker_icon() -> ImageTexture:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var center := Vector2(13.0, 16.0)
+	for y in n:
+		for x in n:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d_box := _sd_round_box(p, Vector2(8.5, 16.0), Vector2(3.0, 3.6), 1.0)
+			var d_cone := _sd_triangle(p, Vector2(7.0, 16.0), Vector2(16.0, 7.5), Vector2(16.0, 24.5)) - 0.8
+			var d := minf(d_box, d_cone)
+			var rel := p - center
+			var angle := absf(atan2(rel.y, rel.x))
+			if rel.x > 0.0 and angle < 0.8:
+				for radius: float in [7.5, 12.5]:
+					d = minf(d, absf(rel.length() - radius) - 1.3)
+			var a := _aa_alpha(d)
+			if a > 0.0:
+				img.set_pixel(x, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(img)
+
+
 ## Shared translucent glass pill style used by both NameInput (Phase 1) and HairPill (Phase 2).
 func _glass_pill_style(pad_h: int = 20, pad_v: int = 8) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -902,6 +1051,8 @@ func _style() -> void:
 	_color_next.spin_direction = 1.0
 
 	_glass_buttons = [_back_button, _start_button, _male_button, _female_button, _color_prev, _color_current, _color_next]
+	if _volume_button != null:
+		_glass_buttons.append(_volume_button)
 	for btn: Button in _glass_buttons:
 		btn.reduce_motion = reduce_motion
 

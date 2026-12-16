@@ -1205,6 +1205,9 @@ func _create_character(editing := false) -> void:
 	app.presentation_mount.add_child(_creator)
 	_creator.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	_creator.set_avatar_factory(MANNEQUIN_AVATAR, editing)
+	_creator.set_volume(clampf(float(_preferences.read(&"master")), 0.0, 1.0))
+	_creator.volume_change_requested.connect(_save_volume)
+	_creator.preferences_commit_requested.connect(_flush_preferences)
 	# With the avatar factory the creator needs no model ids, and an empty
 	# filter would load the whole cinematic catalog.
 	var model_ids: PackedStringArray = _creator.get_model_ids()
