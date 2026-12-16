@@ -1,7 +1,12 @@
 extends RefCounted
 ## Face pieces for the playtest mannequin. The mesh has a nose and no features,
-## so brows, eyes, mouth and extras are ribbons and discs pushed onto the
-## forehead. Mouths are flat strokes: a tube reads as beads.
+## so brows, eyes, mouth and extras are ribbons and discs laid out on the front
+## of the face, then painted onto the skin: every piece is cut into small
+## triangles and each vertex is dropped onto the head surface, a hair off the
+## skin along the facet it lands on (_conform). Flat pieces in front of a round
+## low-poly head stood off it and were hidden by the facets next to them when the
+## head turned; painted, a feature shows exactly while its patch of skin does.
+## Mouths are flat strokes: a tube reads as beads.
 ##
 ## Pieces sit in the body's current space; the avatar hangs them from the head
 ## bone (mannequin_avatar.gd), so they follow the animation.
@@ -27,6 +32,12 @@ const MALE_CROWN := 0.2077
 ## surface it is far too much (the mouth stood out of the face), so _front()
 ## hands back the surface minus this, leaving each feature 2-8 mm off the skin.
 const SURFACE_INSET := 0.008
+## Gap between a painted piece and the skin (scaled by head size), and the extra
+## gap of each piece painted after it, so a tongue lies over its mouth.
+const PAINT_CLEARANCE := 0.0015
+const PAINT_LAYER := 0.0004
+## Longest triangle edge of a painted piece: short enough to follow the facets.
+const PAINT_EDGE := 0.004
 
 ## Head surface of the body being measured, for the ray tests in _front().
 static var _surface: TriangleMesh
@@ -51,6 +62,8 @@ const EMOTIONS := {
 }
 
 static var _paints: Dictionary = {}
+## Head size of the face being built (measure["scale"]), for the paint gap.
+static var _paint_scale := 1.0
 
 
 static func emotion_ids() -> PackedStringArray:
@@ -86,6 +99,7 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false, brow_fl
 	var measure := _measure(body, local_space)
 	if measure.is_empty():
 		return null
+	_paint_scale = float(measure["scale"])
 	var mount := Node3D.new()
 	mount.name = "Face"
 	body.add_child(mount)
@@ -529,9 +543,63 @@ static func _fan(rim: PackedVector3Array) -> ArrayMesh:
 
 
 static func _add(mount: Node3D, mesh: MeshInstance3D, color: Color) -> void:
+	if _surface != null and mesh.mesh != null:
+		var layer := mount.get_child_count()
+		mesh.mesh = _conform(mesh.mesh, mesh.transform, PAINT_CLEARANCE * _paint_scale + PAINT_LAYER * layer)
+		mesh.transform = Transform3D.IDENTITY
 	mesh.material_override = _paint(color)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mount.add_child(mesh)
+
+
+## [param source] (placed by [param placement]) painted onto the head surface: its
+## triangles are split until no edge is longer than PAINT_EDGE, and every vertex
+## is moved along Z onto the skin, then [param gap] out along the facet's normal.
+## A vertex past the edge of the head keeps its place.
+static func _conform(source: Mesh, placement: Transform3D, gap: float) -> ArrayMesh:
+	var faces := source.get_faces()
+	var queue: Array[PackedVector3Array] = []
+	for i in range(0, faces.size(), 3):
+		queue.append(PackedVector3Array([placement * faces[i], placement * faces[i + 1], placement * faces[i + 2]]))
+	var limit := PAINT_EDGE * PAINT_EDGE
+	var triangles: Array[PackedVector3Array] = []
+	while not queue.is_empty():
+		var tri: PackedVector3Array = queue.pop_back()
+		var longest := 0
+		var length := 0.0
+		for k in 3:
+			var edge := Vector2(tri[(k + 1) % 3].x - tri[k].x, tri[(k + 1) % 3].y - tri[k].y).length_squared()
+			if edge > length:
+				length = edge
+				longest = k
+		if length <= limit or triangles.size() + queue.size() > 6000:
+			triangles.append(tri)
+			continue
+		var a := tri[longest]
+		var b := tri[(longest + 1) % 3]
+		var c := tri[(longest + 2) % 3]
+		var mid := (a + b) * 0.5
+		queue.append(PackedVector3Array([a, mid, c]))
+		queue.append(PackedVector3Array([mid, b, c]))
+	var placed := {}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tri in triangles:
+		for vertex in tri:
+			if not placed.has(vertex):
+				placed[vertex] = _on_skin(vertex, gap)
+			st.add_vertex(placed[vertex])
+	return st.commit()
+
+
+static func _on_skin(vertex: Vector3, gap: float) -> Vector3:
+	var hit := _surface.intersect_ray(Vector3(vertex.x, vertex.y, vertex.z + 0.2), Vector3.FORWARD)
+	if hit.is_empty():
+		return vertex
+	var normal: Vector3 = hit["normal"]
+	if normal.z < 0.0:
+		normal = -normal
+	return (hit["position"] as Vector3) + normal.normalized() * gap
 
 
 static func _paint(color: Color) -> StandardMaterial3D:
