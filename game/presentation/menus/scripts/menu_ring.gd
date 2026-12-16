@@ -237,8 +237,14 @@ func _input(event: InputEvent) -> void:
 		return
 	var buttons := get_buttons()
 	var target: Button = buttons[RingBand.segment_at(aim, buttons.size(), deg_to_rad(start_angle))]
-	if not target.has_focus():
+	if not target.has_focus() and can_take_focus(target):
 		target.grab_focus()
+
+
+## True when [param button] can be selected now: a menu on top (a confirmation) turns
+## the focus off for the ring behind it while the ring stays visible.
+static func can_take_focus(button: Button) -> bool:
+	return button.get_focus_mode_with_override() != Control.FOCUS_NONE and not button.disabled and button.is_visible_in_tree()
 
 
 func _draw() -> void:

@@ -55,6 +55,19 @@ var _failures: int = 0
 var _events: Array = []
 
 
+## Counts the warnings of a Control that cannot take the focus (#ring aim).
+class FocusWarningCounter extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _script_backtrace: Array[ScriptBacktrace]) -> void:
+		if (code + rationale).contains("can't grab focus"):
+			count += 1
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass
+
+
 func _initialize() -> void:
 	await _test_settings()
 	await _test_bar_values()
@@ -68,6 +81,7 @@ func _initialize() -> void:
 	await _test_headers()
 	await _test_quit_warning()
 	await _test_pause_destructive_confirms()
+	await _test_ring_aim_behind_confirm()
 	await _test_pause_forwarding()
 	await _test_direct_options_wiring()
 	await _test_classic_option_controls()
@@ -513,6 +527,40 @@ func _test_pause_destructive_confirms() -> void:
 		accept.pressed.emit()
 		_check(actions == [names[index]], "confirming %s emits its intent once" % labels[index])
 		actions.clear()
+	pause.free()
+
+
+## The ring aims with the mouse from _input: while the confirmation locks the focus
+## behind it, moving the mouse over the band must not try to focus a locked entry.
+func _test_ring_aim_behind_confirm() -> void:
+	var pause: Control = await _spawn(PAUSE_PATH)
+	var ring: Control = pause.get_node("%Ring")
+	var quit_button: Button = pause.get_node("%QuitButton")
+	var confirm: Control = pause.get_node("Confirm")
+	var counter := FocusWarningCounter.new()
+	OS.add_logger(counter)
+	quit_button.pressed.emit()
+	await process_frame
+	var center: Vector2 = ring.get_global_rect().get_center()
+	var band: Vector2 = ring.get_band()
+	var middle: float = (band.x + band.y) * 0.5
+	for offset: Vector2 in [Vector2(0, -middle), Vector2(middle, 0), Vector2(0, middle), Vector2(-middle, 0)]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = center + offset
+		motion.global_position = center + offset
+		root.push_input(motion, true)
+		await process_frame
+	OS.remove_logger(counter)
+	_check(confirm.is_open() and confirm.get_node("%CancelButton").has_focus(), "the mouse over the ring keeps Cancelar selected while the confirmation is open")
+	_check(counter.count == 0, "aiming at the locked ring does not try to grab the focus (got %d warnings)" % counter.count)
+	confirm.get_node("%CancelButton").pressed.emit()
+	await process_frame
+	var motion := InputEventMouseMotion.new()
+	motion.position = center + Vector2(0, -middle)
+	motion.global_position = motion.position
+	root.push_input(motion, true)
+	await process_frame
+	_check(pause.get_node("%ResumeButton").has_focus(), "once the confirmation closes the mouse aims at the ring again")
 	pause.free()
 
 

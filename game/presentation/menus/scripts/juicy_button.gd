@@ -128,7 +128,7 @@ func is_shining() -> bool:
 
 
 func _on_mouse_entered() -> void:
-	if focus_mode != Control.FOCUS_NONE and not disabled and is_visible_in_tree():
+	if get_focus_mode_with_override() != Control.FOCUS_NONE and not disabled and is_visible_in_tree():
 		grab_focus()  # steal the selection from the keyboard-focused button
 
 
