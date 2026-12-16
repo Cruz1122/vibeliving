@@ -35,8 +35,10 @@ func _run() -> void:
 	var clock: GameClock = flow.session.clock
 	var vitals: VitalsState = app.get_player_vitals()
 
+	_check(waste.get_node_or_null(^"BootSound") == null, "starting the game does not play the Waste Station chime")
 	flow._open_waste_station()
 	_check(flow._view == flow.View.WASTE_STATION, "WasteStation view opens")
+	_check(waste.get_node_or_null(^"BootSound") != null, "switching the console on plays its chime")
 	_check(is_equal_approx(clock.time_scale, 1.0), "clock stays x1 before starting a cartridge session")
 
 	# 1. Start session -> time_scale 4.0 and active screen.

@@ -12,6 +12,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_model_injection()
+	await _test_boot_chime_waits_for_power_on()
 	await _test_session_intents()
 	await _test_game_runs()
 	await _test_cartridges()
@@ -49,6 +50,19 @@ func _test_model_injection() -> void:
 	screen.set_model_library({})
 	await process_frame
 	_check(not screen.has_console_model() and _console_meshes(screen) > 0, "an empty library brings the stand-in back")
+	screen.get_parent().free()
+
+
+## The screen is built when the game starts: the console's boot chime must wait until
+## the player switches the console on, never play while the screen is being built.
+func _test_boot_chime_waits_for_power_on() -> void:
+	var screen: Control = await _screen()
+	_check(screen.get_node_or_null(^"BootSound") == null, "building the screen plays no boot chime")
+	screen.power_on()
+	var boot := screen.get_node_or_null(^"BootSound") as AudioStreamPlayer
+	_check(boot != null and boot.stream != null and boot.stream.resource_path.ends_with("ws_boot.wav"), "power_on() plays the Waste Station chime")
+	screen.power_on()
+	_check(screen.find_children("BootSound*", "AudioStreamPlayer", false, false).size() == 1, "switching it on again reuses the same player")
 	screen.get_parent().free()
 
 

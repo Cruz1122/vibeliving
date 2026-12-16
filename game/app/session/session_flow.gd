@@ -2425,7 +2425,7 @@ func _resume() -> void:
 			if resume_scrolltok:
 				_set_scrolltok(true)
 		View.WASTE_STATION:
-			_open_waste_station()
+			_open_waste_station(false)
 		View.CONSOLE_GESTURE:
 			_set_view(View.WORLD)
 			_on_interaction(&"wastestation", &"resume", null)
@@ -4528,8 +4528,12 @@ func _restore_default_display() -> void:
 	_tv_surface = null
 
 
-func _open_waste_station() -> void:
+## [param power_on]: the player switches the console on (the boot chime plays); a
+## return from the pause passes false and reopens it silently.
+func _open_waste_station(power_on: bool = true) -> void:
 	_set_view(View.WASTE_STATION)
+	if power_on:
+		_waste_screen.power_on()
 	_viewmodel.hide()
 	if not physical_displays or not is_instance_valid(_tv_surface):
 		return

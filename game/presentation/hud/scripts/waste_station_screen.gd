@@ -132,6 +132,11 @@ func _ready() -> void:
 	if not is_instance_valid(_tv_catalog):
 		_open_menu(_cartridges.selected)
 	_refresh()
+
+
+## The console was just switched on (not a return from the pause): plays the boot
+## chime. Building the screen at startup stays silent.
+func power_on() -> void:
 	_play_boot()
 
 
@@ -965,15 +970,15 @@ func _build_ui() -> void:
 	_menu.visible = false
 
 
-## Console boot chime, played once when the station screen opens.
+## Console boot chime (exclusive to the Waste Station), played by power_on().
 func _play_boot() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var boot := AudioStreamPlayer.new()
-	boot.name = "BootSound"
-	boot.stream = preload("res://game/presentation/hud/arcade/sounds/ws_boot.wav")
-	boot.volume_db = -8.0
-	boot.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
-	add_child(boot)
-	if is_inside_tree():
+	var boot := get_node_or_null(^"BootSound") as AudioStreamPlayer
+	if boot == null:
+		boot = AudioStreamPlayer.new()
+		boot.name = "BootSound"
+		boot.stream = preload("res://game/presentation/hud/arcade/sounds/ws_boot.wav")
+		boot.volume_db = -8.0
+		boot.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
+		add_child(boot)
+	if is_inside_tree() and DisplayServer.get_name() != "headless":
 		boot.play()
