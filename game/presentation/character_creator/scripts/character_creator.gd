@@ -28,6 +28,11 @@ const UiTokens := preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape.gd")
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
+const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn")
+## The question home asks in the new-game creator (the run has not started yet, so
+## leaving drops the character being made).
+const EXIT_QUESTION := "Si vuelves al inicio, pierdes el personaje que estás creando. Tendrás que crearlo de nuevo al empezar otra partida."
+const EXIT_ACCEPT := "Volver al inicio"
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
 const SEX_NAMES := {"male": "Hombre", "female": "Mujer"}
@@ -85,6 +90,8 @@ var _dragging := false
 ## Process frame of the last confirmation: Enter and a click on the start button
 ## can land in the same frame and must start the game once.
 var _confirmed_frame := -1
+## Asks before home leaves Phase 1 (new game only; see set_confirm_exit).
+var _exit_confirm: Control
 ## Global pose of the character's spot: identity in the creator's own studio,
 ## the live room's stand after use_live_room(). Camera framing is relative to it.
 var _stage := Transform3D.IDENTITY
@@ -165,7 +172,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or _asking_exit():
 		return
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		if _name_input.has_focus():
@@ -179,6 +186,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## full-screen STOP control, so a press reaches it only where no button is, and
 ## Godot keeps routing motion and the release here until the button goes up.
 func _gui_input(event: InputEvent) -> void:
+	if _asking_exit():
+		_dragging = false
+		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		_dragging = event.pressed
 		if event.pressed and _name_input.has_focus():
@@ -639,6 +649,31 @@ func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 	for btn: Button in _glass_buttons:
 		btn.reduce_motion = enabled
+	if _exit_confirm != null:
+		_exit_confirm.reduce_motion = enabled
+
+
+## The new-game creator asks before home leaves it; the wardrobe never asks.
+func set_confirm_exit(enabled: bool) -> void:
+	if not enabled:
+		if _exit_confirm != null:
+			_exit_confirm.queue_free()
+			_exit_confirm = null
+		return
+	if _exit_confirm != null:
+		return
+	_exit_confirm = CONFIRM_PANEL.instantiate()
+	_exit_confirm.name = "Confirm"
+	_exit_confirm.visible = false
+	_exit_confirm.reduce_motion = reduce_motion
+	add_child(_exit_confirm)
+	_exit_confirm.accepted.connect(func() -> void: back_requested.emit())
+	_exit_confirm.cancelled.connect(func() -> void: focus_default.call_deferred())
+
+
+## The exit question, or null when home leaves without asking (for tests).
+func get_exit_confirm() -> Control:
+	return _exit_confirm
 
 
 ## Focuses the primary control of the active phase.
@@ -740,7 +775,17 @@ func get_camera_zoom() -> float:
 # --- Internals ---------------------------------------------------------------------
 
 func _on_back_pressed() -> void:
+	if _asking_exit():
+		return
+	if _exit_confirm != null and not _wardrobe_only and _step == Step.IDENTITY:
+		_dragging = false
+		_exit_confirm.open(EXIT_QUESTION, EXIT_ACCEPT)
+		return
 	previous_step()
+
+
+func _asking_exit() -> bool:
+	return _exit_confirm != null and _exit_confirm.is_open()
 
 
 func _on_primary_pressed() -> void:

@@ -1195,8 +1195,8 @@ func _sequence_active() -> bool:
 ## Callers check _sequence_active().
 ## New game only: «Crea tu personaje» before the intro. The look is stored in the
 ## run milestones (saved with the run) and handed to every cinematic with the
-## protagonist (intro, ending). «Atrás» reloads the scene: back to the title, and
-## nothing of the new run was saved yet.
+## protagonist (intro, ending). «Atrás» asks first, then reloads the scene: back to
+## the title, and nothing of the new run was saved yet.
 func _create_character(editing := false) -> void:
 	if is_instance_valid(_creator):
 		return
@@ -1222,6 +1222,7 @@ func _create_character(editing := false) -> void:
 		_creator.back_requested.connect(_close_character_editor)
 	else:
 		_creator.look_confirmed.connect(_confirm_look)
+		_creator.set_confirm_exit(true)
 		_creator.back_requested.connect(get_tree().reload_current_scene, CONNECT_DEFERRED)
 	_set_view(View.CINEMATIC)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
