@@ -2,6 +2,10 @@
 
 Las figuras, escenarios, animaciones y controles de Pulso Verde, Órbita Neón y Paso de Niebla se construyen con primitivas y código de este proyecto. Los cinco archivos WAV sueltos de `sounds/` se sintetizaron localmente con osciladores y ruido filtrado. Son recursos originales del proyecto, sin muestras, música ni imágenes de terceros.
 
+## Intro de encendido (`ws_boot_intro.gd`)
+
+El contenedor de reciclaje facetado, el aro con flechas y el logotipo «WASTE STATION» extruido (`TextMesh` con Fredoka) se construyen con primitivas de Godot en tiempo de ejecución. No usan modelos, texturas ni imágenes externas. Suena `sounds/ws_boot.wav` (ver abajo).
+
 ## Tipografías de las cabinas
 
 Las cabinas reutilizan dos fuentes ya incluidas en el proyecto, sin descargar recursos nuevos:

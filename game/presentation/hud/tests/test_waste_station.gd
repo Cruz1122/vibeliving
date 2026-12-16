@@ -13,6 +13,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_model_injection()
 	await _test_boot_chime_waits_for_power_on()
+	await _test_boot_intro()
 	await _test_session_intents()
 	await _test_game_runs()
 	await _test_cartridges()
@@ -64,6 +65,67 @@ func _test_boot_chime_waits_for_power_on() -> void:
 	screen.power_on()
 	_check(screen.find_children("BootSound*", "AudioStreamPlayer", false, false).size() == 1, "switching it on again reuses the same player")
 	screen.get_parent().free()
+
+
+## Switching the console on plays its own 3D low-poly intro (emblem + extruded
+## «WASTE STATION») with the chime, then the catalog. Any key skips it.
+func _test_boot_intro() -> void:
+	var screen: Control = await _screen()
+	screen.enable_tv_catalog()
+	await process_frame
+	_check(not screen.is_booting() and screen.get_node_or_null(^"BootIntro") == null, "building the screen shows no boot intro")
+	screen.power_on()
+	await process_frame
+	var intro: Control = screen.get_node_or_null(^"BootIntro")
+	_check(screen.is_booting() and intro != null and intro.visible, "power_on() shows the boot intro")
+	_check(intro != null and screen.get_child(screen.get_child_count() - 1) == intro, "the intro covers the catalog")
+	var words: Array = []
+	var meshes := 0
+	if intro != null:
+		for node: Node in intro.find_children("*", "MeshInstance3D", true, false):
+			meshes += 1
+			if (node as MeshInstance3D).mesh is TextMesh:
+				words.append(((node as MeshInstance3D).mesh as TextMesh).text)
+		_check(not intro.has_method("_draw") and not intro.get_script().source_code.contains("func _draw"), "the intro draws no 2D art")
+	_check(meshes >= 3 and words.has("WASTE STATION"), "the intro is a 3D emblem with an extruded «WASTE STATION» (%d meshes, %s)" % [meshes, words])
+	var index: int = screen._tv_catalog.index
+	_push_key(KEY_RIGHT)
+	await process_frame
+	_check(screen._tv_catalog.index == index, "the catalog ignores the key that skips the intro")
+	await create_timer(0.5).timeout
+	_check(not screen.is_booting() and screen.get_node_or_null(^"BootIntro") == null, "any key skips the intro")
+	_check(screen.get_screen_state() == &"catalog", "after the intro the catalog shows")
+
+	screen.power_on()
+	await create_timer(3.4).timeout
+	_check(not screen.is_booting(), "the intro ends by itself in about 2.5 s")
+
+	screen.reduce_motion = true
+	screen.power_on()
+	await process_frame
+	_check(screen.is_booting(), "with reduce_motion the intro still shows")
+	await create_timer(0.9).timeout
+	_check(not screen.is_booting(), "with reduce_motion the intro is a short fade")
+
+	screen.reduce_motion = false
+	screen.power_on()
+	await process_frame
+	screen.open_menu(0)
+	await process_frame
+	_check(not screen.is_booting() and screen.get_screen_state() == &"menu", "opening a cabinet ends the intro at once")
+	screen.get_parent().free()
+	await process_frame
+
+
+func _push_key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = true
+	root.push_input(event)
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	root.push_input(release)
 
 
 func _test_session_intents() -> void:

@@ -23,6 +23,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const Cabinet = preload("res://game/presentation/hud/arcade/arcade_cabinet.gd")
 const ArcadeMenu = preload("res://game/presentation/hud/arcade/arcade_menu.gd")
 const ArcadeHud = preload("res://game/presentation/hud/arcade/arcade_hud.gd")
+const BootIntro = preload("res://game/presentation/hud/arcade/ws_boot_intro.gd")
 const MODEL_ID: StringName = &"waste_station"
 const VIEW_CATALOG := &"catalog"
 const VIEW_MENU := &"menu"
@@ -99,6 +100,7 @@ var _doom:
 	get:
 		return _module(CARTRIDGE_DOOM)
 var _tv_catalog: Control
+var _boot_intro: Control
 
 
 
@@ -134,10 +136,32 @@ func _ready() -> void:
 	_refresh()
 
 
-## The console was just switched on (not a return from the pause): plays the boot
-## chime. Building the screen at startup stays silent.
+## The console was just switched on (not a return from the pause): plays the 3D
+## power-on intro with the boot chime, then shows the catalog. Building the screen at
+## startup stays silent. Any key, button or click skips the intro.
 func power_on() -> void:
+	_end_boot_intro()
 	_play_boot()
+	_boot_intro = BootIntro.new()
+	_boot_intro.name = "BootIntro"
+	_boot_intro.reduce_motion = reduce_motion
+	_boot_intro.finished.connect(_end_boot_intro)
+	add_child(_boot_intro)
+	_boot_intro.play()
+
+
+## True while the power-on intro covers the screen.
+func is_booting() -> bool:
+	return is_instance_valid(_boot_intro)
+
+
+func _end_boot_intro() -> void:
+	if not is_instance_valid(_boot_intro):
+		return
+	var intro := _boot_intro
+	_boot_intro = null
+	remove_child(intro)
+	intro.queue_free()
 
 
 ## The module for cartridge [param index], built and mounted on first request.
@@ -455,6 +479,14 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if is_booting():
+		# The intro eats every key and button: the first press skips it, and nothing
+		# reaches the catalog behind it until it is gone.
+		if event is InputEventKey or event is InputEventJoypadButton or event is InputEventAction:
+			get_viewport().set_input_as_handled()
+			if event.is_pressed() and not event.is_echo():
+				_boot_intro.skip()
+		return
 	var back := _is_back_event(event)
 	match _view:
 		VIEW_CATALOG:
@@ -676,6 +708,8 @@ func _on_exit_pressed() -> void:
 func _refresh() -> void:
 	if not is_node_ready():
 		return
+	if _view != VIEW_CATALOG and is_booting():
+		_end_boot_intro()  # The player (or a test) opened something else: no intro over it.
 	var catalog_visible := _view == VIEW_CATALOG and is_instance_valid(_tv_catalog)
 	if is_instance_valid(_tv_catalog):
 		_tv_catalog.visible = catalog_visible
