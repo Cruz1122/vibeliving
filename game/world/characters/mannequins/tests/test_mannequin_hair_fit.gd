@@ -1,15 +1,23 @@
 extends SceneTree
 ## Male hair rests on the head: the side part floated like a crown up to 8 cm
-## off the scalp and 4 cm over the crown. Female styles keep their volume
-## (ponytail, buns) and are not checked here.
+## off the scalp and 10 cm over the crown. Fitting must not tear the cap either:
+## per-column settling ripped holes in the side part, mullet and flat top, so a
+## fitted triangle may neither turn over nor stretch far past its source.
+## Female styles keep their volume (ponytail, buns) and are not checked here.
 ## godot --headless --path . -s res://game/world/characters/mannequins/tests/test_mannequin_hair_fit.gd
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
 
-## Nine in ten hair points of the cap stay this close to the scalp.
-const MAX_P90_GAP := 0.04
+## The cap's underside: in half of the directions over the head, the innermost
+## hair point sits at most this far off the scalp (the raw side part: 6.5 cm;
+## the flat top keeps its intended volume at about 4.6 cm).
+const MAX_UNDERSIDE_GAP := 0.05
 ## Highest hair point over the crown of the head.
-const MAX_OVER_CROWN := 0.025
+const MAX_OVER_CROWN := Avatar.HAIR_TOP + 0.002
+## A fitted hair edge grows at most this much over its source edge.
+const MAX_STRETCH := 1.8
+## Slivers under this area (m²) cannot be seen even when they turn over.
+const SLIVER_AREA := 1e-6
 
 var _failures := 0
 
@@ -28,6 +36,7 @@ func _run() -> void:
 	for hair: int in Avatar.options("male", "hair"):
 		if hair == 0:
 			continue
+		_check_untorn(hair)
 		var look := Avatar.normalize({"sex": "male"})
 		look["hair"] = hair
 		var avatar := Avatar.new()
@@ -41,7 +50,7 @@ func _run() -> void:
 		var piece := (avatar.get("_equipped") as Dictionary)["hair"] as MeshInstance3D
 		var to_body := body.global_transform.affine_inverse() * piece.global_transform
 		var top := -INF
-		var gaps: Array[float] = []
+		var underside: Dictionary = {}
 		for vertex: Vector3 in piece.mesh.get_faces():
 			var point := to_body * vertex
 			top = maxf(top, point.y)
@@ -49,12 +58,15 @@ func _run() -> void:
 				var radial := (point - center).normalized()
 				var hit := scalp.intersect_ray(center + radial, -radial)
 				if not hit.is_empty():
-					gaps.append((point - (hit["position"] as Vector3)).dot(radial))
+					var gap := (point - (hit["position"] as Vector3)).dot(radial)
+					var key := Vector2i(roundi(rad_to_deg(atan2(radial.x, radial.z)) / 15.0), roundi(rad_to_deg(asin(radial.y)) / 15.0))
+					underside[key] = minf(underside.get(key, INF), gap)
+		var gaps: Array = underside.values()
 		gaps.sort()
 		_check(not gaps.is_empty(), "hair %d covers the scalp" % hair)
 		if not gaps.is_empty():
-			var p90 := gaps[int(gaps.size() * 0.9)]
-			_check(p90 <= MAX_P90_GAP, "hair %d rests on the scalp (p90 %.1f cm)" % [hair, p90 * 100.0])
+			var median: float = gaps[gaps.size() / 2]
+			_check(median <= MAX_UNDERSIDE_GAP, "hair %d rests on the scalp (median underside %.1f cm)" % [hair, median * 100.0])
 		_check(top - crown <= MAX_OVER_CROWN, "hair %d stays low over the crown (+%.1f cm)" % [hair, (top - crown) * 100.0])
 		avatar.free()
 	if _failures > 0:
@@ -62,3 +74,35 @@ func _run() -> void:
 		return
 	print("PASS test_mannequin_hair_fit")
 	quit(0)
+
+
+## Compare the fitted cap with its source triangle by triangle, in rest space.
+func _check_untorn(hair: int) -> void:
+	var path := Avatar.wardrobe_path("male", "hair", hair)
+	var source := (load(path) as PackedScene).instantiate()
+	var raw := (source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	source.free()
+	var look := Avatar.normalize({"sex": "male"})
+	look["hair"] = hair
+	var avatar := Avatar.new()
+	root.add_child(avatar)
+	avatar.build(look)
+	var fitted := ((avatar.get("_equipped") as Dictionary)["hair"] as MeshInstance3D).mesh
+	var before := raw.get_faces()
+	var after := fitted.get_faces()
+	_check(before.size() == after.size(), "hair %d keeps its triangles" % hair)
+	var flipped := 0
+	var stretched := 0
+	for i in range(0, mini(before.size(), after.size()), 3):
+		var normal_before := (before[i + 1] - before[i]).cross(before[i + 2] - before[i])
+		var normal_after := (after[i + 1] - after[i]).cross(after[i + 2] - after[i])
+		if normal_before.length() * 0.5 > SLIVER_AREA and normal_before.dot(normal_after) <= 0.0:
+			flipped += 1
+		for k in 3:
+			var edge_before := before[i + k].distance_to(before[i + (k + 1) % 3])
+			var edge_after := after[i + k].distance_to(after[i + (k + 1) % 3])
+			if edge_after > maxf(edge_before * MAX_STRETCH, edge_before + 0.004):
+				stretched += 1
+	_check(flipped == 0, "hair %d: %d triangles flip when fitted" % [hair, flipped])
+	_check(stretched == 0, "hair %d: %d edges tear when fitted" % [hair, stretched])
+	avatar.free()

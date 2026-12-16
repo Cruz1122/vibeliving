@@ -31,10 +31,11 @@ const TUXEDO := {"top": [7], "bottom": [7]}
 const COVER_SLOTS := ["top", "bottom", "shoes"]
 const COVER_CELL := 0.05
 const SCALP_CLEARANCE := 0.008
-## Male hair standing further than this off the scalp keeps only HAIR_LOFT_KEEP of
-## the excess: the side part floated like a crown over the head (up to 8 cm).
-const HAIR_LOFT := 0.03
-const HAIR_LOFT_KEEP := 0.4
+## Male hair reaches at most this high over the crown: the side part stood 10 cm
+## tall like a crown. Taller caps are squashed evenly from HAIR_SQUASH_BASE below
+## the crown up, so the flat top keeps its shape.
+const HAIR_TOP := 0.05
+const HAIR_SQUASH_BASE := 0.04
 const SKIRT_HEM_MARGIN := 0.16
 ## Gap left between the shirt's hem and the trousers' outer surface.
 const TOP_OVER_PANTS := 0.006
@@ -435,48 +436,65 @@ static func _hem_sector(point: Vector3) -> int:
 ## Re-seat the old cap on the current head and move buried vertices just above the
 ## scalp in rest space. The hair keeps its weights and still follows the head bone.
 func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
-	var scalp := _body_mesh.generate_triangle_mesh()
 	var crown := _body_mesh.get_aabb().end.y
+	var scalp := _body_mesh.generate_triangle_mesh()
 	var center := Vector3(0, crown - 0.13, -0.008)
 	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
 	var to_hair := to_body.affine_inverse()
 	# Some caps float over the scalp (the side part sat ~3 cm high). Per direction
-	# from the head centre, find the innermost hair point's gap to the scalp and
-	# lower that whole column by it, so the cap rests on the head and keeps its volume.
-	var settle: Dictionary = {}
+	# from the head centre, find the innermost hair point's gap to the scalp, then
+	# lower the whole cap by the typical gap so it rests on the head with its volume.
+	# Every step is a smooth, order-keeping map: moving neighbouring columns by
+	# different amounts (15° bins) tore the caps, and clamping buried layers onto
+	# one shell left coincident sheets that flickered as dark holes.
+	var lower := 0.0
+	var squash := 1.0
 	if not female:
+		var settle: Dictionary = {}
+		var top := -INF
 		for surface in piece.mesh.get_surface_count():
 			for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
 				var point := to_body * vertex
+				top = maxf(top, point.y)
 				if point.y <= crown - 0.10:
 					continue
 				var radial := (point - center).normalized()
 				var hit := scalp.intersect_ray(center + radial, -radial)
 				if hit.is_empty():
 					continue
-				var gap := (point - (hit["position"] as Vector3)).dot(radial)
 				var key := _hair_bin(radial)
-				settle[key] = minf(settle.get(key, INF), gap)
+				settle[key] = minf(settle.get(key, INF), (point - (hit["position"] as Vector3)).dot(radial))
+		# Lower the whole cap by the gap most of its underside floats at.
+		var gaps: Array = settle.values()
+		gaps.sort()
+		if not gaps.is_empty():
+			lower = maxf(0.0, float(gaps[gaps.size() / 4]) - SCALP_CLEARANCE)
+		top -= lower
+		if top > crown + HAIR_TOP:
+			squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
 	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if female:
 			# The female hair was fitted to the shorter head in the earlier export.
 			point.y += 0.043 * smoothstep(crown - 0.35, crown - 0.13, point.y)
-		elif point.y > crown - 0.16:
-			var gap: float = settle.get(_hair_bin((point - center).normalized()), INF)
-			if gap < INF and gap > SCALP_CLEARANCE:
-				point.y -= (gap - SCALP_CLEARANCE) * smoothstep(crown - 0.16, crown - 0.08, point.y)
+		else:
+			point.y -= lower * smoothstep(crown - 0.16, crown - 0.08, point.y)
+			var base := crown - HAIR_SQUASH_BASE
+			if point.y > base:
+				point.y = base + (point.y - base) * squash
 		if point.y > crown - 0.32:
 			var radial := (point - center).normalized()
 			var hit := scalp.intersect_ray(center + radial, -radial)
 			if not hit.is_empty():
 				var surface_point: Vector3 = hit["position"]
-				if surface_point.y > crown - 0.32:
-					var clearance := (surface_point - point).dot(radial) + SCALP_CLEARANCE
-					point += radial * maxf(0.0, clearance)
-					var loft := (point - surface_point).dot(radial)
-					if not female and loft > HAIR_LOFT:
-						point -= radial * (loft - HAIR_LOFT) * (1.0 - HAIR_LOFT_KEEP)
+				var gap := (point - surface_point).dot(radial)
+				if gap < SCALP_CLEARANCE:
+					# Buried points fan out between half and the full clearance over
+					# the scalp, in their old order (a smooth, rising map of the gap),
+					# fading in over the neck so no seam opens at its edge.
+					var lifted := SCALP_CLEARANCE * (0.5 + 0.5 * exp(2.0 * (gap - SCALP_CLEARANCE) / SCALP_CLEARANCE))
+					var fade := smoothstep(crown - 0.32, crown - 0.28, minf(point.y, surface_point.y))
+					point += radial * (lifted - gap) * fade
 		return to_hair * point)
 
 
