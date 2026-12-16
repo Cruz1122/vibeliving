@@ -43,6 +43,9 @@ const BROW_OVER_FRAME := 0.009
 ## Ears of the body mesh: band below the crown (from, to) and the side of the head.
 const EAR_BAND := Vector2(0.13, 0.27)
 const EAR_SIDE := 0.118
+## Hair (per sex) that falls over the ears: the ears are not drawn under it.
+## The ponytail and the braids (they hang behind) leave them in the open.
+const EAR_COVERING_HAIR := {"male": [], "female": [1, 2, 5]}
 
 static var _coverage: Dictionary = {}
 static var _garment_colors: Dictionary = {}  # wardrobe path -> average albedo
@@ -590,28 +593,29 @@ func _mask_body() -> void:
 	for slot: String in COVER_SLOTS:
 		if _equipped.has(slot):
 			masks.append(_equipped[slot].get_meta(&"covered_faces"))
-	var tuck_ears: bool = _equipped.has("hair") and _is_female()
-	if masks.is_empty() and not tuck_ears:
+	var hair := _equipped.get("hair") as MeshInstance3D
+	var hide_ears := hair != null and hair_hides_ears(String(get_meta(&"sex", "")), int(hair.get_meta(&"variant")))
+	if masks.is_empty() and not hide_ears:
 		_body.mesh = _body_mesh
 		return
 	var arrays := _body_mesh.surface_get_arrays(0)
-	if tuck_ears:
-		# Long female hair falls over the ears; the ears of the body mesh stuck
-		# out through it. Press them flat against the side of the head.
-		var crown := _body_mesh.get_aabb().end.y
-		var ear_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for index in ear_vertices.size():
-			var point := ear_vertices[index]
-			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_SIDE:
-				point.x = signf(point.x) * (EAR_SIDE + (absf(point.x) - EAR_SIDE) * 0.12)
-				ear_vertices[index] = point
-		arrays[Mesh.ARRAY_VERTEX] = ear_vertices
+	var crown := _body_mesh.get_aabb().end.y
+	var ear_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var visible_indices := PackedInt32Array()
 	for offset in range(0, indices.size(), 3):
 		var covered := false
 		for mask in masks:
 			covered = covered or mask[offset / 3] != 0
+		if hide_ears and not covered:
+			# Hair over the ears: pressed flat, they still showed through it like
+			# headphones. Their faces lie wholly outside the side of the head.
+			var ear := true
+			for k in 3:
+				var point := ear_vertices[indices[offset + k]]
+				ear = ear and point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x \
+					and absf(point.x) > EAR_SIDE
+			covered = ear
 		if not covered:
 			visible_indices.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
 	arrays[Mesh.ARRAY_INDEX] = visible_indices
@@ -634,8 +638,9 @@ func _mask_body() -> void:
 	_body.mesh = visible_mesh
 
 
-func _is_female() -> bool:
-	return get_meta(&"sex", "") == "female"
+## Whether hair [param id] of [param sex] falls over the ears (they are not drawn).
+static func hair_hides_ears(sex: String, id: int) -> bool:
+	return (EAR_COVERING_HAIR.get(sex, []) as Array).has(id)
 
 
 func play_loop(clip: StringName, speed := 1.0) -> void:
