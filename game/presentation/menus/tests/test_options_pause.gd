@@ -13,6 +13,7 @@ const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
 const BLADES_PATH := "res://game/presentation/menus/scripts/blade_list.gd"
 const SLIDER_PATH := "res://game/presentation/menus/scripts/shaped_slider.gd"
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const RingBand = preload("res://game/presentation/hud/scripts/hud_ring_band.gd")
 const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const INTENTS: Array[StringName] = [
 	&"volume_change_requested",
@@ -881,12 +882,27 @@ func _test_layout() -> void:
 					await process_frame
 				var panel: Control = menu.get_node("%Panel")
 				_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s/%s fits in %s (%s)" % [path.get_file(), page, container_size, panel.size])
+				if path == OPTIONS_PATH and page == &"hub":
+					_check_hub_hint_clear(menu, container_size)
 				for node: Node in menu.find_children("*", "Button", true, false):
 					var button := node as Button
 					if button.is_visible_in_tree() and not button.get("glass"):  # ring segments: the name shows in the middle of the ring
 						var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
 						_check(text_width <= button.size.x - 24.0, "%s/%s: the text of %s is not cut in %s" % [path.get_file(), page, button.name, container_size])
 			holder.free()
+
+
+## The bottom segment (Gráficos) pops out toward the hint under the ring: with its
+## glow it must still leave a visible gap above «Los cambios se aplican…».
+func _check_hub_hint_clear(menu: Control, container_size: Vector2) -> void:
+	var ring: Control = menu.get_node("%HubGrid")
+	var hint: Control = menu.get_node("HubHint") if menu.has_node("HubHint") else menu.find_child("HubHint", true, false)
+	var band: Vector2 = ring.get_band()
+	var thickness: float = band.y - band.x
+	var glow_half: float = 6.0
+	var popped_bottom: float = ring.get_global_rect().get_center().y + band.y + thickness * (RingBand.POP_SHIFT + RingBand.POP_GROW) + glow_half
+	var gap: float = hint.get_global_rect().position.y - popped_bottom
+	_check(gap >= 8.0, "options hub: the popped Gráficos segment leaves room above the hint in %s (gap %.1f px)" % [container_size, gap])
 
 
 func _test_playground() -> void:

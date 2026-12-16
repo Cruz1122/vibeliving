@@ -60,7 +60,7 @@ mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(1180, 856)
+custom_minimum_size = Vector2(1180, 876)
 layout_mode = 2
 theme_override_styles/panel = ExtResource("7_panel")
 self_modulate = Color(1, 1, 1, 0)
@@ -165,6 +165,11 @@ theme_override_font_sizes/font_size = 22
 text = "Accesibilidad"
 script = ExtResource("6_button")
 glass = true
+
+[node name="HubHintGap" type="Control" parent="Center/Panel/Margin/Stack/HubPage"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
 
 [node name="HubHint" type="Label" parent="Center/Panel/Margin/Stack/HubPage"]
 layout_mode = 2

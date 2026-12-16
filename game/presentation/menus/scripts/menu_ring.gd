@@ -13,6 +13,8 @@ extends Container
 ## [member details] and [member icons] in the same order.
 
 const RingBand = preload("res://game/presentation/hud/scripts/hud_ring_band.gd")
+## Half the widest glow stroke of a lit segment (hud_ring_band.gd draws it 12 px wide).
+const GLOW_HALF_WIDTH: float = 6.0
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuIcon = preload("res://game/presentation/menus/scripts/menu_icon.gd")
 
@@ -147,6 +149,13 @@ func get_caption() -> String:
 func get_band() -> Vector2:
 	var half: float = _thickness() * 0.5
 	return Vector2(maxf(radius.x - half, 0.0), radius.x + half)
+
+
+## How far a selected segment and its glow reach past [method get_band]'s outer edge.
+## The minimum size leaves the pop out, so whatever sits right outside the ring (a
+## hint under it) keeps this much room.
+func get_pop_reach() -> float:
+	return _thickness() * (RingBand.POP_SHIFT + RingBand.POP_GROW) + GLOW_HALF_WIDTH
 
 
 func _thickness() -> float:

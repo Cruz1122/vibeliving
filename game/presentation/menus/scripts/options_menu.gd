@@ -109,6 +109,8 @@ const CHANNEL_LABELS: Dictionary[StringName, String] = {
 	&"crews": "Avisos de Crews",
 }
 const HUB: StringName = &"hub"
+## Clear space between a popped ring segment (with its glow) and the hub hint.
+const HUB_HINT_MARGIN: float = 8.0
 const PRESET_LABELS: Dictionary[StringName, String] = {
 	&"low": "Bajo", &"medium": "Medio", &"high": "Alto", &"epic": "Épico",
 }
@@ -210,6 +212,8 @@ var _figures: Array[Control] = []
 @onready var _panel: Control = %Panel
 @onready var _header: Control = %Header
 @onready var _hub_page: Control = %HubPage
+@onready var _hub_grid: Container = %HubGrid
+@onready var _hub_hint_gap: Control = %HubHintGap
 @onready var _sound_page: Control = %SoundPage
 @onready var _controls_page: Control = %ControlsPage
 var _remap: Control
@@ -242,6 +246,8 @@ var _remap_bindings: Dictionary = {}
 func _ready() -> void:
 	_backdrop.visible = show_backdrop
 	_panel.add_theme_stylebox_override(&"panel", _options_panel_style())
+	_hub_grid.resized.connect(_fit_hub_hint_gap)
+	_fit_hub_hint_gap()
 	_pages = {
 		HUB: _hub_page, &"sound": _sound_page, &"controls": _controls_page,
 		&"graphics": _graphics_page, &"accessibility": _accessibility_page,
@@ -355,6 +361,15 @@ func set_input_bindings(labels: Array, bindings: Dictionary) -> void:
 
 func get_controls_remap() -> Control:
 	return _remap
+
+
+## Room between the ring and the hint under it: the selected bottom segment
+## (Gráficos) pops out toward the hint, and its glow must not touch the text.
+func _fit_hub_hint_gap() -> void:
+	var separation: int = _hub_page.get_theme_constant(&"separation")
+	var height: float = maxf(_hub_grid.get_pop_reach() + HUB_HINT_MARGIN - separation * 2.0, 0.0)
+	if not is_equal_approx(_hub_hint_gap.custom_minimum_size.y, height):
+		_hub_hint_gap.custom_minimum_size.y = height
 
 
 ## Shows a page: &"hub", &"sound", &"controls", &"graphics" or &"accessibility".
