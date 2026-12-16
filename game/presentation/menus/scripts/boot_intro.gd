@@ -195,6 +195,8 @@ func _hide_everything() -> void:
 	for eye in _robot_eyes:
 		eye.visible = true
 	for arc in _robot_closed:
+		# Hidden, not just flattened: a flat arc still shows as a thin line.
+		arc.visible = false
 		arc.scale = Vector3(1.0, 0.01, 1.0)
 	_camera.position = _camera_home + Vector3(0.0, 0.3, 1.2)
 	_show_camera_dolly()
@@ -245,6 +247,7 @@ func _robot_wink(at: float) -> void:
 		_show.tween_property(round_eye, ^"scale:y", 0.05, 0.08).set_delay(close)
 		_show.tween_callback(round_eye.hide).set_delay(close + 0.08)
 	for arc in _robot_closed:
+		_show.tween_callback(arc.show).set_delay(close + 0.06)
 		_show.tween_property(arc, ^"scale:y", 1.0, 0.25).set_delay(close + 0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_show.tween_property(_antenna, ^"rotation:z", 0.0, 0.8).from(-0.4).set_delay(close).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
@@ -370,6 +373,7 @@ func _settle(natural: bool = false) -> void:
 	for eye in _robot_eyes:
 		eye.visible = false
 	for arc in _robot_closed:
+		arc.visible = true
 		arc.scale = Vector3.ONE
 	_glasses.position.y = 0.0
 	_glasses.rotation.x = 0.0
