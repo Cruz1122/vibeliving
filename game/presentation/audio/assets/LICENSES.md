@@ -9,7 +9,8 @@ Esta carpeta tiene dos orígenes:
    localmente… o scripts de síntesis propios»).
 2. **SFX y ambientes CC0 vendorizados el 2026-12-07.** Seis SFX (`door`, `miss`,
    `saw_victory`, `sit`, `step_1..4` y `ui_error`) y los nueve ambientes se sustituyeron por
-   grabaciones bajo **CC0 1.0**, que no exige atribución. Se registran aquí y en el registro
+   grabaciones bajo **CC0 1.0**, que no exige atribución. La revisión del 2026-12-08 volvió a
+   cambiar `door`, `saw_victory`, `sit` y `ui_error` (ver abajo). Se registran aquí y en el registro
    de #150 para trazabilidad. El script **no** genera estos archivos; sus sumas SHA-256
    quedan fijas en `checksums.sha256` y el generador no las recalcula.
 
@@ -71,7 +72,7 @@ Fuentes: <https://kenney.nl/assets/rpg-audio>, <https://kenney.nl/assets/impact-
 | Archivo | Qué es | Origen | Script | Fecha | Licencia |
 |---|---|---|---|---|---|
 | `sfx/ui_click.wav` | Clic de botón: «pop» corto y suave | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_ui`, opción `pop`) | 2026-12-08 | Del proyecto |
-| `sfx/ui_error.wav` | Aviso corto de acción rechazada | Kenney `error_007.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/ui_error.wav` | Aviso de acción rechazada | Reemplazado el 2026-12-08 por síntesis propia (ver «SFX vendorizados (CC0 1.0)»); el Kenney `error_007.ogg` ya no se distribuye | `make_sound_options.py` (`build_ui`, opción `doble`) | 2026-12-08 | Del proyecto |
 | `sfx/purchase.wav` | Compra (caja registradora) | Sintetizado por script propio | `make_sounds.py` (`sfx_purchase`) | 2026-12-02 | Del proyecto |
 | `sfx/notification.wav` | Aviso de Crews: parodia del aviso de chat de Teams (dos notas suaves de marimba que suben una cuarta, ~0,6 s) | Sintetizado por script propio | `make_sounds.py` (`sfx_notification`) | 2026-12-02 | Del proyecto |
 | `sfx/message_sent.wav` | Mensajes, mensaje enviado: parodia del envío de WhatsApp (soplo de aire que sube y un «pop» suave, 0,2 s; síntesis propia) | Sintetizado por script propio | `make_sounds.py` (`sfx_message_sent`) | 2026-12-03 | Del proyecto |
@@ -82,12 +83,12 @@ Fuentes: <https://kenney.nl/assets/rpg-audio>, <https://kenney.nl/assets/impact-
 | `sfx/button_press.wav` | El avatar pulsa el botón (Enter) | Sintetizado por script propio | `make_sounds.py` (`sfx_button_press`) | 2026-12-02 | Del proyecto |
 | `sfx/step_1.wav`, `sfx/step_2.wav`, `sfx/step_3.wav`, `sfx/step_4.wav` | Pasos de madera (cuatro variantes en rotación) | Kenney `footstep_wood_000..003.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/use_object.wav` | Usar un objeto | Sintetizado por script propio | `make_sounds.py` (`sfx_use_object`) | 2026-12-02 | Del proyecto |
-| `sfx/sit.wav` | Sentarse: chirrido de silla + golpe de madera | Kenney `creak1.ogg` + `impactPlank_medium_000.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/sit.wav` | Sentarse | Reemplazado el 2026-12-08 por Freesound 547467, Sheyvan (ver «SFX vendorizados (CC0 1.0)»); la mezcla de Kenney ya no se distribuye | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/saw_cut.wav` | El Aserrador: acierto (aserrado + dos campanitas) | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_aserrador`, `campana_doble`) | 2026-12-08 | Del proyecto |
 | `sfx/saw_jam.wav` | El Aserrador: fallo (raspado + «boing» metálico) | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_aserrador`, `resorte`) | 2026-12-08 | Del proyecto |
-| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Free SFX Library `soundkit/brass-fanfare-stinger.wav` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Reemplazado el 2026-12-08 por síntesis propia (acorde de piano eléctrico, ver «SFX vendorizados (CC0 1.0)»); la fanfarria de Free SFX Library ya no se distribuye | `make_sound_options.py` (`build_aserrador`, `acorde`) | 2026-12-08 | Del proyecto |
 | `sfx/saw_defeat.wav` | El Aserrador: reunión perdida | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_defeat`) | 2026-12-02 | Del proyecto |
-| `sfx/door.wav` | Puerta que se abre (#186) | Kenney `doorOpen_1.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/door.wav` | Puerta que se abre (#186) | Reemplazado el 2026-12-08 por Freesound 125958, Ryding (ver «SFX vendorizados (CC0 1.0)»); el Kenney `doorOpen_1.ogg` ya no se distribuye | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 
 ## Ambiente (#186) · bus `Ambience` · bucles con bloque `smpl`
 
