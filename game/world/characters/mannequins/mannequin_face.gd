@@ -3,8 +3,8 @@ extends RefCounted
 ## so brows, eyes, mouth and extras are ribbons and discs pushed onto the
 ## forehead. Mouths are flat strokes: a tube reads as beads.
 ##
-## Pieces sit in the body's current space. They are not parented to a bone, so a
-## posed head (CelularSentado) does not carry them yet.
+## Pieces sit in the body's current space; the avatar hangs them from the head
+## bone (mannequin_avatar.gd), so they follow the animation.
 
 const INK := Color(0.122, 0.098, 0.165)
 const BLUSH := Color(0.93, 0.45, 0.52)
@@ -76,7 +76,9 @@ static func emotion(id: String) -> Dictionary:
 
 
 ## Draws `parts` (brows, eyes, mouth, extras) on `body`. Replaces a previous Face.
-static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node3D:
+## [param brow_floor] is the lowest height (body space) a brow may sit at: the top
+## of a glasses frame, which otherwise hides the brows behind it.
+static func apply(body: Node3D, parts: Dictionary, local_space := false, brow_floor := -INF) -> Node3D:
 	var old := body.get_node_or_null(^"Face")
 	if old != null:
 		body.remove_child(old)
@@ -96,7 +98,7 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node
 		eyes = "punto"
 	if not MOUTHS.has(mouth):
 		mouth = "meh"
-	_brows(mount, measure, brows)
+	_brows(mount, measure, brows, brow_floor)
 	_name_pieces(mount, "FaceBrow")
 	_eyes(mount, measure, eyes)
 	_name_pieces(mount, "FaceEye")
@@ -166,11 +168,11 @@ static func _measure(body: Node3D, local_space: bool) -> Dictionary:
 	}
 
 
-static func _brows(mount: Node3D, measure: Dictionary, kind: String) -> void:
+static func _brows(mount: Node3D, measure: Dictionary, kind: String, floor_y: float = -INF) -> void:
 	var head: Array[Vector3] = measure["head"]
 	var nose: Vector3 = measure["nose"]
 	var scale: float = measure["scale"]
-	var y := nose.y + BROW_Y * scale
+	var y := maxf(nose.y + BROW_Y * scale, floor_y)
 	if kind == "uniceja":
 		_stroke_x(mount, head, y - 0.004 * scale, nose.x, 0.070 * scale, 0.0, 0.005 * scale, INK)
 		return
@@ -196,9 +198,11 @@ static func _brows(mount: Node3D, measure: Dictionary, kind: String) -> void:
 			side_roll = 0.0 if side > 0.0 else 0.22
 		var x := nose.x + side * EYE_X * scale
 		var by := y + side_lift
-		var brow := MeshInstance3D.new()
 		var bar := BoxMesh.new()
 		bar.size = Vector3(0.038, 0.007, 0.006) * scale
+		# A tilted brow dips at one end: keep that end over the glasses frame too.
+		by = maxf(by, floor_y + 0.5 * (bar.size.x * absf(sin(side_roll)) + bar.size.y))
+		var brow := MeshInstance3D.new()
 		brow.mesh = bar
 		brow.position = Vector3(x, by, _front(head, x, by) + 0.012 * scale)
 		brow.rotation.z = side_roll * side

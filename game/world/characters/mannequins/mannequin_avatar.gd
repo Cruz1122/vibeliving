@@ -38,6 +38,8 @@ const TOP_OVER_PANTS := 0.006
 const HEM_OVERLAP := 0.05
 ## Below this height garment vertices follow either the arm or the torso, not both.
 const TORSO_WEIGHT_TOP := 1.25
+## Gap between the top of a glasses frame and the brows above it.
+const BROW_OVER_FRAME := 0.009
 ## Ears of the body mesh: band below the crown (from, to) and the side of the head.
 const EAR_BAND := Vector2(0.13, 0.27)
 const EAR_SIDE := 0.118
@@ -56,6 +58,9 @@ var _body_mesh: ArrayMesh
 var _animation: AnimationPlayer
 var _skin_material := StandardMaterial3D.new()
 var _equipped: Dictionary = {}
+var _face_parts: Dictionary = {}
+## What the current face was built for ([glasses id, parts]); a change rebuilds it.
+var _face_key: Array = []
 
 
 static func options(sex: String, slot: String) -> Dictionary:
@@ -195,19 +200,49 @@ func build(look: Dictionary) -> void:
 	# Two-sided: bent wrists and fingers showed their inside and read see-through.
 	_skin_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_body.material_override = _skin_material
-	var face := Face.apply(_body, look["face"], true)
-	if face != null:
-		var head := BoneAttachment3D.new()
-		head.name = "Face"
-		head.bone_name = "head"
-		_skeleton.add_child(head)
-		var rest := _skeleton.get_bone_global_rest(_skeleton.find_bone("head"))
-		_body.remove_child(face)
-		head.add_child(face)
-		face.transform = rest.affine_inverse() * (_skeleton.global_transform.affine_inverse() * _body.global_transform)
-		for mesh: MeshInstance3D in face.find_children("*", "MeshInstance3D", true, false):
-			mesh.add_to_group(&"mannequin_attachment")
 	dress(look)
+
+
+## Shows the face [param parts] ({brows, eyes, mouth, extras}, see mannequin_face.gd).
+func set_face(parts: Dictionary) -> void:
+	_face_parts = parts.duplicate(true)
+	_refresh_face()
+
+
+## The face parts the avatar wears.
+func get_face() -> Dictionary:
+	return _face_parts.duplicate(true)
+
+
+## Rebuilds the face on the head bone when its parts or the glasses changed: the
+## brows sit above a glasses frame, which otherwise hides them.
+func _refresh_face() -> void:
+	var glasses := _equipped.get("glasses") as MeshInstance3D
+	var key := [int(glasses.get_meta(&"variant")) if glasses != null else 0, _face_parts]
+	if key == _face_key:
+		return
+	_face_key = key
+	var old := _skeleton.get_node_or_null(^"Face")
+	if old != null:
+		_skeleton.remove_child(old)
+		old.free()
+	var brow_floor := -INF
+	if glasses != null:
+		var to_body := _relative(_body, self).affine_inverse() * _relative(glasses, self)
+		brow_floor = (to_body * glasses.mesh.get_aabb()).end.y + BROW_OVER_FRAME
+	var face := Face.apply(_body, _face_parts, true, brow_floor)
+	if face == null:
+		return
+	var head := BoneAttachment3D.new()
+	head.name = "Face"
+	head.bone_name = "head"
+	_skeleton.add_child(head)
+	var rest := _skeleton.get_bone_global_rest(_skeleton.find_bone("head"))
+	_body.remove_child(face)
+	head.add_child(face)
+	face.transform = rest.affine_inverse() * (_skeleton.global_transform.affine_inverse() * _body.global_transform)
+	for mesh: MeshInstance3D in face.find_children("*", "MeshInstance3D", true, false):
+		mesh.add_to_group(&"mannequin_attachment")
 
 
 func dress(look: Dictionary) -> void:
@@ -271,6 +306,9 @@ func dress(look: Dictionary) -> void:
 	_layer_top()
 	if coverage_changed:
 		_mask_body()
+	if look.get("face") is Dictionary:
+		_face_parts = (look["face"] as Dictionary).duplicate(true)
+	_refresh_face()
 
 
 ## Keeps the equipped top over the trousers (a skirt or no bottom needs nothing).
