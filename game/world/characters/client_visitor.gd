@@ -172,7 +172,8 @@ func abandon_seat() -> void:
 	_chair_cushion = null
 	_gave_up_seat = true
 	_reached = true
-	_play_loop(&"Reposo")
+	# Waiting on foot with no seat: the standing phone pose (as in the ending).
+	_play_loop(&"CelularParado" if _animation != null and _animation.has_animation(&"CelularParado") else &"Reposo")
 
 
 func leave(points: PackedVector3Array) -> void:
