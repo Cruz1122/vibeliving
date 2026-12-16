@@ -31,6 +31,10 @@ const TUXEDO := {"top": [7], "bottom": [7]}
 const COVER_SLOTS := ["top", "bottom", "shoes"]
 const COVER_CELL := 0.05
 const SCALP_CLEARANCE := 0.008
+## Male hair standing further than this off the scalp keeps only HAIR_LOFT_KEEP of
+## the excess: the side part floated like a crown over the head (up to 8 cm).
+const HAIR_LOFT := 0.03
+const HAIR_LOFT_KEEP := 0.4
 const SKIRT_HEM_MARGIN := 0.16
 ## Gap left between the shirt's hem and the trousers' outer surface.
 const TOP_OVER_PANTS := 0.006
@@ -406,6 +410,9 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 				if surface_point.y > crown - 0.32:
 					var clearance := (surface_point - point).dot(radial) + SCALP_CLEARANCE
 					point += radial * maxf(0.0, clearance)
+					var loft := (point - surface_point).dot(radial)
+					if not female and loft > HAIR_LOFT:
+						point -= radial * (loft - HAIR_LOFT) * (1.0 - HAIR_LOFT_KEEP)
 		return to_hair * point)
 
 
