@@ -206,6 +206,7 @@ func _ask_confirmation(action: DestructiveAction, accept_text: String, source: B
 	_pending_action = action
 	_pending_button = source
 	_main.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_main.hide()  # Like the options: only the frosted game behind the question.
 	_confirm.open(CONFIRM_WARNING, accept_text)
 
 
@@ -234,6 +235,8 @@ func _close_confirmation() -> void:
 		_confirm.close()
 	if is_node_ready():
 		_main.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+		if _confirm != null and _confirm.visible == false and not is_options_open():
+			_main.show()
 	_pending_action = DestructiveAction.NONE
 	_pending_button = null
 

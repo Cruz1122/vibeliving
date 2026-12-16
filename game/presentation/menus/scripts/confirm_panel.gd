@@ -18,6 +18,7 @@ signal cancelled()
 var _open_tween: Tween
 
 @onready var _panel: Control = %Panel
+@onready var _dim: ColorRect = $Dim
 @onready var _header: Control = %Header
 @onready var _message: Label = %Message
 @onready var _detail: Label = %Detail
@@ -43,15 +44,23 @@ func open(message: String, accept_text: String) -> void:
 	show()
 	_focus_cancel.call_deferred()
 	_cancel.grab_focus()
+	# Same entrance as the options: the question pops in with a small bounce over the
+	# glass, and the frosted room fades in behind it.
 	if _open_tween != null:
 		_open_tween.kill()
+	var blur := _dim.material as ShaderMaterial
 	_panel.scale = Vector2.ONE
+	_panel.modulate.a = 1.0
+	blur.set_shader_parameter(&"fade", 1.0)
 	if reduce_motion:
 		return
 	_panel.pivot_offset = _panel.size * 0.5
 	_panel.scale = Vector2(0.86, 0.86)
-	_open_tween = create_tween()
+	_panel.modulate.a = 0.0
+	_open_tween = create_tween().set_parallel(true)
 	_open_tween.tween_property(_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_open_tween.tween_property(_panel, "modulate:a", 1.0, 0.18)
+	_open_tween.tween_method(func(v: float) -> void: blur.set_shader_parameter(&"fade", v), 0.0, 1.0, 0.25)
 
 
 ## [headline, detail]: the first sentence and the rest (empty when there is one).

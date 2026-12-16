@@ -108,10 +108,14 @@ func _test_ready_new_game() -> void:
 	_check(confirm.get_node("%CancelButton").has_focus(), "Cancelar keeps the focus once the panel is laid out")
 	_check(confirm.get_node("%Message").text == "Ya tienes una partida guardada." and confirm.get_node("%Detail").text.begins_with("Si empiezas una nueva"), "the fact is the bold line and the consequence the calmer one under it")
 	_check(confirm.get_node("%AcceptButton").danger, "Empezar de nuevo is the coral (destructive) answer")
+	_check(confirm.get_node("%CancelButton").secondary, "Cancelar is the glass button of the options (Volver)")
+	_check(confirm.get_node("%Panel").self_modulate.a == 0.0, "the question floats on the glass like the options, with no dark block")
+	_check(not title.get_node("Center").visible, "the title logo and entries hide behind the question, like under the options")
 	_check(title.get_node("%ContinueButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "the entries behind cannot take the focus")
 	confirm.get_node("%CancelButton").pressed.emit()
 	await process_frame
 	_check(not title.is_confirm_open() and _events.is_empty() and new_game.has_focus(), "Cancelar goes back to the entries without emitting")
+	_check(title.get_node("Center").visible, "cancelling brings the title back")
 	new_game.pressed.emit()
 	_push_action(&"ui_cancel")
 	await process_frame

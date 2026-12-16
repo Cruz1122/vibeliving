@@ -356,6 +356,7 @@ func _request_new_game() -> void:
 func _ask(pending: Pending, message: String, accept_text: String) -> void:
 	_pending = pending
 	_lock_entries(true)
+	_center.hide()  # Like the options: only the room behind the question.
 	_confirm.open(message, accept_text)
 
 
@@ -379,6 +380,7 @@ func _on_confirm_cancelled() -> void:
 func _close_confirm() -> void:
 	_pending = Pending.NONE
 	_confirm.close()
+	_center.show()
 	_lock_entries(false)
 
 
