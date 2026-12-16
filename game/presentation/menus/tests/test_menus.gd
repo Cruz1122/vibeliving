@@ -143,6 +143,8 @@ func _test_title_credits() -> void:
 	for entry: Dictionary in entries:
 		_check(shown.contains(str(entry["handle"])) and shown.contains(str(entry["role"])), "the credits show %s" % entry["handle"])
 	_check(credits.get_attribution_count() > 0 and shown.contains("Godot Engine"), "the credits list the third-party attributions")
+	for required: String in ["Fredoka", "Jersey 10", "SIL Open Font License 1.1", "Permission is hereby granted", "FreeType", "Freesound", "Kenney"]:
+		_check(shown.contains(required), "the attributions include %s" % required)
 	_check(credits.get_node("%Scroll").get_child(0) == credits.get_node("%List"), "the list scrolls inside the panel")
 
 	credits.get_node("%BackButton").pressed.emit()

@@ -32,11 +32,20 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## Seconds the end («Gracias por jugar») stays before returning to the title.
 @export var end_hold_seconds: float = 2.0
 
-## Open source components that ship with the game. PROVISIONAL (R5: copy and final list).
+## Components that ship with the game, by kind. The rights registry and
+## docs/qa/third_party_inventory.md list where each one comes from.
 const THIRD_PARTY: Array[Dictionary] = [
-	{"name": "Godot Engine", "terms": "Licencia MIT, © contribuidores de Godot Engine."},
-	{"name": "Fredoka (fuente de los menús)", "terms": "SIL Open Font License 1.1, © The Fredoka Project Authors."},
+	{"group": "Motor", "name": "Godot Engine", "terms": "Licencia MIT. © 2014-presente, contribuidores de Godot Engine; © 2007-2014, Juan Linietsky y Ariel Manzur."},
+	{"group": "Fuentes", "name": "Fredoka (menús, HUD y cabinas)", "terms": "SIL Open Font License 1.1. © 2016 The Fredoka Project Authors."},
+	{"group": "Fuentes", "name": "Jersey 10 (El Aserrador y cabinas)", "terms": "SIL Open Font License 1.1. © 2023 The Soft Type Project Authors."},
+	{"group": "Sonidos", "name": "Kenney (kenney.nl)", "terms": "Sonidos CC0 1.0 de Impact Sounds, Interface Sounds y Digital Audio."},
+	{"group": "Sonidos", "name": "Free SFX Library", "terms": "Ambientes y efectos CC0 1.0 (github.com/Robj1925/free-sfx-library)."},
+	{"group": "Sonidos", "name": "Usuarios de Freesound", "terms": "Grabaciones CC0 1.0 de adh.dreaming, Aklemta, bbrocer, Beetlemuse, DiArchangeli, dreggsome, Filmsounduser, FunWithSound, Galbenshire, Garuda1982, IENBA, jeckkech, kijjaz, Kodack, Kraftaggregat, kyles, LudwigMueller, marchelonia, Profispiesser, Qvantor, Ryding, Sheyvan, TheBuilder15, tompallant, TshepangNcwane_200253, Vrymaa, waxsocks y yfjesse."},
 ]
+## Engine components whose licence asks for a visible credit (Godot docs, "Complying with
+## licenses"); their copyright lines come from Engine.get_copyright_info().
+const ENGINE_NOTICES: Array[String] = ["The FreeType Project", "ENet", "Mbed TLS"]
+const LICENSE_TEXT_SIZE := 22
 ## Tile colours of the title logo, one per contributor card in turn.
 const ACCENTS: Array[Color] = [
 	Color(0.435, 0.839, 0.722),
@@ -236,17 +245,60 @@ func _rebuild() -> void:
 		_list.add_child(card)
 	_list.add_child(_gap(40.0))
 	_list.add_child(_text("Atribuciones de terceros", SECTION_TEXT_SIZE, true, Palette.TEXT))
+	var group := ""
 	for item in THIRD_PARTY:
+		if item["group"] != group:
+			group = item["group"]
+			_list.add_child(_text(group, ROLE_TEXT_SIZE, true, Palette.TEXT_MUTED))
 		var card := _card("Attribution", Palette.PANEL_BORDER)
 		var stack: VBoxContainer = card.get_child(0).get_child(0)
 		stack.add_child(_text(item["name"], ROLE_TEXT_SIZE + 4, true, Palette.TEXT))
 		stack.add_child(_text(item["terms"], ENTRY_TEXT_SIZE, false, Palette.TEXT_MUTED))
 		_list.add_child(card)
+	_list.add_child(_engine_license_card())
 	_list.add_child(_gap(80.0))
 	_list.add_child(_text("Gracias por jugar", THANKS_TEXT_SIZE, true, Palette.BRAND_YELLOW))
 	_tail = _gap(0.0)
 	_list.add_child(_tail)
 	_fit_tail()
+
+
+## Godot's MIT notice in full, the credits its components ask for and the list of the rest.
+func _engine_license_card() -> PanelContainer:
+	var card := _card("EngineLicense", Palette.PANEL_BORDER)
+	var stack: VBoxContainer = card.get_child(0).get_child(0)
+	stack.add_child(_text("Licencia de Godot Engine", ROLE_TEXT_SIZE + 4, true, Palette.TEXT))
+	var license := _text(_unwrap(Engine.get_license_text()), LICENSE_TEXT_SIZE, false, Palette.TEXT_MUTED)
+	license.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	stack.add_child(license)
+	var others: PackedStringArray = []
+	for component: Dictionary in Engine.get_copyright_info():
+		var component_name := str(component.get("name", ""))
+		if component_name == "Godot Engine":
+			continue
+		if component_name in ENGINE_NOTICES:
+			var lines: PackedStringArray = []
+			for part: Dictionary in component.get("parts", []):
+				for holder: String in part.get("copyright", []):
+					lines.append("© " + holder)
+			stack.add_child(_text("%s: %s" % [component_name, "; ".join(lines)], LICENSE_TEXT_SIZE, false, Palette.TEXT_MUTED))
+		others.append(component_name)
+	stack.add_child(_text("Godot incluye además estos componentes de código abierto, cada uno con su propia licencia: %s." % ", ".join(others), LICENSE_TEXT_SIZE, false, Palette.TEXT_MUTED))
+	return card
+
+
+## The engine wraps its licence at 80 columns: join the lines of each paragraph so the
+## label wraps them to the card instead.
+static func _unwrap(text: String) -> String:
+	var paragraphs: PackedStringArray = []
+	for paragraph in text.strip_edges().replace("", "").split("
+
+"):
+		paragraphs.append(" ".join(paragraph.split("
+")))
+	return "
+
+".join(paragraphs)
 
 
 ## The last line stops in the middle of the roll, not at its bottom edge.
