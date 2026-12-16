@@ -380,7 +380,8 @@ func _layer_top() -> void:
 ## trousers the hips, so any bend made the waist poke through the hem. Drop the
 ## trouser faces that stay above the hem (the shirt hides them anyway).
 func _hide_under_top(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
-	var hem := (top.transform * top.mesh.get_aabb()).position.y + HEM_OVERLAP
+	var lowest := (top.transform * top.mesh.get_aabb()).position.y
+	var hem := _hem_profile(top, lowest)
 	var source := bottom.mesh
 	var out := ArrayMesh.new()
 	for surface in source.get_surface_count():
@@ -390,14 +391,45 @@ func _hide_under_top(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
 		var kept := PackedInt32Array()
 		for offset in range(0, indices.size(), 3):
 			var low := INF
+			var around := Vector3.ZERO
 			for k in 3:
-				low = minf(low, (bottom.transform * vertices[indices[offset + k]]).y)
-			if low <= hem:
+				var point := bottom.transform * vertices[indices[offset + k]]
+				low = minf(low, point.y)
+				around += point
+			# The hem is not level (a hoodie sits higher in front): cut the waist
+			# HEM_OVERLAP under the hem right above this face, so its edge never shows.
+			if low <= hem[_hem_sector(around / 3.0)] + HEM_OVERLAP:
 				kept.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
 		arrays[Mesh.ARRAY_INDEX] = kept
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		out.surface_set_material(surface, source.surface_get_material(surface))
 	return out
+
+
+## Around the waist, in HEM_SECTORS slices by angle: the height of the top's hem
+## (its lowest vertex in the slice, among those near [param lowest]).
+const HEM_SECTORS := 24
+static func _hem_profile(top: MeshInstance3D, lowest: float) -> PackedFloat32Array:
+	var hem := PackedFloat32Array()
+	hem.resize(HEM_SECTORS)
+	hem.fill(INF)
+	for surface in top.mesh.get_surface_count():
+		var vertices: PackedVector3Array = top.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			var point := top.transform * vertex
+			# The torso's hem only: sleeves and cuffs hang beside it at the same height.
+			if point.y > lowest + 0.25 or absf(point.x) > 0.2:
+				continue
+			var sector := _hem_sector(point)
+			hem[sector] = minf(hem[sector], point.y)
+	for i in HEM_SECTORS:
+		if is_inf(hem[i]):
+			hem[i] = lowest
+	return hem
+
+
+static func _hem_sector(point: Vector3) -> int:
+	return posmod(floori((atan2(point.x, point.z) + PI) / TAU * HEM_SECTORS), HEM_SECTORS)
 
 
 ## Re-seat the old cap on the current head and move buried vertices just above the
@@ -598,6 +630,11 @@ func _covered_faces(piece: MeshInstance3D, skirt: bool) -> PackedByteArray:
 	var protected_hem := garment_bounds.position.y + SKIRT_HEM_MARGIN if skirt else -INF
 	var covered := PackedByteArray()
 	covered.resize(indices.size() / 3)
+	# Each skin vertex is tested once: a face is hidden only when all three of its
+	# corners are inside the garment. A face judged by its centre alone was dropped
+	# while one corner still showed past a cuff, and the hole showed the inside of
+	# the hand under it.
+	var inside: Dictionary = {}
 	for offset in range(0, indices.size(), 3):
 		var a := body_pose * vertices[indices[offset]]
 		var b := body_pose * vertices[indices[offset + 1]]
@@ -613,18 +650,32 @@ func _covered_faces(piece: MeshInstance3D, skirt: bool) -> PackedByteArray:
 				and absf(point.x) < garment_bounds.size.x * 0.49:
 			covered[offset / 3] = 1
 			continue
-		var cell := Vector2i((Vector2(point.x, point.y) / COVER_CELL).floor())
-		var near_back := INF
-		var near_front := -INF
-		for face: PackedVector3Array in cells.get(cell, []):
-			var hit: Variant = Geometry3D.ray_intersects_triangle(
-				Vector3(point.x, point.y, -1.0), Vector3.BACK, face[0], face[1], face[2])
-			if hit is Vector3:
-				near_back = minf(near_back, hit.z)
-				near_front = maxf(near_front, hit.z)
-		if near_front - near_back > 0.02 and point.z >= near_back - 0.015 and point.z <= near_front + 0.015:
+		var all_inside := true
+		for k in 3:
+			var index := indices[offset + k]
+			if not inside.has(index):
+				inside[index] = _inside_garment(cells, body_pose * vertices[index])
+			all_inside = all_inside and bool(inside[index])
+			if not all_inside:
+				break
+		if all_inside:
 			covered[offset / 3] = 1
 	return covered
+
+
+## Whether [param point] lies between the front and back walls of the garment
+## faces bucketed in [param cells] (rest pose, rays along Z).
+static func _inside_garment(cells: Dictionary, point: Vector3) -> bool:
+	var cell := Vector2i((Vector2(point.x, point.y) / COVER_CELL).floor())
+	var near_back := INF
+	var near_front := -INF
+	for face: PackedVector3Array in cells.get(cell, []):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(
+			Vector3(point.x, point.y, -1.0), Vector3.BACK, face[0], face[1], face[2])
+		if hit is Vector3:
+			near_back = minf(near_back, hit.z)
+			near_front = maxf(near_front, hit.z)
+	return near_front - near_back > 0.02 and point.z >= near_back - 0.015 and point.z <= near_front + 0.015
 
 
 func _mask_body() -> void:
