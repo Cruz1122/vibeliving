@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await _test_hidden_pause_keeps_title_focus()
 	await _test_acknowledged_warning_keeps_title_focus()
 	await _test_credits_scroll_with_keyboard()
+	await _test_credits_roll()
 	await _test_playground()
 	if _failures == 0:
 		print("test_menus: all checks passed")
@@ -131,6 +132,7 @@ func _test_title_credits() -> void:
 	_check(not credits.visible and not title.is_credits_open(), "the credits start closed")
 	button.pressed.emit()
 	await process_frame
+	_check(not title.get_node("Center").visible, "the credits roll over the 3D room alone, without the title logo and entries")
 	_check(asked[0] == 1 and title.is_credits_open() and not title.is_exiting(), "Créditos emits credits_requested and opens the panel without leaving the title")
 	_check(leaves[0] == 0, "opening the credits starts, loads or replaces nothing")
 	_check(credits.get_entry_count() == entries.size() and entries.size() > 0, "the panel lists every contributor it was given")
@@ -145,7 +147,8 @@ func _test_title_credits() -> void:
 
 	credits.get_node("%BackButton").pressed.emit()
 	await process_frame
-	_check(not title.is_credits_open() and title.get_node("%CreditsButton").has_focus(), "Volver closes the credits and returns to the entry")
+	_check(not title.is_credits_open() and title.get_node("%CreditsButton").has_focus(), "Saltar closes the credits and returns to the entry")
+	_check(title.get_node("Center").visible, "closing the credits brings the title back")
 	button.pressed.emit()
 	await process_frame
 	_push_action(&"ui_cancel")
@@ -406,6 +409,60 @@ func _test_credits_scroll_with_keyboard() -> void:
 	await process_frame
 
 
+## The credits roll up on their own like a film; holding ui_accept / ui_down speeds them up,
+## ui_up rolls them back, ui_cancel leaves and the end returns to the title by itself.
+func _test_credits_roll() -> void:
+	var entries: Array[Dictionary] = []
+	for index in 12:
+		entries.append({"role": "Rol %d" % index, "handle": "@sample_%d" % index, "area": "Área de prueba %d" % index})
+	var credits: Control = _spawn("res://game/presentation/menus/credits_panel.tscn")
+	var backs: Array[int] = [0]
+	credits.back_requested.connect(func() -> void: backs[0] += 1)
+	credits.set_entries(entries)
+	credits.start_hold_seconds = 0.0
+	credits.open()
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = credits.get_node("%Scroll")
+	var base: float = credits.get_roll_speed()
+	_check(base > 0.0, "the credits roll on their own (%.0f px/s)" % base)
+	await create_timer(0.4).timeout
+	_check(scroll.scroll_vertical > 0, "the roll moves the list up (%d)" % scroll.scroll_vertical)
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(is_equal_approx(credits.get_roll_speed(), base * 4.0), "holding ui_accept speeds the roll up x4")
+	_check(backs[0] == 0 and credits.is_open(), "ui_accept speeds up, it does not leave")
+	_push_release(&"ui_accept")
+	await process_frame
+	_check(is_equal_approx(credits.get_roll_speed(), base), "releasing ui_accept goes back to the normal speed")
+	_push_action(&"ui_up")
+	await process_frame
+	_check(credits.get_roll_speed() < 0.0, "holding ui_up rolls the credits back")
+	_push_release(&"ui_up")
+	await process_frame
+	var hint: Label = credits.get_node("%Hint")
+	_check(hint.visible and hint.text.contains("acelerar") and hint.text.contains("salir"), "a hint explains how to speed up and leave")
+	_check(credits.get_node("%BackButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "Saltar is clicked, so Enter can speed the roll up")
+
+	credits.end_hold_seconds = 0.2
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await create_timer(0.6).timeout
+	_check(backs[0] == 1, "the end of the roll returns to the title by itself")
+	credits.close()
+
+	credits.reduce_motion = true
+	credits.open()
+	await process_frame
+	_check(credits.get_roll_speed() == 0.0, "with reduce_motion the credits wait for the player")
+	await create_timer(0.3).timeout
+	_check(scroll.scroll_vertical == 0, "with reduce_motion nothing scrolls by itself")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(backs[0] == 2, "ui_cancel leaves the credits")
+	credits.free()
+	await process_frame
+
+
 func _test_playground() -> void:
 	var playground: Control = _spawn(PLAYGROUND_PATH)
 	await process_frame
@@ -435,6 +492,13 @@ func _push_action(action: StringName) -> void:
 	var event := InputEventAction.new()
 	event.action = action
 	event.pressed = true
+	root.push_input(event)
+
+
+func _push_release(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = false
 	root.push_input(event)
 
 

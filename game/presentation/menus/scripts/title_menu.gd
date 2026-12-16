@@ -401,12 +401,14 @@ func _show_credits() -> void:
 	if _exiting:
 		return
 	_lock_entries(true)
+	_center.hide()  # The credits roll over the 3D room alone, like the options.
 	_credits.open()
 	credits_requested.emit()
 
 
 func _on_credits_back() -> void:
 	_credits.close()
+	_center.show()
 	_lock_entries(false)
 	_credits_button.grab_focus()
 
