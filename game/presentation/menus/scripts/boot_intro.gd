@@ -47,6 +47,8 @@ const LENGTH := 6.6
 const SHINE_PERIOD := 2.6
 const SHINE_SECONDS := 0.9
 const LEAVE_SECONDS := 0.45
+## Seconds the idle float takes to fade in after the show, so it does not start with a jolt.
+const IDLE_BLEND_SECONDS := 1.6
 
 var reduce_motion: bool = false
 
@@ -62,6 +64,8 @@ var _sparks: Array[Node3D] = []
 var _fade: ColorRect
 # Parts the bits animate.
 var _robot_eyes: Array[Node3D] = []
+## Closed happy eyes (∩ ∩) of the logo; the robot ends with these.
+var _robot_closed: Array[Node3D] = []
 var _antenna: Node3D
 var _octo_eyes: Array[Node3D] = []
 var _glasses: Node3D
@@ -107,7 +111,7 @@ func play() -> void:
 	_group_hop(5.1)
 	_pop_sparks(5.35)
 	_show.tween_callback(_run_shine).set_delay(5.5)
-	_show.tween_callback(_settle).set_delay(LENGTH)
+	_show.tween_callback(_settle.bind(true)).set_delay(LENGTH)
 
 
 ## Jumps to the idle pose. Safe to call any time.
@@ -162,12 +166,14 @@ func _process(delta: float) -> void:
 	if not _settled or reduce_motion:
 		return
 	_idle_time += delta
+	# The float eases in from nothing: amplitude ramps up smoothly from the still pose.
+	var blend := smoothstep(0.0, IDLE_BLEND_SECONDS, _idle_time)
 	for i in _tile_bob.size():
 		var bob := _tile_bob[i]
-		bob.position.y = sin(_idle_time * 1.8 + i * 1.4) * 0.05
-		bob.rotation.z = sin(_idle_time * 1.3 + i * 2.1) * 0.05
+		bob.position.y = sin(_idle_time * 1.8 + i * 1.4) * 0.05 * blend
+		bob.rotation.z = sin(_idle_time * 1.3 + i * 2.1) * 0.05 * blend
 	for i in _letters.size():
-		_letters[i].position.y = _letter_rest[i].y + sin(_idle_time * 2.2 - i * 0.45) * 0.035
+		_letters[i].position.y = _letter_rest[i].y + sin(_idle_time * 2.2 - i * 0.45) * 0.035 * blend
 	if _idle_time >= _next_shine:
 		_next_shine = _idle_time + SHINE_PERIOD
 		_run_shine()
@@ -186,6 +192,10 @@ func _hide_everything() -> void:
 		_tiles[i].position = _tile_rest[i] + Vector3(0.0, -6.0, 0.0)
 	for spark in _sparks:
 		spark.scale = Vector3.ONE * 0.01
+	for eye in _robot_eyes:
+		eye.visible = true
+	for arc in _robot_closed:
+		arc.scale = Vector3(1.0, 0.01, 1.0)
 	_camera.position = _camera_home + Vector3(0.0, 0.3, 1.2)
 	_show_camera_dolly()
 
@@ -229,6 +239,14 @@ func _robot_wink(at: float) -> void:
 	_show.tween_property(_antenna, ^"rotation:z", 0.0, 0.9).from(0.6).set_delay(at).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	var squash := _tiles[0].get_node(^"Bob/Squash") as Node3D
 	_show.tween_property(squash, ^"rotation:z", 0.0, 0.6).from(-0.18).set_delay(at).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	# Then both eyes close into the happy arcs of the logo, and stay that way.
+	var close := at + 0.75
+	for round_eye in _robot_eyes:
+		_show.tween_property(round_eye, ^"scale:y", 0.05, 0.08).set_delay(close)
+		_show.tween_callback(round_eye.hide).set_delay(close + 0.08)
+	for arc in _robot_closed:
+		_show.tween_property(arc, ^"scale:y", 1.0, 0.25).set_delay(close + 0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_show.tween_property(_antenna, ^"rotation:z", 0.0, 0.8).from(-0.4).set_delay(close).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func _octopus_bit(at: float) -> void:
@@ -323,11 +341,8 @@ func _idle_blink() -> void:
 	var blink := create_tween()
 	match _blink_turn:
 		0:
-			for eye in _robot_eyes:
-				blink.parallel().tween_property(eye, ^"scale:y", 0.15, 0.06)
-			blink.tween_interval(0.08)
-			for eye in _robot_eyes:
-				blink.parallel().tween_property(eye, ^"scale:y", 1.0, 0.08)
+			# The robot keeps its eyes closed; its antenna does the talking.
+			blink.tween_property(_antenna, ^"rotation:z", 0.0, 0.9).from(0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 		1:
 			blink.tween_property(_glasses, ^"position:y", -0.06, 0.12)
 			blink.tween_property(_glasses, ^"position:y", 0.0, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -337,7 +352,8 @@ func _idle_blink() -> void:
 
 
 ## Final pose: everything in place, the logo idles from here.
-func _settle() -> void:
+## `natural` is true when the show played out (a shine just ran), false when skipped.
+func _settle(natural: bool = false) -> void:
 	for i in _letters.size():
 		_letters[i].position = _letter_rest[i]
 		_letters[i].rotation.z = _letter_rest_angle(i)
@@ -351,6 +367,10 @@ func _settle() -> void:
 		spark.scale = Vector3.ONE
 	for eye in _robot_eyes + _octo_eyes:
 		eye.scale = Vector3.ONE
+	for eye in _robot_eyes:
+		eye.visible = false
+	for arc in _robot_closed:
+		arc.scale = Vector3.ONE
 	_glasses.position.y = 0.0
 	_glasses.rotation.x = 0.0
 	_star.rotation.z = 0.0
@@ -359,7 +379,8 @@ func _settle() -> void:
 	if not _leaving:
 		_camera.position = _camera_home
 	_settled = true
-	_next_shine = 0.3
+	_idle_time = 0.0
+	_next_shine = SHINE_PERIOD if natural else 0.3
 	settled.emit()
 
 
@@ -557,6 +578,17 @@ func _build_robot(face: Node3D) -> void:
 		_glow_material(eye, ROBOT_TILE, 0.5)
 		face.add_child(eye)
 		_robot_eyes.append(eye)
+		var closed := Node3D.new()
+		closed.name = "ClosedEye"
+		closed.position = Vector3(side * 0.13, -0.02, 0.06)
+		face.add_child(closed)
+		var arc := PackedVector2Array()
+		for k in 7:
+			var angle := deg_to_rad(10.0 + k * 26.67)
+			arc.append(Vector2(cos(angle), sin(angle)) * 0.065)
+		for k in 6:
+			_glow_material(_stroke(closed, arc[k], arc[k + 1], 0.038, ROBOT_TILE), ROBOT_TILE, 0.5)
+		_robot_closed.append(closed)
 	_smile(face, Vector3(0.0, -0.13, 0.06), 0.09, ROBOT_TILE)
 
 
