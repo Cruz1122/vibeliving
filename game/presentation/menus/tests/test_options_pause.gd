@@ -792,7 +792,9 @@ func _test_title_entries() -> void:
 	await process_frame
 	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel on the hub goes back to the Opciones entry")
 	title.get_node("%QuitButton").pressed.emit()
-	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "Salir emits quit_requested and nothing else")
+	_check(quits[0] == 0 and title.is_confirm_open(), "Salir asks before closing the game")
+	title.get_node("%Confirm").get_node("%AcceptButton").pressed.emit()
+	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "confirming Salir emits quit_requested and nothing else")
 	title.get_node("%ContinueButton").pressed.emit()
 	options_button.pressed.emit()
 	title.get_node("%QuitButton").pressed.emit()

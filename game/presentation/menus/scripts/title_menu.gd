@@ -67,6 +67,11 @@ const CONFIRMATIONS: Dictionary[StringName, String] = {
 	&"INCOMPATIBLE": "La partida de otra versión sigue guardada. Si empiezas una nueva, la reemplazará y no podrás recuperarla.",
 }
 const CONFIRM_ACCEPT_TEXT := "Empezar de nuevo"  # PROVISIONAL (R5: copy)
+## Question asked before Salir closes the game (the pause asks too). # PROVISIONAL (R5: copy)
+const QUIT_CONFIRMATION := "Vas a cerrar VibeLiving. Lo que guardaste al dormir te espera cuando vuelvas."
+const QUIT_ACCEPT_TEXT := "Salir"
+## What the open confirmation is about.
+enum Pending { NONE, NEW_GAME, QUIT }
 
 ## "builtin_room": the menu's own low-poly bedroom (until the game can be shown).
 ## "live_game": no own background; the already loaded game (rendered by R1 behind
@@ -127,6 +132,7 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 @onready var _quit_button: Button = %QuitButton
 @onready var _options: Control = $OptionsMenu
 @onready var _confirm: Control = %Confirm
+var _pending: Pending = Pending.NONE
 @onready var _credits: Control = %Credits
 @onready var _icons: Array[Node] = $Center/Stack/Icons.get_children()
 
@@ -342,23 +348,36 @@ func _request_new_game() -> void:
 	if _exiting:
 		return
 	if CONFIRMATIONS.has(_save_status):
-		_lock_entries(true)
-		_confirm.open(CONFIRMATIONS[_save_status], CONFIRM_ACCEPT_TEXT)
+		_ask(Pending.NEW_GAME, CONFIRMATIONS[_save_status], CONFIRM_ACCEPT_TEXT)
 	else:
 		_leave(new_game_requested)
 
 
+func _ask(pending: Pending, message: String, accept_text: String) -> void:
+	_pending = pending
+	_lock_entries(true)
+	_confirm.open(message, accept_text)
+
+
 func _on_confirm_accepted() -> void:
+	var pending := _pending
 	_close_confirm()
-	_leave(new_game_requested)
+	match pending:
+		Pending.NEW_GAME:
+			_leave(new_game_requested)
+		Pending.QUIT:
+			if not _exiting:
+				quit_requested.emit()
 
 
 func _on_confirm_cancelled() -> void:
+	var source: Button = _quit_button if _pending == Pending.QUIT else _new_game_button
 	_close_confirm()
-	_new_game_button.grab_focus()
+	source.grab_focus()
 
 
 func _close_confirm() -> void:
+	_pending = Pending.NONE
 	_confirm.close()
 	_lock_entries(false)
 
@@ -394,7 +413,7 @@ func _on_credits_back() -> void:
 
 func _request_quit() -> void:
 	if not _exiting:
-		quit_requested.emit()
+		_ask(Pending.QUIT, QUIT_CONFIRMATION, QUIT_ACCEPT_TEXT)
 
 
 ## Keeps the keyboard inside the screen on top (confirmation or options).

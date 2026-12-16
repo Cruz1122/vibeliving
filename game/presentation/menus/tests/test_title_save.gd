@@ -19,6 +19,7 @@ func _initialize() -> void:
 	await _test_ready_continue()
 	await _test_ready_new_game()
 	await _test_finished()
+	await _test_quit_confirmation()
 	await _test_damaged(&"CORRUPT")
 	await _test_damaged(&"INCOMPATIBLE")
 	await _test_failed_load()
@@ -138,6 +139,39 @@ func _test_ready_new_game() -> void:
 		_push_key(KEY_ENTER)
 	_check(_events == ["new"], "accepting emits new_game_requested once")
 	_check(not title.is_confirm_open() and title.is_exiting(), "accepting closes the confirmation and starts the exit")
+	title.free()
+
+
+## Salir on the title asks first, like the pause does: a stray click or Enter must not
+## close the game.
+func _test_quit_confirmation() -> void:
+	var title: Control = await _spawn_title(&"READY")
+	var quits: Array[int] = [0]
+	title.quit_requested.connect(func() -> void: quits[0] += 1)
+	var quit_button: Button = title.get_node("%QuitButton")
+	var confirm: Control = title.get_node("%Confirm")
+	quit_button.pressed.emit()
+	_check(title.is_confirm_open() and quits[0] == 0, "Salir asks before closing the game")
+	_check(confirm.get_node("%CancelButton").has_focus(), "the quit question focuses Cancelar")
+	_check(confirm.get_node("%AcceptButton").text == "Salir" and confirm.get_text().contains("cerrar"), "the quit question says the game closes")
+	confirm.get_node("%CancelButton").pressed.emit()
+	await process_frame
+	_check(not title.is_confirm_open() and quits[0] == 0 and quit_button.has_focus(), "Cancelar goes back to Salir without closing")
+	quit_button.pressed.emit()
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_confirm_open() and quits[0] == 0, "ui_cancel closes the quit question")
+	quit_button.pressed.emit()
+	confirm.get_node("%AcceptButton").pressed.emit()
+	_check(quits[0] == 1 and _events.is_empty(), "accepting emits quit_requested once and starts no game")
+	title.free()
+	# The new-game question still starts a game after a quit question was cancelled.
+	title = await _spawn_title(&"READY")
+	title.get_node("%QuitButton").pressed.emit()
+	title.get_node("%Confirm").get_node("%CancelButton").pressed.emit()
+	title.get_node("%NewGameButton").pressed.emit()
+	title.get_node("%Confirm").get_node("%AcceptButton").pressed.emit()
+	_check(_events == ["new"], "after cancelling Salir, Nueva partida still asks and starts a game")
 	title.free()
 
 
