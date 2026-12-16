@@ -34,6 +34,12 @@ const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const GlassButton := preload("res://game/presentation/character_creator/scripts/creator_glass_button.gd")
 const ShapedSlider := preload("res://game/presentation/menus/scripts/shaped_slider.gd")
+const ColorRing := preload("res://game/presentation/character_creator/scripts/creator_color_ring.gd")
+const JuicyButton := preload("res://game/presentation/menus/scripts/juicy_button.gd")
+## Middle radius and band of the hair color ring, and its distance to the screen edge.
+const COLOR_RING_RADIUS := 128.0
+const COLOR_RING_BAND := 64.0
+const COLOR_RING_MARGIN := 24.0
 const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn")
 ## The question home asks in the new-game creator (the run has not started yet, so
 ## leaving drops the character being made).
@@ -100,6 +106,10 @@ var _confirmed_frame := -1
 var _exit_confirm: Control
 ## Top-right speaker and the master volume pill it opens.
 var _volume_button: Button
+## Full-screen layer holding the hair color ring (a click outside the ring closes it).
+var _color_layer: Control
+var _color_ring: Container
+var _color_ring_tween: Tween
 var _volume_pill: PanelContainer
 var _volume_slider: HSlider
 var _volume_label: Label
@@ -139,6 +149,7 @@ var _icon_play: ImageTexture
 
 func _ready() -> void:
 	_build_volume()
+	_build_color_ring()
 	_style()
 	var group := ButtonGroup.new()
 	_male_button.button_group = group
@@ -151,7 +162,7 @@ func _ready() -> void:
 	_hair_prev.pressed.connect(step_hair.bind(-1))
 	_hair_next.pressed.connect(step_hair.bind(1))
 	_color_prev.pressed.connect(step_hair_color.bind(-1))
-	_color_current.pressed.connect(step_hair_color.bind(1))
+	_color_current.pressed.connect(open_color_ring)
 	_color_next.pressed.connect(step_hair_color.bind(1))
 	_hair_color_row.gui_input.connect(_on_color_row_gui_input)
 	_back_button.pressed.connect(_on_back_pressed)
@@ -187,7 +198,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _asking_exit():
 		return
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-		if is_volume_open():
+		if is_color_ring_open():
+			close_color_ring()
+		elif is_volume_open():
 			close_volume()
 		elif _name_input.has_focus():
 			focus_default()
@@ -666,6 +679,7 @@ func set_reduce_motion(enabled: bool) -> void:
 	for btn: Button in _glass_buttons:
 		btn.reduce_motion = enabled
 	_volume_slider.reduce_motion = enabled
+	_color_ring.reduce_motion = enabled
 	if _exit_confirm != null:
 		_exit_confirm.reduce_motion = enabled
 
@@ -704,6 +718,59 @@ func close_volume(refocus: bool = true) -> void:
 
 func is_volume_open() -> bool:
 	return _volume_pill != null and _volume_pill.visible
+
+
+## Opens the glass ring of hair colors around the current color, with the chosen one
+## selected. The three-color row and the hair pill hide under it; closed, the row
+## looks as before.
+func open_color_ring() -> void:
+	if is_color_ring_open():
+		return
+	var at := _color_current.get_global_rect().get_center() - get_global_rect().position
+	var side: Vector2 = _color_ring.get_combined_minimum_size()
+	var reach: float = _color_ring.get_pop_reach()
+	var half: Vector2 = side * 0.5 + Vector2.ONE * (reach + COLOR_RING_MARGIN)
+	at.x = clampf(at.x, half.x, maxf(size.x - half.x, half.x))
+	at.y = clampf(at.y, half.y, maxf(size.y - half.y, half.y))
+	_color_ring.size = side
+	_color_ring.position = at - side * 0.5
+	_color_ring.pivot_offset = side * 0.5
+	_color_layer.visible = true
+	_hair_color_row.modulate.a = 0.0
+	_hair_style_wrap.modulate.a = 0.0
+	_color_ring.get_buttons()[maxi(_hair_color_index, 0)].grab_focus.call_deferred()
+	if _color_ring_tween != null:
+		_color_ring_tween.kill()
+	_color_ring.scale = Vector2.ONE
+	_color_ring.modulate.a = 1.0
+	if reduce_motion:
+		return
+	_color_ring.scale = Vector2(0.82, 0.82)
+	_color_ring.modulate.a = 0.0
+	_color_ring_tween = create_tween().set_parallel(true)
+	_color_ring_tween.tween_property(_color_ring, ^"scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_color_ring_tween.tween_property(_color_ring, ^"modulate:a", 1.0, 0.16)
+
+
+## Closes the ring without choosing; the focus goes back to the current color.
+func close_color_ring() -> void:
+	if not is_color_ring_open():
+		return
+	if _color_ring_tween != null:
+		_color_ring_tween.kill()
+	_color_layer.visible = false
+	_hair_color_row.modulate.a = 1.0
+	_hair_style_wrap.modulate.a = 1.0
+	_color_current.grab_focus.call_deferred()
+
+
+func is_color_ring_open() -> bool:
+	return _color_layer != null and _color_layer.visible
+
+
+## The ring's container (tests).
+func get_color_ring() -> Container:
+	return _color_ring
 
 
 ## The new-game creator asks before home leaves it; the wardrobe never asks.
@@ -943,6 +1010,43 @@ func _build_volume() -> void:
 			close_volume())
 	corner.add_child(_volume_button)
 	_refresh_volume_label()
+
+
+func _build_color_ring() -> void:
+	_color_layer = Control.new()
+	_color_layer.name = "ColorRingLayer"
+	_color_layer.visible = false
+	_color_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_color_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_color_layer.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			close_color_ring()
+			_color_layer.accept_event())
+	add_child(_color_layer)
+	_color_ring = ColorRing.new()
+	_color_ring.name = "ColorRing"
+	_color_ring.radius = Vector2.ONE * COLOR_RING_RADIUS
+	_color_ring.shape_side = COLOR_RING_BAND
+	_color_ring.caption_size = 22
+	_color_ring.detail_size = 16
+	var tints: Array[Color] = []
+	for i in HAIR_COLORS.size():
+		var entry: Dictionary = HAIR_COLORS[i]
+		tints.append(entry["swatch"])
+		var button: Button = JuicyButton.new()
+		button.name = "Color%d" % i
+		button.glass = true
+		button.text = String(entry["name"])
+		button.tooltip_text = String(entry["name"])
+		button.pressed.connect(_pick_ring_color.bind(i))
+		_color_ring.add_child(button)
+	_color_ring.tints = tints
+	_color_layer.add_child(_color_ring)
+
+
+func _pick_ring_color(index: int) -> void:
+	select_hair_color(index)
+	close_color_ring()
 
 
 func _refresh_volume_label() -> void:
