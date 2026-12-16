@@ -29,7 +29,7 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 @export var fast_factor: float = 4.0
 ## Seconds the roll waits after opening, so the first card can be read.
 @export var start_hold_seconds: float = 1.0
-## Seconds the end («Gracias por jugar») stays before returning to the title.
+## Seconds the end («¡Gracias por jugar!») stays before returning to the title.
 @export var end_hold_seconds: float = 2.0
 
 ## Components that ship with the game, by kind. The rights registry and
@@ -77,6 +77,8 @@ var _start_left: float = 0.0
 var _end_time: float = 0.0
 var _left: bool = false
 var _tail: Control
+## Empty space before the last line, so it ends alone on screen.
+var _lead: Control
 
 @onready var _scroll: ScrollContainer = %Scroll
 @onready var _list: VBoxContainer = %List
@@ -256,8 +258,11 @@ func _rebuild() -> void:
 		stack.add_child(_text(item["terms"], ENTRY_TEXT_SIZE, false, Palette.TEXT_MUTED))
 		_list.add_child(card)
 	_list.add_child(_engine_license_card())
-	_list.add_child(_gap(80.0))
-	_list.add_child(_text("Gracias por jugar", THANKS_TEXT_SIZE, true, Palette.BRAND_YELLOW))
+	_lead = _gap(0.0)
+	_list.add_child(_lead)
+	var thanks := _text("¡Gracias por jugar!", THANKS_TEXT_SIZE, true, Palette.BRAND_YELLOW)
+	thanks.name = "Thanks"
+	_list.add_child(thanks)
 	_tail = _gap(0.0)
 	_list.add_child(_tail)
 	_fit_tail()
@@ -291,7 +296,8 @@ func _engine_license_card() -> PanelContainer:
 ## label wraps them to the card instead.
 static func _unwrap(text: String) -> String:
 	var paragraphs: PackedStringArray = []
-	for paragraph in text.strip_edges().replace("", "").split("
+	for paragraph in text.strip_edges().replace("
+", "").split("
 
 "):
 		paragraphs.append(" ".join(paragraph.split("
@@ -301,10 +307,13 @@ static func _unwrap(text: String) -> String:
 ".join(paragraphs)
 
 
-## The last line stops in the middle of the roll, not at its bottom edge.
+## The last line stops in the middle of the roll, not at its bottom edge, and the licences
+## above it have left the screen by then: it ends alone with the logo and the tiles.
 func _fit_tail() -> void:
 	if _tail != null:
 		_tail.custom_minimum_size.y = maxf(_scroll.size.y * 0.5 - THANKS_TEXT_SIZE, 0.0)
+	if _lead != null:
+		_lead.custom_minimum_size.y = maxf(_scroll.size.y * 0.6, 80.0)
 
 
 func _card(card_name: String, accent: Color) -> PanelContainer:

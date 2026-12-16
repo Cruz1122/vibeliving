@@ -448,6 +448,15 @@ func _test_credits_roll() -> void:
 
 	credits.end_hold_seconds = 0.2
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await process_frame
+	var thanks: Label = credits.find_child("Thanks", true, false)
+	_check(thanks != null and thanks.text == "¡Gracias por jugar!", "the roll ends with «¡Gracias por jugar!»")
+	var view := Rect2(Vector2(0, scroll.scroll_vertical), scroll.size)
+	var crowded: Array[String] = []
+	for card: Control in credits.get_node("%List").get_children():
+		if card is PanelContainer and view.intersects(Rect2(card.position, card.size)):
+			crowded.append(card.name)
+	_check(crowded.is_empty(), "the last screen shows the thanks alone, no licence card (%s)" % [crowded])
 	await create_timer(0.6).timeout
 	_check(backs[0] == 1, "the end of the roll returns to the title by itself")
 	credits.close()
