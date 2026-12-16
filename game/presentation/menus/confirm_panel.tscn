@@ -81,6 +81,16 @@ theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
 autowrap_mode = 3
 
+[node name="Detail" type="Label" parent="Center/Panel/Margin/Stack"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(840, 0)
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="Buttons" type="HBoxContainer" parent="Center/Panel/Margin/Stack"]
 layout_mode = 2
 theme_override_constants/separation = 32
@@ -103,4 +113,4 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 36
 text = "Aceptar"
 script = ExtResource("6_button")
-secondary = true
+danger = true

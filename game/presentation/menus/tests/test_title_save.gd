@@ -103,6 +103,10 @@ func _test_ready_new_game() -> void:
 	new_game.pressed.emit()
 	_check(title.is_confirm_open() and _events.is_empty(), "READY: Nueva partida asks before replacing the save")
 	_check(confirm.get_node("%CancelButton").has_focus(), "the confirmation focuses Cancelar (the safe answer)")
+	await process_frame
+	_check(confirm.get_node("%CancelButton").has_focus(), "Cancelar keeps the focus once the panel is laid out")
+	_check(confirm.get_node("%Message").text == "Ya tienes una partida guardada." and confirm.get_node("%Detail").text.begins_with("Si empiezas una nueva"), "the fact is the bold line and the consequence the calmer one under it")
+	_check(confirm.get_node("%AcceptButton").danger, "Empezar de nuevo is the coral (destructive) answer")
 	_check(title.get_node("%ContinueButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "the entries behind cannot take the focus")
 	confirm.get_node("%CancelButton").pressed.emit()
 	await process_frame

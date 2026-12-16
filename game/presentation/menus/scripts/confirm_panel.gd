@@ -20,6 +20,7 @@ var _open_tween: Tween
 @onready var _panel: Control = %Panel
 @onready var _header: Control = %Header
 @onready var _message: Label = %Message
+@onready var _detail: Label = %Detail
 @onready var _accept: Button = %AcceptButton
 @onready var _cancel: Button = %CancelButton
 
@@ -30,11 +31,17 @@ func _ready() -> void:
 	_apply_reduce_motion()
 
 
-## Shows the question and selects Cancelar.
+## Shows the question and selects Cancelar. The first sentence of [param message]
+## (what is at stake) is the bold line; the rest (what happens) goes under it in the
+## calmer detail line.
 func open(message: String, accept_text: String) -> void:
-	_message.text = message
+	var parts: PackedStringArray = split_message(message)
+	_message.text = parts[0]
+	_detail.text = parts[1]
+	_detail.visible = not parts[1].is_empty()
 	_accept.text = accept_text
 	show()
+	_focus_cancel.call_deferred()
 	_cancel.grab_focus()
 	if _open_tween != null:
 		_open_tween.kill()
@@ -45,6 +52,28 @@ func open(message: String, accept_text: String) -> void:
 	_panel.scale = Vector2(0.86, 0.86)
 	_open_tween = create_tween()
 	_open_tween.tween_property(_panel, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## [headline, detail]: the first sentence and the rest (empty when there is one).
+static func split_message(message: String) -> PackedStringArray:
+	var text := message.strip_edges()
+	for i in text.length() - 1:
+		if text[i] in [".", "?", "!"] and text[i + 1] in [" ", "
+"]:
+			return PackedStringArray([text.substr(0, i + 1), text.substr(i + 1).strip_edges()])
+	return PackedStringArray([text, ""])
+
+
+## The whole question, headline and detail (tests and accessibility).
+func get_text() -> String:
+	return (_message.text + " " + _detail.text).strip_edges()
+
+
+## Selects Cancelar again once the panel is laid out (a focus taken in the same frame
+## the panel appears can be lost while the menu behind it locks its own focus).
+func _focus_cancel() -> void:
+	if visible and not _accept.has_focus():
+		_cancel.grab_focus()
 
 
 ## Hides the question without answering it.

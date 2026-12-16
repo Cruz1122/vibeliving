@@ -12,6 +12,9 @@ const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
 ## silhouette as the green main actions: only the tint tells them apart.
 const SECONDARY_TINT := Color(0.42, 0.37, 0.53)
 const FOCUS_EXPAND := 4.0
+## Destructive answers (replace the save, lose the day, quit) are coral glass, so
+## they never read like the safe choice. Menus only: the HUD keeps its own reds.
+const DANGER_TINT := Color(1.0, 0.3, 0.36)
 
 
 ## Thin light ring drawn around the selected control, rounded like the glass buttons.
@@ -42,14 +45,14 @@ static func thin(box: StyleBox) -> StyleBox:
 
 
 ## Gives [param button] the glass look and the light focus ring that follows its shape.
-## Secondary buttons are calm purple glass. Returns the "normal" and "hover" boxes,
-## in that order.
-static func soften_button(button: Button, secondary: bool = false) -> Array[StyleBox]:
+## Secondary buttons are calm purple glass, danger ones coral glass. Returns the
+## "normal" and "hover" boxes, in that order.
+static func soften_button(button: Button, secondary: bool = false, danger: bool = false) -> Array[StyleBox]:
 	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
 		var style: StyleBox = thin(button.get_theme_stylebox(state))
-		if secondary and style is StyleBoxFlat:
+		if (secondary or danger) and style is StyleBoxFlat:
 			var base := style as StyleBoxFlat
-			var glass := UiTokens.glass_button(SECONDARY_TINT, state, UiTokens.BUTTON_RADIUS,
+			var glass := UiTokens.glass_button(DANGER_TINT if danger else SECONDARY_TINT, state, UiTokens.BUTTON_RADIUS,
 				int(base.content_margin_left), int(base.content_margin_top))
 			glass.content_margin_right = base.content_margin_right
 			glass.content_margin_bottom = base.content_margin_bottom

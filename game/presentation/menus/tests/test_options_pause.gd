@@ -516,7 +516,9 @@ func _test_pause_destructive_confirms() -> void:
 	for index in buttons.size():
 		buttons[index].pressed.emit()
 		_check(confirm.is_open() and actions.is_empty(), "%s asks before the action runs" % labels[index])
-		_check(message.text.contains("progreso del día actual"), "%s explains that today's progress is lost" % labels[index])
+		_check(confirm.get_text().contains("progreso del día actual"), "%s explains that today's progress is lost" % labels[index])
+		_check(message.text == "El juego guarda al dormir." and confirm.get_node("%Detail").visible and confirm.get_node("%Detail").text.begins_with("Si continúas"), "%s states the fact in bold and the consequence under it" % labels[index])
+		_check(accept.danger and not cancel.danger, "%s marks only the destructive answer in coral" % labels[index])
 		_check(cancel.text == "Cancelar" and cancel.has_focus(), "%s defaults to Cancelar" % labels[index])
 		if index == buttons.size() - 1:
 			_push_action(&"ui_cancel")
