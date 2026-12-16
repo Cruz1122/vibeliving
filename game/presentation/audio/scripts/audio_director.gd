@@ -82,6 +82,9 @@ var _phone_level: int = 1
 var _loop_players: Dictionary[StringName, AudioStreamPlayer] = {}
 var _layers: Dictionary[StringName, float] = {}   # ambience layer -> target dB
 var _music: StringName = &""                       # music the place / stage asks for
+var _night: bool = false                           # 18:00-5:59: places use music_night
+var _clock: Object                                 # anything with get_hour() (GameClock)
+var _clock_wait: float = 0.0
 var _fades: Dictionary[AudioStreamPlayer, Tween] = {}
 var _stopify: AudioStreamPlayer
 var _song: int = -1
@@ -175,6 +178,7 @@ func _enter_tree() -> void:
 func _process(delta: float) -> void:
 	_poll_sawing()
 	_process_blips(delta)
+	_poll_clock(delta)
 
 
 # ---------------------------------------------------------------- lines and subtitles
@@ -461,6 +465,49 @@ func set_place(place_id: StringName) -> bool:
 	return true
 
 
+## Seconds between two reads of the followed clock (follow_clock).
+const CLOCK_POLL_SECONDS := 1.0
+
+
+## True from 18:00 to 5:59, the hours the places play their night music.
+static func is_night_hour(hour: int) -> bool:
+	return hour >= 18 or hour < 6
+
+
+## Hour of the game (0-23): home and street switch between their day and night music.
+## Returns true when that changed the time of day.
+func set_time_of_day(hour: int) -> bool:
+	var night := is_night_hour(hour)
+	if night == _night:
+		return false
+	_night = night
+	_refresh_soundscape()
+	return true
+
+
+## Reads the hour from [param clock] (anything with get_hour(), the GameClock) every
+## CLOCK_POLL_SECONDS. Dormir moves the clock to the morning without hour_changed, so
+## the director keeps up with it by itself. null stops following.
+func follow_clock(clock: Object) -> void:
+	_clock = clock
+	_clock_wait = 0.0
+	if clock != null and clock.has_method(&"get_hour"):
+		set_time_of_day(int(clock.call(&"get_hour")))
+
+
+func _poll_clock(delta: float) -> void:
+	if _clock == null:
+		return
+	if not is_instance_valid(_clock):
+		_clock = null
+		return
+	_clock_wait -= delta
+	if _clock_wait > 0.0:
+		return
+	_clock_wait = CLOCK_POLL_SECONDS
+	set_time_of_day(int(_clock.call(&"get_hour")))
+
+
 ## Stage of the run: freelancer, startup, enterprise, or ending for the final sequence.
 func set_stage(stage_id: StringName) -> bool:
 	if not AudioCatalog.STAGES.has(stage_id):
@@ -608,7 +655,10 @@ func _refresh_soundscape() -> void:
 		var stage: Dictionary = AudioCatalog.STAGES[_stage]
 		for id: StringName in place["ambience"]:
 			layers[id] = _gain(id)
-		music = stage.get("office_music", &"") if _place == &"office" else place["music"]
+		if _place == &"office":
+			music = stage.get("office_music", &"")
+		else:
+			music = place.get("music_night", place["music"]) if _night else place["music"]
 		if place["office"]:
 			for id: StringName in stage.get("office_ambience", []):
 				layers[id] = _gain(id)

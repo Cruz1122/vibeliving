@@ -514,6 +514,9 @@ func _ready() -> void:
 
 	_audio = AUDIO.instantiate()
 	add_child(_audio)
+	# Home and street music follow the real day (6:00-17:59) and night. The director
+	# reads the clock itself: Dormir moves it to the morning without hour_changed.
+	_audio.follow_clock(session.clock)
 	var _trace_title := StartupTrace.mark()
 	_title = _mount(TITLE)
 	StartupTrace.section("title_menu", _trace_title)

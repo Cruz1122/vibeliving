@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_places()
 	await _test_office_density()
 	await _test_stages()
+	await _test_day_and_night()
 	await _test_stopify()
 	await _test_fades()
 	await _test_out_of_tree()
@@ -84,7 +85,8 @@ func _test_places() -> void:
 	_check(director.get_active_layers().is_empty() and director.get_current_music() == &"", "silent before a place")
 	_check(director.set_place(&"street"), "street accepted")
 	_check(director.get_active_layers() == [&"amb_street"], "street: its loop")
-	_check(director.get_current_music() == &"", "street: no music")
+	_check(director.get_current_music() == &"mus_street_day", "street: its daytime music")
+	_check(director.get_loop_player(&"mus_street_day").bus == &"Music", "zone music on the Music bus (the Música slider)")
 	_check(director.get_loop_player(&"amb_street").bus == &"Ambience", "ambience on the Ambience bus")
 	director.set_stage(&"startup")
 	director.set_place(&"office")
@@ -150,7 +152,7 @@ func _test_stages() -> void:
 	await process_frame
 	director.set_place(&"office")
 	director.set_stage(&"freelancer")
-	_check(director.get_current_music() == &"", "freelancer office: no music")
+	_check(director.get_current_music() == &"mus_freelancer", "freelancer office: its focus beat")
 	director.set_stage(&"startup")
 	_check(director.get_current_music() == &"mus_startup", "startup office: lo-fi")
 	director.set_stage(&"enterprise")
@@ -174,6 +176,52 @@ func _test_stages() -> void:
 	_check(AudioCatalog.LOOPS[&"mus_ending"]["file"] != AudioCatalog.LOOPS[&"mus_enterprise"]["file"], "closing music is its own")
 	director.queue_free()
 	await process_frame
+
+
+## Home and street change their music with the real day: 6:00-17:59 day, 18:00-5:59
+## night. Dormir emits no hour_changed, so the director also follows the clock itself.
+func _test_day_and_night() -> void:
+	var director := _make_director()
+	await process_frame
+	for hour in [0, 5, 18, 23]:
+		_check(director.is_night_hour(hour), "%d:00 is night" % hour)
+	for hour in [6, 12, 17]:
+		_check(not director.is_night_hour(hour), "%d:00 is day" % hour)
+	director.set_place(&"home")
+	director.set_time_of_day(10)
+	_check(director.get_current_music() == &"mus_home_day", "home by day plays its day music")
+	director.set_time_of_day(18)
+	_check(director.get_current_music() == &"mus_home_night", "at 18:00 home switches to its night music")
+	director.set_place(&"street")
+	_check(director.get_current_music() == &"mus_street_night", "the street at night plays its night music")
+	director.set_place(&"parking")
+	_check(director.get_current_music() == &"mus_street_night", "the parking shares the street music")
+	director.set_place(&"d2")
+	_check(director.get_current_music() == &"mus_d2", "shops keep their jingle at night")
+	director.set_place(&"office")
+	director.set_stage(&"freelancer")
+	_check(director.get_current_music() == &"mus_freelancer", "the freelancer office keeps its beat at night")
+	for id: StringName in [&"mus_home_day", &"mus_home_night", &"mus_street_day", &"mus_street_night", &"mus_freelancer"]:
+		_check(AudioCatalog.LOOPS[id]["bus"] == &"Music" and ResourceLoader.exists(AudioCatalog.ASSETS_DIR + AudioCatalog.LOOPS[id]["file"]), "%s ships on the Music bus" % id)
+
+	var clock := FakeClock.new()
+	clock.hour = 23
+	director.set_place(&"home")
+	director.follow_clock(clock)
+	await create_timer(director.CLOCK_POLL_SECONDS + 0.2).timeout
+	_check(director.get_current_music() == &"mus_home_night", "the director reads the hour from the clock")
+	clock.hour = 7  # Dormir jumps to the morning without hour_changed.
+	await create_timer(director.CLOCK_POLL_SECONDS + 0.2).timeout
+	_check(director.get_current_music() == &"mus_home_day", "after sleeping the morning music comes back by itself")
+	director.queue_free()
+	await process_frame
+
+
+class FakeClock extends RefCounted:
+	var hour: int = 0
+
+	func get_hour() -> int:
+		return hour
 
 
 func _test_stopify() -> void:

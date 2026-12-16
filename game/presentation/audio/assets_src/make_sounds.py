@@ -639,16 +639,92 @@ PLACE_MUSIC = {
                                  lead=("musicbox", 0.4, 0.4, 0), final_root=True),
 }
 
+def sectioned_loop(base: dict, sections: list) -> list[float]:
+    """Background music that moves on: each section shares the key and tempo but has its
+    own chords, instruments and melody (a new seed), every tail rings into the next
+    section, and the end folds onto the start so the whole piece loops. Used for the
+    zone music, which plays for minutes: one short phrase on repeat tires the player."""
+    pieces = []
+    for index, (bars, changes) in enumerate(sections):
+        spec = {**base, **changes, "bars": bars, "seed": base["seed"] * 10 + index}
+        pieces.append(compose({k: v for k, v in spec.items() if v is not None}))
+    total = sum(body for _samples, body in pieces)
+    out = buffer(total + 2.5)
+    at = 0.0
+    for samples, body in pieces:
+        mix(out, samples, at)
+        at += body
+    return fold_loop(out, total)
+
+
+def zone_sections(leads: tuple, progressions: tuple, groove: tuple, light: tuple, full: tuple, soft: tuple) -> list:
+    """Intro, A, B, a breather without drums, A', C and outro: about 2-3 minutes."""
+    (lead_a, lead_b, lead_c), (prog_a, prog_b, prog_c) = leads, progressions
+    return [
+        (4, dict(progression=prog_a, chords=soft, drums=light, lead=None)),
+        (8, dict(progression=prog_a, chords=full, drums=groove, lead=lead_a)),
+        (8, dict(progression=prog_b, chords=full, drums=groove, lead=lead_b)),
+        (4, dict(progression=prog_b, chords=soft, drums=(), lead=None)),
+        (8, dict(progression=prog_a, chords=full, drums=groove, lead=lead_a)),
+        (8, dict(progression=prog_c, chords=full, drums=groove, lead=lead_c)),
+        (4, dict(progression=prog_a, chords=soft, drums=light, lead=None)),
+    ]
+
+
+# Zone music (approved by the team on 2026-12-16 after a second round of demos): soft,
+# no lo-fi crackle, day and night variants. Home and street change with the hour; the
+# freelancer office has its own focus beat.
+ZONE_MUSIC = {
+    "music/mus_home_day.wav": (
+        dict(seed=51, bpm=76, root=65, scale="major", chord_size=4, swing=0.14, bass=("bass", "x.....x...x.....", 0.5)),
+        zone_sections((("musicbox", 0.3, 0.38, 0), ("keys", 0.3, 0.32, 0), ("glock", 0.26, 0.36, 0)),
+                      ((0, 5, 3, 4), (3, 4, 2, 5), (1, 4, 0, 5)),
+                      (("kick", "x.....x...x.....", 0.4), ("rim", BACKBEAT, 0.16), ("hat", EIGHTS, 0.07)),
+                      (("shaker", "..x...x...x...x.", 0.06),),
+                      ("keys", "x-----x---------", 0.45), ("keys", "x---------------", 0.4))),
+    "music/mus_home_night.wav": (
+        dict(seed=52, bpm=66, root=62, scale="dorian", chord_size=4, bass=("bass", "x-------x-------", 0.4)),
+        zone_sections((("keys", 0.28, 0.25, 0), ("musicbox", 0.24, 0.28, 0), ("keys", 0.26, 0.3, 0)),
+                      ((0, 3, 5, 4), (5, 3, 0, 6), (3, 4, 2, 0)),
+                      (("kick", "x.........x.....", 0.28), ("shaker", "..x...x...x...x.", 0.05)),
+                      (("shaker", "..x...x...x...x.", 0.04),),
+                      ("pad", "x-------x-------", 0.42), ("pad", "x---------------", 0.38))),
+    "music/mus_street_day.wav": (
+        dict(seed=53, bpm=88, root=55, scale="mixolydian", bass=("bass", "x...x.x.x...x.x.", 0.45), bass_fifths=True),
+        zone_sections((("marimba", 0.35, 0.45, 0), ("pluck", 0.3, 0.4, 0), ("whistle", 0.16, 0.35, 0)),
+                      ((0, 6, 3, 0), (3, 4, 0, 6), (4, 3, 6, 0)),
+                      (("kick", "x.......x.......", 0.4), ("clap", BACKBEAT, 0.18), ("shaker", EIGHTS, 0.08)),
+                      (("shaker", EIGHTS, 0.06),),
+                      ("pluck", "x..x..x...x..x..", 0.4), ("pad", "x---------------", 0.3))),
+    "music/mus_street_night.wav": (
+        dict(seed=54, bpm=74, root=57, scale="minor", chord_size=4, swing=0.1, bass=("synth_bass", "x.....x.........", 0.4)),
+        zone_sections((("glock", 0.22, 0.3, 0), ("keys", 0.26, 0.3, 0), ("musicbox", 0.22, 0.3, 0)),
+                      ((0, 5, 2, 6), (0, 3, 5, 4), (5, 6, 0, 4)),
+                      (("kick", "x.........x.....", 0.35), ("hat", "..x...x...x...x.", 0.06)),
+                      (("hat", "..x...x...x...x.", 0.04),),
+                      ("pad", "x---------------", 0.45), ("pad", "x-------x-------", 0.38))),
+    "music/mus_freelancer.wav": (
+        dict(seed=55, bpm=82, root=60, scale="dorian", chord_size=4, swing=0.12, bass=("bass", "x.....x...x.....", 0.5)),
+        zone_sections((("keys", 0.28, 0.3, 0), ("marimba", 0.3, 0.35, 0), ("glock", 0.22, 0.3, 0)),
+                      ((0, 3, 4, 3), (5, 3, 0, 4), (3, 4, 5, 4)),
+                      (("kick", "x.....x...x.....", 0.42), ("snare", BACKBEAT, 0.18), ("hat", EIGHTS, 0.08)),
+                      (("hat", EIGHTS, 0.05),),
+                      ("keys", "x-----x---x-----", 0.42), ("keys", "x---------------", 0.38))),
+}
+
+
 # The character voices were removed on 2026-12-08: the characters have no voice sounds.
 
 MUSIC_LOOPS = {name: (lambda spec=spec: music_loop(spec)) for name, spec in PLACE_MUSIC.items()}
 MUSIC_SONGS = {name: (lambda spec=spec: music_song(spec)) for name, spec in SONGS.items()}
+ZONE_LOOPS = {name: (lambda spec=spec: sectioned_loop(*spec)) for name, spec in ZONE_MUSIC.items()}
 
 # name -> (function, is_loop, peak)
 GROUPS: dict[str, dict[str, tuple]] = {
     "sfx": {name: (fn, False, 0.85) for name, fn in SFX.items()},
     "ambience": {name: (fn, True, 0.7) for name, fn in AMBIENCE.items()},
     "music": {**{name: (fn, True, 0.8) for name, fn in MUSIC_LOOPS.items()},
+              **{name: (fn, True, 0.8) for name, fn in ZONE_LOOPS.items()},
               **{name: (fn, False, 0.8) for name, fn in MUSIC_SONGS.items()}},
 }
 

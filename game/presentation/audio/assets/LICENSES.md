@@ -123,6 +123,11 @@ no aprobó (#150, «Requiere reemplazo»): estas las sustituyen. Títulos provis
 | `music/mus_startup.wav` | Bucle: oficina Startup (lo-fi) | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
 | `music/mus_enterprise.wav` | Bucle: oficina Enterprise (corporativa, mayor, sin amenaza) | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
 | `music/mus_ending.wav` | Bucle: cierre del desenlace | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/mus_home_day.wav` | Bucle por secciones: casa de día (6:00-17:59) | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_home_night.wav` | Bucle por secciones: casa de noche (18:00-5:59) | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_street_day.wav` | Bucle por secciones: calle y parqueadero de día | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_street_night.wav` | Bucle por secciones: calle y parqueadero de noche | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_freelancer.wav` | Bucle por secciones: oficina en la etapa Freelancer | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
 | `music/song_1.wav` | Stopify: «Lo-fi para no entregar» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
 | `music/song_2.wav` | Stopify: «Sinergia en do mayor» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
 | `music/song_3.wav` | Stopify: «Daily de las ocho» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |

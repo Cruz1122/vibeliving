@@ -78,15 +78,23 @@ const LOOPS: Dictionary[StringName, Dictionary] = {
 	&"mus_startup": {"file": "music/mus_startup.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Startup"},
 	&"mus_enterprise": {"file": "music/mus_enterprise.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Enterprise", "mood": &"bright"},
 	&"mus_ending": {"file": "music/mus_ending.wav", "bus": &"Music", "gain_db": -8.0, "label": "Cierre"},
+	# Zone music (2026-12-16): soft background tracks of 2-3 minutes in sections, a little
+	# under the shop jingles. They follow the Música slider and yield to Stopify.
+	&"mus_home_day": {"file": "music/mus_home_day.wav", "bus": &"Music", "gain_db": -10.0, "label": "Casa (día)"},
+	&"mus_home_night": {"file": "music/mus_home_night.wav", "bus": &"Music", "gain_db": -17.0, "label": "Casa (noche)"},
+	&"mus_street_day": {"file": "music/mus_street_day.wav", "bus": &"Music", "gain_db": -12.0, "label": "Calle (día)"},
+	&"mus_street_night": {"file": "music/mus_street_night.wav", "bus": &"Music", "gain_db": -13.0, "label": "Calle (noche)"},
+	&"mus_freelancer": {"file": "music/mus_freelancer.wav", "bus": &"Music", "gain_db": -11.0, "label": "Oficina Freelancer"},
 }
 
 ## Places (ids: # PROVISIONAL (R1/R3: place ids of the world)). ambience: loops always on
-## there; music: place music (&"" = none; Stopify is the music at home). office: true when
-## the stage decides the music and the employees the density.
+## there; music: place music (&"" = none); music_night, when present, replaces it from
+## 18:00 to 5:59 (AudioDirector.is_night_hour). Stopify covers either while a song plays.
+## office: true when the stage decides the music and the employees the density.
 const PLACES: Dictionary[StringName, Dictionary] = {
-	&"home": {"label": "Casa", "ambience": [&"amb_home", &"amb_fan"], "music": &"", "office": false},
-	&"street": {"label": "Calle", "ambience": [&"amb_street"], "music": &"", "office": false},
-	&"parking": {"label": "Parqueadero", "ambience": [&"amb_street"], "music": &"", "office": false},
+	&"home": {"label": "Casa", "ambience": [&"amb_home", &"amb_fan"], "music": &"mus_home_day", "music_night": &"mus_home_night", "office": false},
+	&"street": {"label": "Calle", "ambience": [&"amb_street"], "music": &"mus_street_day", "music_night": &"mus_street_night", "office": false},
+	&"parking": {"label": "Parqueadero", "ambience": [&"amb_street"], "music": &"mus_street_day", "music_night": &"mus_street_night", "office": false},
 	&"office": {"label": "Oficina", "ambience": [&"amb_office", &"amb_fan"], "music": &"", "office": true},
 	&"startup_office": {"label": "Oficina Startup", "ambience": [&"amb_office", &"amb_fan"], "music": &"mus_startup", "office": true},
 	&"enterprise_office": {"label": "Oficina Enterprise", "ambience": [&"amb_office", &"amb_fan", &"amb_corporate"], "music": &"mus_enterprise", "office": true},
@@ -99,7 +107,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 ## whole soundscape with its own ambience and closing music (ART-016).
 ## Enterprise music is bright and never changes as the end nears (ART-015).
 const STAGES: Dictionary[StringName, Dictionary] = {
-	&"freelancer": {"label": "Freelancer", "office_music": &"", "office_ambience": []},
+	&"freelancer": {"label": "Freelancer", "office_music": &"mus_freelancer", "office_ambience": []},
 	&"startup": {"label": "Startup", "office_music": &"mus_startup", "office_ambience": []},
 	&"enterprise": {"label": "Enterprise", "office_music": &"mus_enterprise", "office_ambience": []},
 	&"ending": {"label": "Desenlace", "ambience": [&"amb_ending"], "music": &"mus_ending"},
