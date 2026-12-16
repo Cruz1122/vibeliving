@@ -98,6 +98,45 @@ class CheckLfsThresholdTest(unittest.TestCase):
         self.assertIn('could not run', errors[0])
 
 
+class CheckEntrySceneTest(unittest.TestCase):
+    BOOT_CONFIG = 'run/main_scene="res://game/app/boot.tscn"\n'
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def _write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+
+    def _check(self, config):
+        errors = []
+        vs.check_entry_scene(self.root, config, errors)
+        return errors
+
+    def test_boot_that_loads_main_passes(self):
+        self._write('game/app/boot.gd', 'var target_scene: String = "res://game/app/main.tscn"\n')
+        self.assertEqual(self._check(self.BOOT_CONFIG), [])
+
+    def test_target_set_in_the_scene_passes(self):
+        self._write('game/app/boot.tscn', 'target_scene = "res://game/app/main.tscn"\n')
+        self.assertEqual(self._check(self.BOOT_CONFIG), [])
+
+    def test_main_scene_straight_from_the_engine_fails(self):
+        self._write('game/app/boot.gd', 'var target_scene: String = "res://game/app/main.tscn"\n')
+        errors = self._check('run/main_scene="res://game/app/main.tscn"\n')
+        self.assertEqual(len(errors), 1)
+        self.assertIn('boot scene', errors[0])
+
+    def test_boot_that_does_not_load_main_fails(self):
+        self._write('game/app/boot.gd', 'var target_scene: String = "res://game/app/office_playtest.tscn"\n')
+        errors = self._check(self.BOOT_CONFIG)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('main.tscn', errors[0])
+
+
 class CheckItchPageTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()

@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED = [
-    'project.godot', 'game/app/main.tscn', 'docs/architecture.md',
+    'project.godot', 'game/app/main.tscn', 'game/app/boot.tscn', 'docs/architecture.md',
     'docs/roles_and_ownership.md', 'docs/contracts/module_contract_template.md',
     '.gitignore', '.gitattributes', '.editorconfig',
 ]
@@ -25,6 +25,29 @@ ITCH_FORBIDDEN = (
     (r'\b14\s*days?\b', 'the 14-day interval'),
     (r'\bd2\b', 'D2'),
 )
+
+# The game starts in a light boot scene that animates the logo while it loads the
+# real composition root on a thread and then switches to it.
+BOOT_SCENE = 'game/app/boot.tscn'
+BOOT_SCRIPT = 'game/app/boot.gd'
+MAIN_SCENE = 'game/app/main.tscn'
+
+
+def check_entry_scene(root, config, errors):
+    """The engine opens the boot scene, and the boot scene hands over to main.tscn."""
+    if f'run/main_scene="res://{BOOT_SCENE}"' not in config:
+        errors.append(f'The main scene must be the boot scene res://{BOOT_SCENE}, '
+                      f'which loads res://{MAIN_SCENE}')
+        return
+    texts = []
+    for relative in (BOOT_SCENE, BOOT_SCRIPT):
+        path = root / relative
+        if path.is_file():
+            texts.append(path.read_text(encoding='utf-8'))
+    if not any(f'"res://{MAIN_SCENE}"' in text for text in texts):
+        errors.append(f'The boot scene must load res://{MAIN_SCENE} '
+                      f'(target_scene in {BOOT_SCRIPT} or {BOOT_SCENE})')
+
 
 # ADR-0006: a composition script under game/app past this many lines is a signal to
 # extract a module. Warn only; the build still passes while the extraction is staged.
@@ -251,8 +274,7 @@ def main():
         if not (ROOT / 'game' / module / 'README.md').exists():
             errors.append(f'Missing ownership declaration: game/{module}/README.md')
     config = (ROOT / 'project.godot').read_text(encoding='utf-8')
-    if 'run/main_scene="res://game/app/main.tscn"' not in config:
-        errors.append('The main scene must be centralized in game/app/main.tscn')
+    check_entry_scene(ROOT, config, errors)
     for extension in ('*.gd', '*.tscn', '*.tres'):
         for path in (ROOT / 'game').rglob(extension):
             if path.stem != path.stem.lower() or ' ' in path.name:

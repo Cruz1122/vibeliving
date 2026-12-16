@@ -28,11 +28,12 @@ config_version=5
 [application]
 
 config/name="VibeLiving"
-run/main_scene="res://game/app/main.tscn"
+run/main_scene="res://game/app/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://game/presentation/menus/assets/app_icon.png"
 config/windows_native_icon="res://game/presentation/menus/assets/app_icon.ico"
 boot_splash/bg_color=Color(0.18, 0.137, 0.251, 1)
+boot_splash/show_image=false
 boot_splash/image="res://game/presentation/menus/assets/boot_splash.png"
 boot_splash/stretch_mode=1
 boot_splash/use_filter=true
