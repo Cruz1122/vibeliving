@@ -246,6 +246,8 @@ func dress(look: Dictionary) -> void:
 		if tint is Color:
 			var material := StandardMaterial3D.new()
 			material.albedo_color = tint
+			# The wardrobe is double-sided: a culled tint opened holes in long hair.
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
 			piece.material_override = material
 			piece.set_meta(&"tint", tint)
 		var skirt := slot == "bottom" and id >= 9
