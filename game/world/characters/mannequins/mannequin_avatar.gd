@@ -44,6 +44,9 @@ const HEM_OVERLAP := 0.05
 const TORSO_WEIGHT_TOP := 1.25
 ## Gap between the top of a glasses frame and the brows above it.
 const BROW_OVER_FRAME := 0.009
+## A face change blinks: the eyes close this long, then the new face opens.
+const BLINK_SECONDS := 0.12
+const BLINK_EYES := "cansados"
 ## Ears of the body mesh: band below the crown (from, to) and the side of the head.
 const EAR_BAND := Vector2(0.13, 0.27)
 const EAR_SIDE := 0.118
@@ -68,6 +71,9 @@ var _equipped: Dictionary = {}
 var _face_parts: Dictionary = {}
 ## What the current face was built for ([glasses id, parts]); a change rebuilds it.
 var _face_key: Array = []
+## Face waiting behind a blink (see blink_to_face), and the call it belongs to.
+var _blink_target: Dictionary = {}
+var _blink_serial := 0
 
 
 static func options(sex: String, slot: String) -> Dictionary:
@@ -214,6 +220,32 @@ func build(look: Dictionary) -> void:
 func set_face(parts: Dictionary) -> void:
 	_face_parts = parts.duplicate(true)
 	_refresh_face()
+
+
+## Changes to the face [param parts] with a blink: the eyes close (the old brows and
+## mouth stay), and after BLINK_SECONDS the new face opens. A newer call replaces a
+## pending one. Same parts: nothing happens.
+func blink_to_face(parts: Dictionary) -> void:
+	_blink_serial += 1
+	if parts == _face_parts and _blink_target.is_empty():
+		return
+	_blink_target = parts.duplicate(true)
+	var closed := _face_parts.duplicate(true)
+	closed["eyes"] = BLINK_EYES
+	set_face(closed)
+	if not is_inside_tree():
+		_open_blink(_blink_serial)
+		return
+	var serial := _blink_serial
+	get_tree().create_timer(BLINK_SECONDS, false).timeout.connect(_open_blink.bind(serial))
+
+
+func _open_blink(serial: int) -> void:
+	if serial != _blink_serial or _blink_target.is_empty():
+		return
+	var target := _blink_target
+	_blink_target = {}
+	set_face(target)
 
 
 ## The face parts the avatar wears.

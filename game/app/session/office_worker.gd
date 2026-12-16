@@ -1,6 +1,7 @@
 extends Node3D
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const FaceMoodWander := preload("res://game/world/characters/mannequins/face_mood_wander.gd")
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const PHONE := preload("res://game/world/environment/playtest_assets/phone_tier1.glb")
 const WALK_SPEED := 2.0
@@ -127,6 +128,9 @@ func _build_avatar(look: Dictionary) -> Node3D:
 	add_child(avatar)
 	avatar.build(look)
 	avatar.add_child(Attention.new())
+	var moods := FaceMoodWander.new()
+	moods.name = "Moods"
+	avatar.add_child(moods)
 	return avatar
 
 
@@ -342,6 +346,9 @@ func catch_phone() -> void:
 		_distracted = false
 		_caught_time = _animation.get_animation(&"Pillado").length
 		_play(&"Pillado", false)
+		var moods := _avatar.get_node_or_null(^"Moods")
+		if moods != null:
+			moods.call(&"react", "asustado", _caught_time + 1.5)
 
 
 func is_showing_phone() -> bool:

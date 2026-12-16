@@ -98,6 +98,7 @@ const INTRO := preload("res://game/presentation/cinematics/intro_cinematic.tscn"
 # «Crea tu personaje» (R4): a new game picks the protagonist's sex and hair before S01.
 const CHARACTER_CREATOR := preload("res://game/presentation/character_creator/character_creator.tscn")
 const MANNEQUIN_AVATAR := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const FaceMood := preload("res://game/world/characters/mannequins/face_mood.gd")
 const INTRO_SCRIPT := preload("res://game/content/narrative/intro_script.tres")
 const ASERRADOR_SCRIPT := preload("res://game/content/narrative/aserrador_story_script.tres")
 # S04 has its own cinematic (#184): «Que pase el aserrador» with its own sets.
@@ -213,6 +214,8 @@ var _offer_ledger := OfferLedger.new()
 var _offer_supply := OfferSupply.new()
 var _vibecoding: VibecodingSession
 var _wellbeing: WellbeingCycle
+## The player's face emotion last shown (cinematics and wardrobe), for FaceMood's hold.
+var _player_mood := ""
 var _leisure: LeisureState
 var _work_source: WorkMultiplierSource
 var _scrolltok := false
@@ -1255,11 +1258,17 @@ func _create_character(editing := false) -> void:
 		_creator.set_model_library(CinematicModels.build(model_ids))
 	_mount_creator_room()
 	if editing:
-		_creator.set_look(_milestones.protagonist_look)
+		_creator.set_look(_mood_look(_milestones.protagonist_look))
 		if not progression.has_reached(CompanyProgression.STAGE_ENTERPRISE):
 			_creator.set_locked_outfits(MANNEQUIN_AVATAR.TUXEDO)
 		_creator.look_confirmed.connect(func(look: Dictionary) -> void:
-			_milestones.protagonist_look = look.duplicate(true)
+			var kept := look.duplicate(true)
+			# The mood is shown, not chosen: the character keeps its own face.
+			if _milestones.protagonist_look.get("face") is Dictionary:
+				kept["face"] = (_milestones.protagonist_look["face"] as Dictionary).duplicate(true)
+			else:
+				kept.erase("face")
+			_milestones.protagonist_look = kept
 			_apply_player_appearance()
 			_close_character_editor())
 		_creator.back_requested.connect(_close_character_editor)
@@ -1371,6 +1380,26 @@ func _confirm_look(look: Dictionary) -> void:
 	_play_story(RunMilestones.SCENE_RESIGNATION, INTRO_SCRIPT, "IntroCinematic")
 
 
+## [param look] wearing the face of the player's mood now (FaceMood over the four
+## bars and the psychosis state). Only the cinematics and the wardrobe show it;
+## the stored look keeps the character's own face. No mood: [param look] as is.
+func _mood_look(look: Dictionary) -> Dictionary:
+	var vitals: VitalsState = app.get_player_vitals()
+	if vitals == null:
+		return look
+	var bars := {}
+	for bar: StringName in VitalsState.BAR_IDS:
+		bars[String(bar)] = vitals.get_bar_value(bar)
+	bars["psychosis"] = 1.0 if _wellbeing != null and _wellbeing.is_psychotic() else 0.0
+	_player_mood = FaceMood.pick(bars, _player_mood)
+	var parts := FaceMood.parts(_player_mood)
+	if parts.is_empty():
+		return look
+	var moody := look.duplicate(true)
+	moody["face"] = parts
+	return moody
+
+
 func _apply_player_appearance() -> void:
 	var look := _milestones.protagonist_look
 	if is_instance_valid(_viewmodel) and look.get("mannequin", false):
@@ -1390,7 +1419,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	# R3's real models (rigged people, furniture); without them the story shows block figures.
 	story.set_model_library(CinematicModels.build(story.get_model_ids()))
-	story.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
+	story.set_protagonist_look(_mood_look(_milestones.protagonist_look), MANNEQUIN_AVATAR)
 	story.beat_changed.connect(_speak_story)
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
@@ -1552,7 +1581,7 @@ func _play_ending() -> void:
 	_ending = _mount(ENDING)
 	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
 	_ending.set_model_library(CinematicModels.build(_ending.get_model_ids()))
-	_ending.set_protagonist_look(_milestones.protagonist_look, MANNEQUIN_AVATAR)
+	_ending.set_protagonist_look(_mood_look(_milestones.protagonist_look), MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)
 	_audio.set_stage(&"ending")
 	_stop_world_render_for(_ending)

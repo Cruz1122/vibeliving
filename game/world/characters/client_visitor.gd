@@ -9,6 +9,7 @@ signal exit_blocked
 signal departed
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const FaceMoodWander := preload("res://game/world/characters/mannequins/face_mood_wander.gd")
 const SPEED := 1.25
 const ARRIVE := 0.10
 const SIT := &"Sentarse"
@@ -63,6 +64,9 @@ func walk_to(
 	_avatar.name = "Avatar"
 	add_child(_avatar)
 	_avatar.build(Avatar.normalize(look))
+	var moods := FaceMoodWander.new()
+	moods.name = "Moods"
+	_avatar.add_child(moods)
 	_animation = _avatar.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	var skeletons := _avatar.find_children("*", "Skeleton3D", true, false)
 	if not skeletons.is_empty():

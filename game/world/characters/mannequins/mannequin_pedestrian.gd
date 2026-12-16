@@ -6,6 +6,7 @@ extends CharacterBody3D
 ## sliding along it. Talking freezes the route and turns the body toward the player.
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const FaceMoodWander := preload("res://game/world/characters/mannequins/face_mood_wander.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
@@ -121,6 +122,9 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 	add_child(_avatar)
 	_avatar.build(Avatar.normalize(look))
 	_avatar.play_loop(&"Caminar")
+	var moods := FaceMoodWander.new()
+	moods.name = "Moods"
+	_avatar.add_child(moods)
 	if character_id.is_empty():
 		return
 	set_meta(&"character_id", character_id)
@@ -138,6 +142,9 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 
 func hold_for_conversation(focus: Vector3) -> void:
 	_conversation_animation_overridden = true
+	var moods := _avatar.get_node_or_null(^"Moods") if _avatar != null else null
+	if moods != null:
+		moods.call(&"react", "feliz" if randf() < 0.7 else "sorprendido", 6.0)
 	var attention := get_node_or_null(^"Attention")
 	if attention != null:
 		attention.call(&"hold_for_conversation", focus)
