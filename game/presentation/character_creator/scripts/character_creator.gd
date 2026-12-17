@@ -59,6 +59,17 @@ const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn
 ## leaving drops the character being made).
 const EXIT_QUESTION := "Si vuelves al inicio, pierdes el personaje que estás creando. Tendrás que crearlo de nuevo al empezar otra partida."
 const EXIT_ACCEPT := "Volver al inicio"
+## Asked before the story starts: name, sex, hair and face stay for the whole run;
+## the in-game wardrobe only changes clothes and glasses.
+const START_QUESTION := "¿Empezamos con este personaje? Tu nombre, peinado y rostro se quedan así toda la partida. La ropa y las gafas las puedes cambiar luego en el armario, que se compra en Ntronix."
+const START_ACCEPT := "Empezar"
+const START_CANCEL := "Seguir editando"
+const TITLE_CARD := preload("res://game/presentation/cinematics/scripts/story_title_card.gd")
+## The start of the story: the camera glides to the laptop on the desk until its
+## screen fills the view, the screen fades to black and the title card shows.
+const EXIT_FLY_SECONDS := 1.2
+const EXIT_FADE_SECONDS := 0.35
+const EXIT_UI_FADE := 0.2
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
 const SEX_NAMES := {"male": "Hombre", "female": "Mujer"}
@@ -118,6 +129,16 @@ var _dragging := false
 var _confirmed_frame := -1
 ## Asks before home leaves Phase 1 (new game only; see set_confirm_exit).
 var _exit_confirm: Control
+## The question before the story starts (new game only).
+var _start_confirm: Control
+## [camera position, point it looks at] in the preview world for the way out, or
+## empty: the camera then stays and the view just fades to black.
+var _exit_view: Array[Vector3] = []
+## The creator is playing its way out: input is ignored until it confirms.
+var _leaving := false
+var _exit_tween: Tween
+var _exit_black: ColorRect
+var _title_card: Control
 ## Top-right speaker and the master volume pill it opens.
 var _volume_button: Button
 ## The speaker drawn on the volume button: its waves and cross animate.
@@ -215,7 +236,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _asking_exit():
+	if not is_visible_in_tree() or _input_held():
 		return
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 		if is_controls_open():
@@ -235,7 +256,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## full-screen STOP control, so a press reaches it only where no button is, and
 ## Godot keeps routing motion and the release here until the button goes up.
 func _gui_input(event: InputEvent) -> void:
-	if _asking_exit():
+	if _input_held():
 		_dragging = false
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
@@ -531,6 +552,10 @@ func next_step() -> void:
 		confirm()
 	elif _step == Step.IDENTITY:
 		set_step(Step.HAIR, true)
+	elif _start_confirm != null:
+		if not _input_held():
+			_dragging = false
+			_start_confirm.open(START_QUESTION, START_ACCEPT, START_CANCEL)
 	else:
 		confirm()
 
@@ -704,6 +729,8 @@ func set_reduce_motion(enabled: bool) -> void:
 	_color_ring.reduce_motion = enabled
 	if _exit_confirm != null:
 		_exit_confirm.reduce_motion = enabled
+	if _start_confirm != null:
+		_start_confirm.reduce_motion = enabled
 
 
 ## Shows the stored master volume (0..1) without emitting a change.
@@ -849,12 +876,16 @@ func get_color_ring() -> Container:
 	return _color_ring
 
 
-## The new-game creator asks before home leaves it; the wardrobe never asks.
+## The new-game creator asks before home leaves it and before the story starts,
+## and then plays its way out (see set_exit_view); the wardrobe never asks.
 func set_confirm_exit(enabled: bool) -> void:
 	if not enabled:
 		if _exit_confirm != null:
 			_exit_confirm.queue_free()
 			_exit_confirm = null
+		if _start_confirm != null:
+			_start_confirm.queue_free()
+			_start_confirm = null
 		return
 	if _exit_confirm != null:
 		return
@@ -865,6 +896,34 @@ func set_confirm_exit(enabled: bool) -> void:
 	add_child(_exit_confirm)
 	_exit_confirm.accepted.connect(func() -> void: back_requested.emit())
 	_exit_confirm.cancelled.connect(func() -> void: focus_default.call_deferred())
+	_start_confirm = CONFIRM_PANEL.instantiate()
+	_start_confirm.name = "StartConfirm"
+	_start_confirm.visible = false
+	_start_confirm.reduce_motion = reduce_motion
+	add_child(_start_confirm)
+	_start_confirm.accepted.connect(_leave)
+	_start_confirm.cancelled.connect(func() -> void: focus_default.call_deferred())
+
+
+## The start question, or null when Empezar confirms at once (for tests).
+func get_start_confirm() -> Control:
+	return _start_confirm
+
+
+## Where the camera goes on the way into the story: [param from] looking at
+## [param at], in the preview world (the laptop's screen in the live room).
+func set_exit_view(from: Vector3, at: Vector3) -> void:
+	_exit_view = [from, at]
+
+
+## The creator is playing its way out into the story.
+func is_leaving() -> bool:
+	return _leaving
+
+
+## The title card shown on the way out, or null (for tests).
+func get_title_card() -> Control:
+	return _title_card
 
 
 ## The exit question, or null when home leaves without asking (for tests).
@@ -991,7 +1050,7 @@ func get_camera_zoom() -> float:
 # --- Internals ---------------------------------------------------------------------
 
 func _on_back_pressed() -> void:
-	if _asking_exit():
+	if _input_held():
 		return
 	if _exit_confirm != null and not _wardrobe_only and _step == Step.IDENTITY:
 		_dragging = false
@@ -1000,8 +1059,75 @@ func _on_back_pressed() -> void:
 	previous_step()
 
 
-func _asking_exit() -> bool:
-	return _exit_confirm != null and _exit_confirm.is_open()
+## A question is open or the creator is on its way out: the creator ignores input.
+func _input_held() -> bool:
+	return _leaving or (_exit_confirm != null and _exit_confirm.is_open()) \
+		or (_start_confirm != null and _start_confirm.is_open())
+
+
+## Into the story: the controls fade, the camera glides to the exit view (the
+## laptop's screen), the view fades to black, the title card plays, and then the
+## look is confirmed. With reduce motion the camera does not move.
+func _leave() -> void:
+	if _leaving:
+		return
+	_leaving = true
+	_dragging = false
+	close_color_ring()
+	close_volume(false)
+	if is_controls_open():
+		_controls_panel.close()
+	if get_viewport() != null:
+		get_viewport().gui_release_focus()
+	if _camera_tween != null:
+		_camera_tween.kill()
+		_camera_tween = null
+	_exit_black = ColorRect.new()
+	_exit_black.name = "ExitBlack"
+	_exit_black.color = Color(0, 0, 0, 0)
+	_exit_black.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_exit_black)
+	_exit_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_exit_tween = create_tween()
+	if reduce_motion:
+		_exit_black.color.a = 1.0
+		_exit_tween.tween_interval(0.0)
+	else:
+		for child in get_children():
+			if child is CanvasItem and child not in [get_node(^"PreviewBox"), get_node(^"Background"), _exit_black]:
+				_exit_tween.parallel().tween_property(child, "modulate:a", 0.0, EXIT_UI_FADE)
+		if _exit_view.size() == 2:
+			var from := _camera.global_position
+			var at := _stage * CAMERA_BODY_AT.lerp(CAMERA_HAIR_AT, _camera_t)
+			_exit_tween.parallel().tween_method(_fly.bind(from, at), 0.0, 1.0, EXIT_FLY_SECONDS)
+			_exit_tween.parallel().tween_property(_exit_black, "color:a", 1.0, EXIT_FADE_SECONDS) \
+				.set_delay(EXIT_FLY_SECONDS - EXIT_FADE_SECONDS)
+		else:
+			_exit_tween.parallel().tween_property(_exit_black, "color:a", 1.0, EXIT_FADE_SECONDS)
+	_exit_tween.tween_callback(_show_title_card)
+
+
+## The camera on its way to the exit view at [param t] (0..1). It curves through
+## a point out in front of the screen and a little above it, so it arrives head-on
+## and passes over the furniture; its gaze settles on the screen early.
+const EXIT_APPROACH := 0.7
+const EXIT_RISE := 0.2
+func _fly(t: float, from: Vector3, at: Vector3) -> void:
+	var k := t * t * (3.0 - 2.0 * t)
+	var end := _exit_view[0]
+	var bend := end + (end - _exit_view[1]).normalized() * EXIT_APPROACH + Vector3.UP * EXIT_RISE
+	var position := from.lerp(bend, k).lerp(bend.lerp(end, k), k)
+	var gaze := 1.0 - pow(1.0 - t, 3.0)
+	_camera.look_at_from_position(position, at.lerp(_exit_view[1], gaze))
+
+
+func _show_title_card() -> void:
+	_title_card = TITLE_CARD.new()
+	_title_card.name = "TitleCard"
+	_title_card.reduce_motion = reduce_motion
+	add_child(_title_card)
+	_title_card.finished.connect(confirm, CONNECT_ONE_SHOT)
+	_title_card.play()
 
 
 func _on_primary_pressed() -> void:

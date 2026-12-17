@@ -32,15 +32,17 @@ func _ready() -> void:
 	_apply_reduce_motion()
 
 
-## Shows the question and selects Cancelar. The first sentence of [param message]
-## (what is at stake) is the bold line; the rest (what happens) goes under it in the
-## calmer detail line.
-func open(message: String, accept_text: String) -> void:
+## Shows the question and selects the cancel answer. The first sentence of
+## [param message] (what is at stake) is the bold line; the rest (what happens)
+## goes under it in the calmer detail line. [param cancel_text] renames the cancel
+## answer (Cancelar when empty).
+func open(message: String, accept_text: String, cancel_text := "") -> void:
 	var parts: PackedStringArray = split_message(message)
 	_message.text = parts[0]
 	_detail.text = parts[1]
 	_detail.visible = not parts[1].is_empty()
 	_accept.text = accept_text
+	_cancel.text = cancel_text if not cancel_text.is_empty() else "Cancelar"
 	show()
 	_focus_cancel.call_deferred()
 	_cancel.grab_focus()

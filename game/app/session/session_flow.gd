@@ -1305,6 +1305,7 @@ func _mount_creator_room() -> void:
 	# not show the first-person arms floating in the room.
 	_creator.use_live_room(_world.get_world_3d(), house.global_transform * HOME_PREVIEW_STAND, furniture,
 		_player_camera.cull_mask & ~VIEWMODEL_SCRIPT.HELD_LAYER)
+	_aim_creator_exit()
 	_stop_world_render_for(_creator)
 	if is_instance_valid(_viewmodel):
 		_viewmodel.visible = false
@@ -1314,6 +1315,30 @@ func _mount_creator_room() -> void:
 			# look), which showed the hands; do not restore the stale hidden state.
 			_viewmodel.visible = _view == View.WORLD
 	_creator.tree_exited.connect(restore, CONNECT_ONE_SHOT)
+
+
+## The new-game creator leaves into the story through the home laptop: its camera
+## glides in front of the screen (EXIT_SCREEN_DISTANCE off the glass) until the
+## screen fills the view. Without a placed computer the creator just fades out.
+const EXIT_SCREEN_DISTANCE := 0.24
+const EXIT_COMPUTERS: Array[StringName] = [&"computer_basic_laptop", &"computer_desktop",
+	&"computer_workstation", &"computer_high_end_tower"]
+func _aim_creator_exit() -> void:
+	for unit: int in _placed_furniture:
+		var model := _placed_furniture[unit]
+		if not is_instance_valid(model) or _inventory.item_product(unit) not in EXIT_COMPUTERS:
+			continue
+		var screen := model.find_child("Vidrio frontal*", true, false) as MeshInstance3D
+		if screen == null:
+			continue
+		var center := screen.global_transform * screen.get_aabb().get_center()
+		# The screen faces the keyboard, which lies between the hinge and the model's
+		# origin, whatever way the model was turned.
+		var facing := Vector3(model.global_position.x - center.x, 0.0, model.global_position.z - center.z)
+		if facing.is_zero_approx():
+			continue
+		_creator.set_exit_view(center + facing.normalized() * EXIT_SCREEN_DISTANCE + Vector3.UP * 0.02, center)
+		return
 
 
 ## A fullscreen cover (character creator, story or ending cinematic) hides the main
