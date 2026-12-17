@@ -1812,6 +1812,8 @@ func _build_skin_list() -> void:
 		option.pressed.connect(func() -> void:
 			select_skin(tone)
 			close_skin_list())
+		# The mouse, the keys and the pad all give it the focus, as in the hair ring.
+		option.focus_entered.connect(_try_skin.bind(tone))
 		_sex_row.add_child(option)
 		_skin_options.append(option)
 	# Left and right walk the tones and wrap; up and down stay while they are open.
@@ -1825,6 +1827,14 @@ func _build_skin_list() -> void:
 		option.focus_next = after
 		option.focus_neighbor_top = option.get_path_to(option)
 		option.focus_neighbor_bottom = option.get_path_to(option)
+
+
+## Passing over a tone wears it at once, like the hair colors: the click, Enter or Esc
+## only close the list, on the tone worn last. Nothing changes while the tones come in.
+func _try_skin(tone: int) -> void:
+	var opening := _skin_tween != null and _skin_tween.is_running()
+	if _skin_open and not opening and tone != get_skin_tone():
+		select_skin(tone)
 
 
 ## The sex buttons leave their row and the tones come in, on the current one.

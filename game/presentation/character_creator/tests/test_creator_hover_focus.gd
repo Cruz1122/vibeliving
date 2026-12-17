@@ -74,6 +74,22 @@ func _run() -> void:
 	_check(creator.get_hair_color_index() == 4, "leaving the ring without a click keeps the last colour")
 	await create_timer(0.6).timeout
 
+	# The skin tones work the same way.
+	creator.set_step(0, false)
+	await process_frame
+	creator.select_skin(1)
+	creator.open_skin_list()
+	var tones: Array = creator.get_skin_options()
+	tones[4].focus_entered.emit()
+	_check(creator.get_skin_tone() == 1, "while the tones come in nothing changes")
+	await create_timer(1.2).timeout
+	tones[2].mouse_entered.emit()
+	_check(creator.get_skin_tone() == 3 and creator.is_skin_list_open(), "hovering a tone wears it and the list stays open")
+	tones[3].grab_focus()
+	_check(creator.get_skin_tone() == 4, "reaching a tone with the keys wears it too")
+	creator.close_skin_list(false)
+	_check(creator.get_skin_tone() == 4, "leaving the list without a click keeps the last tone")
+
 	# The sex starts the look over, so only a click picks it.
 	creator.set_step(0, false)
 	await process_frame
