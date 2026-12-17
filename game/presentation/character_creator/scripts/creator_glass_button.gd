@@ -50,8 +50,19 @@ var reduce_motion: bool = false:
 		if _motion != null:
 			_motion.reduce_motion = value
 
+## The colour dot swells by SWATCH_GROW while selected and sends one ripple out
+## (the hover over the current colour gave no feedback at all).
+const SWATCH_GROW := 0.2
+const SWATCH_GROW_TIME := 0.22
+const RIPPLE_TIME := 0.5
+const RIPPLE_REACH := 0.85
+
 var _shape: Control
 var _swatch: Control
+var _swatch_hot := false
+var _swatch_grow := 0.0
+var _ripple := 1.0
+var _swatch_tween: Tween
 var _ring: Control
 var _motion: Node
 
@@ -81,6 +92,7 @@ func _init() -> void:
 	add_child(_ring)
 
 	_motion = ButtonMotion.attach(self)
+	_motion.follow_focus = true
 	for sig: Signal in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 		sig.connect(_sync_shape)
 	toggled.connect(func(_on: bool) -> void: _sync_shape())
@@ -117,12 +129,49 @@ func _sync_shape(animate: bool = true) -> void:
 	if _shape == null:
 		return
 	var chosen: bool = toggle_mode and button_pressed
-	var hot: bool = not disabled and (chosen or is_hovered() or has_focus() or get_draw_mode() == DRAW_PRESSED)
+	# The pointer takes the focus on hover (one selection with the keys), so a
+	# focusable button glows only while focused.
+	var hovered: bool = is_hovered() and focus_mode == Control.FOCUS_NONE
+	var held: bool = get_draw_mode() == DRAW_PRESSED and not chosen
+	var selected: bool = not disabled and (hovered or has_focus() or held)
+	var hot: bool = selected or (not disabled and chosen)
 	_shape.tint = active_tint if chosen else idle_tint
 	_shape.selected = hot
 	var target_kind: int = active_kind if chosen else idle_kind
 	if _shape.kind != target_kind:
 		_shape.set_kind(target_kind, animate and is_inside_tree())
+	if _swatch != null:
+		# The current colour stays pressed (its circle), so the dot follows the
+		# selection itself.
+		if has_swatch and selected != _swatch_hot:
+			_swatch_hot = selected
+			_animate_swatch(selected and animate)
+		_swatch.queue_redraw()
+
+
+## 0-1 swell of the colour dot (tests).
+func get_swatch_grow() -> float:
+	return _swatch_grow
+
+
+func _animate_swatch(ripple: bool) -> void:
+	if _swatch_tween != null:
+		_swatch_tween.kill()
+	var target := 1.0 if _swatch_hot else 0.0
+	if reduce_motion or not is_inside_tree():
+		_set_swatch(target, 1.0)
+		return
+	_swatch_tween = create_tween().set_parallel()
+	_swatch_tween.tween_method(func(value: float) -> void: _set_swatch(value, _ripple), _swatch_grow, target,
+		SWATCH_GROW_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if ripple:
+		_swatch_tween.tween_method(func(value: float) -> void: _set_swatch(_swatch_grow, value), 0.0, 1.0,
+			RIPPLE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _set_swatch(grow: float, ripple: float) -> void:
+	_swatch_grow = grow
+	_ripple = ripple
 	if _swatch != null:
 		_swatch.queue_redraw()
 
@@ -135,7 +184,11 @@ func _draw_swatch() -> void:
 		return
 	var c: Vector2 = size * 0.5
 	var chosen: bool = toggle_mode and button_pressed
-	var r: float = side * (0.27 if chosen else 0.24)
+	var r: float = side * (0.27 if chosen else 0.24) * (1.0 + SWATCH_GROW * _swatch_grow)
+	if _ripple < 1.0:
+		var fade := 1.0 - _ripple
+		_swatch.draw_arc(c, r * (1.0 + RIPPLE_REACH * _ripple), 0.0, TAU, 40,
+			Color(swatch_color.lightened(0.35), 0.7 * fade), 2.5 * fade + 0.5, true)
 	_swatch.draw_circle(c, r + 1.5, Color(Palette.OUTLINE, 0.55), true, -1.0, true)
 	_swatch.draw_circle(c, r, swatch_color, true, -1.0, true)
 	if chosen:

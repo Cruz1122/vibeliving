@@ -23,6 +23,11 @@ var reduce_motion: bool = false:
 			_button.scale = Vector2.ONE
 			_button.self_modulate = Color.WHITE
 
+## When true the pointer takes the focus on hover and only the focused button is
+## lifted: keys and mouse share one selection, as in the menus (juicy_button.gd).
+## Without it a hovered button stayed lifted while the keys moved on.
+var follow_focus: bool = false
+
 var _button: Button
 var _scale_tween: Tween
 var _flash_tween: Tween
@@ -44,7 +49,7 @@ func _ready() -> void:
 		push_warning("ButtonMotion: the parent is not a Button; no motion.")
 		return
 	_button.resized.connect(_center_pivot)
-	_button.mouse_entered.connect(_set_hot.bind(true))
+	_button.mouse_entered.connect(_on_mouse_entered)
 	_button.mouse_exited.connect(_on_mouse_exited)
 	_button.focus_entered.connect(_set_hot.bind(true))
 	_button.focus_exited.connect(_on_focus_exited)
@@ -62,13 +67,20 @@ func _center_pivot() -> void:
 	_button.pivot_offset = _button.size * 0.5
 
 
+func _on_mouse_entered() -> void:
+	if not follow_focus or _button.focus_mode == Control.FOCUS_NONE:
+		_set_hot(true)
+	elif not _button.disabled and _button.is_visible_in_tree():
+		_button.grab_focus()
+
+
 func _on_mouse_exited() -> void:
 	if not _button.has_focus():
 		_set_hot(false)
 
 
 func _on_focus_exited() -> void:
-	if not _button.is_hovered():
+	if follow_focus or not _button.is_hovered():
 		_set_hot(false)
 
 

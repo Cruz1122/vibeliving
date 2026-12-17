@@ -416,10 +416,8 @@ func open_wardrobe() -> void:
 			arrow.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			arrow.icon = _chevron_icon(step > 0)
 			arrow.tooltip_text = "%s %s" % [WARDROBE_ROWS[slot], "siguiente" if step > 0 else "anterior"]
-			arrow.add_theme_stylebox_override(&"normal", StyleBoxEmpty.new())
-			arrow.add_theme_stylebox_override(&"hover", _pill_arrow_box(0.20))
+			_share_selection(arrow)
 			arrow.add_theme_stylebox_override(&"pressed", _pill_arrow_box(0.32))
-			arrow.add_theme_stylebox_override(&"focus", FocusRing.ring(20, false))
 			arrow.pressed.connect(step_outfit.bind(slot, step))
 			inner.add_child(arrow)
 			if step < 0:
@@ -886,6 +884,26 @@ func focus_default() -> void:
 		_color_current.grab_focus()
 
 
+## A pill arrow: hovering takes the focus, so the mouse and the keys share one
+## selection (the hovered arrow lit up beside the one the keys had chosen). The
+## selected arrow shows the soft fill and the focus ring; hover alone adds nothing.
+func _share_selection(arrow: Button) -> void:
+	var fill := _pill_arrow_box(0.20)
+	var plain := StyleBoxEmpty.new()
+	for state: StringName in [&"normal", &"hover"]:
+		arrow.add_theme_stylebox_override(state, plain)
+	arrow.add_theme_stylebox_override(&"focus", FocusRing.ring(20, false))
+	arrow.focus_entered.connect(func() -> void:
+		for state: StringName in [&"normal", &"hover"]:
+			arrow.add_theme_stylebox_override(state, fill))
+	arrow.focus_exited.connect(func() -> void:
+		for state: StringName in [&"normal", &"hover"]:
+			arrow.add_theme_stylebox_override(state, plain))
+	arrow.mouse_entered.connect(func() -> void:
+		if arrow.focus_mode != Control.FOCUS_NONE and not arrow.disabled and arrow.is_visible_in_tree():
+			arrow.grab_focus())
+
+
 ## Focusable controls of the active phase in order (for tests).
 func get_focus_chain() -> Array[Control]:
 	if _wardrobe_only:
@@ -1261,11 +1279,9 @@ func _style() -> void:
 
 	for b: Button in [_hair_prev, _hair_next]:
 		b.text = ""
-		b.add_theme_stylebox_override(&"normal", StyleBoxEmpty.new())
-		b.add_theme_stylebox_override(&"hover", _pill_arrow_box(0.20))
+		_share_selection(b)
 		b.add_theme_stylebox_override(&"pressed", _pill_arrow_box(0.32))
 		b.add_theme_stylebox_override(&"disabled", StyleBoxEmpty.new())
-		b.add_theme_stylebox_override(&"focus", FocusRing.ring(20, false))
 
 	# HUD-balance glass polygon language on every floating button.
 	_back_button.idle_tint = QuickShape.NEUTRAL
