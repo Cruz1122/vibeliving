@@ -387,29 +387,42 @@ func _test_focus() -> void:
 	_check(start_btn.get_node(start_btn.focus_neighbor_left) == skin, "left of next is the skin tone")
 	_check(skin.get_node(skin.focus_neighbor_left) == female and skin.get_node(skin.focus_neighbor_right) == start_btn,
 		"the skin button leads to both sides")
-	# It opens a vertical list of the five tones, on the current one.
+	# The sex buttons leave the row and the five tones take their place.
+	var settle := func() -> void:
+		await create_timer(0.7).timeout
 	skin.pressed.emit()
-	await process_frame
-	await process_frame
+	await settle.call()
 	var tones: Array[Button] = creator.get_skin_options()
 	_check(creator.is_skin_list_open() and tones.size() == 5, "the skin button opens the five tones")
-	_check(tones[creator.get_skin_tone() - 1].has_focus(), "the list opens on the current tone")
-	for i in tones.size() - 1:
-		_check(is_equal_approx(tones[i].get_rect().get_center().x, tones[i + 1].get_rect().get_center().x)
-			and tones[i].get_rect().end.y <= tones[i + 1].get_rect().position.y, "the tones stand in a column")
-		_check(tones[i].get_node(tones[i].focus_neighbor_bottom) == tones[i + 1], "down goes to the next tone")
+	_check(not male.visible and not female.visible and not skin.visible, "the sex buttons make room for the tones")
+	_check(tones[creator.get_skin_tone() - 1].has_focus(), "the tones open on the current one")
+	for i in tones.size():
+		_check(tones[i].is_visible_in_tree() and tones[i].get_parent() == male.get_parent()
+			and is_equal_approx(tones[i].modulate.a, 1.0) and is_equal_approx(tones[i].size.x, 72.0),
+			"tone %d stands whole in the same row" % (i + 1))
+		_check(tones[i].get_node(tones[i].focus_neighbor_right) == tones[(i + 1) % 5], "right goes to the next tone")
 	tones[4].pressed.emit()
-	await process_frame
-	await process_frame
+	await settle.call()
 	_check(creator.get_skin_tone() == 5 and creator.get_look()["skin"] == 5, "choosing a tone applies it")
-	_check(not creator.is_skin_list_open() and skin.has_focus(), "choosing closes the list, back on its button")
+	_check(not creator.is_skin_list_open() and skin.has_focus(), "choosing brings the row back, on the skin button")
+	_check(male.visible and female.visible and skin.visible and not tones[0].visible
+		and is_equal_approx(male.size.x, 72.0), "the sex buttons are back at their size")
 	skin.pressed.emit()
-	await process_frame
+	await settle.call()
 	var cancel := InputEventAction.new()
 	cancel.action = &"ui_cancel"
 	cancel.pressed = true
 	creator._unhandled_input(cancel)
-	_check(not creator.is_skin_list_open() and creator.get_skin_tone() == 5, "back closes the list and keeps the tone")
+	await settle.call()
+	_check(male.visible and creator.get_skin_tone() == 5, "back closes the tones and keeps the chosen one")
+	# Changing step halfway through the animation leaves no button shrunk or hidden.
+	creator.open_skin_list()
+	await create_timer(0.05).timeout
+	creator.set_step(1)
+	creator.set_step(0)
+	await settle.call()
+	_check(male.visible and not tones[0].visible and is_equal_approx(male.size.x, 72.0)
+		and is_equal_approx(male.modulate.a, 1.0), "leaving halfway restores the row")
 	creator.select_skin(3)
 	await process_frame
 	creator.focus_default()

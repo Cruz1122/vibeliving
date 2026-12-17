@@ -93,8 +93,13 @@ const HAIR_COLORS: Array[Dictionary] = [
 const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas", "skin": "Piel"}
 ## Rows of the in-world wardrobe (open_wardrobe), top to bottom.
 const WARDROBE_ROWS := {"hair": "Peinado", "hair_color": "Color de pelo", "top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas"}
-## Skin tones offered by the list over the skin button.
+## Skin tones offered in place of the sex buttons, the size of every button of that
+## row, and the swap between them: out, in, and the delay from one to the next.
 const SKIN_TONES := 5
+const SKIN_OPTION_SIZE := Vector2(72, 72)
+const SKIN_SWAP_OUT := 0.14
+const SKIN_SWAP_IN := 0.24
+const SKIN_SWAP_STEP := 0.035
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0
@@ -190,9 +195,8 @@ var _icon_play: ImageTexture
 @onready var _color_current: Button = %ColorCurrent
 ## Skin tone (1-5) on the first step, beside the sex buttons: each press shows the next.
 var _skin_button: Button
-## Full-screen layer holding the vertical list of skin tones (a click outside closes it).
-var _skin_layer: Control
-var _skin_panel: PanelContainer
+## The tones take the place of the sex buttons in their row while one is chosen.
+var _skin_open := false
 var _skin_options: Array[Button] = []
 var _skin_tween: Tween
 var _color_hint: Control
@@ -277,6 +281,7 @@ func _gui_input(event: InputEvent) -> void:
 		_dragging = event.pressed
 		if event.pressed:
 			close_volume(false)
+			close_skin_list()
 		if event.pressed and _name_input.has_focus():
 			_name_input.release_focus()
 		accept_event()
@@ -557,7 +562,7 @@ func set_step(step: int, animate: bool = true) -> void:
 		return
 	_step = clamped
 	if is_node_ready():
-		close_skin_list()
+		close_skin_list(false)
 		_apply_step(animate)
 		focus_default()
 
@@ -1077,6 +1082,9 @@ func get_camera_zoom() -> float:
 func _on_back_pressed() -> void:
 	if _input_held():
 		return
+	if is_skin_list_open():
+		close_skin_list()
+		return
 	if _exit_confirm != null and not _wardrobe_only and _step == Step.IDENTITY:
 		_dragging = false
 		_exit_confirm.open(EXIT_QUESTION, EXIT_ACCEPT)
@@ -1099,7 +1107,7 @@ func _leave() -> void:
 	_leaving = true
 	_dragging = false
 	close_color_ring()
-	close_skin_list()
+	close_skin_list(false)
 	close_volume(false)
 	if is_controls_open():
 		_controls_panel.close()
@@ -1775,92 +1783,107 @@ func _build_skin_button() -> void:
 	_build_skin_list()
 
 
-## The tones, from lightest to darkest, in a glass column over the skin button.
+## The tones, from lightest to darkest, hidden in the row of the sex buttons.
 func _build_skin_list() -> void:
-	_skin_layer = Control.new()
-	_skin_layer.name = "SkinListLayer"
-	_skin_layer.visible = false
-	_skin_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	_skin_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_skin_layer.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			close_skin_list()
-			_skin_layer.accept_event())
-	add_child(_skin_layer)
-	_skin_panel = PanelContainer.new()
-	_skin_panel.name = "SkinList"
-	_skin_panel.add_theme_stylebox_override(&"panel", _glass_pill_style(8, 10))
-	_skin_layer.add_child(_skin_panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 4)
-	_skin_panel.add_child(column)
 	for tone in range(1, SKIN_TONES + 1):
 		var option := GlassButton.new()
 		option.name = "SkinTone%d" % tone
-		option.custom_minimum_size = Vector2(60, 60)
+		option.custom_minimum_size = SKIN_OPTION_SIZE
+		option.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		option.toggle_mode = true
 		option.tooltip_text = "Tono de piel %d" % tone
 		option.idle_kind = QuickShape.Kind.CIRCLE
 		option.active_kind = QuickShape.Kind.CIRCLE
 		option.has_swatch = true
 		option.swatch_color = RigOutfit.skin_color(tone)
+		option.visible = false
 		option.pressed.connect(func() -> void:
 			select_skin(tone)
 			close_skin_list())
-		column.add_child(option)
+		_sex_row.add_child(option)
 		_skin_options.append(option)
-	# Up and down walk the list and wrap; sideways stays on it while it is open.
+	# Left and right walk the tones and wrap; up and down stay while they are open.
 	for i in SKIN_TONES:
 		var option := _skin_options[i]
-		var above := option.get_path_to(_skin_options[posmod(i - 1, SKIN_TONES)])
-		var below := option.get_path_to(_skin_options[(i + 1) % SKIN_TONES])
-		option.focus_neighbor_top = above
-		option.focus_previous = above
-		option.focus_neighbor_bottom = below
-		option.focus_next = below
-		option.focus_neighbor_left = option.get_path_to(option)
-		option.focus_neighbor_right = option.get_path_to(option)
+		var before := option.get_path_to(_skin_options[posmod(i - 1, SKIN_TONES)])
+		var after := option.get_path_to(_skin_options[(i + 1) % SKIN_TONES])
+		option.focus_neighbor_left = before
+		option.focus_previous = before
+		option.focus_neighbor_right = after
+		option.focus_next = after
+		option.focus_neighbor_top = option.get_path_to(option)
+		option.focus_neighbor_bottom = option.get_path_to(option)
 
 
-## Opens the list of tones over the skin button, on the current one.
+## The sex buttons leave their row and the tones come in, on the current one.
 func open_skin_list() -> void:
-	if is_skin_list_open():
+	if _skin_open:
 		return
 	close_volume(false)
-	var side := _skin_panel.get_combined_minimum_size()
-	var button := get_global_transform().affine_inverse() * _skin_button.get_global_rect()
-	_skin_panel.size = side
-	_skin_panel.position = Vector2(button.get_center().x - side.x * 0.5, button.position.y - side.y - 10.0)
-	_skin_panel.position = _skin_panel.position.clamp(Vector2.ZERO, (size - side).max(Vector2.ZERO))
-	_skin_panel.pivot_offset = Vector2(side.x * 0.5, side.y)
-	_skin_layer.visible = true
+	_skin_open = true
 	_refresh_skin_list()
-	_skin_options[get_skin_tone() - 1].grab_focus.call_deferred()
-	if _skin_tween != null:
-		_skin_tween.kill()
-	_skin_panel.scale = Vector2.ONE
-	_skin_panel.modulate.a = 1.0
-	if reduce_motion:
-		return
-	_skin_panel.scale = Vector2(0.9, 0.5)
-	_skin_panel.modulate.a = 0.0
-	_skin_tween = create_tween().set_parallel()
-	_skin_tween.tween_property(_skin_panel, ^"scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_skin_tween.tween_property(_skin_panel, ^"modulate:a", 1.0, 0.14)
+	_swap_sex_row(not reduce_motion)
 
 
-## Closes the list and gives the focus back to the skin button.
-func close_skin_list() -> void:
-	if not is_skin_list_open():
+## The tones leave and the sex buttons come back, with the focus on the skin button.
+func close_skin_list(animate: bool = true) -> void:
+	if not _skin_open:
 		return
-	if _skin_tween != null:
-		_skin_tween.kill()
-	_skin_layer.visible = false
-	_skin_button.grab_focus.call_deferred()
+	_skin_open = false
+	_swap_sex_row(animate and not reduce_motion)
 
 
 func is_skin_list_open() -> bool:
-	return _skin_layer != null and _skin_layer.visible
+	return _skin_open
+
+
+## Shrinks away the buttons shown in the row and grows the others one after another.
+## The row keeps its width in step, so home and next glide instead of jumping.
+func _swap_sex_row(animate: bool) -> void:
+	if _skin_tween != null:
+		_skin_tween.kill()
+	var usual: Array[Button] = [_male_button, _female_button, _skin_button]
+	var entering: Array[Button] = _skin_options if _skin_open else usual
+	var leaving: Array[Button] = usual if _skin_open else _skin_options
+	var target: Button = _skin_options[get_skin_tone() - 1] if _skin_open else _skin_button
+	if not animate:
+		_sex_row.custom_minimum_size.x = 0.0
+		_show_row_buttons(leaving, entering, 1.0)
+		if target.is_visible_in_tree():
+			target.grab_focus.call_deferred()
+		return
+	var gap := _sex_row.get_theme_constant(&"separation")
+	var width := SKIN_OPTION_SIZE.x * entering.size() + gap * (entering.size() - 1)
+	_sex_row.custom_minimum_size.x = _sex_row.size.x
+	_skin_tween = create_tween()
+	_skin_tween.tween_method(func(share: float) -> void:
+		for button in leaving:
+			_grow_row_button(minf(share, button.modulate.a), button), 1.0, 0.0, SKIN_SWAP_OUT) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_skin_tween.tween_callback(func() -> void:
+		_show_row_buttons(leaving, entering, 0.0)
+		target.grab_focus())
+	_skin_tween.tween_property(_sex_row, ^"custom_minimum_size:x", width, SKIN_SWAP_IN) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for i in entering.size():
+		_skin_tween.parallel().tween_method(_grow_row_button.bind(entering[i]), 0.0, 1.0, SKIN_SWAP_IN) \
+			.set_delay(i * SKIN_SWAP_STEP).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_skin_tween.tween_callback(func() -> void: _sex_row.custom_minimum_size.x = 0.0)
+
+
+func _show_row_buttons(leaving: Array[Button], entering: Array[Button], share: float) -> void:
+	for button in leaving:
+		button.visible = false
+		_grow_row_button(1.0, button)
+	for button in entering:
+		button.visible = true
+		_grow_row_button(share, button)
+
+
+## A button of the row at [param share] (0-1) of its size and opacity.
+func _grow_row_button(share: float, button: Button) -> void:
+	button.custom_minimum_size = SKIN_OPTION_SIZE * share
+	button.modulate.a = share
 
 
 ## The buttons of the list, tone 1 first (for tests).
