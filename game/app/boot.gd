@@ -110,7 +110,9 @@ func _apply_saved_preferences() -> void:
 	if bool(config.get_value(SETTINGS_SECTION, "fullscreen", false)):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		return
-	var saved: Variant = config.get_value(SETTINGS_SECTION, "window_size", null)
+	if not config.has_section_key(SETTINGS_SECTION, "window_size"):
+		return
+	var saved: Variant = config.get_value(SETTINGS_SECTION, "window_size")
 	if saved is Vector2i and saved in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]:
 		var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
 		var size_now: Vector2i = (saved as Vector2i).min(screen.size)
