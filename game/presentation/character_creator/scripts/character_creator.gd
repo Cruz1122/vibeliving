@@ -186,6 +186,8 @@ var _icon_play: ImageTexture
 @onready var _hair_label: Label = %HairName
 @onready var _hair_color_row: HBoxContainer = %HairColorRow
 @onready var _color_current: Button = %ColorCurrent
+## Skin tone (1-5) on the first step, beside the sex buttons: each press shows the next.
+var _skin_button: Button
 var _color_hint: Control
 @onready var _back_button: Button = %BackButton
 @onready var _start_button: Button = %StartButton
@@ -194,6 +196,7 @@ var _color_hint: Control
 func _ready() -> void:
 	_build_volume()
 	_build_color_ring()
+	_build_skin_button()
 	_build_color_hint()
 	_style()
 	var group := ButtonGroup.new()
@@ -975,7 +978,7 @@ func get_focus_chain() -> Array[Control]:
 		rows.append_array([_back_button, _start_button])
 		return rows
 	if _step == Step.IDENTITY:
-		var chain: Array[Control] = [_name_input, _male_button, _female_button]
+		var chain: Array[Control] = [_name_input, _male_button, _female_button, _skin_button]
 		for field: Control in _outfit_fields.values():
 			chain.append(field)
 		if _walk_button != null:
@@ -1732,12 +1735,40 @@ func _chain_focus() -> void:
 		_start_button.focus_neighbor_top = _start_button.get_path_to(_hair_next)
 
 
+func _build_skin_button() -> void:
+	_skin_button = Button.new()
+	_skin_button.set_script(load("res://game/presentation/character_creator/scripts/creator_glass_button.gd"))
+	_skin_button.name = "SkinButton"
+	_skin_button.custom_minimum_size = Vector2(72, 72)
+	_skin_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_skin_button.tooltip_text = "Tono de piel"
+	_skin_button.idle_kind = QuickShape.Kind.CIRCLE
+	_skin_button.active_kind = QuickShape.Kind.CIRCLE
+	_skin_button.has_swatch = true
+	_sex_row.add_child(_skin_button)
+	_skin_button.pressed.connect(step_skin.bind(1))
+
+
+## Skin tone of the look (1-5).
+func get_skin_tone() -> int:
+	return int(_look.get("skin", RigOutfit.DEFAULT_SKIN))
+
+
+## Moves the skin tone by [param step], wrapping around the five tones.
+func step_skin(step: int) -> void:
+	_look["skin"] = posmod(get_skin_tone() - 1 + step, 5) + 1
+	if is_node_ready():
+		_refresh()
+
+
 func _refresh() -> void:
 	var sex := String(_look["sex"])
 	_male_button.set_pressed_no_signal(sex == "male")
 	_female_button.set_pressed_no_signal(sex == "female")
 	_male_button.refresh_visual()
 	_female_button.refresh_visual()
+	if _skin_button != null:
+		_skin_button.swatch_color = RigOutfit.skin_color(get_skin_tone())
 	_refresh_color_carousel()
 	_build_preview()
 	if not get_hair_options().has(int(_look["hair"])):

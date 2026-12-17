@@ -379,8 +379,16 @@ func _test_focus() -> void:
 	var female := creator.get_node("%FemaleButton") as Button
 	var back_btn := creator.get_node("%BackButton") as Button
 	var start_btn := creator.get_node("%StartButton") as Button
-	_check(chain == [name_input, male, female, back_btn, start_btn],
-		"Phase 1 focus chain: NameInput, Male, Female, Back, Start")
+	var skin := creator.find_child("SkinButton", true, false) as Button
+	_check(chain == [name_input, male, female, skin, back_btn, start_btn],
+		"Phase 1 focus chain: NameInput, Male, Female, Skin, Back, Start")
+	# The skin tone button cycles the five tones and tints itself with the tone.
+	var tone: int = creator.get_skin_tone()
+	skin.pressed.emit()
+	_check(creator.get_skin_tone() == posmod(tone, 5) + 1, "the skin button moves to the next tone")
+	for i in 4:
+		skin.pressed.emit()
+	_check(creator.get_skin_tone() == tone, "five presses come back to the first tone")
 	_check(creator.get_viewport().gui_get_focus_owner() == male, "Hombre has the focus when Phase 1 opens")
 	for i in chain.size():
 		var c := chain[i]
