@@ -49,8 +49,9 @@ const BROW_OVER_FRAME := 0.009
 const BLINK_SECONDS := 0.12
 const BLINK_EYES := "cansados"
 ## Ears of the body mesh: band below the crown (from, to) and the side of the head.
-const EAR_BAND := Vector2(0.13, 0.27)
-const EAR_SIDE := 0.118
+const EAR_BAND := Vector2(0.14, 0.27)
+## Head side at ear height is at |x| 0.12-0.13; ear points stand out past this.
+const EAR_SIDE := 0.133
 ## Hair (per sex) that falls over the ears: the ears are not drawn under it.
 ## The ponytail and the braids (they hang behind) leave them in the open.
 const EAR_COVERING_HAIR := {"male": [], "female": [1, 2, 5]}
@@ -742,12 +743,13 @@ func _mask_body() -> void:
 			covered = covered or mask[offset / 3] != 0
 		if hide_ears and not covered:
 			# Hair over the ears: pressed flat, they still showed through it like
-			# headphones. Their faces lie wholly outside the side of the head.
-			var ear := true
+			# headphones. Any face touching a point that stands out of the side of
+			# the head is ear (the ear's base faces too, or a bump stays).
+			var ear := false
 			for k in 3:
 				var point := ear_vertices[indices[offset + k]]
-				ear = ear and point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x \
-					and absf(point.x) > EAR_SIDE
+				ear = ear or (point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x \
+					and absf(point.x) > EAR_SIDE)
 			covered = ear
 		if not covered:
 			visible_indices.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
