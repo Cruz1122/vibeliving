@@ -44,6 +44,9 @@ const BLADE_ROW_WIDTHS := [1.0, 0.80, 0.48, 0.0]
 ## Camera distance where tufts have shrunk to nothing, in metres.
 @export var fade_end := 180.0
 
+## A paced build reached [param share] (0-1).
+signal build_advanced(share: float)
+
 var _patches: Array[Dictionary] = []
 var _exclusions: Array[Rect2] = []
 var _exclusion_discs: Array[Dictionary] = []
@@ -139,7 +142,8 @@ func build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = tuft_seed
 
-	for patch: Dictionary in _patches:
+	for patch_index in _patches.size():
+		var patch := _patches[patch_index]
 		var expected := int(round(_patch_area(patch) * float(patch["density"])))
 		if expected <= 0:
 			continue
@@ -150,6 +154,8 @@ func build() -> void:
 			attempts += 1
 			if attempts % PACE_ATTEMPTS == 0:
 				await BuildPacer.breathe()
+				if BuildPacer.is_pacing():
+					build_advanced.emit((patch_index + float(placed) / expected) / _patches.size())
 			var xz := _sample_patch(patch, rng)
 			if _is_excluded(xz):
 				continue

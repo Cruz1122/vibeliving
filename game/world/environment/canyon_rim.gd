@@ -89,6 +89,9 @@ var _forest_mesh: ArrayMesh
 var _hill_tree_sites := PackedVector3Array()
 ## Drawn hill trees as Vector4(x, y, z, scale) plus their variant, for trunk colliders.
 var _hill_trees: Array[Vector4] = []
+## A paced build reached [param share] (0-1).
+signal build_advanced(share: float)
+
 var _hill_tree_variants := PackedInt32Array()
 var _tree_variant_counts := PackedInt32Array([0, 0, 0, 0])
 
@@ -285,6 +288,7 @@ static func is_drawn_hill_site(site: Vector3) -> bool:
 func _build_meadow_grass() -> void:
 	var grass: Variant = GrassFieldScript.new()
 	grass.name = "CanyonGrass"
+	grass.build_advanced.connect(build_advanced.emit)  # almost all of the build
 	grass.tuft_seed = 6120704
 	var sampler := Callable(self, "sample_surface_height")
 	var content_left := CENTER.x - CONTENT_HALF_SIZE.x

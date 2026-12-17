@@ -4,6 +4,8 @@ signal door_motion(opened: bool, position: Vector3, kind: StringName)
 signal interior_visibility_changed(building_id: StringName, is_visible: bool)
 ## The map finished building: in its _ready(), or frames later when the build is paced.
 signal built
+## A paced build reached [param share] (0-1) of its usual time. Only while it is paced.
+signal build_advanced(share: float)
 ## The static pass merged the finished map (the last step of a load).
 signal batched
 
@@ -260,6 +262,12 @@ func is_batched() -> bool:
 	return _interior_culling_ready
 
 
+## The shares are the measured time each part takes, so the loading bar moves evenly.
+func _advance_build(share: float) -> void:
+	if BuildPacer.is_pacing():
+		build_advanced.emit(share)
+
+
 func _build() -> void:
 	for path in [^"Ground", ^"StreetProps", ^"Boundary", ^"NeighborhoodShop", ^"CompanyDoors"]:
 		_remove(get_node(path))
@@ -276,6 +284,7 @@ func _build() -> void:
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
 	await BuildPacer.breathe()
 	await HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
+	_advance_build(0.06)
 	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
 	await BuildPacer.breathe()
 	var ground := _ground_meshes(roundabout)
@@ -309,8 +318,10 @@ func _build() -> void:
 	var canyon := CanyonRimScene.instantiate()
 	canyon.name = "CanyonRim"
 	canyon.call("set_hill_tree_sites", _ground_sites(ground, hill_tree_sites))
+	(canyon as CanyonRim).build_advanced.connect(func(share: float) -> void: _advance_build(lerpf(0.06, 0.46, share)))
 	await (canyon as CanyonRim).build()
 	add_child(canyon)
+	_advance_build(0.46)
 	var road_works := RoadWorksScript.new() as Node3D
 	road_works.name = "RoadWorks"
 	add_child(road_works)
@@ -318,9 +329,12 @@ func _build() -> void:
 	await BuildPacer.breathe()
 	_home()
 	await BuildPacer.breathe()
+	_advance_build(0.47)
 	await _shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
+	_advance_build(0.58)
 	await _shop($Ntronix, &"ntronix", NTRONIX_SITE, -PI * 0.5)
 	await BuildPacer.breathe()
+	_advance_build(0.63)
 	_ntronix_access(roundabout)
 	_clear_shop_forecourt(roundabout)
 	await BuildPacer.breathe()
@@ -329,6 +343,7 @@ func _build() -> void:
 	_office($EnterpriseOffice, "three_story_luxury_building",
 		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
 	await BuildPacer.breathe()
+	_advance_build(0.64)
 	_remove($Parking)
 	_parking(roundabout)
 	_light_facades_at_night()
@@ -337,6 +352,7 @@ func _build() -> void:
 	reset.position = Vector3(0, 0.48, 0)
 	add_child(reset)
 	await _grass()
+	_advance_build(0.66)
 	_furnished_items = Node3D.new()
 	_furnished_items.name = "FurnishedItems"
 	add_child(_furnished_items)
@@ -348,6 +364,7 @@ func _build() -> void:
 	await BuildPacer.breathe()
 	await _meadow_forest(ground, canyon as CanyonRim)
 	await BuildPacer.breathe()
+	_advance_build(0.68)
 	_talk_to_shop_clerks()
 	await _spawn_pedestrians(ground)
 	await BuildPacer.breathe()
@@ -688,6 +705,7 @@ func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
 		var _trace_dress := StartupTrace.mark()
 		await pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
 		StartupTrace.accumulate("avatar_dressing", _trace_dress)
+		_advance_build(lerpf(0.68, 0.87, float(people.find(person) + 1) / people.size()))
 
 
 func _is_walkable(label: String) -> bool:
@@ -847,6 +865,7 @@ func _batch_static_scene() -> void:
 			&"empty_shelf_d2", &"FurnishedItems", &"Interior", &"Furniture",
 		],
 	})
+	_advance_build(0.91)
 	_disable_interior_shadows()
 	var interior_targets: Array[Array] = [
 		[$D2/d2/Interior, {"cell_size": BATCH_CELL_SIZE, "excluded_names": [&"empty_shelf_d2"]}],

@@ -166,6 +166,8 @@ var skip_intro_after_creation := false
 var staged_loading := DisplayServer.get_name() != "headless"
 ## Names of _begin_play's stages, in order (loading screen copy).
 const PLAY_STAGES: PackedStringArray = ["Levantando la casa", "Ordenando la partida", "Conectando la interfaz", "Repartiendo las misiones"]  # PROVISIONAL (R5: copy)
+## Progress each stage starts at, from the time it takes: the world is most of the load.
+const PLAY_STAGE_PROGRESS: Array[float] = [0.0, 80.0, 87.0, 94.0]
 ## True while _begin_play waits between stages: the half-built run must not tick.
 var _building := false
 ## Test seam: overrides [method default_debug_tools_enabled] for the next flow.
@@ -1102,6 +1104,7 @@ func _begin_play() -> void:
 	var stages: Array[Callable] = [_play_stage_world, _play_stage_run, _play_stage_interface, _play_stage_missions]
 	for i in stages.size():
 		_loading.set_stage(i, stages.size(), PLAY_STAGES[i])
+		_loading.set_progress(PLAY_STAGE_PROGRESS[i])
 		if staged_loading:
 			_building = true
 			await get_tree().create_timer(_loading.get_stage_pause(), true, false, true).timeout
@@ -1678,6 +1681,10 @@ func _mount_world() -> void:
 	_warm_models()
 	if _world.has_signal(&"door_motion"):
 		_world.connect(&"door_motion", _play_door_motion)
+	if _world.has_signal(&"build_advanced"):
+		var from: float = _loading.get_progress()
+		_world.connect(&"build_advanced", func(share: float) -> void:
+			_loading.set_progress(lerpf(from, PLAY_STAGE_PROGRESS[1], share)))
 	var _trace_build := StartupTrace.mark()
 	app.world_mount.add_child(_world)
 	if _world.has_method(&"is_built") and not _world.is_built():
@@ -1948,6 +1955,8 @@ func _apply_graphics_option(key: StringName) -> void:
 	else:
 		PlayerPreferences.apply_graphics_setting(
 			get_viewport(), _active_shadow_lights(), key, _preferences.read(key), _active_shadow_receivers())
+	if key in [&"msaa", &"render_scale"]:
+		_apply_title_quality()
 	if key in [&"shadow_distance", &"shadow_quality", &"shadows_enabled"]:
 		PlayerPreferences.apply_shadow_distance(
 			_active_shadow_receivers(),
@@ -1956,6 +1965,11 @@ func _apply_graphics_option(key: StringName) -> void:
 	if key in [&"shadow_quality", &"shadows_enabled"] and is_instance_valid(_viewmodel):
 		_viewmodel.set_flashlight_shadows(
 			int(_preferences.read(&"shadow_quality")) >= 2 and bool(_preferences.read(&"shadows_enabled")))
+
+
+## The room behind the title is drawn in its own SubViewport, like the cinematics.
+func _apply_title_quality() -> void:
+	_title.set_render_quality(int(_preferences.read(&"msaa")), float(_preferences.read(&"render_scale")))
 
 
 func _apply_preferences() -> void:
@@ -2100,6 +2114,7 @@ func _apply_graphics_preferences() -> void:
 		return
 	_refresh_shadow_lights()
 	_refresh_shadow_receivers()
+	_apply_title_quality()
 	PlayerPreferences.apply_graphics(
 		viewport,
 		_cached_shadow_lights,
