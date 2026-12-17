@@ -889,6 +889,11 @@ func wear_uniform(texture: Texture2D) -> void:
 
 ## How much darker the hood is than the garment's fabric.
 const HOOD_SHADE := 0.72
+## The blouse's painted chest pocket, in UV, and a plain fabric spot below it.
+## The flat print wrapped round the bust onto the side seam and read as a
+## stray mark, so the blouse is worn without it.
+const BLOUSE_POCKET := Rect2(0.282, 0.288, 0.042, 0.176)
+const BLOUSE_FABRIC := Vector2(0.30, 0.55)
 
 
 ## Shirt cuffs and hems are open rings. Rendering both faces keeps the wrist
@@ -909,8 +914,28 @@ func _make_double_sided(piece: MeshInstance3D) -> void:
 					var fabric := _average_albedo(String(piece.get_meta(&"source_path", "")), copy.albedo_color)
 					copy.albedo_texture = null
 					copy.albedo_color = Color(fabric.r * HOOD_SHADE, fabric.g * HOOD_SHADE, fabric.b * HOOD_SHADE)
+				if String(piece.get_meta(&"source_path", "")).contains("02_blouse"):
+					copy.albedo_texture = _without_pocket(copy.albedo_texture)
 				_double_sided[material] = copy
 			piece.set_surface_override_material(surface, _double_sided[material])
+
+
+static func _without_pocket(texture: Texture2D) -> Texture2D:
+	if texture == null:
+		return null
+	var image := texture.get_image()
+	if image == null:
+		return texture
+	image = image.duplicate() as Image
+	if image.is_compressed():
+		image.decompress()
+	image.clear_mipmaps()
+	var size := Vector2(image.get_size())
+	var fabric := image.get_pixelv(Vector2i(BLOUSE_FABRIC * size))
+	var area := Rect2i(Vector2i(BLOUSE_POCKET.position * size), Vector2i(BLOUSE_POCKET.size * size))
+	image.fill_rect(area, fabric)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 ## Hide only body faces covered on both sides by the selected garment in rest space.
