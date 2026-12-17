@@ -1,7 +1,8 @@
 extends SceneTree
 ## The current hair color opens a glass ring with every color (options' ring style):
 ## it selects the chosen color, a segment picks and closes, Escape or a click outside
-## closes without changing; prev / next keep stepping as before.
+## closes without changing. It is the only color button, and the caption beside it
+## ("Toca para ver los colores") opens the ring too.
 ## godot --headless --path . -s res://game/presentation/character_creator/tests/test_creator_color_ring.gd
 
 const CREATOR := preload("res://game/presentation/character_creator/character_creator.tscn")
@@ -33,10 +34,8 @@ func _run() -> void:
 	_check(ring != null and not creator.is_color_ring_open(), "the ring starts closed")
 	_check(ring.get_buttons().size() == options.size(), "one segment per hair color")
 
-	creator.get_node("%ColorNext").pressed.emit()
-	_check(creator.get_hair_color_index() == 3 and not creator.is_color_ring_open(), "next still steps one color")
-	creator.get_node("%ColorPrev").pressed.emit()
-	_check(creator.get_hair_color_index() == 2, "prev still steps back")
+	_check(creator.find_child("ColorPrev", true, false) == null and creator.find_child("ColorNext", true, false) == null,
+		"no step arrows beside the color: the one button opens them all")
 
 	creator.get_node("%ColorCurrent").pressed.emit()
 	await process_frame
@@ -65,6 +64,10 @@ func _run() -> void:
 	click.pressed = true
 	creator.get_node("ColorRingLayer").gui_input.emit(click)
 	_check(not creator.is_color_ring_open(), "a click outside closes the ring")
+
+	creator.get_color_hint().gui_input.emit(click)
+	_check(creator.is_color_ring_open(), "clicking the caption opens the ring too")
+	creator.close_color_ring()
 
 	creator.set_reduce_motion(true)
 	_check(ring.reduce_motion, "reduce motion reaches the ring")

@@ -40,6 +40,9 @@ const JuicyButton := preload("res://game/presentation/menus/scripts/juicy_button
 const COLOR_RING_RADIUS := 128.0
 const COLOR_RING_BAND := 64.0
 const COLOR_RING_MARGIN := 24.0
+## Caption beside the hair color button, which opens the ring of colors.
+const COLOR_HINT_TITLE := "Color de pelo"
+const COLOR_HINT_ACTION := "Toca para ver los colores"
 const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn")
 ## The question home asks in the new-game creator (the run has not started yet, so
 ## leaving drops the character being made).
@@ -140,9 +143,8 @@ var _icon_play: ImageTexture
 @onready var _hair_next: Button = %HairNext
 @onready var _hair_label: Label = %HairName
 @onready var _hair_color_row: HBoxContainer = %HairColorRow
-@onready var _color_prev: Button = %ColorPrev
 @onready var _color_current: Button = %ColorCurrent
-@onready var _color_next: Button = %ColorNext
+var _color_hint: Control
 @onready var _back_button: Button = %BackButton
 @onready var _start_button: Button = %StartButton
 
@@ -150,6 +152,7 @@ var _icon_play: ImageTexture
 func _ready() -> void:
 	_build_volume()
 	_build_color_ring()
+	_build_color_hint()
 	_style()
 	var group := ButtonGroup.new()
 	_male_button.button_group = group
@@ -161,9 +164,7 @@ func _ready() -> void:
 	_female_button.pressed.connect(select_sex.bind("female"))
 	_hair_prev.pressed.connect(step_hair.bind(-1))
 	_hair_next.pressed.connect(step_hair.bind(1))
-	_color_prev.pressed.connect(step_hair_color.bind(-1))
 	_color_current.pressed.connect(open_color_ring)
-	_color_next.pressed.connect(step_hair_color.bind(1))
 	_hair_color_row.gui_input.connect(_on_color_row_gui_input)
 	_back_button.pressed.connect(_on_back_pressed)
 	_start_button.pressed.connect(_on_primary_pressed)
@@ -824,7 +825,7 @@ func get_focus_chain() -> Array[Control]:
 			chain.append(_walk_button)
 		chain.append_array([_back_button, _start_button])
 		return chain
-	return [_hair_prev, _hair_next, _color_prev, _color_current, _color_next, _back_button, _start_button]
+	return [_hair_prev, _hair_next, _color_current, _back_button, _start_button]
 
 
 func set_avatar_factory(factory: Script, editing := false) -> void:
@@ -1043,6 +1044,49 @@ func _build_color_ring() -> void:
 	_color_layer.add_child(_color_ring)
 
 
+## Caption beside the color button: the one swatch opens every color, and says so.
+func _build_color_hint() -> void:
+	var hint := VBoxContainer.new()
+	hint.name = "ColorHint"
+	hint.alignment = BoxContainer.ALIGNMENT_CENTER
+	hint.add_theme_constant_override(&"separation", 0)
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint.mouse_filter = Control.MOUSE_FILTER_STOP
+	hint.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hint.tooltip_text = COLOR_HINT_ACTION
+	var title := Label.new()
+	title.name = "ColorHintTitle"
+	title.text = COLOR_HINT_TITLE
+	title.theme_type_variation = &"BoldLabel"
+	title.add_theme_font_size_override(&"font_size", 20)
+	title.add_theme_color_override(&"font_color", Palette.TEXT)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.add_child(title)
+	var action := Label.new()
+	action.name = "ColorHintAction"
+	action.text = COLOR_HINT_ACTION
+	action.add_theme_font_size_override(&"font_size", 16)
+	action.add_theme_color_override(&"font_color", Color(Palette.TEXT_MUTED, 0.95))
+	action.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.add_child(action)
+	hint.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed \
+				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			open_color_ring()
+			hint.accept_event())
+	_hair_color_row.add_child(hint)
+	_color_hint = hint
+	# The caption makes the color row wider than the sex row: both share one slot
+	# so nothing shifts between the identity and hair steps.
+	var slot := maxf(_sex_row.get_combined_minimum_size().x, _hair_color_row.get_combined_minimum_size().x)
+	_sex_row.custom_minimum_size.x = slot
+	_hair_color_row.custom_minimum_size.x = slot
+
+
+func get_color_hint() -> Control:
+	return _color_hint
+
+
 func _pick_ring_color(index: int) -> void:
 	select_hair_color(index)
 	close_color_ring()
@@ -1150,22 +1194,12 @@ func _style() -> void:
 	_female_button.active_kind = QuickShape.Kind.CIRCLE
 	_female_button.spin_direction = -1.0
 
-	_color_prev.idle_kind = QuickShape.Kind.HEXAGON
-	_color_prev.active_kind = QuickShape.Kind.HEXAGON
-	_color_prev.has_swatch = true
-	_color_prev.spin_direction = -1.0
-
 	_color_current.idle_kind = QuickShape.Kind.CIRCLE
 	_color_current.active_kind = QuickShape.Kind.CIRCLE
 	_color_current.has_swatch = true
 	_color_current.spin_direction = 1.0
 
-	_color_next.idle_kind = QuickShape.Kind.HEXAGON
-	_color_next.active_kind = QuickShape.Kind.HEXAGON
-	_color_next.has_swatch = true
-	_color_next.spin_direction = 1.0
-
-	_glass_buttons = [_back_button, _start_button, _male_button, _female_button, _color_prev, _color_current, _color_next]
+	_glass_buttons = [_back_button, _start_button, _male_button, _female_button, _color_current]
 	if _volume_button != null:
 		_glass_buttons.append(_volume_button)
 	for btn: Button in _glass_buttons:
@@ -1438,34 +1472,24 @@ func _chain_focus() -> void:
 	else:
 		_hair_prev.focus_neighbor_left = _hair_prev.get_path_to(_back_button)
 		_hair_prev.focus_neighbor_right = _hair_prev.get_path_to(_hair_next)
-		_hair_prev.focus_neighbor_bottom = _hair_prev.get_path_to(_color_prev)
-		_hair_prev.focus_neighbor_top = _hair_prev.get_path_to(_color_prev)
+		_hair_prev.focus_neighbor_bottom = _hair_prev.get_path_to(_color_current)
+		_hair_prev.focus_neighbor_top = _hair_prev.get_path_to(_color_current)
 
 		_hair_next.focus_neighbor_left = _hair_next.get_path_to(_hair_prev)
 		_hair_next.focus_neighbor_right = _hair_next.get_path_to(_start_button)
-		_hair_next.focus_neighbor_bottom = _hair_next.get_path_to(_color_next)
-		_hair_next.focus_neighbor_top = _hair_next.get_path_to(_color_next)
+		_hair_next.focus_neighbor_bottom = _hair_next.get_path_to(_color_current)
+		_hair_next.focus_neighbor_top = _hair_next.get_path_to(_color_current)
 
-		_back_button.focus_neighbor_right = _back_button.get_path_to(_color_prev)
+		_back_button.focus_neighbor_right = _back_button.get_path_to(_color_current)
 		_back_button.focus_neighbor_left = _back_button.get_path_to(_start_button)
 		_back_button.focus_neighbor_top = _back_button.get_path_to(_hair_prev)
 
-		_color_prev.focus_neighbor_left = _color_prev.get_path_to(_back_button)
-		_color_prev.focus_neighbor_right = _color_prev.get_path_to(_color_current)
-		_color_prev.focus_neighbor_top = _color_prev.get_path_to(_hair_prev)
-		_color_prev.focus_neighbor_bottom = _color_prev.get_path_to(_hair_prev)
-
-		_color_current.focus_neighbor_left = _color_current.get_path_to(_color_prev)
-		_color_current.focus_neighbor_right = _color_current.get_path_to(_color_next)
+		_color_current.focus_neighbor_left = _color_current.get_path_to(_back_button)
+		_color_current.focus_neighbor_right = _color_current.get_path_to(_start_button)
 		_color_current.focus_neighbor_top = _color_current.get_path_to(_hair_next)
 		_color_current.focus_neighbor_bottom = _color_current.get_path_to(_hair_next)
 
-		_color_next.focus_neighbor_left = _color_next.get_path_to(_color_current)
-		_color_next.focus_neighbor_right = _color_next.get_path_to(_start_button)
-		_color_next.focus_neighbor_top = _color_next.get_path_to(_hair_next)
-		_color_next.focus_neighbor_bottom = _color_next.get_path_to(_hair_next)
-
-		_start_button.focus_neighbor_left = _start_button.get_path_to(_color_next)
+		_start_button.focus_neighbor_left = _start_button.get_path_to(_color_current)
 		_start_button.focus_neighbor_right = _start_button.get_path_to(_back_button)
 		_start_button.focus_neighbor_top = _start_button.get_path_to(_hair_next)
 
@@ -1494,22 +1518,18 @@ func _refresh() -> void:
 
 
 func _refresh_color_carousel() -> void:
-	var indices := get_visible_hair_color_indices()
-	var slots: Array[Button] = [_color_prev, _color_current, _color_next]
-	for k in 3:
-		var btn := slots[k]
-		var entry: Dictionary = HAIR_COLORS[indices[k]]
-		var swatch_color: Color = entry["swatch"]
-		if k == 1 and _hair_color_index < 0 and _look.get("hair_color") is Color:
-			swatch_color = _look["hair_color"]
-		var glass_tint := swatch_color.lightened(0.32) if swatch_color.get_luminance() < 0.14 else swatch_color
-		btn.swatch_color = swatch_color
-		btn.idle_tint = glass_tint
-		btn.active_tint = glass_tint
-		btn.tooltip_text = String(entry["name"])
-		if k == 1:
-			btn.set_pressed_no_signal(true)
-		btn.refresh_visual(false)
+	var index := _hair_color_index if _hair_color_index >= 0 else 0
+	var entry: Dictionary = HAIR_COLORS[index]
+	var swatch_color: Color = entry["swatch"]
+	if _hair_color_index < 0 and _look.get("hair_color") is Color:
+		swatch_color = _look["hair_color"]
+	var glass_tint := swatch_color.lightened(0.32) if swatch_color.get_luminance() < 0.14 else swatch_color
+	_color_current.swatch_color = swatch_color
+	_color_current.idle_tint = glass_tint
+	_color_current.active_tint = glass_tint
+	_color_current.tooltip_text = "%s: toca para ver todos los colores" % String(entry["name"])
+	_color_current.set_pressed_no_signal(true)
+	_color_current.refresh_visual(false)
 
 
 func _build_preview() -> void:

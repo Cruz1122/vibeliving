@@ -73,7 +73,7 @@ func _test_layout_glass_language_and_without_models() -> void:
 			"removed clutter copy does not appear: '%s'" % (lbl as Label).text)
 
 	# Every floating button follows the HUD balance / quick-access glass polygon visual language.
-	for btn_name: String in ["%BackButton", "%StartButton", "%MaleButton", "%FemaleButton", "%ColorPrev", "%ColorCurrent", "%ColorNext"]:
+	for btn_name: String in ["%BackButton", "%StartButton", "%MaleButton", "%FemaleButton", "%ColorCurrent"]:
 		var btn := creator.get_node(btn_name) as Button
 		_check(btn.text.is_empty(), "%s has no text label" % btn_name)
 		_check(btn.has_method(&"get_shape") and btn.get_shape() is QuickShape,
@@ -88,14 +88,17 @@ func _test_layout_glass_language_and_without_models() -> void:
 	_check(male.get_shape().kind == QuickShape.Kind.CIRCLE and female.get_shape().kind == QuickShape.Kind.HEXAGON,
 		"selected sex morphs to circle while unselected stays hexagon")
 	var color_row := creator.get_node("%HairColorRow") as HBoxContainer
-	var color_prev := creator.get_node("%ColorPrev") as Button
 	var color_cur := creator.get_node("%ColorCurrent") as Button
-	var color_next := creator.get_node("%ColorNext") as Button
-	_check(color_row.get_child_count() == 3, "only 3 rotating hair colors are displayed at a time")
-	_check(color_prev.get_shape().kind == QuickShape.Kind.HEXAGON
-		and color_cur.get_shape().kind == QuickShape.Kind.CIRCLE
-		and color_next.get_shape().kind == QuickShape.Kind.HEXAGON,
-		"center color is a glowing circle flanked by two hexagon neighbors")
+	var color_buttons := color_row.find_children("*", "Button", true, false)
+	_check(color_buttons == [color_cur], "one hair color button: it opens every color")
+	_check(color_cur.get_shape().kind == QuickShape.Kind.CIRCLE, "the hair color is a glowing circle")
+	var hint: Control = creator.get_color_hint()
+	_check(hint != null and hint.get_parent() == color_row, "a caption sits beside the color button")
+	var hint_text := ""
+	for label: Label in hint.find_children("*", "Label", true, false):
+		hint_text += label.text + " "
+	_check(hint_text.contains("Color de pelo") and hint_text.contains("Toca para ver los colores"),
+		"the caption says what the button is and that it opens the colors: %s" % hint_text)
 
 	_check(creator.get_preview() != null and creator.get_preview().name == "BlockFigure", "without models the preview is a block figure")
 	_check(creator.get_look() == RigOutfit.default_look("male"), "the default look is the intro's protagonist")
@@ -237,18 +240,16 @@ func _test_name_and_hair_color() -> void:
 	_check(creator.get_visible_hair_color_indices() == PackedInt32Array([n - 1, 0, 1]),
 		"3-color wheel starts centered on 0 flanked by last and 1")
 
-	# Rotating the 3-color wheel advances and wraps cleanly in both directions.
+	# The mouse wheel over the color still steps and wraps in both directions.
 	creator.step_hair_color(1)
 	_check(creator.get_hair_color_index() == 1 and creator.get_visible_hair_color_indices() == PackedInt32Array([0, 1, 2]),
 		"step_hair_color(+1) rotates wheel forward")
-	(creator.get_node("%ColorPrev") as Button).pressed.emit()
-	_check(creator.get_hair_color_index() == 0 and creator.get_visible_hair_color_indices() == PackedInt32Array([n - 1, 0, 1]),
-		"ColorPrev rotates wheel backward")
-	(creator.get_node("%ColorPrev") as Button).pressed.emit()
+	creator.step_hair_color(-1)
+	creator.step_hair_color(-1)
 	_check(creator.get_hair_color_index() == n - 1 and creator.get_visible_hair_color_indices() == PackedInt32Array([n - 2, n - 1, 0]),
-		"ColorPrev wraps around from 0 to last color")
-	(creator.get_node("%ColorNext") as Button).pressed.emit()
-	_check(creator.get_hair_color_index() == 0, "ColorNext wraps around from last color back to 0")
+		"step_hair_color wraps around from 0 to last color")
+	creator.step_hair_color(1)
+	_check(creator.get_hair_color_index() == 0, "step_hair_color wraps from the last color back to 0")
 
 	# Picking a hair color dyes the visible hair mesh on the 3D rig.
 	creator.select_hair_color(3)
@@ -305,7 +306,7 @@ func _test_signals() -> void:
 
 	# Phase 2: pick hair and rotate color wheel, press StartButton -> emits look_confirmed.
 	(creator.get_node("%HairPrev") as Button).pressed.emit()
-	(creator.get_node("%ColorNext") as Button).pressed.emit()
+	creator.select_hair_color(1)
 	(creator.get_node("%StartButton") as Button).pressed.emit()
 	_check(confirmed.size() == 1 and confirmed[0]["sex"] == "female" and confirmed[0]["hair"] == 1
 		and confirmed[0].get("name") == "Ana" and confirmed[0].has("hair_color"),
@@ -408,18 +409,16 @@ func _test_focus() -> void:
 	_check(creator.get_viewport().gui_get_focus_owner() == female and creator.get_look()["sex"] == "female",
 		"keyboard: right + accept picks Mujer")
 
-	# Phase 2 focus chain focuses ColorCurrent and covers pill arrows, 3 rotating colors, Back and Start.
+	# Phase 2 focus chain focuses ColorCurrent and covers pill arrows, the color, Back and Start.
 	creator.set_step(1, false)
 	await process_frame
 	await process_frame
 	var hair_prev := creator.get_node("%HairPrev") as Button
 	var hair_next := creator.get_node("%HairNext") as Button
-	var color_prev := creator.get_node("%ColorPrev") as Button
 	var color_cur := creator.get_node("%ColorCurrent") as Button
-	var color_next := creator.get_node("%ColorNext") as Button
 	var chain2: Array[Control] = creator.get_focus_chain()
-	_check(chain2 == [hair_prev, hair_next, color_prev, color_cur, color_next, back_btn, start_btn],
-		"Phase 2 focus chain: HairPrev, HairNext, ColorPrev, ColorCurrent, ColorNext, Back, Start")
+	_check(chain2 == [hair_prev, hair_next, color_cur, back_btn, start_btn],
+		"Phase 2 focus chain: HairPrev, HairNext, ColorCurrent, Back, Start")
 	_check(creator.get_viewport().gui_get_focus_owner() == color_cur,
 		"ColorCurrent has the focus when Phase 2 opens")
 	for c: Control in chain2:
