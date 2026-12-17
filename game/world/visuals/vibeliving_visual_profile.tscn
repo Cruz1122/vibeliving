@@ -46,7 +46,6 @@ shader_parameter/event_progress = 0.0
 shader_parameter/lightning_energy = 0.0
 
 [sub_resource type="Sky" id="Sky_1"]
-resource_local_to_scene = true
 process_mode = 2
 radiance_size = 0
 sky_material = SubResource("SkyMaterial_1")

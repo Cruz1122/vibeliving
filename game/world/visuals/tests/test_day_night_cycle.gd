@@ -147,9 +147,12 @@ func _check_local_resources() -> void:
 	var first_environment := (first.get_node("WorldEnvironment") as WorldEnvironment).environment
 	var second_environment := (second.get_node("WorldEnvironment") as WorldEnvironment).environment
 	_assert(first_environment != second_environment, "each profile owns its environment resource")
-	_assert(first_environment.sky != second_environment.sky, "each profile owns its sky resource")
-	_assert(first_environment.sky.sky_material != second_environment.sky.sky_material,
-		"each profile owns its sky material resource")
+	# The sky is shared on purpose. In GL Compatibility a Sky that is set up but
+	# freed before its first draw stays on the renderer's dirty list, which later
+	# allocates radiance for it that is never freed ("Texture ... leaked" on exit).
+	# A per-instance sky did exactly that for the duplicate profile the street
+	# carries; the profile is a singleton, so one sky serves every instance.
+	_assert(first_environment.sky == second_environment.sky, "profiles share the one sky resource")
 	first_environment.ambient_light_energy = 0.01
 	_assert(not is_equal_approx(second_environment.ambient_light_energy, 0.01),
 		"mutating one profile does not change the other")
