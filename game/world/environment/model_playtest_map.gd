@@ -1046,6 +1046,8 @@ func starting_furniture() -> Array[Dictionary]:
 		[&"silla", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
 		[&"silla", STARTER_WALL_CHAIR_POSITION, STARTER_WALL_CHAIR_YAW],
 		[&"cama_individual", Vector3(-2.36, FLOOR, -1.51), 0.0],
+		# The token-guard poster on the east wall, behind the creator's stand.
+		[&"decoracion_poster_token", Vector3(2.999, 1.05, 1.7), -PI * 0.5, true],
 	]:
 		layout.append({"product": entry[0], "wall": entry.size() == 4,
 			"pose": house.global_transform * Transform3D(Basis(Vector3.UP, entry[2]), entry[1])})
