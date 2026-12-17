@@ -57,7 +57,9 @@ func _test_waits_for_the_show_then_switches() -> void:
 		await process_frame
 	_check(boot.is_loaded(), "the small target is loaded early")
 	_check(not intro.is_settled() and emitted.is_empty(), "the show is not cut short by a fast load")
+	_check(not intro._voices.is_empty() and intro._voices[0].bus == &"SFX", "the show has its sounds, on the effects bus")
 	intro.skip()
+	_check(intro._voices.is_empty(), "skip cuts the sounds")
 	_check(intro.is_settled(), "skip jumps to the idle pose")
 	var waited := 0
 	while emitted.is_empty() and waited < 300:
@@ -134,6 +136,7 @@ func _test_reduce_motion() -> void:
 	root.add_child(boot)
 	var intro: Control = boot.get_node("%Intro")
 	_check(intro.reduce_motion and intro.is_settled(), "reduced motion goes straight to the still logo")
+	_check(intro._voices.is_empty(), "with no show there are no sounds")
 	var glows: Array[float] = []
 	for _frame in 90:
 		await process_frame

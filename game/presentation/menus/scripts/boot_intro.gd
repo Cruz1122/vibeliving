@@ -18,6 +18,7 @@ signal left()
 
 const NativeStage = preload("res://game/presentation/theme/scripts/native_stage.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const AudioCatalog = preload("res://game/presentation/audio/scripts/audio_catalog.gd")
 const WORD_FONT: Font = preload("res://game/presentation/menus/assets/fonts/fredoka_bold.tres")
 
 const BACKGROUND := Palette.BACKGROUND
@@ -36,6 +37,8 @@ const WORD := "VibeLiving"
 const FIRST_WORD_LENGTH := 4
 const FONT_SIZE := 112
 const PIXEL := 0.012
+## Semitones over C5 of each landing letter: the name plays a little rising tune.
+const LETTER_TUNE: Array[int] = [0, 2, 4, 7, 9, 12, 14, 16, 19, 24]
 ## Radius of the arch the letters sit on, and of the tighter one of the tiles.
 const WORD_RADIUS := 15.0
 const TILE_RADIUS := 6.0
@@ -52,6 +55,8 @@ const LEAVE_SECONDS := 0.45
 const IDLE_BLEND_SECONDS := 1.6
 
 var reduce_motion: bool = false
+## Sounds of the show (cues intro_*). The boot turns them on once the saved volumes are set.
+var sounds: bool = false
 
 var _camera: Camera3D
 var _camera_home: Vector3
@@ -76,6 +81,7 @@ var _brackets: Array[Node3D] = []
 var _slash: Node3D
 
 var _show: Tween
+var _voices: Array[AudioStreamPlayer] = []
 var _shine_tween: Tween
 var _shine_u: float = -10.0
 var _time: float = 0.0
@@ -110,6 +116,8 @@ func play() -> void:
 	_sparkle_bit(3.0)
 	_code_bit(4.2)
 	_group_hop(5.1)
+	if sounds:
+		_score()
 	_pop_sparks(5.35)
 	_show.tween_callback(_run_shine).set_delay(5.5)
 	_show.tween_callback(_settle.bind(true)).set_delay(LENGTH)
@@ -121,6 +129,7 @@ func skip() -> void:
 		return
 	if _show != null:
 		_show.kill()
+	_silence()
 	_settle()
 
 
@@ -181,6 +190,53 @@ func _process(delta: float) -> void:
 	if _idle_time >= _next_blink:
 		_next_blink = _idle_time + 1.7
 		_idle_blink()
+
+
+func _exit_tree() -> void:
+	_silence()
+
+
+# --- Sounds --------------------------------------------------------------------
+
+## Every sound of the show, on the same clock as the moves it belongs to.
+func _score() -> void:
+	for i in _letters.size():
+		_sound(&"intro_letter", 0.15 + i * 0.07 + 0.22, LETTER_TUNE[i % LETTER_TUNE.size()])
+	for i in _tiles.size():
+		_sound(&"intro_jump", 1.1 + i * 0.15, i * 2)
+		_sound(&"intro_letter", 1.1 + i * 0.15 + 0.56, [-12, -8, -5, 0][i % 4])
+	_sound(&"intro_wink", 2.4)
+	_sound(&"intro_glasses_down", 2.7)
+	_sound(&"intro_wink", 3.1, 5)
+	_sound(&"intro_glasses_up", 3.6)
+	_sound(&"intro_spin", 3.0)
+	_sound(&"intro_jump", 3.9, 5)
+	for i in _letters.size():
+		_sound(&"intro_letter", 4.4 + i * 0.05, LETTER_TUNE[i % LETTER_TUNE.size()], -5.0)
+	_sound(&"intro_snap", 4.68)
+	_sound(&"intro_jump", 5.1, 3)
+	_sound(&"intro_finale", 5.5)
+
+
+## Plays [param cue] at [param at] seconds of the show, [param semitones] higher.
+func _sound(cue: StringName, at: float, semitones: int = 0, quieter_db: float = 0.0) -> void:
+	var entry: Dictionary = AudioCatalog.CUES[cue]
+	var player := AudioStreamPlayer.new()
+	player.stream = load(AudioCatalog.ASSETS_DIR + String(entry["files"][0]))
+	player.bus = entry["bus"]
+	player.volume_db = float(entry["gain_db"]) + quieter_db
+	player.pitch_scale = pow(2.0, semitones / 12.0)
+	add_child(player)
+	_voices.append(player)
+	_show.tween_callback(player.play).set_delay(at)
+
+
+## Cuts the sounds of the show (skipped, or the scene leaves).
+func _silence() -> void:
+	for player in _voices:
+		player.stop()
+		player.queue_free()
+	_voices.clear()
 
 
 # --- Choreography --------------------------------------------------------------

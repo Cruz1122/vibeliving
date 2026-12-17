@@ -11,6 +11,7 @@ extends Control
 
 signal finished(scene: PackedScene)
 
+const AudioBuses = preload("res://game/presentation/audio/scripts/audio_buses.gd")
 const SETTINGS_PATH := "user://settings.cfg"
 const SETTINGS_SECTION := "options"
 
@@ -39,7 +40,9 @@ var _done: bool = false
 
 func _ready() -> void:
 	_apply_saved_preferences()
+	_apply_saved_volumes()
 	_intro.set(&"reduce_motion", reduce_motion)
+	_intro.set(&"sounds", true)
 	_intro.connect(&"left", _on_intro_left)
 	_intro.call(&"play")
 	_request_load()
@@ -135,6 +138,14 @@ func is_loaded() -> bool:
 
 func is_done() -> bool:
 	return _done
+
+
+## The opening sounds before the AudioDirector exists, so the player's volumes go in here.
+func _apply_saved_volumes() -> void:
+	AudioBuses.ensure_buses()
+	var preferences := PlayerPreferences.new(SETTINGS_PATH)
+	for channel: StringName in [&"master", &"sfx"]:
+		AudioBuses.set_channel_volume(channel, float(preferences.read(channel)))
 
 
 ## Reads the few saved options that matter before the game exists: reduced motion,
