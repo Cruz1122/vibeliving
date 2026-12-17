@@ -2,6 +2,8 @@ extends Control
 ## The creator's controls button icon: a gamepad with its cross and two buttons.
 
 const SIDE := 32.0
+## The icon fills this share of its button, inside the button's circle.
+const ICON_SHARE := 0.5
 const INK := Color(1.0, 1.0, 1.0, 0.95)
 
 
@@ -12,7 +14,7 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	var unit := minf(size.x, size.y) / SIDE
+	var unit := minf(size.x, size.y) * ICON_SHARE / SIDE
 	var origin := (size - Vector2.ONE * SIDE * unit) * 0.5
 	var at := func(x: float, y: float) -> Vector2: return origin + Vector2(x, y) * unit
 	# Body: a rounded bar with two grips hanging from its ends.

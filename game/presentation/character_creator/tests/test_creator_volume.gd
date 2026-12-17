@@ -57,6 +57,13 @@ func _run() -> void:
 	_check(speaker.is_muted() and speaker.get_cross() < 1.0, "the cross animates in: %.2f" % speaker.get_cross())
 	await create_timer(0.5).timeout
 	_check(is_equal_approx(speaker.get_cross(), 1.0), "the cross settles in: %.2f" % speaker.get_cross())
+	# Dragged back up step by step, the cross still leaves (each step used to cut it short).
+	for step in range(1, 11):
+		slider.value = step * 0.1
+		await process_frame
+	await create_timer(0.6).timeout
+	_check(is_zero_approx(speaker.get_cross()) and not speaker.is_muted(),
+		"dragged back up, the speaker shows its waves again: cross %.2f" % speaker.get_cross())
 	creator.set_volume(0.4)
 	sent.clear()
 

@@ -4,6 +4,8 @@ extends Control
 ## (with a quarter turn) where the waves were when it reaches 0 %.
 
 const SIDE := 32.0
+## The icon fills this share of its button, inside the button's circle.
+const ICON_SHARE := 0.5
 const INK := Color(1.0, 1.0, 1.0, 0.95)
 const WAVES := 3
 const LEVEL_SECONDS := 0.22
@@ -19,7 +21,11 @@ var _shown := 0.8
 var _cross := 0.0
 var _pulse := 0.0
 var _tween: Tween
+var _cross_tween: Tween
 var _pulse_tween: Tween
+## Where the cross is heading (a slider drag sends many levels in a row: each one
+## must not cut the cross's own animation short).
+var _cross_target := 0.0
 
 
 func _init() -> void:
@@ -45,22 +51,28 @@ func get_cross() -> float:
 func set_level(value: float, animate := true) -> void:
 	value = clampf(value, 0.0, 1.0)
 	var rising := value > _level
-	var was_muted := is_muted()
 	_level = value
 	var cross_to := 1.0 if is_muted() else 0.0
 	if _tween != null:
 		_tween.kill()
 	if not animate or reduce_motion or not is_inside_tree():
+		if _cross_tween != null:
+			_cross_tween.kill()
 		_shown = _level
 		_cross = cross_to
+		_cross_target = cross_to
 		_pulse = 0.0
 		queue_redraw()
 		return
-	_tween = create_tween().set_parallel(true)
+	_tween = create_tween()
 	_tween.tween_method(_set_shown, _shown, _level, LEVEL_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	if was_muted != is_muted():
+	if cross_to != _cross_target:
 		# The cross pops in with a bounce, or shrinks away as the waves return.
-		_tween.tween_method(_set_cross, _cross, cross_to, CROSS_SECONDS) \
+		_cross_target = cross_to
+		if _cross_tween != null:
+			_cross_tween.kill()
+		_cross_tween = create_tween()
+		_cross_tween.tween_method(_set_cross, _cross, cross_to, CROSS_SECONDS) \
 			.set_trans(Tween.TRANS_BACK if cross_to > 0.0 else Tween.TRANS_CUBIC) \
 			.set_ease(Tween.EASE_OUT if cross_to > 0.0 else Tween.EASE_IN)
 	if rising and not is_muted():
@@ -87,7 +99,7 @@ func _set_pulse(value: float) -> void:
 
 
 func _draw() -> void:
-	var unit := minf(size.x, size.y) / SIDE
+	var unit := minf(size.x, size.y) * ICON_SHARE / SIDE
 	var origin := (size - Vector2.ONE * SIDE * unit) * 0.5
 	var at := func(x: float, y: float) -> Vector2: return origin + Vector2(x, y) * unit
 	# The speaker: a box and its cone.
