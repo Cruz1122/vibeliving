@@ -632,6 +632,10 @@ func wear_uniform(texture: Texture2D) -> void:
 	shirt.material_override = material
 
 
+## How much darker the hood is than the garment's fabric.
+const HOOD_SHADE := 0.72
+
+
 ## Shirt cuffs and hems are open rings. Rendering both faces keeps the wrist
 ## from showing a hole when the sleeve bends.
 func _make_double_sided(piece: MeshInstance3D) -> void:
@@ -644,6 +648,12 @@ func _make_double_sided(piece: MeshInstance3D) -> void:
 			if not _double_sided.has(material):
 				var copy := (material as BaseMaterial3D).duplicate() as BaseMaterial3D
 				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				if material.resource_name.to_lower().contains("capucha"):
+					# The hood's graphite read as a black hole around the neck:
+					# it takes a shade of the garment's own fabric instead.
+					var fabric := _average_albedo(String(piece.get_meta(&"source_path", "")), copy.albedo_color)
+					copy.albedo_texture = null
+					copy.albedo_color = Color(fabric.r * HOOD_SHADE, fabric.g * HOOD_SHADE, fabric.b * HOOD_SHADE)
 				_double_sided[material] = copy
 			piece.set_surface_override_material(surface, _double_sided[material])
 
