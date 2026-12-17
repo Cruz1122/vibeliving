@@ -630,6 +630,8 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 			point = _off_back(torso, point, crown)
 		return to_hair * point)
 	var tapered := _taper_rim(fitted, scalp, center, crown, to_body)
+	if not female:
+		tapered = _hug_nape(_even_tail(tapered, crown, to_body), scalp, center, crown, to_body)
 	if female:
 		tapered = _clear_clothes(tapered, _clothed_back("female"), to_body, crown)
 	if String(piece.get_meta(&"source_path", "")).contains("double_buns"):
@@ -779,6 +781,120 @@ static func _taper_rim(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, cr
 			return vertex
 		var eased := lerpf(RIM_CLEARANCE, gap, smoothstep(0.0, RIM_TAPER, near))
 		return to_hair * (point - radial * (gap - eased)))
+
+
+## The mullet's back hangs as one thin sheet below the crown, and where the head
+## curves in toward the nape it stood off it by up to 1.3 cm: in profile its point
+## dangled behind the neck like a loose tail. Below NAPE_FROM the hair behind the
+## head is drawn in until its innermost layer lies NAPE_GAP off the skin, by one
+## field blended over the directions (as the cap settles), so the sheet keeps
+## its folds; it fades in over NAPE_FADE so no step shows at the top.
+const NAPE_FROM := 0.08
+const NAPE_FADE := 0.04
+const NAPE_GAP := 0.004
+const NAPE_CELL := Vector2(deg_to_rad(5.0), 0.01)
+const NAPE_SPREAD := deg_to_rad(6.0)
+static func _hug_nape(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, crown: float,
+		to_body: Transform3D) -> ArrayMesh:
+	var innermost := {}
+	var heading := {}
+	for surface in mesh.get_surface_count():
+		for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := to_body * vertex
+			var gap := _nape_gap(scalp, center, crown, point)
+			if is_nan(gap):
+				continue
+			var key := Vector2i(roundi(atan2(point.x, point.z) / NAPE_CELL.x), roundi(point.y / NAPE_CELL.y))
+			if gap < innermost.get(key, INF):
+				innermost[key] = gap
+				heading[key] = (point - center).normalized()
+	var excess: Array = []
+	var any := false
+	for key in innermost:
+		excess.append([heading[key], maxf(0.0, float(innermost[key]) - NAPE_GAP)])
+		any = any or innermost[key] > NAPE_GAP
+	if not any:
+		return mesh
+	var to_hair := to_body.affine_inverse()
+	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		var gap := _nape_gap(scalp, center, crown, point)
+		if is_nan(gap):
+			return vertex
+		var radial := (point - center).normalized()
+		var fade := smoothstep(crown - NAPE_FROM, crown - NAPE_FROM - NAPE_FADE, point.y)
+		# Never past the rim's own clearance: a lone point must not sink in.
+		var total := 0.0
+		var weight := 0.0
+		for sample: Array in excess:
+			var angle := (sample[0] as Vector3).angle_to(radial)
+			var w := exp(-angle * angle / (2.0 * NAPE_SPREAD * NAPE_SPREAD))
+			total += w * float(sample[1])
+			weight += w
+		var pull := minf(total / weight * fade, maxf(0.0, gap - RIM_CLEARANCE))
+		return to_hair * (point - radial * pull))
+
+
+## The point of the mullet's back hung 1.5 cm lower on its left than on its right,
+## a loose strand dangling below the rest. Behind the head, each side's lowest
+## reach (per TAIL_COLUMN of width) is cut to its mirror's: the band TAIL_BAND above
+## the longer end is squeezed up into the shorter one, keeping the layers' order.
+const TAIL_COLUMN := 0.01
+const TAIL_BAND := 0.03
+static func _even_tail(mesh: ArrayMesh, crown: float, to_body: Transform3D) -> ArrayMesh:
+	var lowest := {}  # column -> deepest reach below the crown
+	for surface in mesh.get_surface_count():
+		for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := to_body * vertex
+			if point.z > -0.02 or point.y > crown - NAPE_FROM:
+				continue
+			var column := roundi(point.x / TAIL_COLUMN)
+			lowest[column] = maxf(float(lowest.get(column, 0.0)), crown - point.y)
+	var uneven := false
+	for column: int in lowest:
+		var mirror := _tail_reach(lowest, -column * TAIL_COLUMN)
+		uneven = uneven or (not is_nan(mirror) and float(lowest[column]) > mirror + 0.001)
+	if not uneven:
+		return mesh
+	var to_hair := to_body.affine_inverse()
+	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		if point.z > -0.02:
+			return vertex
+		var own := _tail_reach(lowest, point.x)
+		var mirror := _tail_reach(lowest, -point.x)
+		if is_nan(own) or is_nan(mirror) or own <= mirror:
+			return vertex
+		var depth := crown - point.y
+		var top := maxf(mirror - TAIL_BAND, NAPE_FROM)
+		if depth <= top or mirror <= top:
+			return vertex
+		var even := mirror
+		point.y = crown - remap(depth, top, own, top, even)
+		return to_hair * point)
+
+
+## The deepest reach of the hair at [param x], between the columns around it
+## (NAN where no hair hangs that low).
+static func _tail_reach(lowest: Dictionary, x: float) -> float:
+	var left := floori(x / TAIL_COLUMN)
+	var a := float(lowest.get(left, NAN))
+	var b := float(lowest.get(left + 1, NAN))
+	if is_nan(a) or is_nan(b):
+		return b if is_nan(a) else a
+	return lerpf(a, b, x / TAIL_COLUMN - left)
+
+
+## How far [param point] stands off the skin, along the line from the head's
+## centre, if it is hair behind the head below NAPE_FROM (NAN otherwise).
+static func _nape_gap(scalp: TriangleMesh, center: Vector3, crown: float, point: Vector3) -> float:
+	if point.y > crown - NAPE_FROM or point.z > -0.02:
+		return NAN
+	var radial := (point - center).normalized()
+	var hit := scalp.intersect_ray(center + radial, -radial)
+	if hit.is_empty():
+		return NAN
+	return (point - (hit["position"] as Vector3)).dot(radial)
 
 
 ## Long hair hanging down the back sank into the top and its ends looked hacked
@@ -1508,10 +1624,15 @@ func _mask_body() -> void:
 ## the buns, a point of the cheek below the ear lay on the strands and they showed
 ## a skin-coloured notch. Skin closer than SKIN_TOUCHING to the hair, or out
 ## through it, is pressed in to SKIN_UNDER_HAIR below it (at 3 mm its faces still
-## crossed the strands in a speck). Per hair: the pressed points by index (shared
-## like the fitted meshes).
+## crossed the strands in a speck). A corner of the head left bare just beside
+## the hair's edge, closer than SKIN_BESIDE_EDGE to it, rose over that edge: beside
+## the mullet's back it showed as a skin-coloured tick in the hair, so it is pressed
+## in by SKIN_BESIDE_PRESS. Per hair: the pressed points by index (shared like the
+## fitted meshes).
 const SKIN_TOUCHING := 0.0003
 const SKIN_UNDER_HAIR := 0.006
+const SKIN_BESIDE_EDGE := 0.005
+const SKIN_BESIDE_PRESS := 0.003
 static var _hair_pressed: Dictionary = {}
 func _under_hair(hair: MeshInstance3D, vertices: PackedVector3Array, crown: float) -> PackedVector3Array:
 	var path := String(hair.get_meta(&"source_path", ""))
@@ -1522,6 +1643,10 @@ func _under_hair(hair: MeshInstance3D, vertices: PackedVector3Array, crown: floa
 		for i in faces.size():
 			faces[i] = to_body * faces[i]
 		var strands := TriangleMesh.new()
+		var cells := {}  # SKIN_BESIDE_EDGE cell -> hair points in it
+		for point in faces:
+			var cell := Vector3i((point / SKIN_BESIDE_EDGE).floor())
+			(cells.get_or_add(cell, []) as Array).append(point)
 		if strands.create_from_faces(faces):
 			var center := Vector3(0, crown - 0.13, -0.008)
 			for index in vertices.size():
@@ -1540,10 +1665,25 @@ func _under_hair(hair: MeshInstance3D, vertices: PackedVector3Array, crown: floa
 						out = point.distance_to(under["position"])
 				if out > -SKIN_TOUCHING:
 					pressed[index] = point - radial * (out + SKIN_UNDER_HAIR)
+				elif is_inf(out) and _near_points(cells, point, SKIN_BESIDE_EDGE):
+					pressed[index] = point - radial * SKIN_BESIDE_PRESS
 		_hair_pressed[path] = pressed
 	for index: int in _hair_pressed[path]:
 		vertices[index] = _hair_pressed[path][index]
 	return vertices
+
+
+## Whether any point bucketed in [param cells] (cells of [param reach]) lies
+## within [param reach] of [param point].
+static func _near_points(cells: Dictionary, point: Vector3, reach: float) -> bool:
+	var home := Vector3i((point / reach).floor())
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for z in range(-1, 2):
+				for other: Vector3 in cells.get(home + Vector3i(x, y, z), []):
+					if other.distance_to(point) < reach:
+						return true
+	return false
 
 
 ## Whether hair [param id] of [param sex] falls over the ears (they are not drawn).
