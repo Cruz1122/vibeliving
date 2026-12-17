@@ -522,7 +522,7 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	top -= lower
 	if not female and top > crown + HAIR_TOP:
 		squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
-	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
+	var fitted := _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if female:
 			point.y += _female_lift(point.y, crown)
@@ -549,6 +549,59 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 					var fade := smoothstep(crown - 0.32, crown - 0.28, minf(point.y, surface_point.y))
 					point += radial * (lifted - gap) * fade
 		return to_hair * point)
+	return _taper_rim(fitted, scalp, center, crown, to_body)
+
+
+## The open edge of a cap stood its clearance off the scalp, and with the volume
+## rising right behind it the edge read as a lip lifted off the head. Within
+## RIM_TAPER of that edge the hair is laid down to RIM_CLEARANCE, easing back.
+const RIM_TAPER := 0.022
+const RIM_CLEARANCE := 0.0015
+const RIM_BELOW_CROWN := 0.16
+static func _taper_rim(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, crown: float,
+		to_body: Transform3D) -> ArrayMesh:
+	var rim := PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var edges: Dictionary = {}
+		for offset in range(0, indices.size(), 3):
+			for k in 3:
+				var a := Vector3i((vertices[indices[offset + k]] * 10000.0).round())
+				var b := Vector3i((vertices[indices[offset + (k + 1) % 3]] * 10000.0).round())
+				var edge := [a, b] if a < b else [b, a]
+				edges[edge] = int(edges.get(edge, 0)) + 1
+		for edge: Array in edges:
+			if edges[edge] == 1:
+				for end: Vector3i in edge:
+					var point := to_body * (Vector3(end) / 10000.0)
+					# Only the cap's edge on the skull: strands framing the face
+					# hang free beside the cheeks and keep their place.
+					if point.y > crown - RIM_BELOW_CROWN:
+						rim.append(point)
+	if rim.is_empty():
+		return mesh
+	var to_hair := to_body.affine_inverse()
+	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		if point.y <= crown - RIM_BELOW_CROWN - RIM_TAPER:
+			return vertex
+		var near := INF
+		for edge_point in rim:
+			near = minf(near, point.distance_squared_to(edge_point))
+		near = sqrt(near)
+		if near >= RIM_TAPER:
+			return vertex
+		var radial := (point - center).normalized()
+		var hit := scalp.intersect_ray(center + radial, -radial)
+		if hit.is_empty():
+			return vertex
+		var gap := (point - (hit["position"] as Vector3)).dot(radial)
+		if gap <= RIM_CLEARANCE:
+			return vertex
+		var eased := lerpf(RIM_CLEARANCE, gap, smoothstep(0.0, RIM_TAPER, near))
+		return to_hair * (point - radial * (gap - eased)))
 
 
 ## The female hair was fitted to the shorter head in the earlier export.

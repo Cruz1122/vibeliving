@@ -4,6 +4,8 @@ extends SceneTree
 ## per-column settling ripped holes in the side part, mullet and flat top, so a
 ## fitted triangle may neither turn over nor stretch far past its source.
 ## Female styles keep their volume (ponytail, buns) and are not checked here.
+## Every cap, male or female, lays its open edge on the skull: standing its
+## clearance off the scalp, the edge read as a lip lifted off the head.
 ## godot --headless --path . -s res://game/world/characters/mannequins/tests/test_mannequin_hair_fit.gd
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
@@ -17,6 +19,9 @@ const MAX_OVER_CROWN := Avatar.HAIR_TOP + 0.002
 ## A fitted hair edge grows at most this much over its source edge.
 const MAX_STRETCH := 1.8
 ## Slivers under this area (m²) cannot be seen even when they turn over.
+## Farthest the cap's edge on the skull may stand off the scalp (it stood at 4 to
+## 12 mm; the buns rest their rim on the hair below at about 3 mm).
+const MAX_RIM_GAP := 0.003
 const SLIVER_AREA := 1e-6
 
 var _failures := 0
@@ -69,6 +74,10 @@ func _run() -> void:
 			_check(median <= MAX_UNDERSIDE_GAP, "hair %d rests on the scalp (median underside %.1f cm)" % [hair, median * 100.0])
 		_check(top - crown <= MAX_OVER_CROWN, "hair %d stays low over the crown (+%.1f cm)" % [hair, (top - crown) * 100.0])
 		avatar.free()
+	for sex: String in ["male", "female"]:
+		for hair: int in Avatar.options(sex, "hair"):
+			if hair != 0:
+				_check_rim(sex, hair)
 	if _failures > 0:
 		quit(1)
 		return
@@ -105,4 +114,41 @@ func _check_untorn(hair: int) -> void:
 				stretched += 1
 	_check(flipped == 0, "hair %d: %d triangles flip when fitted" % [hair, flipped])
 	_check(stretched == 0, "hair %d: %d edges tear when fitted" % [hair, stretched])
+	avatar.free()
+
+
+## The open edge of the cap, where it lies on the skull, hugs the scalp.
+func _check_rim(sex: String, hair: int) -> void:
+	var look := Avatar.normalize({"sex": sex})
+	look["hair"] = hair
+	var avatar := Avatar.new()
+	root.add_child(avatar)
+	avatar.build(look)
+	var body := avatar.get("_body") as MeshInstance3D
+	var crown := (avatar.get("_body_mesh") as Mesh).get_aabb().end.y
+	var scalp: TriangleMesh = avatar.call("_scalp", crown, Avatar.hair_hides_ears(sex, hair))
+	var center := Vector3(0.0, crown - 0.13, -0.008)
+	var piece := (avatar.get("_equipped") as Dictionary)["hair"] as MeshInstance3D
+	var to_body := body.global_transform.affine_inverse() * piece.global_transform
+	var faces := piece.mesh.get_faces()
+	var edges: Dictionary = {}
+	for i in range(0, faces.size(), 3):
+		for k in 3:
+			var a := Vector3i((faces[i + k] * 10000.0).round())
+			var b := Vector3i((faces[i + (k + 1) % 3] * 10000.0).round())
+			var edge := [a, b] if a < b else [b, a]
+			edges[edge] = int(edges.get(edge, 0)) + 1
+	var widest := 0.0
+	for edge: Array in edges:
+		if edges[edge] != 1:
+			continue
+		for end: Vector3i in edge:
+			var point := to_body * (Vector3(end) / 10000.0)
+			if point.y <= crown - Avatar.RIM_BELOW_CROWN:
+				continue
+			var radial := (point - center).normalized()
+			var hit := scalp.intersect_ray(center + radial, -radial)
+			if not hit.is_empty():
+				widest = maxf(widest, (point - (hit["position"] as Vector3)).dot(radial))
+	_check(widest <= MAX_RIM_GAP, "%s hair %d: the cap's edge lies on the scalp (%.1f mm)" % [sex, hair, widest * 1000.0])
 	avatar.free()
