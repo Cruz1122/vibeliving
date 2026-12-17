@@ -2,6 +2,7 @@ extends Node3D
 ## One mannequin skeleton drives the body, every equipped mesh and the face.
 
 const Face := preload("res://game/world/characters/mannequins/mannequin_face.gd")
+const SneakerMesh := preload("res://game/world/characters/mannequins/sneaker_mesh.gd")
 const MALE := preload("res://game/world/characters/mannequins/skinned/male_character_skinned.glb")
 const FEMALE := preload("res://game/world/characters/mannequins/skinned/female_character_skinned.glb")
 const WARDROBE := "res://game/world/characters/mannequins/skinned/wardrobe/"
@@ -384,6 +385,12 @@ func dress(look: Dictionary) -> void:
 				# Every neckline keeps the neck inside it: cut at the fabric's edge,
 				# the neck left a notch where the top's dark inside showed.
 				piece.set_meta(&"collar_y", _highest(piece) - COLLAR_BAND)
+		if slot == "shoes" and id == 1:
+			# One even shoe on both feet (SneakerMesh) instead of the imported pair.
+			var sneakers_key := path + "#sneakers"
+			if not _fitted_meshes.has(sneakers_key):
+				_fitted_meshes[sneakers_key] = SneakerMesh.build(piece.mesh)
+			piece.mesh = _fitted_meshes[sneakers_key]
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
