@@ -361,6 +361,11 @@ func dress(look: Dictionary) -> void:
 			if not _fitted_meshes.has(weights_key):
 				_fitted_meshes[weights_key] = _drop_arm_weights(piece, slot == "bottom")
 			piece.mesh = _fitted_meshes[weights_key]
+			if slot == "top" and wears_long_sleeves(look):
+				var cuffs_key := path + "#cuffs"
+				if not _fitted_meshes.has(cuffs_key):
+					_fitted_meshes[cuffs_key] = _lift_cuffs(piece)
+				piece.mesh = _fitted_meshes[cuffs_key]
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
@@ -570,6 +575,130 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 	return out
 
 
+## Long sleeves were modeled down to the knuckles: only a stub of each hand
+## showed under the cuff. The sleeve's last stretch is pressed up so the cuff
+## ends at the wrist, keeping its shape, and that stretch follows the forearm
+## alone so the cuff does not fold with the hand.
+const CUFF_ABOVE_WRIST := 0.006
+const CUFF_BAND := 0.14
+const CUFF_CLEARANCE := 0.014
+func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
+	var forearm := {}
+	# Each forearm's axis, elbow to wrist, by side: the cuff slides along it.
+	var axes := {}
+	var hand := PackedByteArray()
+	hand.resize(piece.skin.get_bind_count())
+	var wrist := -INF
+	for i in piece.skin.get_bind_count():
+		var bone := String(piece.skin.get_bind_name(i))
+		if bone.is_empty():
+			bone = _skeleton.get_bone_name(piece.skin.get_bind_bone(i))
+		if bone.begins_with("hand"):
+			hand[i] = 1
+			var at := _skeleton.find_bone(bone)
+			wrist = maxf(wrist, _skeleton.get_bone_global_rest(at).origin.y)
+			axes[bone.right(1)] = [_skeleton.get_bone_global_rest(_skeleton.get_bone_parent(at)).origin,
+				_skeleton.get_bone_global_rest(at).origin]
+		elif bone.begins_with("forearm"):
+			forearm[bone.right(1)] = i
+	var mesh := piece.mesh
+	if wrist == -INF or forearm.is_empty():
+		return mesh
+	var target := wrist + CUFF_ABOVE_WRIST
+	var to_mesh := piece.transform.affine_inverse()
+	# The forearm's skin near the new cuff, to keep the sleeve outside it.
+	var skin := TriangleMesh.new()
+	var skin_faces := PackedVector3Array()
+	var body_pose := _relative(_skeleton, self).affine_inverse() * _relative(_body, self)
+	for face in _body_mesh.get_faces():
+		skin_faces.append(body_pose * face)
+	skin.create_from_faces(skin_faces)
+	var out := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		if bones.is_empty():
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			out.surface_set_material(surface, mesh.surface_get_material(surface))
+			continue
+		var per := bones.size() / vertices.size()
+		var sleeve := PackedByteArray()
+		sleeve.resize(vertices.size())
+		var lowest := INF
+		for v in vertices.size():
+			var arm := 0.0
+			for k in per:
+				var name := String(piece.skin.get_bind_name(bones[v * per + k]))
+				if name.begins_with("forearm") or name.begins_with("hand"):
+					arm += weights[v * per + k]
+			if arm > 0.5:
+				sleeve[v] = 1
+				lowest = minf(lowest, (piece.transform * vertices[v]).y)
+		var top := target + CUFF_BAND
+		if lowest < target:
+			for v in vertices.size():
+				if sleeve[v] == 0:
+					continue
+				var point := piece.transform * vertices[v]
+				if point.y >= top:
+					continue
+				var side := "L" if point.x > 0.0 else "R"
+				var lifted := remap(point.y, lowest, top, target, top)
+				if axes.has(side):
+					# The arm leans out toward the hand: moved up, the cuff also
+					# moves in with the forearm, or the skin pokes through it.
+					var elbow: Vector3 = axes[side][0]
+					var joint: Vector3 = axes[side][1]
+					var from := elbow.lerp(joint, inverse_lerp(elbow.y, joint.y, point.y))
+					var to := elbow.lerp(joint, inverse_lerp(elbow.y, joint.y, lifted))
+					point.x += to.x - from.x
+					point.z += to.z - from.z
+					# Out from the forearm's axis, past its skin.
+					var center := Vector3(to.x, lifted, to.z)
+					var away := Vector3(point.x - center.x, 0.0, point.z - center.z)
+					if away.length() > 0.001:
+						var hit := skin.intersect_ray(center, away.normalized())
+						if not hit.is_empty():
+							var reach := Vector2((hit["position"] as Vector3).x - center.x, (hit["position"] as Vector3).z - center.z).length() + CUFF_CLEARANCE
+							if away.length() < reach:
+								away = away.normalized() * reach
+								point.x = center.x + away.x
+								point.z = center.z + away.z
+				point.y = lifted
+				vertices[v] = to_mesh * point
+				# The hand's share goes to the forearm on the same side.
+				var moved := 0.0
+				for k in per:
+					var i := v * per + k
+					if hand[bones[i]] == 1 and weights[i] > 0.0:
+						moved += weights[i]
+						weights[i] = 0.0
+				if moved > 0.0 and forearm.has(side):
+					var placed := false
+					for k in per:
+						var i := v * per + k
+						if bones[i] == int(forearm[side]):
+							weights[i] += moved
+							placed = true
+							break
+					if not placed:
+						for k in per:
+							var i := v * per + k
+							if weights[i] == 0.0:
+								bones[i] = int(forearm[side])
+								weights[i] = moved
+								break
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(surface, mesh.surface_get_material(surface))
+	return out
+
+
 static func _hair_bin(radial: Vector3) -> Vector2i:
 	return Vector2i(roundi(rad_to_deg(atan2(radial.x, radial.z)) / 15.0), roundi(rad_to_deg(asin(clampf(radial.y, -1.0, 1.0))) / 15.0))
 
@@ -592,9 +721,32 @@ func _fit_top_over(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
 				faces.append(bottom.transform * vertices[i])
 	pants.create_from_faces(faces)
 	var waist := (bottom.transform * bottom.mesh.get_aabb()).end.y
+	# Sleeves hang beside the hips at the same height: they follow the arm,
+	# and pushing them out of the trousers bent the cuffs into spikes.
+	var arm := {}
+	for i in top.skin.get_bind_count():
+		var bone := String(top.skin.get_bind_name(i))
+		if bone.begins_with("forearm") or bone.begins_with("hand") or bone.begins_with("upper_arm"):
+			arm[i] = true
+	var sleeve := {}
+	for surface in top.mesh.get_surface_count():
+		var arrays := top.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		if bones.is_empty():
+			continue
+		var per := bones.size() / vertices.size()
+		for v in vertices.size():
+			var share := 0.0
+			for k in per:
+				if arm.has(bones[v * per + k]):
+					share += weights[v * per + k]
+			if share > 0.5:
+				sleeve[vertices[v]] = true
 	return _refit_mesh(top.mesh, func(vertex: Vector3) -> Vector3:
 		var point := top.transform * vertex
-		if point.y > waist + 0.03:
+		if point.y > waist + 0.03 or sleeve.has(vertex):
 			return vertex
 		var flat := Vector3(point.x, 0.0, point.z)
 		if flat.length() < 0.01:
