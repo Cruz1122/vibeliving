@@ -21,6 +21,7 @@ func _run() -> void:
 	_test_defaults()
 	await _test_waits_for_the_show_then_switches()
 	await _test_idles_while_loading()
+	await _test_thread_load_holds_the_close()
 	await _test_key_skips()
 	await _test_reduce_motion()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TARGET_PATH))
@@ -88,6 +89,26 @@ func _test_idles_while_loading() -> void:
 		glows.append(intro._letter_materials[4].emission_energy_multiplier)
 	_check(intro.is_settled() and not intro.is_leaving(), "the logo idles while the game still loads")
 	_check(glows.max() > glows.min() + 0.2, "the idle shine sweeps across the name")
+	boot.free()
+
+
+## On a thread the target arrives the same, and closing the window waits for it: the tree
+## must not be torn down under the loader.
+func _test_thread_load_holds_the_close() -> void:
+	var boot := BOOT.instantiate()
+	_check(not boot.use_thread, "the dummy renderer loads on the main thread")
+	boot.target_scene = TARGET_PATH
+	boot.use_thread = true
+	boot.auto_switch = false
+	_save_target()
+	root.add_child(boot)
+	_check(not auto_accept_quit, "a close during the load waits for the loader")
+	var waited := 0
+	while not boot.is_loaded() and waited < 300:
+		await process_frame
+		waited += 1
+	_check(boot.is_loaded(), "the thread loads the target")
+	_check(auto_accept_quit, "once loaded, closing the window quits at once")
 	boot.free()
 
 

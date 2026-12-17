@@ -19,11 +19,20 @@ const SETTINGS_SECTION := "options"
 ## Mounts the target when it is ready. Tests turn it off to inspect the switch.
 @export var auto_switch: bool = true
 @export var reduce_motion: bool = false
+## Loads on a thread. Off under the headless dummy renderer, like ModelWarmup: its mesh
+## storage is not safe against a thread that creates meshes while the intro builds its own
+## (the boot aborted now and then in CI).
+var use_thread: bool = DisplayServer.get_name() != "headless"
 
 @onready var _intro: Control = %Intro
 
 var _loaded: PackedScene = null
-var _requested: bool = false
+## Loads the target with a plain blocking load. ResourceLoader.load_threaded_request()
+## is not used: with scenes that share scripts and preloads (Godot 4.7.2) it leaks its
+## load tokens at exit, and now and then it loses a dependency or crashes.
+var _loader: Thread = null
+## The player closed the window while the thread was still loading.
+var _closing: bool = false
 var _leaving: bool = false
 var _done: bool = false
 
@@ -36,47 +45,78 @@ func _ready() -> void:
 	_request_load()
 
 
-## Closing the window mid-load would tear the loader down under its worker thread
-## (errors on exit). Waiting for the load to end keeps the exit clean.
+## Closing the window mid-load would tear the loader down under its thread. Some models
+## need drawn frames to finish loading, so the boot keeps running, minimized, and quits
+## as soon as the load ends.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _loader != null and not _closing:
+		_closing = true
+		get_window().mode = Window.MODE_MINIMIZED
+
+
 func _exit_tree() -> void:
-	if _requested and _loaded == null and not _done:
-		_loaded = ResourceLoader.load_threaded_get(target_scene) as PackedScene
+	get_tree().auto_accept_quit = true
+	_take_loaded()
 
 
 func _process(_delta: float) -> void:
 	if _done or _leaving:
 		return
 	_poll_load()
+	if _closing:
+		if _loader == null:
+			_done = true
+			get_tree().quit()
+		return
 	if _loaded != null and _intro.call(&"is_settled"):
 		_leaving = true
 		_intro.call(&"leave")
 
 
-## Polls the threaded load. Falls back to a blocking load on failure.
+## Takes the scene once the thread is done. Falls back to a blocking load on failure.
 func _poll_load() -> void:
-	if _loaded != null or not _requested:
+	if _loader == null or _loader.is_alive():
 		return
-	match ResourceLoader.load_threaded_get_status(target_scene):
-		ResourceLoader.THREAD_LOAD_LOADED:
-			_loaded = ResourceLoader.load_threaded_get(target_scene) as PackedScene
-		ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return
-		_:
-			push_error("Boot: threaded load of %s failed; loading it on the main thread." % target_scene)
-			_loaded = load(target_scene) as PackedScene
+	_take_loaded()
+	if _loaded == null:
+		push_error("Boot: threaded load of %s failed; loading it on the main thread." % target_scene)
+		_loaded = load(target_scene) as PackedScene
 	if _loaded == null:
 		push_error("Boot: %s is not a scene." % target_scene)
 		_done = true
 
 
+## Joins the loader thread, waiting for it if it is still at work.
+func _take_loaded() -> void:
+	if _loader == null:
+		return
+	if _loader.is_alive():
+		# Some models need the main thread while they load (the skinned mannequins), and a
+		# bare join never serves it. Joining the load in flight through ResourceLoader does.
+		if ResourceLoader.load_threaded_request(target_scene) == OK:
+			ResourceLoader.load_threaded_get(target_scene)
+	_loaded = _loader.wait_to_finish() as PackedScene
+	_loader = null
+	get_tree().auto_accept_quit = true
+
+
 func _request_load() -> void:
 	if target_scene.is_empty():
 		return
-	var error := ResourceLoader.load_threaded_request(target_scene, "", true)
-	if error != OK:
-		push_error("Boot: could not request %s (%s); loading it on the main thread." % [target_scene, error_string(error)])
+	if not use_thread:
 		_loaded = load(target_scene) as PackedScene
-	_requested = true
+		if _loaded == null:
+			push_error("Boot: %s is not a scene." % target_scene)
+			_done = true
+		return
+	get_tree().auto_accept_quit = false  # see _notification
+	_loader = Thread.new()
+	var error := _loader.start(ResourceLoader.load.bind(target_scene))
+	if error != OK:
+		push_error("Boot: could not start loading %s (%s); loading it on the main thread." % [target_scene, error_string(error)])
+		_loader = null
+		get_tree().auto_accept_quit = true
+		_loaded = load(target_scene) as PackedScene
 
 
 func _on_intro_left() -> void:
