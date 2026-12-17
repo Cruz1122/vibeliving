@@ -1,4 +1,4 @@
-extends SubViewportContainer
+extends "res://game/presentation/theme/scripts/native_stage.gd"
 ## Low-poly 3D meeting behind "El Aserrador" (GDD 1.1.0 p. 18-19: the meeting is 3D,
 ## seated, first person, with the people at the table). Warm breathing lights, glowing
 ## screens, fog, glow and a drifting camera, like the title room of the menus, but
@@ -186,6 +186,7 @@ class Figure:
 
 
 func _ready() -> void:
+	super()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rebuild()
 

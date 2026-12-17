@@ -38,7 +38,7 @@ Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematic
 | Método | `is_playing() -> bool` | `true` entre `ending_started` y `ending_finished`. |
 | Método | `skip_beat()` | Siguiente pantalla (lo mismo que Enter o Espacio). |
 | Método | `set_reduce_motion(enabled)` | Cámara quieta, sin parpadeos fuertes, cinta de noticias quieta. |
-| Método | `set_render_quality(msaa, render_scale)` | Antialiasing y escala 3D del decorado. Su `SubViewport` no hereda los del juego, así que R1 pasa las opciones gráficas del jugador. El contenedor va a resolución completa (`stretch_shrink` 1). |
+| Método | `set_render_quality(msaa, render_scale)` | Antialiasing y escala 3D del decorado. Su `SubViewport` no hereda los del juego, así que R1 pasa las opciones gráficas del jugador. El contenedor (`theme/scripts/native_stage.gd`) dibuja un píxel por cada píxel real de la ventana, sea 720p, 1440p o 4K. |
 | Método | `set_model_library(models: Dictionary)` | Inyección de los modelos 3D de R3: `id → PackedScene`. **R1 inyectará los modelos reales de R3** (`game/world/`) con estos ids; el playground y las pruebas inyectan los sustitutos de `_models/`. Si falta un id, ese personaje o mueble sale con primitivas. Ids e ignorados: ver abajo. Llamarlo antes de `play_ending`; los decorados ya construidos que no estén en pantalla se rehacen con los modelos nuevos. |
 | Consulta | `get_model_ids() -> PackedStringArray` | Ids que entienden los decorados. |
 | Consulta | `get_current_screen()`, `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_still()`, `get_total_duration()` | Para pruebas. |

@@ -1,10 +1,12 @@
-extends SubViewportContainer
+extends Control
 ## Loading look «La chispa salta»: loading_spark_logo.gd in its own 3D viewport.
 ##
 ## Site contract (loading_screen.gd): set_built, get_built, get_piece_count,
 ## get_lit_count, is_settled, reduce_motion.
 
 const SparkLogo = preload("res://game/presentation/menus/scripts/loading_spark_logo.gd")
+
+const NativeStage = preload("res://game/presentation/theme/scripts/native_stage.gd")
 
 const PIECES := 10
 
@@ -23,14 +25,18 @@ var _built := 0
 
 func _init() -> void:
 	custom_minimum_size = Vector2(1400, 560)
-	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var container := NativeStage.new()
+	container.name = "View"
+	container.stretch = true
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(container)
 	var viewport := SubViewport.new()
 	viewport.name = "Viewport"
 	viewport.transparent_bg = true
 	viewport.handle_input_locally = false
 	viewport.gui_disable_input = true
-	add_child(viewport)
+	container.add_child(viewport)
 	_logo = SparkLogo.new()
 	_logo.name = "Logo"
 	viewport.add_child(_logo)

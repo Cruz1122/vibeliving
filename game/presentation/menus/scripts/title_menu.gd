@@ -291,6 +291,13 @@ func set_vsync(enabled: bool) -> void:
 	_options.set_vsync(enabled)
 
 
+## Antialiasing and 3D scale of the room behind the menu. Its SubViewport does not inherit
+## them from the main view, so R1 passes the player's graphics options.
+func set_render_quality(msaa: int, render_scale: float) -> void:
+	_room_viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X) as Viewport.MSAA
+	_room_viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+
+
 ## True while the exit transition runs (and after it, until reset_title()).
 func is_exiting() -> bool:
 	return _exiting
@@ -501,7 +508,7 @@ func _apply_background_mode() -> void:
 
 ## The 3D room renders and the title animates only while the title can be seen over
 ## its own room. The game hides the title for the whole session (and the live game
-## background has no room), so a running room would repaint a 960x540 target and run
+## background has no room), so a running room would repaint its whole target and run
 ## its camera, lights and dust for nothing (A14-001).
 func _sync_room_activity() -> void:
 	var on_screen: bool = is_visible_in_tree()

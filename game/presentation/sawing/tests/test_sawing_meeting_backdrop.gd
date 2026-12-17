@@ -60,7 +60,7 @@ func _test_scene_is_3d_low_poly() -> void:
 		var wide: Control = _spawn(other)
 		await _frames(2)
 		var vp: SubViewport = wide.get_node("Viewport")
-		_check(wide.get_global_rect().size.is_equal_approx(host_size) and Vector2(vp.size).is_equal_approx(host_size / 2.0), "fills a %dx%d screen, rendered at half size" % [host_size.x, host_size.y])
+		_check(wide.get_global_rect().size.is_equal_approx(host_size) and (Vector2(vp.size) - host_size * wide.get_pixel_scale()).length() <= 2.0, "fills a %dx%d screen, drawn at the real size of the window" % [host_size.x, host_size.y])
 		other.free()
 
 

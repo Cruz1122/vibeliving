@@ -64,7 +64,7 @@ Valores inválidos, con `push_warning`: id vacío, sin frases, `phrase_count < 1
 
 El GDD (p. 18-19) pone la reunión en 3D, sentado y en primera persona, con los interlocutores en la mesa. En el juego ese mundo es de R3 y los personajes de R1 (#173); `sawing_meeting_backdrop.tscn` es un **sustituto visual de este módulo** para el playground y las demos, con el estilo del cuarto del menú principal (`menus/scripts/title_room.gd`): luces cálidas que respiran, pantallas que brillan, niebla, glow y una cámara que deriva. **Sin partículas** (ni polvo ni vapor): esas van solo en la pantalla de inicio (decisión del equipo del 2/12; lo comprueba la prueba).
 
-- Un solo `SubViewportContainer` (`stretch`, mitad de resolución como el menú) con su propio mundo 3D. No toma el ratón. El playground lo pone **detrás** del minijuego, que sigue siendo una capa encima. **El minijuego no depende del fondo.**
+- Un solo `SubViewportContainer` (`theme/scripts/native_stage.gd`, a la resolución real de la ventana como el menú) con su propio mundo 3D. No toma el ratón. El playground lo pone **detrás** del minijuego, que sigue siendo una capa encima. **El minijuego no depende del fondo.**
 
 ### Modelos de R3 por inyección
 

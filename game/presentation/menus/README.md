@@ -31,6 +31,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/menus/menus_playground.ts
 | Método | `get_save_status() -> StringName`, `is_confirm_open() -> bool` | Estado mostrado (`&""` si R1 no ha pasado ninguno) y si la pregunta de confirmación está abierta. |
 | Método | `reset_title()` | Vuelve a mostrar el título desde cero (por ejemplo tras «Salir» en la pausa). |
 | Método / Export | `set_background_mode(mode)`, `background_mode` | `&"builtin_room"` (cuarto propio del menú, por defecto) o `&"live_game"` (sin fondo propio: se ve el juego ya cargado detrás). `# PROVISIONAL (R1/R3)` |
+| Método | `set_render_quality(msaa, render_scale)` | Antialiasing y escala 3D del cuarto. R1 pasa las opciones gráficas del jugador; la resolución sigue a la ventana (`theme/scripts/native_stage.gd`). |
 | Método | `set_reduce_motion(enabled: bool) -> void` | Apaga todo el movimiento del título: cámara 3D, polvo, ola y brillo del logo, fichas, pulso y destello del botón, intro y paralaje. |
 | Export | `pulse_period`, `pulse_amount`, `button_shine_period`, `parallax_pixels`, `exit_duration`, `exit_zoom` | `# PROVISIONAL (R5: title animation)` |
 

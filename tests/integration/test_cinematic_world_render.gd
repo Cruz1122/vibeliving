@@ -146,6 +146,7 @@ func _check_sharpness(cinematic: Control, label: String) -> void:
 	var container := cinematic.get_node("Stage") as SubViewportContainer
 	var stage := _stage(cinematic)
 	_check(container.stretch and container.stretch_shrink == 1, "%s: its stage renders at full resolution" % label)
+	_check(container.has_method(&"get_pixel_scale"), "%s: its stage follows the real size of the window" % label)
 	_check(Vector2(stage.size).is_equal_approx(container.size), "%s: its stage has the size it is shown at (%s for %s)" % [label, stage.size, container.size])
 	_check(stage.msaa_3d == Viewport.MSAA_4X, "%s: its stage uses the player's antialiasing" % label)
 	_check(is_equal_approx(stage.scaling_3d_scale, 0.75), "%s: its stage uses the player's 3D scale" % label)

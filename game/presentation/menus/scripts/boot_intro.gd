@@ -16,6 +16,7 @@ signal settled()
 ## leave() finished: the screen is plain background purple.
 signal left()
 
+const NativeStage = preload("res://game/presentation/theme/scripts/native_stage.gd")
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const WORD_FONT: Font = preload("res://game/presentation/menus/assets/fonts/fredoka_bold.tres")
 
@@ -397,7 +398,7 @@ func _build() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
-	var container := SubViewportContainer.new()
+	var container := NativeStage.new()
 	container.name = "View3D"
 	container.stretch = true
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
