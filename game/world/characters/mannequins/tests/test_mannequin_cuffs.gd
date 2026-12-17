@@ -1,6 +1,7 @@
 extends SceneTree
 ## Long sleeves end at the wrist, so the whole hand shows under the cuff
-## (they were modeled down to the knuckles and left a stub of hand).
+## (they were modeled down to the knuckles and left a stub of hand), and they end
+## there all around the forearm (the inner side rose up the arm and showed skin).
 ## godot --headless --path . -s res://game/world/characters/mannequins/tests/test_mannequin_cuffs.gd
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
@@ -55,6 +56,11 @@ func _run() -> void:
 					if y < wrist + 0.1:
 						_check(hand < 0.001, "%s top %d: the cuff follows the forearm, not the hand" % spec)
 		_check(cuff >= wrist, "%s top %d: the sleeve ends at the wrist (%.3f vs %.3f)" % [spec[0], spec[1], cuff, wrist])
+		var rim := _cuff_rim(top, wrist)
+		_check(rim.size() >= 8, "%s top %d: the cuff's edge is found (%d points)" % [spec[0], spec[1], rim.size()])
+		for point in rim:
+			_check(point.y - wrist < CUFF_LEVEL, "%s top %d: the cuff ends level at the wrist, also facing the body (%.3f m up at x %.3f z %.3f)" \
+				% [spec[0], spec[1], point.y - wrist, point.x, point.z])
 		# The arm under the sleeve is hidden: it poked through the sleeve's inner side.
 		var body := avatar.get("_body") as MeshInstance3D
 		var crown := (avatar.get("_body_mesh") as Mesh).get_aabb().end.y
@@ -77,3 +83,47 @@ func _run() -> void:
 		return
 	print("PASS test_mannequin_cuffs")
 	quit(0)
+
+
+## Highest a point of the cuff's edge may end over the wrist: the modeled rim folds
+## where it meets the hem, so a point there keeps a little height (it rose 5 cm).
+const CUFF_LEVEL := 0.035
+
+
+## The sleeves' open edge near the wrist: points on edges of a single triangle that
+## follow the forearm (the hem's points, which follow the body, are left out).
+func _cuff_rim(top: MeshInstance3D, wrist: float) -> Array[Vector3]:
+	var rim: Array[Vector3] = []
+	for surface in top.mesh.get_surface_count():
+		var arrays := top.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		if bones.is_empty():
+			continue
+		var per := bones.size() / vertices.size()
+		var key := func(i: int) -> Vector3i: return Vector3i((vertices[i] * 10000.0).round())
+		var uses := {}
+		for offset in range(0, indices.size(), 3):
+			for k in 3:
+				var edge := [key.call(indices[offset + k]), key.call(indices[offset + (k + 1) % 3])]
+				edge.sort()
+				uses[edge] = int(uses.get(edge, 0)) + 1
+		for offset in range(0, indices.size(), 3):
+			for k in 3:
+				var ends := [indices[offset + k], indices[offset + (k + 1) % 3]]
+				var edge := [key.call(ends[0]), key.call(ends[1])]
+				edge.sort()
+				if uses[edge] != 1:
+					continue
+				for v: int in ends:
+					var arm := 0.0
+					for j in per:
+						var name := String(top.skin.get_bind_name(bones[v * per + j]))
+						if name.begins_with("forearm") or name.begins_with("hand"):
+							arm += weights[v * per + j]
+					var point := top.transform * vertices[v]
+					if arm > 0.5 and point.y < wrist + 0.1:
+						rim.append(point)
+	return rim

@@ -944,9 +944,19 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 ## showed under the cuff. The sleeve's last stretch is pressed up so the cuff
 ## ends at the wrist, keeping its shape, and that stretch follows the forearm
 ## alone so the cuff does not fold with the hand.
+## The sleeve only reaches the knuckles on the outside: facing the body it ends at
+## the wrist, where it meets the hem. Each direction around the forearm is pressed
+## up from where the sleeve ends there, so the cuff ends level at the wrist; pressed
+## from the knuckles everywhere, its inner side rose 5 cm up the forearm and the skin
+## showed in a wedge under it.
 const CUFF_ABOVE_WRIST := 0.006
 const CUFF_BAND := 0.14
 const CUFF_CLEARANCE := 0.014
+## Directions around the forearm sampled for the sleeve's end, and how fast (m per
+## radian) the end may rise between them: steep enough to follow the sleeve from the
+## knuckles to the wrist, so every point of its rim lands on the cuff line.
+const CUFF_DIRECTIONS := 72
+const CUFF_END_SLOPE := 0.15
 ## The arm skin hidden under long sleeves: from just above the wrist to the
 ## shoulder (below the neck), out at the arms' side of the body.
 const ARM_HIDE_ABOVE_WRIST := 0.008
@@ -1008,6 +1018,22 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 				lowest = minf(lowest, (piece.transform * vertices[v]).y)
 		var top := target + CUFF_BAND
 		if lowest < target:
+			# Where the sleeve ends, per side and direction: [angle, height] of the
+			# lowest point in each of CUFF_DIRECTIONS slices around the forearm.
+			var ends := {}
+			for v in vertices.size():
+				if sleeve[v] == 0:
+					continue
+				var point := piece.transform * vertices[v]
+				var side := "L" if point.x > 0.0 else "R"
+				if point.y >= top or not axes.has(side):
+					continue
+				var angle := _around_forearm(point, axes[side])
+				var slice := posmod(int(floor((angle + PI) / TAU * CUFF_DIRECTIONS)), CUFF_DIRECTIONS)
+				var found: Dictionary = ends.get(side, {})
+				if not found.has(slice) or point.y < (found[slice] as Vector2).y:
+					found[slice] = Vector2(angle, point.y)
+				ends[side] = found
 			for v in vertices.size():
 				if sleeve[v] == 0:
 					continue
@@ -1015,7 +1041,15 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 				if point.y >= top:
 					continue
 				var side := "L" if point.x > 0.0 else "R"
-				var lifted := remap(point.y, lowest, top, target, top)
+				var end := lowest
+				if ends.has(side):
+					# The lower envelope of the slices' ends: never above the point
+					# itself, so its own column's end lands on the cuff line.
+					var angle := _around_forearm(point, axes[side])
+					end = point.y
+					for found: Vector2 in (ends[side] as Dictionary).values():
+						end = minf(end, found.y + CUFF_END_SLOPE * absf(angle_difference(angle, found.x)))
+				var lifted := remap(point.y, end, top, target, top)
 				if axes.has(side):
 					# The arm leans out toward the hand: moved up, the cuff also
 					# moves in with the forearm, or the skin pokes through it.
@@ -1067,6 +1101,14 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 		out.surface_set_material(surface, mesh.surface_get_material(surface))
 	return out
+
+
+## Angle of [param point] around the forearm [param axis] ([elbow, wrist]), at its height.
+static func _around_forearm(point: Vector3, axis: Array) -> float:
+	var elbow: Vector3 = axis[0]
+	var joint: Vector3 = axis[1]
+	var on := elbow.lerp(joint, inverse_lerp(elbow.y, joint.y, point.y))
+	return atan2(point.z - on.z, point.x - on.x)
 
 
 ## How far the cap still floats over the scalp toward [param direction]: the
