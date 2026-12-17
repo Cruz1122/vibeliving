@@ -380,6 +380,10 @@ func dress(look: Dictionary) -> void:
 				# Kept on the cached mesh: set on the piece only when first fitted, a
 				# rebuilt avatar lost it and hid the neck inside the neckline.
 				piece.set_meta(&"collar_y", piece.mesh.get_meta(&"collar_y"))
+			elif slot == "top":
+				# Every neckline keeps the neck inside it: cut at the fabric's edge,
+				# the neck left a notch where the top's dark inside showed.
+				piece.set_meta(&"collar_y", _highest(piece) - COLLAR_BAND)
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
@@ -806,10 +810,7 @@ func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
 	var neck := _body_mesh.generate_triangle_mesh()
 	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
 	var to_piece := to_body.affine_inverse()
-	var highest := -INF
-	for surface in piece.mesh.get_surface_count():
-		for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-			highest = maxf(highest, (to_body * vertex).y)
+	var highest := _highest(piece)
 	# The neck inside the neckline stays drawn: hidden, its cut base showed.
 	var hugged := _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
@@ -833,6 +834,16 @@ func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
 	var trimmed := _drop_lining(hugged, neck, to_body, highest - COLLAR_BAND)
 	trimmed.set_meta(&"collar_y", highest - COLLAR_BAND)
 	return trimmed
+
+
+## The garment's highest point, in body space.
+func _highest(piece: MeshInstance3D) -> float:
+	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
+	var highest := -INF
+	for surface in piece.mesh.get_surface_count():
+		for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			highest = maxf(highest, (to_body * vertex).y)
+	return highest
 
 
 ## The hoodie's lining sank inside the neck: its faces running up to the
@@ -1312,11 +1323,16 @@ func _mask_body() -> void:
 		for mask in masks:
 			covered = covered or mask[offset / 3] != 0
 		if covered and collar_y > -INF:
-			var neck := true
+			# A face reaching into the neckline stays: cut where all of it is
+			# inside, the neck's edge was jagged and its notches let the top's
+			# dark inside show.
+			var inside := true
+			var reaches := false
 			for k in 3:
 				var point := ear_vertices[indices[offset + k]]
-				neck = neck and point.y > collar_y and Vector2(point.x, point.z).length() < COLLAR_REACH
-			covered = not neck
+				inside = inside and Vector2(point.x, point.z).length() < COLLAR_REACH
+				reaches = reaches or point.y > collar_y
+			covered = not (inside and reaches)
 		if not covered and sleeved > -INF:
 			var arm := true
 			for k in 3:

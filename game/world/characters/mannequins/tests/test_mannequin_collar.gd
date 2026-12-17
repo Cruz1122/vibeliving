@@ -4,7 +4,8 @@ extends SceneTree
 ## its mesh was first fitted, so an avatar rebuilt from the cache (every change
 ## in the creator) hid the neck inside the neckline and left dark gaps there.
 ## No neckline face keeps a corner inside the neck: the sunken lining cut through
-## the skin as dark tips.
+## the skin as dark tips. Under every top, each neck face that reaches into the
+## neckline stays drawn: cut jagged, the neck's notches showed the dark inside.
 ## godot --headless --path . -s res://game/world/characters/mannequins/tests/test_mannequin_collar.gd
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
@@ -37,6 +38,13 @@ func _run() -> void:
 		drawn.append((body.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size())
 		avatar.free()
 	_check(drawn[0] == drawn[1], "a rebuilt avatar draws the same neck (%d vs %d indices)" % [drawn[0], drawn[1]])
+	for sex: String in ["male", "female"]:
+		var avatar := Avatar.new()
+		root.add_child(avatar)
+		avatar.build(Avatar.normalize({"sex": sex}))
+		var missing := _missing_neck(avatar)
+		_check(missing == 0, "%s: %d neck faces reaching the neckline are cut away" % [sex, missing])
+		avatar.free()
 	if _failures > 0:
 		quit(1)
 		return
@@ -59,3 +67,30 @@ func _sunk_corners(avatar: Node3D, top: MeshInstance3D, body: MeshInstance3D) ->
 		if not hit.is_empty() and out.length() < Vector2(hit["position"].x, hit["position"].z).length():
 			sunk += 1
 	return sunk
+
+
+## Source neck faces within the neckline's reach, with a corner above it, that
+## the drawn body leaves out.
+func _missing_neck(avatar: Node3D) -> int:
+	var top := (avatar.get("_equipped") as Dictionary)["top"] as MeshInstance3D
+	if not top.has_meta(&"collar_y"):
+		return -1
+	var band := float(top.get_meta(&"collar_y"))
+	var source := (avatar.get("_body_mesh") as ArrayMesh).surface_get_arrays(0)
+	var vertices: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = source[Mesh.ARRAY_INDEX]
+	var drawn := {}
+	var shown: PackedInt32Array = (avatar.get("_body") as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	for offset in range(0, shown.size(), 3):
+		drawn[Vector3i(shown[offset], shown[offset + 1], shown[offset + 2])] = true
+	var missing := 0
+	for offset in range(0, indices.size(), 3):
+		var inside := true
+		var reaches := false
+		for k in 3:
+			var point := vertices[indices[offset + k]]
+			inside = inside and Vector2(point.x, point.z).length() < Avatar.COLLAR_REACH
+			reaches = reaches or point.y > band
+		if inside and reaches and not drawn.has(Vector3i(indices[offset], indices[offset + 1], indices[offset + 2])):
+			missing += 1
+	return missing
