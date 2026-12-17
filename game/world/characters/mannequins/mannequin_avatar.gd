@@ -383,11 +383,71 @@ func dress(look: Dictionary) -> void:
 		_equipped[slot] = piece
 		source.free()
 	_layer_top()
+	_tuck_temples()
 	if coverage_changed:
 		_mask_body()
 	if look.get("face") is Dictionary:
 		_face_parts = (look["face"] as Dictionary).duplicate(true)
 	_refresh_face()
+
+
+## Under hair that covers the ears, the glasses' temples ran over it and their
+## ends stuck out past it. From the hinge they bend in and run under the hair.
+const TEMPLE_HINGE := 0.11
+const TEMPLE_TUCK := 0.06
+const TEMPLE_SIDE := 0.145
+const TEMPLE_OUTER := 0.162
+const TEMPLE_UNDER_HAIR := 0.006
+static var _tucked: Dictionary = {}  # "glasses path|hair path" -> ArrayMesh
+func _tuck_temples() -> void:
+	var glasses := _equipped.get("glasses") as MeshInstance3D
+	if glasses == null:
+		return
+	if not glasses.has_meta(&"source_mesh"):
+		glasses.set_meta(&"source_mesh", glasses.mesh)
+	var source := glasses.get_meta(&"source_mesh") as Mesh
+	var hair := _equipped.get("hair") as MeshInstance3D
+	if hair == null or not hair_hides_ears(String(get_meta(&"sex", "")), int(hair.get_meta(&"variant", 0))):
+		glasses.mesh = source
+		return
+	var key := "%s|%s" % [glasses.get_meta(&"source_path", ""), hair.get_meta(&"source_path", "")]
+	if not _tucked.has(key):
+		_tucked[key] = _tucked_temples(glasses, source, hair)
+	glasses.mesh = _tucked[key]
+
+
+func _tucked_temples(glasses: MeshInstance3D, source: Mesh, hair: MeshInstance3D) -> ArrayMesh:
+	var to_hair_body := _relative(_body, self).affine_inverse() * _relative(hair, self)
+	var shell := ArrayMesh.new()
+	for surface in hair.mesh.get_surface_count():
+		var arrays := hair.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			vertices[i] = to_hair_body * vertices[i]
+		shell.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, [vertices, null, null, null, null, null,
+			null, null, null, null, null, null, arrays[Mesh.ARRAY_INDEX]])
+	var cover := shell.generate_triangle_mesh()
+	var scalp := _scalp(_body_mesh.get_aabb().end.y, true)
+	var to_body := _relative(_body, self).affine_inverse() * _relative(glasses, self)
+	var to_glasses := to_body.affine_inverse()
+	return _refit_mesh(source, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		if absf(point.x) <= TEMPLE_SIDE or point.z >= TEMPLE_HINGE:
+			return vertex
+		var side := signf(point.x)
+		var from := Vector3(side * 0.4, point.y, point.z)
+		var target := NAN
+		var hit := cover.intersect_ray(from, Vector3(-side, 0.0, 0.0))
+		if not hit.is_empty():
+			target = absf((hit["position"] as Vector3).x) - TEMPLE_UNDER_HAIR
+		else:
+			hit = scalp.intersect_ray(from, Vector3(-side, 0.0, 0.0))
+			if hit.is_empty():
+				return vertex
+			target = absf((hit["position"] as Vector3).x) + 0.002
+		var bend := 1.0 - smoothstep(TEMPLE_TUCK, TEMPLE_HINGE, point.z)
+		point.x += side * minf(0.0, target - TEMPLE_OUTER) * bend
+		return to_glasses * point)
 
 
 ## Keeps the equipped top over the trousers (a skirt or no bottom needs nothing).

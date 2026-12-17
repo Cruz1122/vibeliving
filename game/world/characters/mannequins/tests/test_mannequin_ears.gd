@@ -4,6 +4,8 @@ extends SceneTree
 ## are dropped (squashed ears showed through the hair like headphones). The
 ## ponytail (4) and the braids (6) hang behind, so with them, with no hair and
 ## with every male hair the ears stay whole (dropping them opened holes).
+## Over hidden ears the glasses' temples run under the hair: on top of it they
+## stuck out past its sides.
 ## godot --headless --path . -s res://game/world/characters/mannequins/tests/test_mannequin_ears.gd
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
@@ -26,6 +28,7 @@ func _run() -> void:
 		for hair: int in Avatar.options(sex, "hair"):
 			var look := Avatar.normalize({"sex": sex})
 			look["hair"] = hair
+			look["glasses"] = 1 + hair % 3
 			var avatar := Avatar.new()
 			root.add_child(avatar)
 			avatar.build(look)
@@ -38,7 +41,10 @@ func _run() -> void:
 				# Fitted over the hidden ears, the hair bulged out like headphones.
 				var side := _hair_side(avatar)
 				_check(side < MAX_HAIR_SIDE, "%s hair %d: the hair lies flat over the ears (%.3f)" % [sex, hair, side])
+				var temple := _temple_side(avatar)
+				_check(temple < MAX_TEMPLE_SIDE, "%s hair %d: the temples run under the hair (%.3f)" % [sex, hair, temple])
 			else:
+				_check(_temple_side(avatar) > Avatar.TEMPLE_SIDE, "%s hair %d: the temples reach the ears" % [sex, hair])
 				_check(ears["faces"] > 0, "%s hair %d: the ears are drawn" % [sex, hair])
 				_check(float(ears["reach"]) > Avatar.EAR_SIDE + 0.01,
 					"%s hair %d: the ears are not squashed (reach %.3f)" % [sex, hair, ears["reach"]])
@@ -61,6 +67,20 @@ func _hair_side(avatar: Node3D) -> float:
 	for vertex in hair.mesh.get_faces():
 		var point := to_body * vertex
 		if point.y > crown - Avatar.EAR_BAND.y and point.y < crown - Avatar.EAR_BAND.x and absf(point.z) < 0.03:
+			widest = maxf(widest, absf(point.x))
+	return widest
+
+
+## The glasses' widest point behind the tuck, where the hair covers the head.
+const MAX_TEMPLE_SIDE := 0.135
+func _temple_side(avatar: Node3D) -> float:
+	var body := avatar.get("_body") as MeshInstance3D
+	var glasses := (avatar.get("_equipped") as Dictionary)["glasses"] as MeshInstance3D
+	var to_body := body.global_transform.affine_inverse() * glasses.global_transform
+	var widest := 0.0
+	for vertex in glasses.mesh.get_faces():
+		var point := to_body * vertex
+		if point.z < Avatar.TEMPLE_TUCK:
 			widest = maxf(widest, absf(point.x))
 	return widest
 
