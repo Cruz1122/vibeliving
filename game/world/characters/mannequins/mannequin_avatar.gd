@@ -54,6 +54,9 @@ const EAR_BAND := Vector2(0.14, 0.27)
 const EAR_SIDE := 0.133
 ## Where a hidden ear is pressed to, inside the side of the head, for the hair fit.
 const EAR_FLAT := 0.122
+## Where the drawn ears lie under such hair: a little inside EAR_FLAT, so no
+## skin peeks between the strands fitted over it.
+const EAR_TUCK := 0.116
 ## Hair (per sex) that falls over the ears: the ears are not drawn under it.
 ## The ponytail and the braids (they hang behind) leave them in the open.
 const EAR_COVERING_HAIR := {"male": [], "female": [1, 2, 5]}
@@ -1286,19 +1289,19 @@ func _mask_body() -> void:
 				var point := ear_vertices[indices[offset + k]]
 				arm = arm and absf(point.x) > ARM_SIDE and point.y > sleeved and point.y < crown - ARM_HIDE_BELOW_CROWN
 			covered = arm
-		if hide_ears and not covered:
-			# Hair over the ears: pressed flat, they still showed through it like
-			# headphones. Any face touching a point that stands out of the side of
-			# the head is ear (the ear's base faces too, or a bump stays).
-			var ear := false
-			for k in 3:
-				var point := ear_vertices[indices[offset + k]]
-				ear = ear or (point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x \
-					and absf(point.x) > EAR_SIDE)
-			covered = ear
 		if not covered:
 			visible_indices.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
 	arrays[Mesh.ARRAY_INDEX] = visible_indices
+	if hide_ears:
+		# Hair over the ears: the ears lie flat against the head, just under where
+		# the hair was fitted (_scalp). Left standing they showed through the hair like
+		# headphones; dropped, they left a hole that showed beside the cheek.
+		var pressed: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index in pressed.size():
+			var point := pressed[index]
+			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_SIDE:
+				pressed[index] = Vector3(signf(point.x) * EAR_TUCK, point.y, point.z)
+		arrays[Mesh.ARRAY_VERTEX] = pressed
 	var bottom := _equipped.get("bottom") as MeshInstance3D
 	if bottom != null and int(bottom.get_meta(&"variant")) >= 9:
 		var hem := (bottom.transform * bottom.get_aabb()).position.y

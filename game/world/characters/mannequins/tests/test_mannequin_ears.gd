@@ -1,7 +1,8 @@
 extends SceneTree
 ## The ears hide under hair that covers them and stay whole otherwise.
-## Female bob (1), long (2) and double buns (5) cover the ears: their ear faces
-## are dropped (squashed ears showed through the hair like headphones). The
+## Female bob (1), long (2) and double buns (5) cover the ears: the ears are
+## pressed flat under the hair (standing, they showed through it like
+## headphones; dropped, they left a hole beside the cheek). The
 ## ponytail (4) and the braids (6) hang behind, so with them, with no hair and
 ## with every male hair the ears stay whole (dropping them opened holes).
 ## Over hidden ears the glasses' temples run under the hair: on top of it they
@@ -37,7 +38,9 @@ func _run() -> void:
 			_check(hidden == (sex == "female" and hair in [1, 2, 5]),
 				"%s hair %d: the rule hides the ears only under bob, long hair and buns" % [sex, hair])
 			if hidden:
-				_check(ears["faces"] == 0, "%s hair %d: no ear face is left (%d)" % [sex, hair, ears["faces"]])
+				_check(ears["reach"] == 0.0, "%s hair %d: nothing stands out at the ears (%.3f)" % [sex, hair, ears["reach"]])
+				_check(_pressed_ear_faces(avatar) > 0,
+					"%s hair %d: the ears lie flat, so no hole opens by the cheek" % [sex, hair])
 				# Fitted over the hidden ears, the hair bulged out like headphones.
 				var side := _hair_side(avatar)
 				_check(side < MAX_HAIR_SIDE, "%s hair %d: the hair lies flat over the ears (%.3f)" % [sex, hair, side])
@@ -83,6 +86,20 @@ func _temple_side(avatar: Node3D) -> float:
 		if point.z < Avatar.TEMPLE_TUCK:
 			widest = maxf(widest, absf(point.x))
 	return widest
+
+
+## Drawn body faces with a corner laid at EAR_TUCK, where hidden ears are pressed.
+func _pressed_ear_faces(avatar: Node3D) -> int:
+	var arrays := (avatar.get("_body") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var faces := 0
+	for offset in range(0, indices.size(), 3):
+		for k in 3:
+			if absf(absf(vertices[indices[offset + k]].x) - Avatar.EAR_TUCK) < 0.00001:
+				faces += 1
+				break
+	return faces
 
 
 ## Body faces wholly in the ear band, and how far out the drawn ears reach.
