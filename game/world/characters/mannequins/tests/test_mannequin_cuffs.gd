@@ -77,6 +77,7 @@ func _run() -> void:
 			if arm:
 				arm_faces += 1
 		_check(arm_faces == 0, "%s top %d: no arm skin is drawn under the sleeve (%d faces)" % [spec[0], spec[1], arm_faces])
+		_check_cuff_band(top, spec)
 		avatar.free()
 	if _failures > 0:
 		quit(1)
@@ -85,9 +86,9 @@ func _run() -> void:
 	quit(0)
 
 
-## Highest a point of the cuff's edge may end over the wrist: the modeled rim folds
-## where it meets the hem, so a point there keeps a little height (it rose 5 cm).
-const CUFF_LEVEL := 0.035
+## Highest an open edge of the sleeve may end over the wrist: no higher than the top of
+## the sewn band, which covers it (_check_cuff_band holds the visible rim level).
+const CUFF_LEVEL := 0.041
 
 
 ## The sleeves' open edge near the wrist: points on edges of a single triangle that
@@ -127,3 +128,41 @@ func _cuff_rim(top: MeshInstance3D, wrist: float) -> Array[Vector3]:
 					if arm > 0.5 and point.y < wrist + 0.1:
 						rim.append(point)
 	return rim
+
+
+## The end of each sleeve is one closed, even band: the modeled pleat left a fold and
+## gaps at the rim, different on each arm. Its lowest points make a full, level ring
+## whose distance to the middle never jumps.
+func _check_cuff_band(top: MeshInstance3D, spec: Array) -> void:
+	for side: float in [-1.0, 1.0]:
+		var arm := PackedVector3Array()
+		var low := INF
+		for surface in top.mesh.get_surface_count():
+			var arrays := top.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var per := bones.size() / vertices.size()
+			for v in vertices.size():
+				var share := 0.0
+				for k in per:
+					if String(top.skin.get_bind_name(bones[v * per + k])).begins_with("forearm"):
+						share += weights[v * per + k]
+				var point := top.transform * vertices[v]
+				if share > 0.5 and point.x * side > 0.0:
+					arm.append(point)
+					low = minf(low, point.y)
+		var ring: Array[Vector3] = []
+		var center := Vector3.ZERO
+		for point in arm:
+			if point.y < low + 0.0005:
+				ring.append(point)
+				center += point
+		_check(ring.size() == Avatar.CUFF_BAND_SIDES, "%s top %d: the cuff ends on one level ring (%d points)" % [spec[0], spec[1], ring.size()])
+		center /= ring.size()
+		ring.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+			return atan2(a.z - center.z, a.x - center.x) < atan2(b.z - center.z, b.x - center.x))
+		var step := 0.0
+		for i in ring.size():
+			step = maxf(step, absf(ring[i].distance_to(center) - ring[(i + 1) % ring.size()].distance_to(center)))
+		_check(step < 0.004, "%s top %d: no tab sticks out of the cuff (%.4f)" % [spec[0], spec[1], step])

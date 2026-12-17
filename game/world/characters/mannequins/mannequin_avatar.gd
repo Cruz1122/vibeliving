@@ -1191,13 +1191,13 @@ const CUFF_CLEARANCE := 0.014
 ## knuckles to the wrist, so every point of its rim lands on the cuff line.
 const CUFF_DIRECTIONS := 72
 const CUFF_END_SLOPE := 0.15
-## Height above the cuff line over which the sleeve eases onto an even ring.
-const CUFF_RING_BAND := 0.03
-## Points of the sleeve that land this close above the cuff line join it, so the
-## rim ends on one level line with no notch.
-const CUFF_SNAP := 0.012
-## Gap kept between the cuff's outside and its turned-under inner layer.
-const CUFF_LAYER := 0.004
+## The cuff's own pleat, pressed up, folded over itself: its turned faces showed as a
+## dark slit and its corners as tabs. The sleeve's last CUFF_SHELL metres ease onto
+## one round shell, smoothed over CUFF_SHELL_SPREAD radians around the forearm;
+## points within CUFF_SNAP of the cuff line join it, and faces turned inward go.
+const CUFF_SHELL := 0.08
+const CUFF_SHELL_SPREAD := 0.45
+const CUFF_SNAP := 0.016
 ## The arm skin hidden under long sleeves: from just above the wrist to the
 ## shoulder (below the neck), out at the arms' side of the body.
 const ARM_HIDE_ABOVE_WRIST := 0.008
@@ -1309,17 +1309,8 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 						var hit := skin.intersect_ray(center, away.normalized())
 						if not hit.is_empty():
 							var reach := Vector2((hit["position"] as Vector3).x - center.x, (hit["position"] as Vector3).z - center.z).length() + CUFF_CLEARANCE
-							# Near the cuff every point sits the same distance off the skin,
-							# so the rim is one even ring with no lip or tab sticking out.
-							var ring := 1.0 - clampf((lifted - target) / CUFF_RING_BAND, 0.0, 1.0)
-							# Flares are drawn in to just outside the turned-under layer, which
-							# stays on the clearance, so the two never meet.
-							var outer := reach + CUFF_LAYER
-							var length := maxf(away.length(), reach)
-							if length > outer:
-								length = lerpf(length, outer, ring)
-							if not is_equal_approx(length, away.length()):
-								away = away.normalized() * length
+							if away.length() < reach:
+								away = away.normalized() * reach
 								point.x = center.x + away.x
 								point.z = center.z + away.z
 				point.y = lifted
@@ -1349,10 +1340,116 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		if lowest < target:
+			_round_cuffs(arrays, vertices, sleeve, axes, target, piece.transform)
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 		out.surface_set_material(surface, mesh.surface_get_material(surface))
 	return out
+
+
+## Eases the end of each sleeve onto one smooth shell around the forearm (see
+## CUFF_SHELL): writes [param vertices], and the normals and indices in [param arrays].
+static func _round_cuffs(arrays: Array, vertices: PackedVector3Array, sleeve: PackedByteArray,
+		axes: Dictionary, cuff: float, pose: Transform3D) -> void:
+	var to_mesh := pose.affine_inverse()
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var samples := {"L": [], "R": []}  # [angle, radius] of the shell's points
+	var shell := {}  # vertex -> [side, angle, radius, hold, centre]
+	for v in vertices.size():
+		if sleeve[v] == 0:
+			continue
+		var point := pose * vertices[v]
+		var side := "L" if point.x > 0.0 else "R"
+		if point.y >= cuff + CUFF_SHELL or not axes.has(side):
+			continue
+		var elbow: Vector3 = axes[side][0]
+		var wrist: Vector3 = axes[side][1]
+		var center := elbow.lerp(wrist, inverse_lerp(elbow.y, wrist.y, point.y))
+		var flat := Vector2(point.x - center.x, point.z - center.z)
+		var hold := 1.0 - smoothstep(cuff + CUFF_SHELL * 0.5, cuff + CUFF_SHELL, point.y)
+		shell[v] = [side, flat.angle(), flat.length(), hold, center]
+		(samples[side] as Array).append(Vector2(flat.angle(), flat.length()))
+	for v: int in shell:
+		var entry: Array = shell[v]
+		var out := Vector3(cos(entry[1]), 0.0, sin(entry[1]))
+		var at: Vector3 = entry[4] + out * lerpf(entry[2], _shell_radius(samples[entry[0]], entry[1]), entry[3])
+		vertices[v] = to_mesh * at
+		normals[v] = normals[v].lerp((to_mesh.basis * out).normalized(), entry[3]).normalized()
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		if shell.has(a) and shell.has(b) and shell.has(c):
+			var face := (vertices[c] - vertices[a]).cross(vertices[b] - vertices[a])
+			if face.dot(normals[a] + normals[b] + normals[c]) <= 0.0:
+				continue
+		kept.append_array([a, b, c])
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	for side: String in axes:
+		if not (samples[side] as Array).is_empty():
+			kept = _add_cuff_band(arrays, kept, samples[side], axes[side], cuff, shell, side, pose)
+	arrays[Mesh.ARRAY_INDEX] = kept
+
+
+## A closed band over the end of one sleeve, like a sewn cuff: the pressed-up pleat
+## left gaps at the rim, and no two arms had them in the same place. Its rings, bottom
+## to top, are [height above the cuff line, distance off the sleeve's shell]: both
+## edges turn in, so it has a thickness and no gap shows behind it.
+const CUFF_BAND_SIDES := 24
+const CUFF_BAND_RINGS: Array[Vector2] = [Vector2(0.002, -0.006), Vector2(-0.001, 0.004),
+	Vector2(0.032, 0.004), Vector2(0.034, -0.004)]
+static func _add_cuff_band(arrays: Array, kept: PackedInt32Array,
+		samples: Array, axis: Array, cuff: float, shell: Dictionary, side: String, pose: Transform3D) -> PackedInt32Array:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	# Color, texture and bones come from one point of the sleeve just above the rim.
+	var like := -1
+	for v: int in shell:
+		if shell[v][0] == side and (like < 0 or shell[v][3] < shell[like][3]):
+			like = v
+	var count := vertices.size()
+	var first := count
+	var to_mesh := pose.affine_inverse()
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for ring in CUFF_BAND_RINGS:
+		var y := cuff + ring.x
+		var center := (axis[0] as Vector3).lerp(axis[1], inverse_lerp(axis[0].y, axis[1].y, y))
+		for step in CUFF_BAND_SIDES:
+			var angle := TAU * step / CUFF_BAND_SIDES
+			var out := Vector3(cos(angle), 0.0, sin(angle))
+			vertices.append(to_mesh * (center + out * (_shell_radius(samples, angle) + ring.y)))
+			normals.append((to_mesh.basis * out).normalized())
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	for channel in Mesh.ARRAY_INDEX:
+		if channel == Mesh.ARRAY_VERTEX or channel == Mesh.ARRAY_NORMAL or arrays[channel] == null:
+			continue
+		var values: Variant = arrays[channel]
+		var per: int = values.size() / count
+		for _point in CUFF_BAND_RINGS.size() * CUFF_BAND_SIDES:
+			for k in per:
+				values.append(values[like * per + k])
+		arrays[channel] = values
+	for ring in CUFF_BAND_RINGS.size() - 1:
+		for step in CUFF_BAND_SIDES:
+			var a := first + ring * CUFF_BAND_SIDES + step
+			var b := first + ring * CUFF_BAND_SIDES + (step + 1) % CUFF_BAND_SIDES
+			kept.append_array([a, b, a + CUFF_BAND_SIDES, b, b + CUFF_BAND_SIDES, a + CUFF_BAND_SIDES])
+	return kept
+
+
+## The sleeve's smoothed radius at [param angle] from its [angle, radius] samples.
+static func _shell_radius(samples: Array, angle: float) -> float:
+	var sum := 0.0
+	var total := 0.0
+	for sample: Vector2 in samples:
+		var share := exp(-pow(angle_difference(angle, sample.x) / CUFF_SHELL_SPREAD, 2.0))
+		sum += sample.y * share
+		total += share
+	return sum / total
 
 
 ## Angle of [param point] around the forearm [param axis] ([elbow, wrist]), at its height.
