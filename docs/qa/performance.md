@@ -99,6 +99,10 @@ godot --path . -- --startup-trace
 | `avatar_dressing` | mannequin build/dress of the shop clerks and pedestrians |
 | `first_frame` | boot start to the first frame |
 
+While the loading screen is up, the world is built over several frames
+(`game/core/build_pacer.gd`), so `map_build` and `static_batching` then include
+the frames drawn in between. Without it the same code builds in a single call.
+
 Headless, warm-cache reference from this worktree (informative only; the
 acceptance numbers are the B5 runs below): `map_build` 2.94 s, `static_batching`
 0.46 s, `avatar_dressing` 0.38 s, `waste_station` 0.19 s, `title_menu` 0.17 s,

@@ -47,6 +47,7 @@ func _run() -> void:
 	var blocks_follow := true
 	var ticks_while_building := 0
 	var frames := 0
+	var frames_inside_world := 0
 	while not ui.has_node("CharacterCreator") and frames < 600:
 		await process_frame
 		frames += 1
@@ -61,10 +62,14 @@ func _run() -> void:
 		last_shown = shown
 		if not ui.has_node("CharacterCreator"):  # the creator opens as the load finishes
 			blocks_follow = blocks_follow and loading.get_built_blocks() == floori(progress / 10.0 + 0.001)
+		if BuildPacer.is_pacing() and text == "Etapa 1 de 4":
+			frames_inside_world += 1
 		if flow._building and flow._warmup_polling:
 			ticks_while_building += 1
 
 	_check(stages == ["Etapa 1 de 4", "Etapa 2 de 4", "Etapa 3 de 4", "Etapa 4 de 4"], "the four stages in order: %s" % [stages])
+	_check(frames_inside_world >= 20, "the loading screen keeps drawing while the world is built: %d frames" % frames_inside_world)
+	_check(not BuildPacer.is_pacing(), "the paced build is closed")
 	_check(honest, "the bar never runs ahead of the reported progress")
 	_check(monotonic, "progress and bar never go back")
 	_check(blocks_follow, "the logo lights one letter per tenth of real progress")

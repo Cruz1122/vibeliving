@@ -63,6 +63,7 @@ static func reshape(root: Node3D, rim: Rect2) -> void:
 	var ring := CanyonRim.new()
 	_ring_triangles = ring.get_ring_mesh().generate_triangle_mesh()
 	ring.free()
+	await BuildPacer.breathe()
 	var roads: Array[TriangleMesh] = []
 	for mesh in root.find_children("*", "MeshInstance3D", true, false):
 		for prefix in ROAD_PREFIXES:
@@ -76,12 +77,16 @@ static func reshape(root: Node3D, rim: Rect2) -> void:
 		sidewalk[0].get_parent().add_child(curb)
 	# The hill goes first: the side terrains copy its finished south edge.
 	var hill: TriangleMesh = null
+	await BuildPacer.breathe()
 	for mesh: MeshInstance3D in root.find_children(NORTH_HILL_PREFIX + "*", "MeshInstance3D", true, false):
 		var edges := [true, true, true, false]
-		_replace(mesh, _north_hill_heights(mesh, roads), edges, edges, rim, NORTH_HILL_EDGE_BLEND)
+		await _replace(mesh, await _north_hill_heights(mesh, roads), edges, edges, rim, NORTH_HILL_EDGE_BLEND)
+		await BuildPacer.breathe()
 		hill = mesh.mesh.generate_triangle_mesh()
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var label := String(mesh.name)
+		if label.begins_with(SIDE_TERRAIN_PREFIX) or label == SOUTH_TERRAIN_NAME:
+			await BuildPacer.breathe()
 		if label.begins_with(NORTH_HILL_PREFIX):
 			continue
 		elif label == SOUTH_TERRAIN_NAME:
@@ -91,11 +96,11 @@ static func reshape(root: Node3D, rim: Rect2) -> void:
 			_crop_south(south, rim.end.y)
 			_align_columns_with_south(south, rim)
 			_level_beside_core(south, SIDE_SOUTH_EASE)
-			_replace(mesh, south, [false, false, false, false], [true, true, false, true], rim, 0.0, true)
+			await _replace(mesh, south, [false, false, false, false], [true, true, false, true], rim, 0.0, true)
 		elif label.begins_with(SIDE_TERRAIN_PREFIX):
 			var west := mesh.mesh.get_aabb().get_center().x < 0.0
 			var edges := [west, not west, false, false]
-			_replace(mesh, _side_heights(mesh, rim, hill), edges, edges, rim, SIDE_EDGE_BLEND, true)
+			await _replace(mesh, _side_heights(mesh, rim, hill), edges, edges, rim, SIDE_EDGE_BLEND, true)
 
 
 ## The mesh bounds as a rectangle on the XZ plane.
@@ -143,8 +148,10 @@ static func _replace(mesh_node: MeshInstance3D, grid: Dictionary, skirts: Array,
 	_ease_to_rim(grid, edges, rim, blend)
 	_extend_to_rim(grid, edges, rim)
 	if relief:
+		await BuildPacer.breathe()
 		_add_relief(grid)
 		_stitch_to_ring(grid, edges, rim)
+	await BuildPacer.breathe()
 	var rebuilt := _build_mesh(grid, skirts)
 	rebuilt.surface_set_material(0, material)
 	mesh_node.mesh = rebuilt
@@ -159,6 +166,7 @@ static func _north_hill_heights(mesh_node: MeshInstance3D, roads: Array[Triangle
 	noise.seed = 7
 	noise.frequency = NOISE_FREQUENCY
 	for iz in grid.nz:
+		await BuildPacer.breathe()
 		for ix in grid.nx:
 			var index: int = iz * grid.nx + ix
 			if iz == pinned_row:

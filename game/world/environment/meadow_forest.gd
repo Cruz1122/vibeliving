@@ -64,13 +64,17 @@ func plant(excluded_rects: Array[Rect2], excluded_discs: PackedVector3Array, gro
 		for _attempt in CLUSTER_ATTEMPTS:
 			if placed >= wanted:
 				break
+			await BuildPacer.breathe()
 			var offset := Vector2.from_angle(rng.randf() * TAU) * radius * sqrt(rng.randf())
 			if _try_plant(center + offset, rng, taken, excluded_rects, excluded_discs, ground):
 				placed += 1
 	for _attempt in SCATTER_ATTEMPTS:
+		await BuildPacer.breathe()
 		var point := Vector2(rng.randf_range(PLANT_MIN.x, PLANT_MAX.x), rng.randf_range(PLANT_MIN.y, PLANT_MAX.y))
 		_try_plant(point, rng, taken, excluded_rects, excluded_discs, ground)
+	await BuildPacer.breathe()
 	_build_visuals()
+	await BuildPacer.breathe()
 	_build_collision()
 
 

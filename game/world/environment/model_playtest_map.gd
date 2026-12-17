@@ -2,6 +2,10 @@ extends Node3D
 
 signal door_motion(opened: bool, position: Vector3, kind: StringName)
 signal interior_visibility_changed(building_id: StringName, is_visible: bool)
+## The map finished building: in its _ready(), or frames later when the build is paced.
+signal built
+## The static pass merged the finished map (the last step of a load).
+signal batched
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const CoplanarParts := preload("res://game/world/visuals/coplanar_parts.gd")
@@ -219,6 +223,7 @@ var _interiors: Dictionary[StringName, InteriorEntry] = {}
 var _interior_rooms: Array[Area3D] = []
 var _room_buildings: Dictionary[StringName, StringName] = {}
 var _interior_culling_ready := false
+var _built := false
 ## Walk graphs of the office floors, built on the first request and dropped when furniture
 ## changes (A20-002). Key: office name, floor height and the walker's body (0 for none).
 var _office_walk_graphs: Dictionary[String, AStar3D] = {}
@@ -240,6 +245,22 @@ var _sculpture_scene: PackedScene
 
 
 func _ready() -> void:
+	await _build()
+	_built = true
+	built.emit()
+
+
+## False while a paced build (BuildPacer) still has frames to go. [signal built] follows.
+func is_built() -> bool:
+	return _built
+
+
+## False until the static pass after the build is over. [signal batched] follows.
+func is_batched() -> bool:
+	return _interior_culling_ready
+
+
+func _build() -> void:
 	for path in [^"Ground", ^"StreetProps", ^"Boundary", ^"NeighborhoodShop", ^"CompanyDoors"]:
 		_remove(get_node(path))
 	var terrain := StaticBody3D.new()
@@ -253,8 +274,10 @@ func _ready() -> void:
 	floor_shape.position.y = SLAB_CENTER_Y
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
-	HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
+	await BuildPacer.breathe()
+	await HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
 	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
+	await BuildPacer.breathe()
 	var ground := _ground_meshes(roundabout)
 	var hill_tree_sites := PackedVector3Array()
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
@@ -274,6 +297,7 @@ func _ready() -> void:
 					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
 				mesh.set_surface_override_material(surface, lawn)
 		if _is_walkable(label):
+			await BuildPacer.breathe()
 			mesh.create_trimesh_collision()
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
@@ -285,19 +309,26 @@ func _ready() -> void:
 	var canyon := CanyonRimScene.instantiate()
 	canyon.name = "CanyonRim"
 	canyon.call("set_hill_tree_sites", _ground_sites(ground, hill_tree_sites))
+	await (canyon as CanyonRim).build()
 	add_child(canyon)
 	var road_works := RoadWorksScript.new() as Node3D
 	road_works.name = "RoadWorks"
 	add_child(road_works)
 	_crosswalk_ramps(roundabout)
+	await BuildPacer.breathe()
 	_home()
-	_shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
-	_shop($Ntronix, &"ntronix", NTRONIX_SITE, -PI * 0.5)
+	await BuildPacer.breathe()
+	await _shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
+	await _shop($Ntronix, &"ntronix", NTRONIX_SITE, -PI * 0.5)
+	await BuildPacer.breathe()
 	_ntronix_access(roundabout)
 	_clear_shop_forecourt(roundabout)
+	await BuildPacer.breathe()
 	_office($StartupOffice, "two_story_house", Vector3(21, BUILDING_FLOOR_HEIGHT - 0.115, -18), 0.0, false)
+	await BuildPacer.breathe()
 	_office($EnterpriseOffice, "three_story_luxury_building",
 		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
+	await BuildPacer.breathe()
 	_remove($Parking)
 	_parking(roundabout)
 	_light_facades_at_night()
@@ -305,7 +336,7 @@ func _ready() -> void:
 	reset.name = "PlayerReset"
 	reset.position = Vector3(0, 0.48, 0)
 	add_child(reset)
-	_grass()
+	await _grass()
 	_furnished_items = Node3D.new()
 	_furnished_items.name = "FurnishedItems"
 	add_child(_furnished_items)
@@ -314,9 +345,12 @@ func _ready() -> void:
 		group_holder.name = String(building_id).capitalize()
 		_furnished_items.add_child(group_holder)
 		_furnished_by_building[building_id] = group_holder
-	_meadow_forest(ground, canyon as CanyonRim)
+	await BuildPacer.breathe()
+	await _meadow_forest(ground, canyon as CanyonRim)
+	await BuildPacer.breathe()
 	_talk_to_shop_clerks()
-	_spawn_pedestrians(ground)
+	await _spawn_pedestrians(ground)
+	await BuildPacer.breathe()
 	_assign_city_layer()
 	_setup_interior_culling()
 	# Deferred so the session mounts the waste station model (added after
@@ -652,7 +686,7 @@ func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
 		var own := RandomNumberGenerator.new()
 		own.seed = rng.randi()
 		var _trace_dress := StartupTrace.mark()
-		pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
+		await pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
 		StartupTrace.accumulate("avatar_dressing", _trace_dress)
 
 
@@ -714,7 +748,7 @@ func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
 	var forest := MeadowForestScript.new() as Node3D
 	forest.name = "MeadowForest"
 	add_child(forest)
-	forest.call("plant", rects, discs, func(point: Vector2) -> float: return _meadow_height(ground, canyon, point))
+	await forest.call("plant", rects, discs, func(point: Vector2) -> float: return _meadow_height(ground, canyon, point))
 
 
 ## Where the player can interact: the group targets of the street scene plus the
@@ -800,8 +834,9 @@ func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
 func _batch_static_scene() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
+	await BuildPacer.breathe()
 	var _trace_batch := StartupTrace.mark()
-	var total := StaticMeshBatcher.batch(self, {
+	var total := await StaticMeshBatcher.batch_paced(self, {
 		"cell_size": BATCH_CELL_SIZE,
 		# The session-mounted waste station is baked separately so it can be replaced.
 		# Stock must stay attached to the individual D2 units so sold items vanish,
@@ -824,7 +859,8 @@ func _batch_static_scene() -> void:
 		var node := target[0] as Node3D
 		if node == null or not node.is_inside_tree():
 			continue
-		var sub_stats := StaticMeshBatcher.batch(node, target[1] as Dictionary)
+		await BuildPacer.breathe()
+		var sub_stats := await StaticMeshBatcher.batch_paced(node, target[1] as Dictionary)
 		for key in total:
 			total[key] = int(total[key]) + int(sub_stats.get(key, 0))
 	set_meta(&"static_batch_stats", total)
@@ -832,6 +868,7 @@ func _batch_static_scene() -> void:
 	_interior_culling_ready = true
 	refresh_interior_culling()
 	StartupTrace.section("static_batching", _trace_batch)
+	batched.emit()
 
 
 ## Interior props and furniture sit under solid roofs; disabling shadow casting
@@ -992,6 +1029,7 @@ func _grass() -> void:
 	# its outer edge (measured at r = 16.6 on the roundabout mesh) while keeping
 	# the island inside the ring.
 	grass.add_exclusion_ring(Vector2.ZERO, 7.4, 16.6)
+	await grass.build()
 	add_child(grass)
 
 
@@ -1135,7 +1173,7 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 			light.distance_fade_length = 8.0
 			interior.add_child(light)
 		_quiet_ceiling_lamps(building)
-		_stock_d2(interior)
+		await _stock_d2(interior)
 	else:
 		var props := Node3D.new()
 		props.name = "InteriorProps"
@@ -1150,8 +1188,9 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 			light.distance_fade_begin = 16.0
 			light.distance_fade_length = 8.0
 			props.add_child(light)
-		_stock_ntronix(interior, props)
-		_ntronix_upper(interior, props, building)
+		await _stock_ntronix(interior, props)
+		await BuildPacer.breathe()
+		await _ntronix_upper(interior, props, building)
 
 
 ## The D2 ceiling lamps are thin shells sitting on the roof. Folded into the
@@ -1876,7 +1915,7 @@ func _stock_d2(interior: Node3D) -> void:
 	sign.position = Vector3(-0.30, 2.43, 0.33)
 	cold_section.add_child(sign)
 	_d2_freezer_aisle(interior)
-	_checkout(interior, Vector3(3.62, 0, 2.62), &"shop_d2")
+	await _checkout(interior, Vector3(3.62, 0, 2.62), &"shop_d2")
 
 
 ## Two facing rows of chest freezers east of the gondolas, parallel to them and
@@ -2007,7 +2046,7 @@ func _stock_ntronix(interior: Node3D, props: Node3D) -> void:
 	_display_product(waste_sample, &"ntronix", &"wastestation")
 	# Keep checkout and clerk as direct children of Interior (expected by showroom
 	# layout tests); interior culling toggles them alongside InteriorProps.
-	_checkout(interior, Vector3(NT_STAIR_X0 - 1.16, 0, -1.55), &"shop_ntronix")
+	await _checkout(interior, Vector3(NT_STAIR_X0 - 1.16, 0, -1.55), &"shop_ntronix")
 	var upstairs := Label3D.new()
 	upstairs.text = "MUEBLES Y DECORACIÓN · PISO 2"
 	upstairs.font_size = 28
@@ -2111,7 +2150,7 @@ func _ntronix_upper(interior: Node3D, props: Node3D, building: Node3D) -> void:
 	subtitle.position = Vector3(-0.55, NT_UPPER_Y + 2.47, 5.15)
 	upper_shell.add_child(subtitle)
 	_nt_labels(props)
-	_nt_showroom(props)
+	await _nt_showroom(props)
 
 
 func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
@@ -2435,6 +2474,7 @@ func _nt_showroom(parent: Node3D) -> void:
 			["sawyers_poster", &"decoracion_poster_aserrador", -4.9],
 			["token_guard_poster", &"decoracion_poster_token", -3.6],
 			["saltman_vs_husk_poster", &"decoracion_poster_saltman", -2.3]]:
+		await BuildPacer.breathe()
 		_display_furniture(parent, entry[1], Vector3(entry[2], NT_UPPER_Y + 1.5, -4.92), 0.0)
 	# The shower is 2.32 m wide; it sits fully on the deck so the wider stair
 	# mouth at x=2.5 stays clean instead of running under the sample.
@@ -3005,7 +3045,7 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
 	var target := _target(counter, _bounds(counter), shop_id, "Vender en %s" % shop_name, Vector3.ZERO)
 	target.interaction_kind = &"shop"
-	_shop_clerk(interior, counter, shop_id)
+	await _shop_clerk(interior, counter, shop_id)
 
 
 ## The cash register GLB authors some parts on the exact plane of a neighbour
@@ -3056,7 +3096,7 @@ func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void
 	clerk.rotation.y = counter.rotation.y
 	interior.add_child(clerk)
 	var _trace_dress := StartupTrace.mark()
-	clerk.build(look)
+	await clerk.build_paced(look)
 	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
 	StartupTrace.accumulate("avatar_dressing", _trace_dress)
 	clerk.play_loop(&"Reposo")

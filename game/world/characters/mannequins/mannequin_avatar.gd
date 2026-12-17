@@ -232,7 +232,14 @@ static func wardrobe_path(sex: String, slot: String, id: int) -> String:
 	return WARDROBE + filename + ".glb"
 
 
+## Builds the whole avatar in this same call.
 func build(look: Dictionary) -> void:
+	BuildPacer.at_once(build_paced.bind(look))
+
+
+## The same build, for callers that can wait: it gives frames back while the world
+## loads (see BuildPacer).
+func build_paced(look: Dictionary) -> void:
 	var sex: String = look["sex"]
 	set_meta(&"sex", sex)
 	var model := (FEMALE if sex == "female" else MALE).instantiate() as Node3D
@@ -246,7 +253,7 @@ func build(look: Dictionary) -> void:
 	# Two-sided: bent wrists and fingers showed their inside and read see-through.
 	_skin_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_body.material_override = _skin_material
-	dress(look)
+	await _dress(look)
 
 
 ## Shows the face [param parts] ({brows, eyes, mouth, extras}, see mannequin_face.gd).
@@ -317,7 +324,12 @@ func _refresh_face() -> void:
 		mesh.add_to_group(&"mannequin_attachment")
 
 
+## Changes the look in this same call: whoever uses it finds the avatar dressed.
 func dress(look: Dictionary) -> void:
+	BuildPacer.at_once(_dress.bind(look))
+
+
+func _dress(look: Dictionary) -> void:
 	_skin_material.albedo_color = skin_color(int(look["skin"]))
 	var coverage_changed := false
 	for slot: String in SLOTS:
@@ -334,10 +346,12 @@ func dress(look: Dictionary) -> void:
 		coverage_changed = coverage_changed or slot in COVER_SLOTS or slot == "hair"
 		if id == 0:
 			continue
+		await BuildPacer.breathe()
 		var path := wardrobe_path(look["sex"], slot, id)
 		var scene := load(path) as PackedScene
 		if scene == null:
 			continue
+		await BuildPacer.breathe()
 		var source := scene.instantiate()
 		var piece := source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var original_rig := piece.get_node(piece.skeleton) as Skeleton3D
@@ -360,23 +374,23 @@ func dress(look: Dictionary) -> void:
 		var skirt := slot == "bottom" and id >= 9
 		if slot == "hair":
 			if not _fitted_meshes.has(path):
-				_fitted_meshes[path] = _fit_hair(piece, look["sex"] == "female")
+				_fitted_meshes[path] = await _fit_hair(piece, look["sex"] == "female")
 			piece.mesh = _fitted_meshes[path]
 		if slot == "top" or slot == "bottom":
 			var weights_key := path + "#torso_weights"
 			if not _fitted_meshes.has(weights_key):
-				_fitted_meshes[weights_key] = _drop_arm_weights(piece, slot == "bottom")
+				_fitted_meshes[weights_key] = await _drop_arm_weights(piece, slot == "bottom")
 			piece.mesh = _fitted_meshes[weights_key]
 			if slot == "top" and wears_long_sleeves(look):
 				var cuffs_key := path + "#cuffs"
 				if not _fitted_meshes.has(cuffs_key):
-					_fitted_meshes[cuffs_key] = _lift_cuffs(piece)
+					_fitted_meshes[cuffs_key] = await _lift_cuffs(piece)
 				piece.mesh = _fitted_meshes[cuffs_key]
 				piece.set_meta(&"long_sleeves", true)
 			if slot == "top" and path.contains("hoodie"):
 				var collar_key := path + "#collar"
 				if not _fitted_meshes.has(collar_key):
-					_fitted_meshes[collar_key] = _hug_collar(piece)
+					_fitted_meshes[collar_key] = await _hug_collar(piece)
 				piece.mesh = _fitted_meshes[collar_key]
 				# Kept on the cached mesh: set on the piece only when first fitted, a
 				# rebuilt avatar lost it and hid the neck inside the neckline.
@@ -391,20 +405,23 @@ func dress(look: Dictionary) -> void:
 			if not _fitted_meshes.has(sneakers_key):
 				_fitted_meshes[sneakers_key] = SneakerMesh.build(piece.mesh)
 			piece.mesh = _fitted_meshes[sneakers_key]
+		await BuildPacer.breathe()
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
-				_coverage[path] = _covered_faces(piece, skirt)
+				_coverage[path] = await _covered_faces(piece, skirt)
 			piece.set_meta(&"covered_faces", _coverage[path])
 		if slot == "top":
 			_make_double_sided(piece)
 		_equipped[slot] = piece
 		source.free()
-	_layer_top()
-	_tuck_temples()
+	await BuildPacer.breathe()
+	await _layer_top()
+	await _tuck_temples()
 	if coverage_changed:
-		_mask_body()
+		await _mask_body()
 	if look.get("face") is Dictionary:
 		_face_parts = (look["face"] as Dictionary).duplicate(true)
+	await BuildPacer.breathe()
 	_refresh_face()
 
 
@@ -429,7 +446,7 @@ func _tuck_temples() -> void:
 		return
 	var key := "%s|%s" % [glasses.get_meta(&"source_path", ""), hair.get_meta(&"source_path", "")]
 	if not _tucked.has(key):
-		_tucked[key] = _tucked_temples(glasses, source, hair)
+		_tucked[key] = await _tucked_temples(glasses, source, hair)
 	glasses.mesh = _tucked[key]
 
 
@@ -447,7 +464,7 @@ func _tucked_temples(glasses: MeshInstance3D, source: Mesh, hair: MeshInstance3D
 	var scalp := _scalp(_body_mesh.get_aabb().end.y, true)
 	var to_body := _relative(_body, self).affine_inverse() * _relative(glasses, self)
 	var to_glasses := to_body.affine_inverse()
-	return _refit_mesh(source, func(vertex: Vector3) -> Vector3:
+	return await _refit_mesh(source, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if absf(point.x) <= TEMPLE_SIDE or point.z >= TEMPLE_HINGE:
 			return vertex
@@ -486,7 +503,7 @@ func _layer_top() -> void:
 	top.mesh = top.get_meta(&"source_mesh")
 	bottom.mesh = bottom.get_meta(&"source_mesh")
 	if not _layered.has(key):
-		_layered[key] = [_fit_top_over(top, bottom), _hide_under_top(top, bottom)]
+		_layered[key] = [await _fit_top_over(top, bottom), _hide_under_top(top, bottom)]
 	top.mesh = _layered[key][0]
 	bottom.mesh = _layered[key][1]
 	top.set_meta(&"layered_key", key)
@@ -573,6 +590,7 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	var top := -INF
 	for surface in piece.mesh.get_surface_count():
 		for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			await BuildPacer.breathe()
 			var point := to_body * vertex
 			if female:
 				point.y += _female_lift(point.y, crown)
@@ -600,7 +618,7 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	if not female and top > crown + HAIR_TOP:
 		squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
 	var torso := _body_mesh.generate_triangle_mesh() if female else null
-	var fitted := _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
+	var fitted := await _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if female:
 			point.y += _female_lift(point.y, crown)
@@ -629,16 +647,16 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 		if torso != null:
 			point = _off_back(torso, point, crown)
 		return to_hair * point)
-	var tapered := _taper_rim(fitted, scalp, center, crown, to_body)
+	var tapered := await _taper_rim(fitted, scalp, center, crown, to_body)
 	if not female:
-		tapered = _hug_nape(_even_tail(tapered, crown, to_body), scalp, center, crown, to_body)
+		tapered = await _hug_nape(await _even_tail(tapered, crown, to_body), scalp, center, crown, to_body)
 	if female:
 		var clothes := _clothed_back("female")
 		if String(piece.get_meta(&"source_path", "")).contains("02_long"):
-			tapered = _drape_back(tapered, clothes, to_body, crown)
-		tapered = _clear_clothes(tapered, clothes, to_body, crown)
+			tapered = await _drape_back(tapered, clothes, to_body, crown)
+		tapered = await _clear_clothes(tapered, clothes, to_body, crown)
 	if String(piece.get_meta(&"source_path", "")).contains("double_buns"):
-		return _seat_buns(tapered, to_body)
+		return await _seat_buns(tapered, to_body)
 	return tapered
 
 
@@ -754,6 +772,7 @@ static func _taper_rim(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, cr
 				var b := Vector3i((vertices[indices[offset + (k + 1) % 3]] * 10000.0).round())
 				var edge := [a, b] if a < b else [b, a]
 				edges[edge] = int(edges.get(edge, 0)) + 1
+		await BuildPacer.breathe()
 		for edge: Array in edges:
 			if edges[edge] == 1:
 				for end: Vector3i in edge:
@@ -765,7 +784,7 @@ static func _taper_rim(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, cr
 	if rim.is_empty():
 		return mesh
 	var to_hair := to_body.affine_inverse()
-	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+	return await _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if point.y <= crown - RIM_BELOW_CROWN - RIM_TAPER:
 			return vertex
@@ -819,7 +838,7 @@ static func _hug_nape(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, cro
 	if not any:
 		return mesh
 	var to_hair := to_body.affine_inverse()
-	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+	return await _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		var gap := _nape_gap(scalp, center, crown, point)
 		if is_nan(gap):
@@ -860,7 +879,7 @@ static func _even_tail(mesh: ArrayMesh, crown: float, to_body: Transform3D) -> A
 	if not uneven:
 		return mesh
 	var to_hair := to_body.affine_inverse()
-	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+	return await _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if point.z > -0.02:
 			return vertex
@@ -1035,7 +1054,7 @@ static func _drape_back(mesh: ArrayMesh, clothes: TriangleMesh, to_body: Transfo
 	var line := func(below: float) -> float:
 		var at := clampf(below / DRAPE_STEP, 0.0, back.size() - 1.001)
 		return lerpf(back[int(at)], back[int(at) + 1], at - int(at))
-	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+	return await _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		var below := start - point.y
 		if below <= 0.0:
@@ -1067,7 +1086,7 @@ func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
 	var to_piece := to_body.affine_inverse()
 	var highest := _highest(piece)
 	# The neck inside the neckline stays drawn: hidden, its cut base showed.
-	var hugged := _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
+	var hugged := await _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		var hold := smoothstep(highest - COLLAR_BAND, highest - COLLAR_BAND * 0.3, point.y)
 		if hold <= 0.0:
@@ -1167,6 +1186,8 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 		if not bones.is_empty():
 			var per := bones.size() / vertices.size()
 			for v in vertices.size():
+				if v % FIT_BREATH == 0:
+					await BuildPacer.breathe()
 				var point := piece.transform * vertices[v]
 				if not everywhere and point.y > TORSO_WEIGHT_TOP:
 					continue
@@ -1540,7 +1561,7 @@ func _fit_top_over(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
 					share += weights[v * per + k]
 			if share > 0.5:
 				sleeve[vertices[v]] = true
-	return _refit_mesh(top.mesh, func(vertex: Vector3) -> Vector3:
+	return await _refit_mesh(top.mesh, func(vertex: Vector3) -> Vector3:
 		var point := top.transform * vertex
 		if point.y > waist + 0.03 or sleeve.has(vertex):
 			return vertex
@@ -1558,12 +1579,16 @@ func _fit_top_over(top: MeshInstance3D, bottom: MeshInstance3D) -> ArrayMesh:
 		return top.transform.affine_inverse() * lifted)
 
 
+## Vertices fitted between two chances to give a frame back (see BuildPacer).
+const FIT_BREATH := 128
 static func _refit_mesh(mesh: Mesh, fit: Callable) -> ArrayMesh:
 	var fitted := ArrayMesh.new()
 	for surface in mesh.get_surface_count():
 		var arrays := mesh.surface_get_arrays(surface)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for index in vertices.size():
+			if index % FIT_BREATH == 0:
+				await BuildPacer.breathe()
 			vertices[index] = fit.call(vertices[index])
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		fitted.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -1640,6 +1665,8 @@ func _covered_faces(piece: MeshInstance3D, skirt: bool) -> PackedByteArray:
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		for offset in range(0, indices.size(), 3):
+			if offset % FIT_BREATH == 0:
+				await BuildPacer.breathe()
 			var a := piece.transform * vertices[indices[offset]]
 			var b := piece.transform * vertices[indices[offset + 1]]
 			var c := piece.transform * vertices[indices[offset + 2]]
@@ -1663,6 +1690,8 @@ func _covered_faces(piece: MeshInstance3D, skirt: bool) -> PackedByteArray:
 	# the hand under it.
 	var inside: Dictionary = {}
 	for offset in range(0, indices.size(), 3):
+		if offset % FIT_BREATH == 0:
+			await BuildPacer.breathe()
 		var a := body_pose * vertices[indices[offset]]
 		var b := body_pose * vertices[indices[offset + 1]]
 		var c := body_pose * vertices[indices[offset + 2]]
@@ -1767,7 +1796,8 @@ func _mask_body() -> void:
 				pressed[index] = Vector3(signf(point.x) * EAR_TUCK, point.y, point.z)
 		arrays[Mesh.ARRAY_VERTEX] = pressed
 	if hair != null:
-		arrays[Mesh.ARRAY_VERTEX] = _under_hair(hair, arrays[Mesh.ARRAY_VERTEX], crown)
+		await BuildPacer.breathe()
+		arrays[Mesh.ARRAY_VERTEX] = await _under_hair(hair, arrays[Mesh.ARRAY_VERTEX], crown)
 	var bottom := _equipped.get("bottom") as MeshInstance3D
 	if bottom != null and int(bottom.get_meta(&"variant")) >= 9:
 		var hem := (bottom.transform * bottom.get_aabb()).position.y
@@ -1817,6 +1847,8 @@ func _under_hair(hair: MeshInstance3D, vertices: PackedVector3Array, crown: floa
 		if strands.create_from_faces(faces):
 			var center := Vector3(0, crown - 0.13, -0.008)
 			for index in vertices.size():
+				if index % FIT_BREATH == 0:
+					await BuildPacer.breathe()
 				var point := vertices[index]
 				if point.y < crown - 0.34:
 					continue

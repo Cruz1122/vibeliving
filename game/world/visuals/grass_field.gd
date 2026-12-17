@@ -26,6 +26,8 @@ const DEFAULT_TUFT_SEED := 20261205
 const DEFAULT_CHUNK_SIZE := 28.0
 const CHUNK_VISIBILITY_MARGIN := 4.0
 const MAX_SAMPLE_ATTEMPTS := 8
+## Tufts tried between two chances to give a frame back.
+const PACE_ATTEMPTS := 32
 const HEIGHT_SLOPE_SAMPLE_SPACING := 0.5
 const BLADE_HEIGHTS := [0.30, 0.35, 0.27]
 const BLADE_WIDTHS := [0.052, 0.048, 0.044]
@@ -127,6 +129,7 @@ func add_exclusion_ring(center: Vector2, inner_radius: float, outer_radius: floa
 
 
 ## Builds chunked MultiMesh children. Safe to call more than once; only the first call wins.
+## Await it before adding the field to the tree when the build is paced (BuildPacer).
 func build() -> void:
 	if _built:
 		return
@@ -145,6 +148,8 @@ func build() -> void:
 		var max_attempts := expected * MAX_SAMPLE_ATTEMPTS + 16
 		while placed < expected and attempts < max_attempts:
 			attempts += 1
+			if attempts % PACE_ATTEMPTS == 0:
+				await BuildPacer.breathe()
 			var xz := _sample_patch(patch, rng)
 			if _is_excluded(xz):
 				continue
@@ -193,6 +198,7 @@ func build() -> void:
 	)
 
 	for key in keys:
+		await BuildPacer.breathe()
 		var indices: Array = buckets[key]
 		var bounds := AABB(transforms[int(indices[0])].origin, Vector3.ZERO)
 		for raw_idx in indices:

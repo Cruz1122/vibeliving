@@ -89,6 +89,8 @@ jobs:
               --test-timeout-override tests/integration/test_phone_flashlight.gd=60
               --test-timeout-override tests/integration/test_small_state_round_trip.gd=60
               --test-timeout-override tests/integration/test_v1_0_save_compat.gd=60
+              --test-timeout-override game/world/tests/test_paced_world_build.gd=60
+              --test-timeout-override game/app/session/tests/test_staged_loading.gd=60
           - name: Presentation tests
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests

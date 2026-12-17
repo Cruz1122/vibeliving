@@ -831,6 +831,7 @@ func _device_viewport(resolution: Vector2i) -> SubViewport:
 
 
 func _exit_tree() -> void:
+	BuildPacer.end()
 	_model_warmup.finish()
 	_preferences.flush()
 
@@ -1105,16 +1106,21 @@ func _begin_play() -> void:
 			_building = true
 			await get_tree().create_timer(_loading.get_stage_pause(), true, false, true).timeout
 			await get_tree().process_frame
-			_building = false
 			if not is_inside_tree():
 				return
-		stages[i].call()
+			BuildPacer.begin(get_tree())
+		await stages[i].call()
+		BuildPacer.end()
+		_building = false
 	_finish_play_start()
 
 
 func _play_stage_world() -> void:
 	_phone.set_day(session.clock.get_day())
-	_mount_world()
+	await _mount_world()
+	# The static pass ends the map; paced, it needs frames of its own too.
+	if BuildPacer.is_pacing() and _world.has_signal(&"batched") and not _world.is_batched():
+		await _world.batched
 
 
 func _play_stage_run() -> void:
@@ -1674,6 +1680,8 @@ func _mount_world() -> void:
 		_world.connect(&"door_motion", _play_door_motion)
 	var _trace_build := StartupTrace.mark()
 	app.world_mount.add_child(_world)
+	if _world.has_method(&"is_built") and not _world.is_built():
+		await _world.built
 	StartupTrace.section("map_build", _trace_build)
 	if _world.has_method(&"office_entrance"):
 		_mount_physical_offices()

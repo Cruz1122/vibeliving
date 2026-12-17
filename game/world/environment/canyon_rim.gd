@@ -94,14 +94,18 @@ var _tree_variant_counts := PackedInt32Array([0, 0, 0, 0])
 
 
 func _ready() -> void:
-	_build()
+	build()
 
 
-func _build() -> void:
+## Builds the rim once. Await it before adding the rim to the tree when the build is paced
+## (BuildPacer); otherwise _ready() builds it in one go.
+func build() -> void:
 	if _ring_mesh != null:
 		return
 	_ring_mesh = _generate_ring_mesh()
+	await BuildPacer.breathe()
 	_landscape_mesh = _generate_landscape_mesh()
+	await BuildPacer.breathe()
 	var visual := MeshInstance3D.new()
 	visual.name = "RimVisual"
 	visual.mesh = _landscape_mesh
@@ -109,8 +113,11 @@ func _build() -> void:
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
 	_build_forest_visual()
+	await BuildPacer.breathe()
 	_build_hill_tree_collision()
-	_build_meadow_grass()
+	await BuildPacer.breathe()
+	await _build_meadow_grass()
+	await BuildPacer.breathe()
 
 	var collision_shape := _ring_mesh.create_trimesh_shape() as ConcavePolygonShape3D
 	collision_shape.backface_collision = true
@@ -291,6 +298,7 @@ func _build_meadow_grass() -> void:
 		Rect2(content_left + content_width, content_top, MEADOW_GRASS_PATCH_DEPTH, content_depth),
 	]:
 		grass.add_height_patch(patch, sampler, CANYON_GRASS_MAX_SLOPE, CANYON_GRASS_DENSITY)
+	await grass.build()
 	add_child(grass)
 
 

@@ -48,15 +48,32 @@ const _ALPHA_MODES: Array[int] = [
 
 ## Merges every eligible mesh under [param root]. Returns counters for tests.
 static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
-	var stats := {
+	var stats := _new_stats()
+	BuildPacer.at_once(_merge.bind(root, options, stats))
+	return stats
+
+
+## The same merge, giving frames back while the world loads (see [BuildPacer]).
+static func batch_paced(root: Node3D, options: Dictionary = {}) -> Dictionary:
+	var stats := _new_stats()
+	await _merge(root, options, stats)
+	return stats
+
+
+static func _new_stats() -> Dictionary:
+	return {
 		STAT_MERGED_MESHES: 0,
 		STAT_SKIPPED_MESHES: 0,
 		STAT_COLOR_BATCHES: 0,
 		STAT_SHADOW_BATCHES: 0,
 		STAT_COLLISIONS_MOVED: 0,
 	}
+
+
+## Fills [param stats] while it merges.
+static func _merge(root: Node3D, options: Dictionary, stats: Dictionary) -> void:
 	if root == null or not root.is_inside_tree() or root is MeshInstance3D:
-		return stats
+		return
 
 	var cell_size := float(options.get("cell_size", DEFAULT_CELL_SIZE))
 	var shadow_cell_size := float(options.get("shadow_cell_size", DEFAULT_SHADOW_CELL_SIZE))
@@ -72,6 +89,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 	var eligible := {}
 
 	for entry in candidates:
+		await BuildPacer.breathe()
 		var mesh := entry["mesh"] as MeshInstance3D
 		if not _is_eligible(mesh, root, ignore_hidden_ancestors):
 			stats[STAT_SKIPPED_MESHES] += 1
@@ -119,7 +137,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 		stats[STAT_MERGED_MESHES] += 1
 
 	if color_batches.is_empty() and shadow_batches.is_empty():
-		return stats
+		return
 
 	var holder := Node3D.new()
 	holder.name = "StaticBatches"
@@ -127,6 +145,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 
 	var index := 0
 	for color_batch: Dictionary in color_batches.values():
+		await BuildPacer.breathe()
 		var surface := color_batch["surface"] as SurfaceTool
 		var material := color_batch["material"] as Material
 		if material != null:
@@ -142,6 +161,7 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 
 	index = 0
 	for shadow_batch: Dictionary in shadow_batches.values():
+		await BuildPacer.breathe()
 		var surface := shadow_batch["surface"] as SurfaceTool
 		var material := shadow_batch["material"] as Material
 		if material != null:
@@ -172,7 +192,6 @@ static func batch(root: Node3D, options: Dictionary = {}) -> Dictionary:
 		mesh.queue_free()
 
 	root.set_meta(&"static_batch_stats", stats)
-	return stats
 
 
 static func _collect(

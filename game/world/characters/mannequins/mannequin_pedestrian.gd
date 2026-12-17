@@ -58,7 +58,7 @@ func begin(
 	position = start
 	rotation.y = _heading(end - start)
 	_body()
-	_dress(look, character_id, display_name)
+	await _dress(look, character_id, display_name)
 
 
 ## Roam [param network]. [param start_at] is a node index, or the nearest node to
@@ -83,7 +83,7 @@ func begin_network(
 	position = points[start]
 	rotation.y = _heading(points[nxt] - points[start])
 	_body()
-	_dress(look, character_id, display_name)
+	await _dress(look, character_id, display_name)
 
 
 func _resolve_start(start_at: Variant) -> int:
@@ -120,7 +120,7 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 	_avatar = Avatar.new()
 	_avatar.name = "Avatar"
 	add_child(_avatar)
-	_avatar.build(Avatar.normalize(look))
+	await _avatar.build_paced(Avatar.normalize(look))
 	_avatar.play_loop(&"Caminar")
 	var moods := FaceMoodWander.new()
 	moods.name = "Moods"
