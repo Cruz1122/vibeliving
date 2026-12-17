@@ -582,6 +582,7 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	top -= lower
 	if not female and top > crown + HAIR_TOP:
 		squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
+	var torso := _body_mesh.generate_triangle_mesh() if female else null
 	var fitted := _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if female:
@@ -608,6 +609,8 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 					var lifted := SCALP_CLEARANCE * (0.5 + 0.5 * exp(2.0 * (gap - SCALP_CLEARANCE) / SCALP_CLEARANCE))
 					var fade := smoothstep(crown - 0.32, crown - 0.28, minf(point.y, surface_point.y))
 					point += radial * (lifted - gap) * fade
+		if torso != null:
+			point = _off_back(torso, point, crown)
 		return to_hair * point)
 	return _taper_rim(fitted, scalp, center, crown, to_body)
 
@@ -662,6 +665,28 @@ static func _taper_rim(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, cr
 			return vertex
 		var eased := lerpf(RIM_CLEARANCE, gap, smoothstep(0.0, RIM_TAPER, near))
 		return to_hair * (point - radial * (gap - eased)))
+
+
+## Long hair hanging down the back sank into the top and its ends looked hacked
+## off where the fabric cut through them. Below the neck, behind the body, hair
+## stays BACK_CLEARANCE behind the skin (room for the top), eased so its layers
+## keep their order.
+const BACK_CLEARANCE := 0.028
+const BACK_SOFT := 0.01
+static func _off_back(torso: TriangleMesh, point: Vector3, crown: float) -> Vector3:
+	if point.y > crown - 0.24 or point.z > 0.04:
+		return point
+	var hit := torso.intersect_ray(Vector3(point.x, point.y, -0.6), Vector3.BACK)
+	if hit.is_empty():
+		return point
+	var limit := (hit["position"] as Vector3).z - BACK_CLEARANCE
+	var room := limit - point.z
+	if room >= BACK_SOFT:
+		return point
+	var eased := BACK_SOFT * (0.5 + 0.5 * exp(2.0 * (room - BACK_SOFT) / BACK_SOFT))
+	var fade := smoothstep(crown - 0.24, crown - 0.30, point.y)
+	point.z = lerpf(point.z, limit - eased, fade)
+	return point
 
 
 ## The female hair was fitted to the shorter head in the earlier export.
