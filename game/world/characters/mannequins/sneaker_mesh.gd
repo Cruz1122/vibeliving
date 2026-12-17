@@ -14,9 +14,9 @@ const STATIONS: Array[Vector3] = [
 	Vector3(0.047, 0.058, 0.125),
 	Vector3(0.077, 0.064, 0.125),
 	Vector3(0.107, 0.069, 0.125),
-	Vector3(0.122, 0.070, 0.124),
-	Vector3(0.142, 0.070, 0.117),
-	Vector3(0.162, 0.067, 0.108),
+	Vector3(0.122, 0.070, 0.114),
+	Vector3(0.142, 0.070, 0.106),
+	Vector3(0.162, 0.067, 0.101),
 	Vector3(0.182, 0.061, 0.095),
 	Vector3(0.200, 0.052, 0.080),
 	Vector3(0.213, 0.040, 0.064),
@@ -81,6 +81,27 @@ static func _feet(imported: Mesh) -> Array[Dictionary]:
 	return feet
 
 
+## The trousers end at HEM_Y in a tube around each ankle (HEM_CENTER from the foot's
+## centre, HEM_RADII across and along). Above it the shoe stood out of the tube and
+## the hem looked bitten: there the shoe is drawn into the tube, easing in from
+## HEM_EASE below the hem.
+const HEM_Y := 0.106
+const HEM_EASE := 0.02
+const HEM_CENTER_Z := 0.012
+const HEM_RADII := Vector2(0.056, 0.074)
+static func _under_hem(point: Vector3, foot: Dictionary) -> Vector3:
+	var reach := smoothstep(HEM_Y - HEM_EASE, HEM_Y, point.y)
+	if reach <= 0.0:
+		return point
+	var offset := Vector2(point.x - float(foot["x"]), point.z - HEM_CENTER_Z)
+	var size := Vector2(offset.x / HEM_RADII.x, offset.y / HEM_RADII.y).length()
+	if size <= 1.0:
+		return point
+	var inside := offset / size
+	offset = offset.lerp(inside, reach)
+	return Vector3(float(foot["x"]) + offset.x, point.y, HEM_CENTER_Z + offset.y)
+
+
 ## One shoe: each cross-section is a ring around the foot, the rings are joined
 ## along the foot and the two end rings are closed.
 static func _shoe(foot: Dictionary, canvas: SurfaceTool, rubber: SurfaceTool) -> void:
@@ -88,7 +109,7 @@ static func _shoe(foot: Dictionary, canvas: SurfaceTool, rubber: SurfaceTool) ->
 	for station in STATIONS:
 		var ring := PackedVector3Array()
 		for corner in _profile(station.y, station.z):
-			ring.append(Vector3(foot["x"] + corner.x * foot["side"], corner.y, foot["heel"] + station.x))
+			ring.append(_under_hem(Vector3(foot["x"] + corner.x * foot["side"], corner.y, foot["heel"] + station.x), foot))
 		rings.append(ring)
 	var count := rings[0].size()
 	var side := float(foot["side"])
