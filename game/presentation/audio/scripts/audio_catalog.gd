@@ -40,6 +40,15 @@ const CUES: Dictionary[StringName, Dictionary] = {
 	&"door_glass_close": {"files": ["sfx/door_glass_close.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Puertas", "label": "Corrediza de vidrio: cerrar"},
 	&"window_open": {"files": ["sfx/window_open.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Ventana: abrir"},
 	&"window_close": {"files": ["sfx/window_close.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Ventana: cerrar"},
+	# Opening animation (boot_intro.gd plays them itself: it runs before the AudioDirector exists).
+	&"intro_letter": {"files": ["sfx/intro_letter.wav"], "bus": &"SFX", "gain_db": -11.0, "group": "Apertura", "label": "Apertura: letra que cae"},
+	&"intro_jump": {"files": ["sfx/intro_jump.wav"], "bus": &"SFX", "gain_db": -12.0, "group": "Apertura", "label": "Apertura: ficha que salta"},
+	&"intro_wink": {"files": ["sfx/intro_wink.wav"], "bus": &"SFX", "gain_db": -10.0, "group": "Apertura", "label": "Apertura: guiño"},
+	&"intro_glasses_down": {"files": ["sfx/intro_glasses_down.wav"], "bus": &"SFX", "gain_db": -13.0, "group": "Apertura", "label": "Apertura: gafas que bajan"},
+	&"intro_glasses_up": {"files": ["sfx/intro_glasses_up.wav"], "bus": &"SFX", "gain_db": -13.0, "group": "Apertura", "label": "Apertura: gafas que suben"},
+	&"intro_spin": {"files": ["sfx/intro_spin.wav"], "bus": &"SFX", "gain_db": -13.0, "group": "Apertura", "label": "Apertura: giro de la chispa"},
+	&"intro_snap": {"files": ["sfx/intro_snap.wav"], "bus": &"SFX", "gain_db": -11.0, "group": "Apertura", "label": "Apertura: corchetes que cierran"},
+	&"intro_finale": {"files": ["sfx/intro_finale.wav"], "bus": &"SFX", "gain_db": -10.0, "group": "Apertura", "label": "Apertura: brillo final"},
 }
 
 ## Groups in the order the playground shows them.
@@ -86,6 +95,27 @@ const LOOPS: Dictionary[StringName, Dictionary] = {
 	&"mus_street_day": {"file": "music/mus_street_day.wav", "bus": &"Music", "gain_db": -12.0, "label": "Calle (día)"},
 	&"mus_street_night": {"file": "music/mus_street_night.wav", "bus": &"Music", "gain_db": -13.0, "label": "Calle (noche)"},
 	&"mus_freelancer": {"file": "music/mus_freelancer.wav", "bus": &"Music", "gain_db": -11.0, "label": "Oficina Freelancer"},
+	# Music of the animations (2026-12-17): under the words, softer than the zone music.
+	&"sto_hope": {"file": "music/sto_hope.wav", "bus": &"Music", "gain_db": -16.6, "label": "Historia: esperanza"},
+	&"sto_stress": {"file": "music/sto_stress.wav", "bus": &"Music", "gain_db": -16.2, "label": "Historia: estrés"},
+	&"sto_frustration": {"file": "music/sto_frustration.wav", "bus": &"Music", "gain_db": -14.8, "label": "Historia: frustración"},
+	&"sto_dignity": {"file": "music/sto_dignity.wav", "bus": &"Music", "gain_db": -16.2, "label": "Historia: dignidad"},
+	&"sto_goal": {"file": "music/sto_goal.wav", "bus": &"Music", "gain_db": -15.8, "label": "Historia: meta"},
+	&"sto_sly": {"file": "music/sto_sly.wav", "bus": &"Music", "gain_db": -15.6, "label": "Cuento: picardía"},
+	&"sto_road": {"file": "music/sto_road.wav", "bus": &"Music", "gain_db": -16.4, "label": "Cuento: camino"},
+	&"sto_shore": {"file": "music/sto_shore.wav", "bus": &"Music", "gain_db": -18.2, "label": "Cuento: la otra orilla"},
+	&"sto_feast": {"file": "music/sto_feast.wav", "bus": &"Music", "gain_db": -15.2, "label": "Cuento: buena vida"},
+	&"sto_trouble": {"file": "music/sto_trouble.wav", "bus": &"Music", "gain_db": -15.4, "label": "Cuento: apuro"},
+	&"sto_craft": {"file": "music/sto_craft.wav", "bus": &"Music", "gain_db": -17.6, "label": "Cuento: oficio"},
+}
+
+## Music of each story cinematic (CinematicScriptData.id), one loop per subtitle, following
+## what the scene feels. The loops of a story share tempo and length, so they cross in time.
+const STORY_BEATS: Dictionary[StringName, Array] = {
+	&"intro_resignation": [&"sto_hope", &"sto_stress", &"sto_stress", &"sto_stress", &"sto_frustration",
+		&"sto_frustration", &"sto_frustration", &"sto_dignity", &"sto_dignity", &"sto_goal"],
+	&"aserrador_story": [&"sto_sly", &"sto_sly", &"sto_road", &"sto_road", &"sto_sly", &"sto_sly", &"sto_shore",
+		&"sto_feast", &"sto_feast", &"sto_feast", &"sto_trouble", &"sto_trouble", &"sto_craft", &"sto_craft", &"sto_shore"],
 }
 
 ## Places (ids: # PROVISIONAL (R1/R3: place ids of the world)). ambience: loops always on

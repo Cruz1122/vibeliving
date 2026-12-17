@@ -267,7 +267,7 @@ func _test_stopify() -> void:
 	await process_frame
 
 
-## An animation is silent: the place and the phone's song wait, and come back after it.
+## An animation only has its own music: the place and the phone's song wait, and come back after it.
 ## The ending keeps the sound made for it.
 func _test_cinematic() -> void:
 	var director: Node = DirectorScene.instantiate()
@@ -285,6 +285,7 @@ func _test_cinematic() -> void:
 	_check(song.stream_paused, "animation: the phone's song waits")
 	for player: AudioStreamPlayer in director.find_children("*", "AudioStreamPlayer", true, false):
 		_check(player == song or not player.playing, "animation: %s is silent" % player.name)
+	await _check_story_music(director)
 	director.set_place(&"home")
 	director.set_cinematic(false)
 	_check(director.get_active_layers() == layers and not song.stream_paused, "after it the place and the song come back")
@@ -295,6 +296,22 @@ func _test_cinematic() -> void:
 	director.set_stage(&"ending")
 	_check(director.get_active_layers() == ([&"amb_ending"] as Array[StringName]) and director.get_loop_player(&"mus_ending").playing, "the ending keeps its own sound, even with a song on the phone")
 	director.queue_free()
+	await process_frame
+
+
+## Each subtitle has the loop of its feeling, one at a time, and the next goes on where it was.
+func _check_story_music(director: Node) -> void:
+	_check(not director.play_story_beat(&"unknown", 0), "an animation without music stays silent")
+	for id: StringName in AudioCatalog.STORY_BEATS:
+		var loops: Array = AudioCatalog.STORY_BEATS[id]
+		for beat in loops.size():
+			_check(director.play_story_beat(id, beat), "%s: music at %d" % [id, beat])
+			_check(director.get_current_music() == loops[beat] and director.get_loop_player(loops[beat]).playing, "%s: %s plays at %d" % [id, loops[beat], beat])
+			var sounding := 0
+			for loop: StringName in AudioCatalog.LOOPS:
+				if director.get_loop_player(loop) != null and director.get_loop_player(loop).playing:
+					sounding += 1
+			_check(sounding == 1, "%s: one loop at a time at %d (%d)" % [id, beat, sounding])
 	await process_frame
 
 

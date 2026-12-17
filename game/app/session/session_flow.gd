@@ -1481,8 +1481,9 @@ func _apply_cinematic_quality(cinematic: Control) -> void:
 	cinematic.set_render_quality(int(_preferences.read(&"msaa")), float(_preferences.read(&"render_scale")))
 
 
-func _speak_story(_beat: int) -> void:
+func _speak_story(beat: int) -> void:
 	_audio.speak("Protagonista", _cinematic.get_subtitle_text(), false)
+	_audio.play_story_beat(_cinematic.cinematic_id, beat)
 
 
 func _finish_story(_id: StringName) -> void:

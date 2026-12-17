@@ -74,7 +74,8 @@ la música del lugar, para que se oigan con ella.
 | Señal | `subtitle_requested(speaker: String, text: String, seconds: float)` | Solo con subtítulos activos; texto vacío = borrar. Conéctala a `subtitle_bar.show_line`. |
 | Método | `speak(speaker, text, show_subtitle := true) -> float` | Sin sonido: los personajes ya no tienen voces (2026-12-08). Emite `line_spoken` y, con subtítulos, `subtitle_requested`; devuelve cuánto dura la línea (más texto, más tiempo). |
 | Método | `set_subtitles_enabled(enabled)`, `is_subtitles_enabled()` | El ajuste de #177: apagado borra el subtítulo y las voces siguen. |
-| Método | `set_cinematic(active: bool)` | Durante una animación callan el lugar y Stopify. Solo el desenlace tiene sonido propio. |
+| Método | `set_cinematic(active: bool)` | Durante una animación callan el lugar y Stopify. |
+| Método | `play_story_beat(cinematic_id, beat) -> bool` | Música del subtítulo `beat` según lo que siente la escena (`AudioCatalog.STORY_BEATS`). Los bucles `sto_*` de una historia duran lo mismo y el siguiente entra donde iba el anterior. Van bajos, para que se oigan encima las palabras. |
 | Export | `syllable_interval` (0.12 s), `chars_per_syllable` (6), `min_syllables` (2), `max_syllables` (14) | Duración de una línea. `# PROVISIONAL (R5)` |
 
 `bind_sawing` además observa el estado de El Aserrador (no tiene señal de línea): cada

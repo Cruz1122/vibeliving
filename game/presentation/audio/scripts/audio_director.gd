@@ -78,6 +78,7 @@ var _stopify: AudioStreamPlayer
 var _song: int = -1
 var _song_playing: bool = false
 var _cinematic: bool = false                       # an animation covers the game
+var _story_music: StringName = &""                 # music of the subtitle on screen
 
 var _positional_pool: Array[AudioStreamPlayer3D] = []
 ## Start order of each positional player: the steal takes the lowest, so a new cue is
@@ -432,9 +433,26 @@ func set_cinematic(active: bool) -> void:
 	if _cinematic == active:
 		return
 	_cinematic = active
+	_story_music = &""
 	if _song_playing:
 		_stopify.stream_paused = active
 	_refresh_soundscape()
+
+
+## Music for subtitle [param beat] of the animation [param cinematic_id]
+## (AudioCatalog.STORY_BEATS). Subtitles past the list keep the last one. Call it after
+## set_cinematic(true). Returns false, and the animation stays silent, without an entry.
+func play_story_beat(cinematic_id: StringName, beat: int) -> bool:
+	if not _cinematic or beat < 0 or not AudioCatalog.STORY_BEATS.has(cinematic_id):
+		return false
+	var loops: Array = AudioCatalog.STORY_BEATS[cinematic_id]
+	for id: StringName in loops:
+		_loop_player(id)  # all of them at the start, so no later scene waits for a file
+	var wanted: StringName = loops[mini(beat, loops.size() - 1)]
+	if wanted != _story_music:
+		_story_music = wanted
+		_refresh_soundscape()
+	return true
 
 
 func get_place() -> StringName:
@@ -562,7 +580,9 @@ func _refresh_soundscape() -> void:
 		for id: StringName in ending["ambience"]:
 			layers[id] = _gain(id)
 		music = ending["music"]
-	elif AudioCatalog.PLACES.has(_place) and not _cinematic:
+	elif _cinematic:
+		music = _story_music
+	elif AudioCatalog.PLACES.has(_place):
 		var place: Dictionary = AudioCatalog.PLACES[_place]
 		var stage: Dictionary = AudioCatalog.STAGES[_stage]
 		for id: StringName in place["ambience"]:
@@ -592,12 +612,16 @@ func _refresh_soundscape() -> void:
 
 
 func _apply_music() -> void:
+	var position: float = 0.0  # where the loop that leaves is: the story goes on from there
+	for player: AudioStreamPlayer in _loop_players.values():
+		if _cinematic and player.playing and String(player.name).begins_with("sto_"):
+			position = maxf(position, player.get_playback_position())
 	for id: StringName in AudioCatalog.LOOPS:
 		if AudioCatalog.LOOPS[id]["bus"] != &"Music":
 			continue
 		var wanted: bool = id == _music and (_cinematic or not _song_playing)
 		if wanted:
-			_fade(_loop_player(id), _gain(id), true)
+			_fade(_loop_player(id), _gain(id), true, position)
 		elif _loop_players.has(id) and _loop_players[id].playing:
 			_fade(_loop_players[id], SILENT_DB, false)
 
@@ -626,15 +650,15 @@ func _loop_player(loop_id: StringName) -> AudioStreamPlayer:
 ## while it frees the scene (a room's body_exited fires after this node left the
 ## tree), and play() there logs "Playback can only happen when a node is inside the
 ## scene tree". The state is kept; _enter_tree resumes the loops if it comes back.
-func _play(player: AudioStreamPlayer) -> bool:
+func _play(player: AudioStreamPlayer, from: float = 0.0) -> bool:
 	if not is_instance_valid(player) or not player.is_inside_tree():
 		return false
-	player.play()
+	player.play(from)
 	return true
 
 
 ## Fades [param player] to [param target_db]; keep = false fades out and stops it.
-func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
+func _fade(player: AudioStreamPlayer, target_db: float, keep: bool, from: float = 0.0) -> void:
 	if player == null:
 		return
 	if _fades.has(player):
@@ -643,14 +667,17 @@ func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
 	var instant: bool = fade_seconds <= 0.0 or not is_inside_tree()
 	if keep and not player.playing:
 		player.volume_db = target_db if instant else SILENT_DB
-		_play(player)
+		_play(player, from)
 	if instant:
 		player.volume_db = target_db if keep else SILENT_DB
 		if not keep:
 			player.stop()
 		return
 	var tween: Tween = player.create_tween()
-	tween.tween_property(player, "volume_db", target_db if keep else SILENT_DB, fade_seconds)
+	var fade := tween.tween_property(player, "volume_db", target_db if keep else SILENT_DB, fade_seconds)
+	if _cinematic:
+		# In dB a straight line leaves a hole halfway: here one rises first and the other falls late.
+		fade.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if keep else Tween.EASE_IN)
 	if not keep:
 		tween.tween_callback(player.stop)
 	_fades[player] = tween

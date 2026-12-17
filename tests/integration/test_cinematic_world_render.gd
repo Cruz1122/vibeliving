@@ -41,7 +41,8 @@ func _run() -> void:
 	if intro != null:
 		_check_sharpness(intro, "intro")
 		await process_frame
-		_check(flow._audio.get_active_layers().is_empty() and flow._audio.get_current_music() == &"", "intro: the sound of the house waits")
+		_check(flow._audio.get_active_layers().is_empty(), "intro: the sound of the house waits")
+		_check_story_music(flow, intro, "intro")
 		_check(root.disable_3d, "intro: the main view skips 3D while it plays")
 		_check(_stage(intro).render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "intro: its stage renders while it plays")
 		intro.final_fade_seconds = 0.0
@@ -59,6 +60,7 @@ func _run() -> void:
 	_check(tale != null and tale.is_playing() and root.disable_3d, "tale: the main view skips 3D while it plays")
 	if tale != null:
 		_check_sharpness(tale, "tale")
+		_check_story_music(flow, tale, "tale")
 		tale.min_seconds_before_advance = 0.0
 		tale.hold_skip_seconds = 0.05
 		root.push_input(_key(KEY_ENTER, true))
@@ -140,6 +142,14 @@ func _test_reading_pace_of_the_real_scripts() -> void:
 		var seconds: float = ending._beats[i]["seconds"]
 		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "ending beat %d lasts long enough (%.1f s, %d characters)" % [i, seconds, text.length()])
 	ending.free()
+
+
+## Every subtitle of the real script has its loop, and the one on screen is playing.
+func _check_story_music(flow: Node, story: Control, label: String) -> void:
+	var loops: Array = flow._audio.AudioCatalog.STORY_BEATS.get(story.cinematic_id, [])
+	_check(loops.size() == story.get_beat_count(), "%s: a loop for each subtitle (%d of %d)" % [label, loops.size(), story.get_beat_count()])
+	story.skip_beat()
+	_check(flow._audio.get_current_music() == loops[story.get_beat_index()], "%s: the music follows the subtitle" % label)
 
 
 ## The stage draws one pixel per screen pixel (never a shrunken picture stretched back)

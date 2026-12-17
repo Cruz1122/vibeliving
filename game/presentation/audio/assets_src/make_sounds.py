@@ -369,6 +369,84 @@ def sfx_saw_defeat() -> list[float]:
 # miss, sit, step_1..4, amb_office*) and the candidates chosen in the 2026-12-08 review,
 # rendered by make_sound_options.py and installed by install_sound_choices.py (ui_click,
 # ui_error, saw_cut, saw_jam, saw_victory, music/mus_ntronix).
+def glock(seconds: float, freq: float, decay: float) -> list[float]:
+    """A small bell: a pure body and a bright partial that dies first."""
+    out = tone(seconds, freq, decay=decay, attack=0.002)
+    mix(out, tone(seconds, freq * 2.756, decay=decay * 0.3, attack=0.001), 0.0, 0.22)
+    return out
+
+
+# Opening animation: a soft toy box in C major, the key the first story starts in.
+
+def sfx_intro_letter() -> list[float]:
+    """A letter lands: one round wooden note (C5). The game raises its pitch letter by letter."""
+    return mallet(0.5, midi(72), 0.12)
+
+
+def sfx_intro_jump() -> list[float]:
+    """A tile jumps in: a soft rising "bloop"."""
+    return lowpass(bubble(0.3, 260.0, 620.0, 0.11, 0.2), 2600.0)
+
+
+def sfx_intro_wink() -> list[float]:
+    """The wink: a tiny blink and a bell that answers, "ti-ting"."""
+    out = buffer(0.95)
+    mix(out, bubble(0.08, 900.0, 1500.0, 0.02, 0.03), 0.0, 0.35)
+    mix(out, glock(0.3, midi(88), 0.07), 0.03, 0.4)   # E6
+    mix(out, glock(0.8, midi(91), 0.22), 0.12, 0.7)   # G6
+    return out
+
+
+def _slide(f0: float, f1: float) -> list[float]:
+    return lowpass(tone(0.28, f0, freq_end=f1, attack=0.03, release=0.1, harmonics=((2, 0.15),),
+                        vibrato_hz=9.0, vibrato_depth=0.012), 2800.0)
+
+
+def sfx_intro_glasses_down() -> list[float]:
+    """The sunglasses slide down: a short falling whistle."""
+    return _slide(1250.0, 620.0)
+
+
+def sfx_intro_glasses_up() -> list[float]:
+    """The sunglasses go back up: the whistle rises and they click into place."""
+    out = buffer(0.6)
+    mix(out, _slide(620.0, 1250.0), 0.0, 0.8)
+    mix(out, glock(0.35, midi(84), 0.08), 0.22, 0.6)
+    return out
+
+
+def sfx_intro_spin() -> list[float]:
+    """The sparkle spins: a quick run of small bells with a little air."""
+    rng = random.Random(161)
+    out = buffer(1.1)
+    for k, note in enumerate((79, 84, 86, 88, 91, 96)):
+        mix(out, glock(0.6, midi(note), 0.14), 0.065 * k, 0.4)
+    air = bandpass(noise(0.45, rng), 2500.0, 1.4, 7000.0)
+    size = len(air)
+    mix(out, [s * math.sin(math.pi * i / size) ** 2 for i, s in enumerate(air)], 0.0, 0.12)
+    return out
+
+
+def sfx_intro_snap() -> list[float]:
+    """The code brackets snap shut: two dry wooden clicks."""
+    rng = random.Random(162)
+    out = buffer(0.2)
+    for at, note in ((0.0, 79), (0.07, 84)):
+        mix(out, envelope(bandpass(noise(0.02, rng), 2200.0, 3.0), 0.0005, 0.005), at, 0.5)
+        mix(out, mallet(0.12, midi(note), 0.035), at, 0.7)
+    return out
+
+
+def sfx_intro_finale() -> list[float]:
+    """Everybody lands and the name shines: a warm C major chord and bells going up."""
+    out = buffer(2.4)
+    for note, gain in ((48, 0.5), (60, 0.4), (64, 0.32), (67, 0.32), (74, 0.2)):
+        mix(out, tone(2.4, midi(note), attack=0.02, decay=0.7, release=0.4, harmonics=((2, 0.2), (3, 0.06))), 0.0, gain)
+    for k, note in enumerate((72, 76, 79, 84, 86, 91, 96)):
+        mix(out, glock(1.4, midi(note), 0.3), 0.05 + 0.085 * k, 0.26)
+    return lowpass(out, 5000.0)
+
+
 SFX = {
     "sfx/button_press.wav": sfx_button_press,
     "sfx/hit.wav": sfx_hit,
@@ -379,6 +457,14 @@ SFX = {
     "sfx/linkedout_notification.wav": sfx_linkedout_notification,
     "sfx/use_object.wav": sfx_use_object,
     "sfx/saw_defeat.wav": sfx_saw_defeat,
+    "sfx/intro_letter.wav": sfx_intro_letter,
+    "sfx/intro_jump.wav": sfx_intro_jump,
+    "sfx/intro_wink.wav": sfx_intro_wink,
+    "sfx/intro_glasses_down.wav": sfx_intro_glasses_down,
+    "sfx/intro_glasses_up.wav": sfx_intro_glasses_up,
+    "sfx/intro_spin.wav": sfx_intro_spin,
+    "sfx/intro_snap.wav": sfx_intro_snap,
+    "sfx/intro_finale.wav": sfx_intro_finale,
 }
 
 
@@ -423,6 +509,9 @@ def inst(name: str, note: float, seconds: float) -> list[float]:
                     harmonics=((2, 0.25), (3, 0.05)))
     if name == "pad":
         return lowpass(tone(seconds, f, wave="triangle", attack=0.12, release=0.25), 1600.0)
+    if name == "warm":  # slow, round pad for the animations
+        return lowpass(tone(seconds, f, attack=min(0.5, seconds * 0.4), release=min(0.6, seconds * 0.4),
+                            harmonics=((2, 0.22), (3, 0.06)), vibrato_hz=0.25, vibrato_depth=0.002), 1800.0)
     if name == "saw_pad":
         return lowpass(tone(seconds, f, wave="saw", attack=0.18, release=0.3, vibrato_hz=0.3, vibrato_depth=0.003), 1100.0)
     if name == "marimba":
@@ -713,16 +802,101 @@ ZONE_MUSIC = {
 }
 
 
+def ambient_loop(layers: tuple) -> list[float]:
+    """Music under an animation: soft layers of the same length, with a little echo that
+    wraps round the loop so it never cuts."""
+    pieces = [compose(spec) for spec in layers]
+    body = pieces[0][1]
+    dry = buffer(body + 2.5)
+    for samples, _body in pieces:
+        mix(dry, samples)
+    dry = fold_loop(dry, body)
+    size = len(dry)
+    out = list(dry)
+    for delay, gain in ((0.31, 0.30), (0.47, 0.22), (0.74, 0.15), (1.13, 0.09)):
+        shift = n_samples(delay)
+        for i in range(size):
+            out[i] += dry[i - shift] * gain
+    # The filter runs over the loop twice, so the start already carries the end's state.
+    return lowpass(out + out, 4200.0)[size:]
+
+
+def _story(bpm: int, seed: int, **spec) -> dict:
+    return dict(seed=seed, bpm=bpm, bars=8, bass=("bass", "x" + "-" * 15, 0.0)) | spec
+
+
+HELD = "x---------------"
+HALVES = "x-------x-------"
+
+# Music of the two stories, one loop per feeling. The loops of a story share tempo, length
+# and notes (C major / A minor / D dorian), so the game passes from one to another in the
+# middle of a phrase. Soft on purpose: it goes under the words.
+STORY_MUSIC = {
+    # The resignation: hope, stress, frustration, dignity, hope with a goal.
+    "music/sto_hope.wav": (
+        _story(72, 711, root=60, scale="major", progression=(0, 5, 3, 4), chords=("warm", HELD, 0.5),
+               bass=("bass", HELD, 0.22), lead=("musicbox", 0.13, 0.28, 0)),),
+    "music/sto_stress.wav": (
+        _story(72, 712, root=57, scale="minor", progression=(0, 0, 5, 4), chords=("warm", HALVES, 0.5),
+               bass=("bass", "x...x...x...x...", 0.2), drums=(("rim", "x...x...x...x...", 0.035),)),
+        _story(72, 713, root=57, scale="minor", progression=(0, 0, 5, 4), chords=("marimba", "x.x.x.x.x.x.x.x.", 0.13))),
+    "music/sto_frustration.wav": (
+        _story(72, 714, root=57, scale="minor", progression=(5, 6, 3, 4), chords=("saw_pad", HELD, 0.26),
+               bass=("bass", "x..x..x.x..x..x.", 0.24), drums=(("kick", "x..x....x..x....", 0.13),)),
+        _story(72, 715, root=57, scale="minor", progression=(5, 6, 3, 4), chords=("warm", HALVES, 0.36),
+               lead=("keys", 0.12, 0.35, 0))),
+    "music/sto_dignity.wav": (
+        _story(72, 716, root=60, scale="major", progression=(3, 4, 5, 3), chord_size=4, chords=("warm", HELD, 0.56),
+               bass=("bass", HALVES, 0.26)),
+        _story(72, 717, root=60, scale="major", progression=(3, 4, 5, 3), chords=("keys", "x-------....x---", 0.16),
+               lead=("keys", 0.13, 0.3, 0))),
+    "music/sto_goal.wav": (
+        _story(72, 718, root=60, scale="major", progression=(0, 4, 5, 3), chords=("warm", HELD, 0.46),
+               bass=("bass", "x.....x.x.......", 0.24), drums=(("shaker", "..x...x...x...x.", 0.025), ("kick", HALVES, 0.1))),
+        _story(72, 719, root=60, scale="major", progression=(0, 4, 5, 3), chords=("pluck", "x..x..x...x..x..", 0.1),
+               lead=("glock", 0.1, 0.4, 0))),
+    # The sawyer: slyness, the road, the one left behind, the good life, trouble, the trade.
+    "music/sto_sly.wav": (
+        _story(92, 721, root=62, scale="dorian", progression=(0, 3, 0, 4), chords=("marimba", "..x...x...x...x.", 0.2),
+               bass=("bass", "x.......x.......", 0.24), bass_fifths=True, drums=(("rim", BACKBEAT, 0.035),),
+               lead=("pluck", 0.1, 0.4, 0)),
+        _story(92, 722, root=62, scale="dorian", progression=(0, 3, 0, 4), chords=("warm", HELD, 0.26))),
+    "music/sto_road.wav": (
+        _story(92, 723, root=57, scale="minor", progression=(0, 3, 5, 4), chords=("warm", HELD, 0.48),
+               bass=("bass", "x...x...x...x...", 0.18), lead=("keys", 0.12, 0.25, 0)),),
+    "music/sto_shore.wav": (
+        _story(92, 724, root=57, scale="minor", progression=(0, 5, 3, 0), chords=("warm", HELD, 0.46),
+               bass=("bass", HELD, 0.16), lead=("musicbox", 0.11, 0.2, 0)),),
+    "music/sto_feast.wav": (
+        _story(92, 725, root=60, scale="major", progression=(0, 3, 4, 0), chords=("pluck", "x.xx.x..x.xx.x..", 0.13),
+               bass=("bass", "x.....x.x.....x.", 0.24), bass_fifths=True, drums=(("shaker", EIGHTS, 0.025),),
+               lead=("marimba", 0.14, 0.4, 0)),
+        _story(92, 726, root=60, scale="major", progression=(0, 3, 4, 0), chords=("warm", HELD, 0.26))),
+    "music/sto_trouble.wav": (
+        _story(92, 727, root=62, scale="dorian", progression=(0, 1, 0, 6), chords=("marimba", EIGHTS, 0.15),
+               bass=("bass", "x..x..x.x..x..x.", 0.26), drums=(("rim", "x..x..x...x.x...", 0.04), ("kick", HALVES, 0.1)),
+               lead=("pluck", 0.1, 0.5, 0)),
+        _story(92, 728, root=62, scale="dorian", progression=(0, 1, 0, 6), chords=("warm", HALVES, 0.26))),
+    "music/sto_craft.wav": (
+        _story(92, 729, root=60, scale="major", progression=(3, 0, 4, 5), chord_size=4, chords=("warm", HELD, 0.46),
+               bass=("bass", HALVES, 0.22)),
+        _story(92, 730, root=60, scale="major", progression=(3, 0, 4, 5), chords=("pluck", "x.....x...x.....", 0.11),
+               lead=("keys", 0.13, 0.35, 0))),
+}
+
+
 # The character voices were removed on 2026-12-08: the characters have no voice sounds.
 
 MUSIC_LOOPS = {name: (lambda spec=spec: music_loop(spec)) for name, spec in PLACE_MUSIC.items()}
 MUSIC_SONGS = {name: (lambda spec=spec: music_song(spec)) for name, spec in SONGS.items()}
+STORY_LOOPS = {name: (lambda layers=layers: ambient_loop(layers)) for name, layers in STORY_MUSIC.items()}
 ZONE_LOOPS = {name: (lambda spec=spec: sectioned_loop(*spec)) for name, spec in ZONE_MUSIC.items()}
 
 # name -> (function, is_loop, peak)
 GROUPS: dict[str, dict[str, tuple]] = {
     "sfx": {name: (fn, False, 0.85) for name, fn in SFX.items()},
     "ambience": {name: (fn, True, 0.7) for name, fn in AMBIENCE.items()},
+    "story": {name: (fn, True, 0.6) for name, fn in STORY_LOOPS.items()},
     "music": {**{name: (fn, True, 0.8) for name, fn in MUSIC_LOOPS.items()},
               **{name: (fn, True, 0.8) for name, fn in ZONE_LOOPS.items()},
               **{name: (fn, False, 0.8) for name, fn in MUSIC_SONGS.items()}},
