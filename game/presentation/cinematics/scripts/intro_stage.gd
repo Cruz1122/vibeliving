@@ -64,6 +64,8 @@ const STREET_START := -4.2
 const STREET_END := 2.6
 ## How far from the middle of the neck the badge cord goes round it.
 const LANYARD_NECK := 0.085
+## Height of the waistband over the hip joint, behind and in front (see _hem_band).
+const LAP_BAND := Vector2(-0.012, 0.045)
 const BUROSOFT_BLUE := Color(0.16, 0.45, 0.85)
 const BUROSOFT_DARK := Color(0.1, 0.16, 0.32)
 const MANILA := Color(0.93, 0.78, 0.45)
@@ -217,6 +219,38 @@ func _build_desk() -> void:
 	_office_room(Color(0.33, 0.33, 0.5))
 	for mat: StandardMaterial3D in _into.get_meta(&"ceiling_mats"):
 		mat.emission_energy_multiplier = 1.6
+	# Desk, monitor, keyboard, the algorithms books and a mug.
+	var top := 0.76
+	var screen: MeshInstance3D
+	var desk := _spawn("computer_desk", Vector3.ZERO)
+	if desk != null:
+		top = _box_in_set(desk).end.y
+	else:
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(0, 0.735, 0), Color(0.93, 0.9, 0.96))
+		for x: float in [-0.58, 0.58]:
+			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
+	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
+	_d["screen_mat"] = screen.material_override
+	var size := (screen.mesh as BoxMesh).size
+	var c := screen.position + Vector3(0, 0, 0.006)
+	_d["code"] = _code_lines(c, size)
+	_d["chat"] = _chat(c, size)
+	_cubicle(top)
+	_d["lamp"] = _light(Vector3(-0.4, top + 0.45, -0.05), LAMP, 1.0, 2.6)
+	_d["screen_light"] = _light(Vector3(0, top + 0.3, 0.15), Color(0.45, 0.55, 1.0), 1.1, 2.2)
+	_light(Vector3(1.0, 1.75, -0.15), Color(1.0, 0.9, 0.8), 1.2, 3.5)
+	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
+	_badge(hero)
+	_d["hero"] = hero
+	# A colleague behind, still typing.
+	_work_desk(Vector3(1.6, 0, -2.8), _glow_mat(CODE_BLUE, 1.0), false)
+	_seated("employee_f1", Vector3(1.6, 0, -2.55), 180.0, &"type")
+
+
+## What makes the protagonist's place his own, the same in every scene at BuroSoft: the
+## partitions with his diploma and notes, the keyboard, his books, his plant and his mug (left
+## of the keyboard: the boss drops the folders on the right). `top` is his desk's height.
+func _cubicle(top: float) -> void:
 	# Cubicle partitions: one behind the monitor, one on the protagonist's left with the diploma.
 	var panel := Color(0.42, 0.45, 0.6)
 	_box(Vector3(1.9, 1.3, 0.06), Vector3(0, 0.65, -0.48), panel)
@@ -236,22 +270,6 @@ func _build_desk() -> void:
 	for i in 5:
 		var note := Color(1.0, 0.88, 0.35) if i % 2 == 0 else Color(1.0, 0.6, 0.7)
 		_box(Vector3(0.1, 0.1, 0.005), Vector3(-0.75 + i * 0.13, 1.1 + (i % 2) * 0.08, -0.447), note, Vector3(0, 0, -6 + i * 4))
-	# Desk, monitor, keyboard, the algorithms books and a mug.
-	var top := 0.76
-	var screen: MeshInstance3D
-	var desk := _spawn("computer_desk", Vector3.ZERO)
-	if desk != null:
-		top = _box_in_set(desk).end.y
-	else:
-		_box(Vector3(1.25, 0.05, 0.67), Vector3(0, 0.735, 0), Color(0.93, 0.9, 0.96))
-		for x: float in [-0.58, 0.58]:
-			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
-	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
-	_d["screen_mat"] = screen.material_override
-	var size := (screen.mesh as BoxMesh).size
-	var c := screen.position + Vector3(0, 0, 0.006)
-	_d["code"] = _code_lines(c, size)
-	_d["chat"] = _chat(c, size)
 	_box(Vector3(0.44, 0.02, 0.15), Vector3(0, top + 0.01, 0.12), Color(0.16, 0.17, 0.19))
 	for row in 3:
 		for col in 9:
@@ -260,18 +278,9 @@ func _build_desk() -> void:
 		var book: Color = [Color(0.2, 0.42, 0.7), Color(0.75, 0.3, 0.3), Color(0.3, 0.6, 0.45)][i]
 		_box(Vector3(0.24, 0.045, 0.17), Vector3(0.44, top + 0.023 + i * 0.046, -0.14), book, Vector3(0, -8 + i * 7, 0))
 	_text("ALGORITMOS", Vector3(0.44, top + 0.141, -0.14), 0.028, Palette.TEXT, Vector3(-90, -6, 0), null, false)
-	_cyl(0.042, 0.038, 0.1, Vector3(0.36, top + 0.05, 0.12), BUROSOFT_BLUE)
+	_cyl(0.042, 0.038, 0.1, Vector3(-0.4, top + 0.05, 0.1), BUROSOFT_BLUE).name = "Mug"
 	if _spawn("small_plant", Vector3(-0.48, top, -0.2)) == null:
 		_cyl(0.08, 0.06, 0.12, Vector3(-0.48, top + 0.06, -0.2), Color(0.75, 0.45, 0.3))
-	_d["lamp"] = _light(Vector3(-0.4, top + 0.45, -0.05), LAMP, 1.0, 2.6)
-	_d["screen_light"] = _light(Vector3(0, top + 0.3, 0.15), Color(0.45, 0.55, 1.0), 1.1, 2.2)
-	_light(Vector3(1.0, 1.75, -0.15), Color(1.0, 0.9, 0.8), 1.2, 3.5)
-	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
-	_badge(hero)
-	_d["hero"] = hero
-	# A colleague behind, still typing.
-	_work_desk(Vector3(1.6, 0, -2.8), _glow_mat(CODE_BLUE, 1.0), false)
-	_seated("employee_f1", Vector3(1.6, 0, -2.55), 180.0, &"type")
 
 
 ## The BuroSoft floor: rows of desks, the banner, the clock, the boss.
@@ -281,7 +290,7 @@ func _build_floor() -> void:
 		_shot_of(Vector3(-4.2, 2.5, 5.6), Vector3(-2.4, 2.25, 5.0), Vector3(0.2, 1.4, -3.0), Vector3(0.4, 1.5, -3.0), 52.0),
 		_shot_of(Vector3(-1.05, 1.62, 2.15), Vector3(-0.75, 1.56, 1.85), Vector3(0.55, 1.35, -0.05), Vector3(0.55, 1.35, -0.05), 46.0),
 		_shot_of(Vector3(-2.6, 2.7, 4.6), Vector3(-1.4, 2.1, 3.2), Vector3(0.0, 1.0, -0.4), Vector3(0.0, 1.0, -0.5), 50.0),
-		_shot_of(Vector3(-1.6, 1.72, -0.65), Vector3(-1.35, 1.66, -0.45), Vector3(0.35, 1.08, 0.05), Vector3(0.35, 1.12, 0.05), 50.0),
+		_shot_of(Vector3(-1.5, 2.3, -1.0), Vector3(-1.3, 2.22, -0.85), Vector3(0.42, 1.14, 0.1), Vector3(0.42, 1.16, 0.1), 46.0),
 	]
 	_office_room(Color(0.35, 0.35, 0.52))
 	_d["ceiling_mats"] = _into.get_meta(&"ceiling_mats")
@@ -305,7 +314,7 @@ func _build_floor() -> void:
 		people.append(_seated(entry[0], at + Vector3(0, 0, 0.25), 180.0, &"type"))
 	_work_desk(Vector3(3.2, 0, 0.0), code, true)
 	_d["people"] = people
-	_work_desk(Vector3.ZERO, code, false)
+	_work_desk(Vector3.ZERO, code, false, false)
 	# The protagonist's desk (the last one spawned): the folders land right of the
 	# keyboard, in front of the monitor, in view of shot 3. The primitive desk's top
 	# is at 0.795 (a 0.07 slab centered at 0.76).
@@ -317,8 +326,9 @@ func _build_floor() -> void:
 			desk_node = child as Node3D
 	if desk_node != null:
 		top = _box_in_set(desk_node).end.y
-		folder_at = Vector2(0.43, 0.12)
+		folder_at = Vector2(0.43, 0.16)
 	_d["desk_top"] = top
+	_cubicle(top)
 	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
 	_badge(hero)
 	_d["hero"] = hero
@@ -548,7 +558,42 @@ func _build_home() -> void:
 func _seated(id: String, pos: Vector3, rot_y: float, mode: StringName, extra: Dictionary = {}) -> Dictionary:
 	var actor := _person(id, pos, rot_y, mode, true, extra)
 	_seat(actor)
+	_hem_band(actor)
 	return actor
+
+
+## The waistband of a seated person's top, resting on the lap: the cloth and the thighs are
+## two bodies that cross, and their edge was a ragged line.
+func _hem_band(actor: Dictionary) -> void:
+	if not actor.get("rig", false) or _avatar_factory == null:
+		return
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var hip := skeleton.get_bone_global_rest(skeleton.find_bone("thigh.L")).origin.y
+	var outfit: Dictionary = actor["look"].get("outfit", {})
+	var color: Color = _avatar_factory.garment_color(_avatar_factory.normalize(outfit), "top", Color.GRAY)
+	var ring: Array[Vector3] = []
+	var reach := PackedFloat32Array()
+	for k in 32:
+		var angle := k * TAU / 32.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var middle := Vector3(0, hip + lerpf(LAP_BAND.x, LAP_BAND.y, smoothstep(-0.2, 0.9, out.z)), 0)
+		var at := _surface_hit(actor, middle + out * minf(0.3, 0.155 / maxf(absf(out.x), 0.01)), -out, middle + out * 0.12)
+		ring.append(middle)
+		reach.append((at - middle).length())
+	# Even all round, and never inside the cloth: the fabric's facets made it ragged.
+	var measured := reach.duplicate()
+	for turn in 6:
+		var before := reach.duplicate()
+		for k in 32:
+			reach[k] = maxf(measured[k], (before[posmod(k - 1, 32)] + before[k] + before[(k + 1) % 32]) / 3.0)
+	var rows: Array[PackedVector3Array] = []
+	for k in 33:
+		var angle := (k % 32) * TAU / 32.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var at := ring[k % 32] + out * reach[k % 32]
+		rows.append(PackedVector3Array([at - out * 0.015 + Vector3(0, -0.028, 0), at + out * 0.012 + Vector3(0, -0.024, 0),
+			at + out * 0.013, at + out * 0.008 + Vector3(0, 0.024, 0), at - out * 0.015 + Vector3(0, 0.028, 0)]))
+	_sewn(actor, rows, color.darkened(0.12), true, "HemBand")
 
 
 ## The first holder under `parent` of model `id` (null if it was not spawned).
@@ -620,18 +665,23 @@ func _badge(actor: Dictionary) -> void:
 		var across := along.cross(out) * 0.0038
 		rows.append(PackedVector3Array([path[k] - across - out * 0.003, path[k] - across + out * 0.003,
 			path[k] + across + out * 0.003, path[k] + across - out * 0.003]))
-	_sewn(actor, rows, BUROSOFT_BLUE, true, "Lanyard")
-	_strap(path[0] + Vector3(-0.006, 0, 0.004), card + Vector3(0, 0.045, 0.002), 0.012, BUROSOFT_BLUE, at)
-	_badge_card(_node(at, card), false)
+	_sewn(actor, rows, BUROSOFT_BLUE, true, "Lanyard", "chest")
+	var badge := _node(at, card)
+	_badge_card(badge, false)
+	# The clip that holds both ends of the cord to the card.
+	var ends := (path[0] + path[path.size() - 1]) * 0.5 - card
+	_box(Vector3(0.024, 0.026, 0.014), Vector3(0, 0.06, ends.z * 0.5), Color(0.3, 0.33, 0.42), Vector3.ZERO, badge).name = "BadgeClip"
 
 
 ## The badge card itself; lying on a desk when `flat`.
 func _badge_card(at: Node3D, flat: bool) -> void:
 	var rot := Vector3(-90, 0, 0) if flat else Vector3.ZERO
 	var card := _node(at, Vector3.ZERO, rot)
-	_box(Vector3(0.075, 0.105, 0.006), Vector3.ZERO, Palette.TEXT, Vector3.ZERO, card)
-	_box(Vector3(0.075, 0.025, 0.007), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
-	_box(Vector3(0.03, 0.035, 0.007), Vector3(0, 0.0, 0), Color(0.6, 0.62, 0.7), Vector3.ZERO, card)
+	# Side by side or well apart, never one almost on the other: they flickered. And off
+	# white, or the desk lamp made the card glow.
+	_box(Vector3(0.075, 0.08, 0.006), Vector3(0, -0.0125, 0), Color(0.56, 0.57, 0.62), Vector3.ZERO, card)
+	_box(Vector3(0.075, 0.025, 0.006), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
+	_box(Vector3(0.03, 0.035, 0.003), Vector3(0, -0.008, 0.0045), Color(0.3, 0.33, 0.43), Vector3.ZERO, card)
 
 
 ## A desk lamp from primitives standing on the desk at `at`: base, two arm

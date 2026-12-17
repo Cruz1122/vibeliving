@@ -1344,10 +1344,11 @@ func _office_room(wall: Color) -> void:
 		mats.append(panel.material_override)
 	_into.set_meta(&"ceiling_mats", mats)
 	# A plant and a water cooler.
-	_box(Vector3(0.45, 0.5, 0.45), Vector3(-6.2, 0.25, -4.2), Color(0.85, 0.75, 0.7))
-	for i in 5:
-		var angle: float = i * TAU / 5.0
-		_box(Vector3(0.12, 0.8, 0.04), Vector3(-6.2 + cos(angle) * 0.12, 0.9, -4.2 + sin(angle) * 0.12), Color(0.35, 0.65, 0.3), Vector3(cos(angle) * 25, rad_to_deg(angle), sin(angle) * 25))
+	if _spawn("tall_plant", Vector3(-6.2, 0, -4.2)) == null:
+		_cyl(0.24, 0.18, 0.45, Vector3(-6.2, 0.225, -4.2), Color(0.85, 0.75, 0.7))
+		for i in 5:
+			var angle: float = i * TAU / 5.0
+			_ball(0.22, Vector3(-6.2 + cos(angle) * 0.15, 0.75 + (i % 2) * 0.2, -4.2 + sin(angle) * 0.15), Color(0.35, 0.65, 0.3))
 	_box(Vector3(0.4, 1.0, 0.4), Vector3(6.2, 0.5, -4.2), Color(0.9, 0.9, 0.95))
 	_cyl(0.17, 0.17, 0.45, Vector3(6.2, 1.25, -4.2), Color(0.45, 0.7, 1.0))
 
@@ -1381,16 +1382,19 @@ func _editor(c: Vector3, w: float, h: float) -> void:
 
 ## A work desk of the office: R3's computer_desk, monitor (x0.1) and office_chair
 ## when injected, the primitive desk otherwise. The screen shows `screen_mat`
-## (with ERROR when it is the red material); `chair` adds an empty chair.
-func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool) -> void:
+## (with ERROR when it is the red material); `chair` adds an empty chair; without
+## `things` the desk has neither keyboard nor mug (the set puts its own).
+func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool, things: bool = true) -> void:
 	var desk := _spawn("computer_desk", at)
 	if desk == null:
 		_desk(at, screen_mat)
 		return
 	var top := _box_in_set(desk).end.y
 	_monitor(at + Vector3(0, top, -0.14), screen_mat, screen_mat.emission == ERROR_RED)
-	_box(Vector3(0.44, 0.02, 0.15), at + Vector3(0, top + 0.01, 0.14), Color(0.16, 0.17, 0.19))
-	_cyl(0.04, 0.035, 0.1, at + Vector3(0.45, top + 0.05, 0.08), Color.from_hsv(_rng.randf(), 0.45, 0.85))
+	var mug := Color.from_hsv(_rng.randf(), 0.45, 0.85)
+	if things:
+		_box(Vector3(0.44, 0.02, 0.15), at + Vector3(0, top + 0.01, 0.14), Color(0.16, 0.17, 0.19))
+		_cyl(0.04, 0.035, 0.1, at + Vector3(0.45, top + 0.05, 0.08), mug)
 	if chair and _spawn("office_chair", at + Vector3(0.15, 0, 0.75), 180.0 + _rng.randf_range(-25.0, 25.0)) == null:
 		_box(Vector3(0.52, 0.07, 0.52), at + Vector3(0.15, 0.46, 0.75), Color(0.2, 0.15, 0.3))
 
@@ -1845,8 +1849,8 @@ const MONITOR_FRAME := Color(0.5, 0.54, 0.64)
 
 ## A piece sewn onto the actor's top (a lanyard's cord, a tie): [param rows] of points in
 ## rest space, each joined to the next. It bends with the fabric under it, so it stays
-## on the body in any pose. `closed` joins the last point of each row to the first.
-func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, closed: bool, name_text: String) -> MeshInstance3D:
+## on the body in any pose. `hold` is the bone its two ends follow. `closed` joins the last point of each row to the first.
+func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, closed: bool, name_text: String, hold: String = "") -> MeshInstance3D:
 	var cloth := _top_cloth(actor)
 	if cloth.is_empty() or rows.size() < 2:
 		return null
@@ -1867,6 +1871,16 @@ func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, clo
 	for r in rows.size():
 		# Shared with the rows around it, or the piece breaks where the fabric changes bone.
 		var mix := _blend_weights(mixes, r, closed)
+		var from_end := mini(r, rows.size() - 1 - r)
+		if not hold.is_empty() and from_end < 5:
+			# The ends stay with what hangs from them, mounted on the bone `hold`.
+			var shares := {}
+			for k in 4:
+				shares[mix[0][k]] = float(shares.get(mix[0][k], 0.0)) + mix[1][k] * from_end / 5.0
+			for bind in piece.skin.get_bind_count():
+				if piece.skin.get_bind_name(bind) == hold:
+					shares[bind] = float(shares.get(bind, 0.0)) + 1.0 - from_end / 5.0
+			mix = _heaviest(shares)
 		for point in rows[r]:
 			st.set_bones(mix[0])
 			st.set_weights(mix[1])

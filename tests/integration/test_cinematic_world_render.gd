@@ -40,6 +40,7 @@ func _run() -> void:
 	_check(intro != null and intro.is_playing(), "the intro plays after the creator")
 	if intro != null:
 		_check_sharpness(intro, "intro")
+		_check(intro.find_child("HemBand", true, false) != null, "intro: the seated protagonist's top ends in a waistband on the lap")
 		await process_frame
 		_check(flow._audio.get_active_layers().is_empty(), "intro: the sound of the house waits")
 		_check_story_music(flow, intro, "intro")

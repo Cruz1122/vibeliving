@@ -129,6 +129,14 @@ func _test_sewn_pieces_and_feelings() -> void:
 		for who: String in stage.FEELINGS[key]:
 			for entry: Array in stage.FEELINGS[key][who]:
 				_check(not stage._feeling_face(d["boss"]["model"], entry[1]).is_empty(), "%s: %s has the face '%s'" % [key, who, entry[1]])
+	# The boss's folders land clear of the mug, at the same cubicle as the other scenes.
+	var floor_set: Node3D = stage.get_active_set()
+	_check(floor_set.find_child("Diploma", true, false) != null, "his desk on the floor is the cubicle with the diploma")
+	var mug := floor_set.find_child("Mug", true, false) as Node3D
+	_check(mug != null, "his mug is on the desk")
+	for folder: Node3D in d["folders"]:
+		_check(mug == null or Vector2(mug.position.x - folder.position.x, mug.position.z - folder.position.z).length() > 0.28, "the folders do not land on the mug")
+	_check(floor_set.find_child("BadgeClip", true, false) != null, "a clip holds the cord to the badge")
 	stage.play_set(&"burosoft_floor", 1, 6.0)
 	_at(stage, 1.0)
 	var smiling: Dictionary = d["boss"]["model"].get_face()
