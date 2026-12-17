@@ -45,6 +45,12 @@ func _run() -> void:
 	_check(ring.get_caption() == String(options[2]["name"]), "the middle names it: %s" % ring.get_caption())
 	var rect := Rect2(ring.position, ring.size).grow(ring.get_pop_reach())
 	_check(Rect2(Vector2.ZERO, creator.size).encloses(rect), "the ring fits on screen: %s" % rect)
+	_check(absf(rect.get_center().x - creator.size.x * 0.5) < 1.0, "the ring opens in the middle: %s" % rect)
+	var back: Control = creator.get_node("%BackButton")
+	var back_rect := Rect2(back.get_global_position() - creator.get_global_position(), back.size)
+	_check(not rect.intersects(back_rect), "the ring clears the back button: %s vs %s" % [rect, back_rect])
+	var ball: Control = creator.find_child("ColorBall", true, false)
+	_check(ball != null and ball.visible, "the current color flies to the ring's middle")
 
 	ring.get_buttons()[5].pressed.emit()
 	_check(creator.get_hair_color_index() == 5 and not creator.is_color_ring_open(), "a segment picks its color and closes")

@@ -40,6 +40,9 @@ const JuicyButton := preload("res://game/presentation/menus/scripts/juicy_button
 const COLOR_RING_RADIUS := 128.0
 const COLOR_RING_BAND := 64.0
 const COLOR_RING_MARGIN := 24.0
+## The current color's ball flying to the ring's middle and back.
+const COLOR_BALL_SIDE := 40.0
+const COLOR_BALL_SECONDS := 0.24
 ## Caption beside the hair color button, which opens the ring of colors.
 const COLOR_HINT_TITLE := "Color de pelo"
 const COLOR_HINT_ACTION := "Toca para ver los colores"
@@ -113,6 +116,9 @@ var _volume_button: Button
 var _color_layer: Control
 var _color_ring: Container
 var _color_ring_tween: Tween
+## The current color's ball that flies to the ring's middle, and that middle.
+var _color_ball: Panel
+var _color_ring_center := Vector2.ZERO
 var _volume_pill: PanelContainer
 var _volume_slider: HSlider
 var _volume_label: Label
@@ -721,18 +727,21 @@ func is_volume_open() -> bool:
 	return _volume_pill != null and _volume_pill.visible
 
 
-## Opens the glass ring of hair colors around the current color, with the chosen one
-## selected. The three-color row and the hair pill hide under it; closed, the row
-## looks as before.
+## Opens the glass ring of hair colors with the chosen one selected. The current
+## color flies to the middle of the screen and the ring opens around it, clear of
+## the bottom row; the hair pill hides under it. Closed, the row looks as before.
 func open_color_ring() -> void:
 	if is_color_ring_open():
 		return
-	var at := _color_current.get_global_rect().get_center() - get_global_rect().position
+	var from := _color_current.get_global_rect().get_center() - get_global_rect().position
 	var side: Vector2 = _color_ring.get_combined_minimum_size()
 	var reach: float = _color_ring.get_pop_reach()
 	var half: Vector2 = side * 0.5 + Vector2.ONE * (reach + COLOR_RING_MARGIN)
+	var row_top := minf(_back_button.get_global_rect().position.y, _color_current.get_global_rect().position.y) - get_global_rect().position.y
+	var at := Vector2(size.x * 0.5, row_top - side.y * 0.5 - reach - COLOR_RING_MARGIN)
 	at.x = clampf(at.x, half.x, maxf(size.x - half.x, half.x))
 	at.y = clampf(at.y, half.y, maxf(size.y - half.y, half.y))
+	_color_ring_center = at
 	_color_ring.size = side
 	_color_ring.position = at - side * 0.5
 	_color_ring.pivot_offset = side * 0.5
@@ -746,11 +755,20 @@ func open_color_ring() -> void:
 	_color_ring.modulate.a = 1.0
 	if reduce_motion:
 		return
-	_color_ring.scale = Vector2(0.82, 0.82)
+	_color_ring.scale = Vector2(0.3, 0.3)
 	_color_ring.modulate.a = 0.0
-	_color_ring_tween = create_tween().set_parallel(true)
+	_refresh_color_ball()
+	_color_current.modulate.a = 0.0
+	_color_ball.visible = true
+	_color_ball.modulate.a = 1.0
+	_color_ball.scale = Vector2.ONE
+	_color_ball.position = from - _color_ball.size * 0.5
+	_color_ring_tween = create_tween()
+	_color_ring_tween.tween_property(_color_ball, ^"position", at - _color_ball.size * 0.5, COLOR_BALL_SECONDS) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_color_ring_tween.tween_property(_color_ring, ^"scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_color_ring_tween.tween_property(_color_ring, ^"modulate:a", 1.0, 0.16)
+	_color_ring_tween.parallel().tween_property(_color_ring, ^"modulate:a", 1.0, 0.16)
+	_color_ring_tween.parallel().tween_property(_color_ball, ^"modulate:a", 0.0, 0.16)
 
 
 ## Closes the ring without choosing; the focus goes back to the current color.
@@ -763,6 +781,23 @@ func close_color_ring() -> void:
 	_hair_color_row.modulate.a = 1.0
 	_hair_style_wrap.modulate.a = 1.0
 	_color_current.grab_focus.call_deferred()
+	_color_ball.visible = false
+	_color_current.modulate.a = 1.0
+	if reduce_motion or not is_inside_tree():
+		return
+	# The color goes back home from the middle of the ring.
+	var home := _color_current.get_global_rect().get_center() - get_global_rect().position
+	_refresh_color_ball()
+	_color_ball.visible = true
+	_color_ball.modulate.a = 1.0
+	_color_ball.position = _color_ring_center - _color_ball.size * 0.5
+	_color_current.modulate.a = 0.0
+	_color_ring_tween = create_tween()
+	_color_ring_tween.tween_property(_color_ball, ^"position", home - _color_ball.size * 0.5, COLOR_BALL_SECONDS) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_color_ring_tween.tween_callback(func() -> void:
+		_color_ball.visible = false
+		_color_current.modulate.a = 1.0)
 
 
 func is_color_ring_open() -> bool:
@@ -1042,6 +1077,28 @@ func _build_color_ring() -> void:
 		_color_ring.add_child(button)
 	_color_ring.tints = tints
 	_color_layer.add_child(_color_ring)
+	# The current color's ball, flying between its button and the ring's middle.
+	# It lives outside the layer so it also flies home after the layer hides.
+	_color_ball = Panel.new()
+	_color_ball.name = "ColorBall"
+	_color_ball.visible = false
+	_color_ball.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_color_ball.size = Vector2.ONE * COLOR_BALL_SIDE
+	_color_ball.pivot_offset = _color_ball.size * 0.5
+	add_child(_color_ball)
+
+
+## Paints the flying ball with the current color.
+func _refresh_color_ball() -> void:
+	if _color_ball == null:
+		return
+	var style := StyleBoxFlat.new()
+	style.bg_color = _color_current.swatch_color
+	style.set_corner_radius_all(int(COLOR_BALL_SIDE))
+	style.set_border_width_all(2)
+	style.border_color = Color(1.0, 1.0, 1.0, 0.85)
+	style.anti_aliasing = true
+	_color_ball.add_theme_stylebox_override(&"panel", style)
 
 
 ## Caption beside the color button: the one swatch opens every color, and says so.
@@ -1058,14 +1115,14 @@ func _build_color_hint() -> void:
 	title.name = "ColorHintTitle"
 	title.text = COLOR_HINT_TITLE
 	title.theme_type_variation = &"BoldLabel"
-	title.add_theme_font_size_override(&"font_size", 20)
+	title.add_theme_font_size_override(&"font_size", 23)
 	title.add_theme_color_override(&"font_color", Palette.TEXT)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.add_child(title)
 	var action := Label.new()
 	action.name = "ColorHintAction"
 	action.text = COLOR_HINT_ACTION
-	action.add_theme_font_size_override(&"font_size", 16)
+	action.add_theme_font_size_override(&"font_size", 18)
 	action.add_theme_color_override(&"font_color", Color(Palette.TEXT_MUTED, 0.95))
 	action.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.add_child(action)
