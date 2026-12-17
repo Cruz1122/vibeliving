@@ -75,6 +75,31 @@ var _face_key: Array = []
 ## Face waiting behind a blink (see blink_to_face), and the call it belongs to.
 var _blink_target: Dictionary = {}
 var _blink_serial := 0
+## Set when the avatar leaves its World3D: see _notification.
+var _left_world := false
+
+
+func _notification(what: int) -> void:
+	# Moved into another World3D (the creator builds its preview in a studio world,
+	# then shows it in the house), the Compatibility renderer keeps drawing the
+	# skinned pieces in their rest pose while the bones animate. The face rides
+	# the animated head bone and sank behind the static skin. Rebinding the
+	# skeleton once the move is done skins them again.
+	if what == NOTIFICATION_EXIT_WORLD:
+		_left_world = true
+	elif what == NOTIFICATION_ENTER_WORLD and _left_world:
+		_left_world = false
+		_rebind_skins.call_deferred()
+
+
+func _rebind_skins() -> void:
+	if _skeleton == null or not is_inside_tree():
+		return
+	for piece: MeshInstance3D in _skeleton.find_children("*", "MeshInstance3D", false, false):
+		if piece.skin != null:
+			var path := piece.skeleton
+			piece.skeleton = NodePath()
+			piece.skeleton = path
 
 
 static func options(sex: String, slot: String) -> Dictionary:
