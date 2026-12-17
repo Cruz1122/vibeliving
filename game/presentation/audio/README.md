@@ -63,7 +63,8 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 `play_interaction(&"portal")` suena a puerta. Los cinco tipos de AUD-002 existen: calle
 (`amb_street`), pasos (`step`), puertas (`door`), computadores (`amb_fan`) y timbres
 (`notification`). Los ambientes son grabaciones CC0 de Free SFX Library, mezcladas bajas
-(≈ −31 a −37 dBFS) para no tapar la música ni los SFX.
+para no tapar la música ni los SFX; las de la casa y la calle quedan unos 2 a 3 dB debajo de
+la música del lugar, para que se oigan con ella.
 
 ### Voces y subtítulos (#187)
 

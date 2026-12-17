@@ -62,9 +62,10 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 
 ## Loops of ambience and music (#186). id -> {file, bus, gain_db, label}.
 ## gain_db: # PROVISIONAL (R5: mix of each loop)
+## Home and street sat 10 dB under their own music, which hid them: now they are ~2 dB under it.
 const LOOPS: Dictionary[StringName, Dictionary] = {
-	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -23.2, "label": "Casa"},
-	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -24.0, "label": "Calle"},
+	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -15.2, "label": "Casa"},
+	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -16.0, "label": "Calle"},
 	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -30.0, "label": "Oficina tranquila"},
 	&"amb_office_active": {"file": "ambience/amb_office_active.wav", "bus": &"Ambience", "gain_db": -22.0, "label": "Oficina activa"},
 	&"amb_keys_a": {"file": "ambience/amb_keys_a.wav", "bus": &"Ambience", "gain_db": -10.7, "label": "Teclados"},
