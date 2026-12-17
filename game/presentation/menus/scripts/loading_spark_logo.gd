@@ -34,13 +34,6 @@ var _hop_tween: Tween
 func _ready() -> void:
 	super._ready()
 	(get_node(^"Backdrop") as ColorRect).visible = false
-	# The intro's purple back light paints a purple edge on the tiles' sides
-	# when they tilt mid hop: here it only lifts the shadows, neutral.
-	for light in find_children("*", "DirectionalLight3D", true, false):
-		var directional := light as DirectionalLight3D
-		if directional.light_color.b > directional.light_color.r:
-			directional.light_color = Color(1.0, 0.97, 0.92)
-			directional.light_energy = 0.25
 	skip()
 	_camera_home = Vector3(0.0, 0.45, 8.6)
 	_camera.position = _camera_home

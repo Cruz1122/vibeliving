@@ -440,10 +440,11 @@ func _build() -> void:
 	key.light_color = Color(1.0, 0.95, 0.88)
 	key.light_energy = 1.0
 	world.add_child(key)
+	# A soft neutral back light: purple, it painted a purple edge on the tiles' sides.
 	var rim := DirectionalLight3D.new()
 	rim.rotation_degrees = Vector3(-10.0, 150.0, 0.0)
-	rim.light_color = Color(0.64, 0.53, 0.94)
-	rim.light_energy = 0.6
+	rim.light_color = Color(1.0, 0.97, 0.92)
+	rim.light_energy = 0.25
 	world.add_child(rim)
 
 	_build_word(world)
