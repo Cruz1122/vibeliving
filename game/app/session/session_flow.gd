@@ -692,6 +692,9 @@ func _ready() -> void:
 	_fade.hide()
 	app.presentation_mount.add_child(_fade)
 	_set_view(View.TITLE)
+	# The title was silent: it has the home's sound, which crosses over to wherever the
+	# player stands once the world exists.
+	_audio.set_place(&"home")
 	_show_content_warning_once(not continue_after_reload.is_empty())
 	if not continue_after_reload.is_empty():
 		_continue_from_reload.call_deferred()

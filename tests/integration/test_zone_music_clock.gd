@@ -5,6 +5,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s res://tests/integration/test_zone_music_clock.gd
 
 const MAIN := preload("res://game/app/app_root.tscn")
+const AudioCatalog := preload("res://game/presentation/audio/scripts/audio_catalog.gd")
 
 var _failures: int = 0
 var _save_path: String = "user://zone_music_clock_%d.save" % OS.get_process_id()
@@ -23,7 +24,11 @@ func _run() -> void:
 	var audio: Node = flow.get("_audio")
 	var clock: Object = flow.session.clock
 	_check(audio.get("_clock") == clock, "the session hands its clock to the audio director")
-	audio.set_place(&"home")
+	_check(flow.get("_title").visible and audio.get_place() == &"home", "the title has the home's sound")
+	_check(audio.get_active_layers().has(&"amb_home") and audio.get_loop_player(&"amb_home").playing,
+		"the home ambience plays on the title")
+	for ambience: StringName in [&"amb_home", &"amb_street"]:
+		_check(AudioCatalog.LOOPS[ambience]["gain_db"] >= -18.0, "%s is loud enough to be heard with its music" % ambience)
 	var hour: int = clock.get_hour()
 	var expected: StringName = &"mus_home_night" if audio.is_night_hour(hour) else &"mus_home_day"
 	_check(audio.get_current_music() == expected, "home plays the music of the clock's hour (%d:00 -> %s, got %s)" % [hour, expected, audio.get_current_music()])
