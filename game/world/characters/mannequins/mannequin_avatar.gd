@@ -1156,6 +1156,13 @@ const CUFF_CLEARANCE := 0.014
 ## knuckles to the wrist, so every point of its rim lands on the cuff line.
 const CUFF_DIRECTIONS := 72
 const CUFF_END_SLOPE := 0.15
+## Height above the cuff line over which the sleeve eases onto an even ring.
+const CUFF_RING_BAND := 0.03
+## Points of the sleeve that land this close above the cuff line join it, so the
+## rim ends on one level line with no notch.
+const CUFF_SNAP := 0.012
+## Gap kept between the cuff's outside and its turned-under inner layer.
+const CUFF_LAYER := 0.004
 ## The arm skin hidden under long sleeves: from just above the wrist to the
 ## shoulder (below the neck), out at the arms' side of the body.
 const ARM_HIDE_ABOVE_WRIST := 0.008
@@ -1249,6 +1256,8 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 					for found: Vector2 in (ends[side] as Dictionary).values():
 						end = minf(end, found.y + CUFF_END_SLOPE * absf(angle_difference(angle, found.x)))
 				var lifted := remap(point.y, end, top, target, top)
+				if lifted < target + CUFF_SNAP:
+					lifted = target
 				if axes.has(side):
 					# The arm leans out toward the hand: moved up, the cuff also
 					# moves in with the forearm, or the skin pokes through it.
@@ -1265,8 +1274,17 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 						var hit := skin.intersect_ray(center, away.normalized())
 						if not hit.is_empty():
 							var reach := Vector2((hit["position"] as Vector3).x - center.x, (hit["position"] as Vector3).z - center.z).length() + CUFF_CLEARANCE
-							if away.length() < reach:
-								away = away.normalized() * reach
+							# Near the cuff every point sits the same distance off the skin,
+							# so the rim is one even ring with no lip or tab sticking out.
+							var ring := 1.0 - clampf((lifted - target) / CUFF_RING_BAND, 0.0, 1.0)
+							# Flares are drawn in to just outside the turned-under layer, which
+							# stays on the clearance, so the two never meet.
+							var outer := reach + CUFF_LAYER
+							var length := maxf(away.length(), reach)
+							if length > outer:
+								length = lerpf(length, outer, ring)
+							if not is_equal_approx(length, away.length()):
+								away = away.normalized() * length
 								point.x = center.x + away.x
 								point.z = center.z + away.z
 				point.y = lifted
