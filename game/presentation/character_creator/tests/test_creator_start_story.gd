@@ -1,6 +1,6 @@
 extends SceneTree
-## The new-game creator asks before the story starts (name, hair and face stay;
-## the wardrobe changes clothes later), then glides its camera to the exit view,
+## The new-game creator asks before the story starts, as a friendly titled question
+## (name, hair and face stay; the wardrobe changes clothes later), then glides its camera to the exit view,
 ## fades to black and plays the painted title card before it confirms the look.
 ## godot --headless --path . -s res://game/presentation/character_creator/tests/test_creator_start_story.gd
 
@@ -52,6 +52,10 @@ func _test_question() -> void:
 	var text := String(panel.get_text())
 	_check(text.contains("armario") and text.contains("Ntronix"), "the question points to the wardrobe: %s" % text)
 	_check(String((panel.get_node("%CancelButton") as Button).text) == "Seguir editando", "the safe answer keeps editing")
+	_check(panel.get_title() == "¿Empezamos con este personaje?" and not text.contains("Empezamos"), "the question is the title, in place of ¿Seguro? (%s)" % panel.get_title())
+	var header := panel.get_node("%Header") as Control
+	_check(header.custom_minimum_size.x <= 840.0, "the long title fits over the message (%.0f px)" % header.custom_minimum_size.x)
+	_check(not panel.is_accept_danger(), "Empezar is a friendly answer, not the danger one")
 	panel.get_node("%CancelButton").pressed.emit()
 	_check(got.is_empty() and not panel.visible and not creator.is_leaving(), "Seguir editando stays in the creator")
 	creator.set_step(0, false)
@@ -64,6 +68,7 @@ func _test_question() -> void:
 	other.get_node("%BackButton").pressed.emit()
 	var exit: Control = other.get_exit_confirm()
 	_check(String((exit.get_node("%CancelButton") as Button).text) == "Cancelar", "the exit question still offers Cancelar")
+	_check(exit.get_title() == "¿Seguro?" and exit.is_accept_danger(), "the exit question keeps ¿Seguro? and its danger answer")
 	other.free()
 
 

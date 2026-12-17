@@ -59,9 +59,11 @@ const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn
 ## leaving drops the character being made).
 const EXIT_QUESTION := "Si vuelves al inicio, pierdes el personaje que estás creando. Tendrás que crearlo de nuevo al empezar otra partida."
 const EXIT_ACCEPT := "Volver al inicio"
-## Asked before the story starts: name, sex, hair and face stay for the whole run;
-## the in-game wardrobe only changes clothes and glasses.
-const START_QUESTION := "¿Empezamos con este personaje? Tu nombre, peinado y rostro se quedan así toda la partida. La ropa y las gafas las puedes cambiar luego en el armario, que se compra en Ntronix."
+## Asked before the story starts, as a friendly question (its title replaces the
+## ¿Seguro? header): name, sex, hair and face stay for the whole run; the in-game
+## wardrobe only changes clothes and glasses.
+const START_TITLE := "¿Empezamos con este personaje?"
+const START_QUESTION := "Tu nombre, peinado y rostro se quedan así toda la partida. La ropa y las gafas las puedes cambiar luego en el armario, que se compra en Ntronix."
 const START_ACCEPT := "Empezar"
 const START_CANCEL := "Seguir editando"
 const TITLE_CARD := preload("res://game/presentation/cinematics/scripts/story_title_card.gd")
@@ -555,7 +557,7 @@ func next_step() -> void:
 	elif _start_confirm != null:
 		if not _input_held():
 			_dragging = false
-			_start_confirm.open(START_QUESTION, START_ACCEPT, START_CANCEL)
+			_start_confirm.open(START_QUESTION, START_ACCEPT, START_CANCEL, START_TITLE)
 	else:
 		confirm()
 
@@ -900,6 +902,7 @@ func set_confirm_exit(enabled: bool) -> void:
 	_start_confirm.name = "StartConfirm"
 	_start_confirm.visible = false
 	_start_confirm.reduce_motion = reduce_motion
+	_start_confirm.make_gentle()
 	add_child(_start_confirm)
 	_start_confirm.accepted.connect(_leave)
 	_start_confirm.cancelled.connect(func() -> void: focus_default.call_deferred())

@@ -21,7 +21,11 @@ const INK := Palette.OUTLINE                     # 1F192A
 @export var second_color: Color = LIVING_COLOR
 ## Draws the yellow ray bursts at both ends.
 @export var show_sparks: bool = true
-@export var font_size: int = 210
+@export var font_size: int = 210:
+	set(value):
+		font_size = value
+		if _font != null:
+			_layout()
 ## Total bend of the arch in degrees (0 = straight).
 @export var arc_degrees: float = 24.0
 @export var outline_size: int = 34
