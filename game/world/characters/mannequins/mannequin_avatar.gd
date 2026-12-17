@@ -1346,7 +1346,7 @@ func _mask_body() -> void:
 			masks.append(_equipped[slot].get_meta(&"covered_faces"))
 	var hair := _equipped.get("hair") as MeshInstance3D
 	var hide_ears := hair != null and hair_hides_ears(String(get_meta(&"sex", "")), int(hair.get_meta(&"variant")))
-	if masks.is_empty() and not hide_ears:
+	if masks.is_empty() and hair == null:
 		_body.mesh = _body_mesh
 		return
 	var arrays := _body_mesh.surface_get_arrays(0)
@@ -1400,6 +1400,8 @@ func _mask_body() -> void:
 			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_TUCK:
 				pressed[index] = Vector3(signf(point.x) * EAR_TUCK, point.y, point.z)
 		arrays[Mesh.ARRAY_VERTEX] = pressed
+	if hair != null:
+		arrays[Mesh.ARRAY_VERTEX] = _under_hair(hair, arrays[Mesh.ARRAY_VERTEX], crown)
 	var bottom := _equipped.get("bottom") as MeshInstance3D
 	if bottom != null and int(bottom.get_meta(&"variant")) >= 9:
 		var hem := (bottom.transform * bottom.get_aabb()).position.y
@@ -1417,6 +1419,48 @@ func _mask_body() -> void:
 	var visible_mesh := ArrayMesh.new()
 	visible_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_body.mesh = visible_mesh
+
+
+## Skin that reaches the hair's surface cut through it: under the long hair and
+## the buns, a point of the cheek below the ear lay on the strands and they showed
+## a skin-coloured notch. Skin closer than SKIN_TOUCHING to the hair, or out
+## through it, is pressed in to SKIN_UNDER_HAIR below it (at 3 mm its faces still
+## crossed the strands in a speck). Per hair: the pressed points by index (shared
+## like the fitted meshes).
+const SKIN_TOUCHING := 0.0003
+const SKIN_UNDER_HAIR := 0.006
+static var _hair_pressed: Dictionary = {}
+func _under_hair(hair: MeshInstance3D, vertices: PackedVector3Array, crown: float) -> PackedVector3Array:
+	var path := String(hair.get_meta(&"source_path", ""))
+	if not _hair_pressed.has(path):
+		var pressed := {}
+		var to_body := _relative(_body, self).affine_inverse() * _relative(hair, self)
+		var faces := hair.mesh.get_faces()
+		for i in faces.size():
+			faces[i] = to_body * faces[i]
+		var strands := TriangleMesh.new()
+		if strands.create_from_faces(faces):
+			var center := Vector3(0, crown - 0.13, -0.008)
+			for index in vertices.size():
+				var point := vertices[index]
+				if point.y < crown - 0.34:
+					continue
+				var radial := (point - center).normalized()
+				# How far the skin stands out of the hair (below it: negative).
+				var out := -INF
+				var over := strands.intersect_ray(point, radial)
+				if not over.is_empty():
+					out = -point.distance_to(over["position"])
+				else:
+					var under := strands.intersect_ray(point, -radial)
+					if not under.is_empty() and point.distance_to(under["position"]) < 0.015:
+						out = point.distance_to(under["position"])
+				if out > -SKIN_TOUCHING:
+					pressed[index] = point - radial * (out + SKIN_UNDER_HAIR)
+		_hair_pressed[path] = pressed
+	for index: int in _hair_pressed[path]:
+		vertices[index] = _hair_pressed[path][index]
+	return vertices
 
 
 ## Whether hair [param id] of [param sex] falls over the ears (they are not drawn).
