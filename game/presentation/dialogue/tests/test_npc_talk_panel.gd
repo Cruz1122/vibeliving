@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_close_hint(panel)
 	_test_unused_keys(panel)
 	await _test_valid_key(panel)
+	_test_rotation(panel)
 	_test_overflow_warning(panel)
 
 	if _failures == 0:
@@ -73,12 +74,37 @@ func _test_valid_key(panel: NpcTalkPanel) -> void:
 	_check(not panel.try_number(KEY_1), "a second answer while the reply shows is not consumed")
 
 
+## Every answer of a bank longer than the panel is offered over the visits, and the key
+## under each one picks the answer on screen.
+func _test_rotation(panel: NpcTalkPanel) -> void:
+	var line := panel.find_child("Line", true, false) as Label
+	for count: int in [4, 5, 6, 7]:
+		var bank := _bank(count)
+		var seen: Dictionary[String, bool] = {}
+		for visit in ceili(float(count) / NpcTalkPanel.MAX_CHOICES):
+			var offered := NpcTalkPanel.visit_options(bank, visit)
+			_check(offered.size() == NpcTalkPanel.MAX_CHOICES, "%d options, visit %d: three answers" % [count, visit])
+			for slot in offered.size():
+				seen[offered[slot].text] = true
+				panel.open_bank(bank, visit)
+				var labels := panel.find_child("Options", true, false).get_child(slot).find_children("*", "Label", true, false)
+				_check(not labels.is_empty() and (labels[0] as Label).text == offered[slot].text, "%d options, visit %d: answer %d is on screen" % [count, visit, slot + 1])
+				_check(panel.try_number((KEY_1 + slot) as Key) and line.text == offered[slot].npc_reply,
+					"%d options, visit %d: key %d picks the answer on screen" % [count, visit, slot + 1])
+		_check(seen.size() == count, "%d options: all are offered over the visits (%d)" % [count, seen.size()])
+	var short := _bank(2)
+	_check(NpcTalkPanel.visit_options(short, 1) == short.player_options, "a bank that fits never turns")
+
+
 func _test_overflow_warning(panel: NpcTalkPanel) -> void:
 	var before: int = panel.get_warning_count()
-	panel.open_bank(_bank(NpcTalkPanel.MAX_CHOICES), 0)
-	_check(panel.get_warning_count() == before, "a bank that fits the choices does not warn")
-	panel.open_bank(_bank(NpcTalkPanel.MAX_CHOICES + 1), 0)
-	_check(panel.get_warning_count() == before + 1, "a bank with more options than MAX_CHOICES warns when it is loaded")
+	panel.open_bank(_bank(NpcTalkPanel.MAX_CHOICES + 2), 0)
+	_check(panel.get_warning_count() == before, "a long bank turns its answers, so it does not warn")
+	var bank := _bank(1)
+	bank.player_options[0].follow_up_options.assign(_bank(NpcTalkPanel.MAX_CHOICES + 1).player_options)
+	panel.open_bank(bank, 0)
+	panel.try_number(KEY_1)
+	_check(panel.get_warning_count() == before + 1, "follow-ups beyond the panel warn, because they do not turn")
 
 
 func _bank(option_count: int) -> NpcDialogueBankData:

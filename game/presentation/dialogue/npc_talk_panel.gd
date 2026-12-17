@@ -90,15 +90,29 @@ func _ready() -> void:
 
 func open_bank(bank: NpcDialogueBankData, visit: int, accent: Color = FALLBACK_NAME) -> void:
 	_bank = bank
-	_choices.assign(bank.player_options if bank != null else [])
-	if _choices.size() > MAX_CHOICES:
-		_warn("NpcTalkPanel: bank '%s' offers %d options but only the first %d are shown." % [bank.character_id, _choices.size(), MAX_CHOICES])
+	_choices.assign(visit_options(bank, visit) if bank != null else [])
 	_accent = readable_name(accent)
 	_answered = false
 	_set_line(Library.opening(bank, visit))
 	_show_choices()
 	show()
 	move_to_front()
+
+
+## The answers offered on [param visit]: a bank that fits shows them all, in order. A longer
+## one turns MAX_CHOICES at a time, going round, so the next visits offer the rest.
+static func visit_options(bank: NpcDialogueBankData, visit: int) -> Array[NpcPlayerOptionData]:
+	var count := bank.player_options.size()
+	if count <= MAX_CHOICES:
+		return bank.player_options.duplicate()
+	var indices: Array[int] = []
+	for step in MAX_CHOICES:
+		indices.append(posmod(visit * MAX_CHOICES + step, count))
+	indices.sort()  # the writing keeps its order: a goodbye stays last
+	var offered: Array[NpcPlayerOptionData] = []
+	for index: int in indices:
+		offered.append(bank.player_options[index])
+	return offered
 
 
 ## Warnings pushed so far (tests).
@@ -149,6 +163,8 @@ func _choose(index: int) -> void:
 	var choice := _choices[index]
 	_set_line(choice.npc_reply)
 	_choices.assign(choice.follow_up_options)
+	if _choices.size() > MAX_CHOICES:  # follow-ups do not turn: the rest would be lost
+		_warn("NpcTalkPanel: '%s' has %d follow-up options but only the first %d are shown." % [choice.text, _choices.size(), MAX_CHOICES])
 	# The click is still inside the button that emitted pressed. Rebuilding
 	# now would free that button mid-signal and lock the window.
 	_show_followup_choices.call_deferred()
