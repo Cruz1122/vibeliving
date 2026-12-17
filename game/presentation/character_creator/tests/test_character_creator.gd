@@ -382,13 +382,38 @@ func _test_focus() -> void:
 	var skin := creator.find_child("SkinButton", true, false) as Button
 	_check(chain == [name_input, male, female, skin, back_btn, start_btn],
 		"Phase 1 focus chain: NameInput, Male, Female, Skin, Back, Start")
-	# The skin tone button cycles the five tones and tints itself with the tone.
-	var tone: int = creator.get_skin_tone()
+	# The arrows reach the skin button on their way to the next step, both ways.
+	_check(female.get_node(female.focus_neighbor_right) == skin, "right of the sex buttons is the skin tone")
+	_check(start_btn.get_node(start_btn.focus_neighbor_left) == skin, "left of next is the skin tone")
+	_check(skin.get_node(skin.focus_neighbor_left) == female and skin.get_node(skin.focus_neighbor_right) == start_btn,
+		"the skin button leads to both sides")
+	# It opens a vertical list of the five tones, on the current one.
 	skin.pressed.emit()
-	_check(creator.get_skin_tone() == posmod(tone, 5) + 1, "the skin button moves to the next tone")
-	for i in 4:
-		skin.pressed.emit()
-	_check(creator.get_skin_tone() == tone, "five presses come back to the first tone")
+	await process_frame
+	await process_frame
+	var tones: Array[Button] = creator.get_skin_options()
+	_check(creator.is_skin_list_open() and tones.size() == 5, "the skin button opens the five tones")
+	_check(tones[creator.get_skin_tone() - 1].has_focus(), "the list opens on the current tone")
+	for i in tones.size() - 1:
+		_check(is_equal_approx(tones[i].get_rect().get_center().x, tones[i + 1].get_rect().get_center().x)
+			and tones[i].get_rect().end.y <= tones[i + 1].get_rect().position.y, "the tones stand in a column")
+		_check(tones[i].get_node(tones[i].focus_neighbor_bottom) == tones[i + 1], "down goes to the next tone")
+	tones[4].pressed.emit()
+	await process_frame
+	await process_frame
+	_check(creator.get_skin_tone() == 5 and creator.get_look()["skin"] == 5, "choosing a tone applies it")
+	_check(not creator.is_skin_list_open() and skin.has_focus(), "choosing closes the list, back on its button")
+	skin.pressed.emit()
+	await process_frame
+	var cancel := InputEventAction.new()
+	cancel.action = &"ui_cancel"
+	cancel.pressed = true
+	creator._unhandled_input(cancel)
+	_check(not creator.is_skin_list_open() and creator.get_skin_tone() == 5, "back closes the list and keeps the tone")
+	creator.select_skin(3)
+	await process_frame
+	creator.focus_default()
+	await process_frame
 	_check(creator.get_viewport().gui_get_focus_owner() == male, "Hombre has the focus when Phase 1 opens")
 	for i in chain.size():
 		var c := chain[i]

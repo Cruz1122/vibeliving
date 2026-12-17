@@ -60,10 +60,10 @@ const CONFIRM_PANEL := preload("res://game/presentation/menus/confirm_panel.tscn
 const EXIT_QUESTION := "Si vuelves al inicio, pierdes el personaje que estás creando. Tendrás que crearlo de nuevo al empezar otra partida."
 const EXIT_ACCEPT := "Volver al inicio"
 ## Asked before the story starts, as a friendly question (its title replaces the
-## ¿Seguro? header): name, sex, hair and face stay for the whole run; the in-game
-## wardrobe only changes clothes and glasses.
+## ¿Seguro? header): name, sex, face and skin stay for the whole run; the in-game
+## wardrobe changes hair, clothes and glasses.
 const START_TITLE := "¿Empezamos con este personaje?"
-const START_QUESTION := "Tu nombre, peinado y rostro se quedan así toda la partida. La ropa y las gafas las puedes cambiar luego en el armario, que se compra en Ntronix."
+const START_QUESTION := "Tu nombre, rostro y tono de piel se quedan así toda la partida. El peinado, el color de pelo, la ropa y las gafas los puedes cambiar luego en el armario, que se compra en Ntronix."
 const START_ACCEPT := "Empezar"
 const START_CANCEL := "Seguir editando"
 const TITLE_CARD := preload("res://game/presentation/cinematics/scripts/story_title_card.gd")
@@ -93,6 +93,8 @@ const HAIR_COLORS: Array[Dictionary] = [
 const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas", "skin": "Piel"}
 ## Rows of the in-world wardrobe (open_wardrobe), top to bottom.
 const WARDROBE_ROWS := {"hair": "Peinado", "hair_color": "Color de pelo", "top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas"}
+## Skin tones offered by the list over the skin button.
+const SKIN_TONES := 5
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0
@@ -188,6 +190,11 @@ var _icon_play: ImageTexture
 @onready var _color_current: Button = %ColorCurrent
 ## Skin tone (1-5) on the first step, beside the sex buttons: each press shows the next.
 var _skin_button: Button
+## Full-screen layer holding the vertical list of skin tones (a click outside closes it).
+var _skin_layer: Control
+var _skin_panel: PanelContainer
+var _skin_options: Array[Button] = []
+var _skin_tween: Tween
 var _color_hint: Control
 @onready var _back_button: Button = %BackButton
 @onready var _start_button: Button = %StartButton
@@ -248,6 +255,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_controls_panel.close()
 		elif is_color_ring_open():
 			close_color_ring()
+		elif is_skin_list_open():
+			close_skin_list()
 		elif is_volume_open():
 			close_volume()
 		elif _name_input.has_focus():
@@ -548,6 +557,7 @@ func set_step(step: int, animate: bool = true) -> void:
 		return
 	_step = clamped
 	if is_node_ready():
+		close_skin_list()
 		_apply_step(animate)
 		focus_default()
 
@@ -738,6 +748,8 @@ func set_reduce_motion(enabled: bool) -> void:
 	_speaker.reduce_motion = enabled
 	_controls_panel.reduce_motion = enabled
 	_color_ring.reduce_motion = enabled
+	for button: Button in [_skin_button] + _skin_options:
+		button.reduce_motion = enabled
 	if _exit_confirm != null:
 		_exit_confirm.reduce_motion = enabled
 	if _start_confirm != null:
@@ -784,6 +796,7 @@ func is_volume_open() -> bool:
 func open_controls() -> void:
 	close_volume(false)
 	close_color_ring()
+	close_skin_list()
 	_controls_panel.open()
 
 
@@ -1086,6 +1099,7 @@ func _leave() -> void:
 	_leaving = true
 	_dragging = false
 	close_color_ring()
+	close_skin_list()
 	close_volume(false)
 	if is_controls_open():
 		_controls_panel.close()
@@ -1709,11 +1723,16 @@ func _chain_focus() -> void:
 		_male_button.focus_neighbor_bottom = _male_button.get_path_to(_name_input)
 
 		_female_button.focus_neighbor_left = _female_button.get_path_to(_male_button)
-		_female_button.focus_neighbor_right = _female_button.get_path_to(_start_button)
+		_female_button.focus_neighbor_right = _female_button.get_path_to(_skin_button)
 		_female_button.focus_neighbor_top = _female_button.get_path_to(_name_input)
 		_female_button.focus_neighbor_bottom = _female_button.get_path_to(_name_input)
 
-		_start_button.focus_neighbor_left = _start_button.get_path_to(_female_button)
+		_skin_button.focus_neighbor_left = _skin_button.get_path_to(_female_button)
+		_skin_button.focus_neighbor_right = _skin_button.get_path_to(_start_button)
+		_skin_button.focus_neighbor_top = _skin_button.get_path_to(_name_input)
+		_skin_button.focus_neighbor_bottom = _skin_button.get_path_to(_name_input)
+
+		_start_button.focus_neighbor_left = _start_button.get_path_to(_skin_button)
 		_start_button.focus_neighbor_right = _start_button.get_path_to(_back_button)
 		_start_button.focus_neighbor_top = _start_button.get_path_to(_name_input)
 	else:
@@ -1752,7 +1771,107 @@ func _build_skin_button() -> void:
 	_skin_button.active_kind = QuickShape.Kind.CIRCLE
 	_skin_button.has_swatch = true
 	_sex_row.add_child(_skin_button)
-	_skin_button.pressed.connect(step_skin.bind(1))
+	_skin_button.pressed.connect(open_skin_list)
+	_build_skin_list()
+
+
+## The tones, from lightest to darkest, in a glass column over the skin button.
+func _build_skin_list() -> void:
+	_skin_layer = Control.new()
+	_skin_layer.name = "SkinListLayer"
+	_skin_layer.visible = false
+	_skin_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_skin_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_skin_layer.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			close_skin_list()
+			_skin_layer.accept_event())
+	add_child(_skin_layer)
+	_skin_panel = PanelContainer.new()
+	_skin_panel.name = "SkinList"
+	_skin_panel.add_theme_stylebox_override(&"panel", _glass_pill_style(8, 10))
+	_skin_layer.add_child(_skin_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 4)
+	_skin_panel.add_child(column)
+	for tone in range(1, SKIN_TONES + 1):
+		var option := GlassButton.new()
+		option.name = "SkinTone%d" % tone
+		option.custom_minimum_size = Vector2(60, 60)
+		option.toggle_mode = true
+		option.tooltip_text = "Tono de piel %d" % tone
+		option.idle_kind = QuickShape.Kind.CIRCLE
+		option.active_kind = QuickShape.Kind.CIRCLE
+		option.has_swatch = true
+		option.swatch_color = RigOutfit.skin_color(tone)
+		option.pressed.connect(func() -> void:
+			select_skin(tone)
+			close_skin_list())
+		column.add_child(option)
+		_skin_options.append(option)
+	# Up and down walk the list and wrap; sideways stays on it while it is open.
+	for i in SKIN_TONES:
+		var option := _skin_options[i]
+		var above := option.get_path_to(_skin_options[posmod(i - 1, SKIN_TONES)])
+		var below := option.get_path_to(_skin_options[(i + 1) % SKIN_TONES])
+		option.focus_neighbor_top = above
+		option.focus_previous = above
+		option.focus_neighbor_bottom = below
+		option.focus_next = below
+		option.focus_neighbor_left = option.get_path_to(option)
+		option.focus_neighbor_right = option.get_path_to(option)
+
+
+## Opens the list of tones over the skin button, on the current one.
+func open_skin_list() -> void:
+	if is_skin_list_open():
+		return
+	close_volume(false)
+	var side := _skin_panel.get_combined_minimum_size()
+	var button := get_global_transform().affine_inverse() * _skin_button.get_global_rect()
+	_skin_panel.size = side
+	_skin_panel.position = Vector2(button.get_center().x - side.x * 0.5, button.position.y - side.y - 10.0)
+	_skin_panel.position = _skin_panel.position.clamp(Vector2.ZERO, (size - side).max(Vector2.ZERO))
+	_skin_panel.pivot_offset = Vector2(side.x * 0.5, side.y)
+	_skin_layer.visible = true
+	_refresh_skin_list()
+	_skin_options[get_skin_tone() - 1].grab_focus.call_deferred()
+	if _skin_tween != null:
+		_skin_tween.kill()
+	_skin_panel.scale = Vector2.ONE
+	_skin_panel.modulate.a = 1.0
+	if reduce_motion:
+		return
+	_skin_panel.scale = Vector2(0.9, 0.5)
+	_skin_panel.modulate.a = 0.0
+	_skin_tween = create_tween().set_parallel()
+	_skin_tween.tween_property(_skin_panel, ^"scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_skin_tween.tween_property(_skin_panel, ^"modulate:a", 1.0, 0.14)
+
+
+## Closes the list and gives the focus back to the skin button.
+func close_skin_list() -> void:
+	if not is_skin_list_open():
+		return
+	if _skin_tween != null:
+		_skin_tween.kill()
+	_skin_layer.visible = false
+	_skin_button.grab_focus.call_deferred()
+
+
+func is_skin_list_open() -> bool:
+	return _skin_layer != null and _skin_layer.visible
+
+
+## The buttons of the list, tone 1 first (for tests).
+func get_skin_options() -> Array[Button]:
+	return _skin_options
+
+
+func _refresh_skin_list() -> void:
+	for i in _skin_options.size():
+		_skin_options[i].set_pressed_no_signal(i == get_skin_tone() - 1)
+		_skin_options[i].refresh_visual(false)
 
 
 ## Skin tone of the look (1-5).
@@ -1760,9 +1879,9 @@ func get_skin_tone() -> int:
 	return int(_look.get("skin", RigOutfit.DEFAULT_SKIN))
 
 
-## Moves the skin tone by [param step], wrapping around the five tones.
-func step_skin(step: int) -> void:
-	_look["skin"] = posmod(get_skin_tone() - 1 + step, 5) + 1
+## Picks a skin tone (1-5).
+func select_skin(tone: int) -> void:
+	_look["skin"] = clampi(tone, 1, SKIN_TONES)
 	if is_node_ready():
 		_refresh()
 
@@ -1775,6 +1894,7 @@ func _refresh() -> void:
 	_female_button.refresh_visual()
 	if _skin_button != null:
 		_skin_button.swatch_color = RigOutfit.skin_color(get_skin_tone())
+		_refresh_skin_list()
 	_refresh_color_carousel()
 	_build_preview()
 	if not get_hair_options().has(int(_look["hair"])):
