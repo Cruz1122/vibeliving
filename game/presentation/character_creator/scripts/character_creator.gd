@@ -63,7 +63,7 @@ const EXIT_ACCEPT := "Volver al inicio"
 ## ¿Seguro? header): name, sex, face and skin stay for the whole run; the in-game
 ## wardrobe changes hair, clothes and glasses.
 const START_TITLE := "¿Empezamos con este personaje?"
-const START_QUESTION := "Tu nombre y tu tono de piel se quedan así toda la partida. El peinado, el color de pelo, la ropa y las gafas los puedes cambiar luego en el armario, que se compra en Ntronix."
+const START_QUESTION := "Tu nombre, tu género y tu tono de piel se quedan así toda la partida. El peinado, el color de pelo, la ropa y las gafas los puedes cambiar luego en el armario, que se compra en Ntronix."
 const START_ACCEPT := "Empezar"
 const START_CANCEL := "Seguir editando"
 const TITLE_CARD := preload("res://game/presentation/cinematics/scripts/story_title_card.gd")
