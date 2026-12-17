@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+render_mode cull_disabled;
 // Face pieces painted on the skin (mannequin_face.gd). They lie almost flush with
 // it; to win over the skin they are pulled toward the camera along the view ray,
 // which changes their depth but not where they land on screen. A geometric gap
@@ -37,4 +37,8 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = albedo.rgb;
+	// Lit like the skin it is painted on, but matte: with the skin's normals a
+	// specular sheen turned the ink grey.
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 }
