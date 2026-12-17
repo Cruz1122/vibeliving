@@ -88,7 +88,7 @@ static func _feet(imported: Mesh) -> Array[Dictionary]:
 const HEM_Y := 0.106
 const HEM_EASE := 0.02
 const HEM_CENTER_Z := 0.012
-const HEM_RADII := Vector2(0.056, 0.074)
+const HEM_RADII := Vector2(0.050, 0.066)
 static func _under_hem(point: Vector3, foot: Dictionary) -> Vector3:
 	var reach := smoothstep(HEM_Y - HEM_EASE, HEM_Y, point.y)
 	if reach <= 0.0:
