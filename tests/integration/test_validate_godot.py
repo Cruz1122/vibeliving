@@ -689,7 +689,7 @@ class ValidateGodotRegressionTests(unittest.TestCase):
 
         self.assertEqual(errors, [])
         self.assertEqual(validate_godot.find_unknown_test_timeout_overrides(overrides, ROOT), [])
-        self.assertEqual(len(overrides), 20)
+        self.assertEqual(len(overrides), 24)
         self.assertIn("${{ matrix.timeout_overrides || '' }}", workflow)
 
 
