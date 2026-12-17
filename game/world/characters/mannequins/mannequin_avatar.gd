@@ -612,7 +612,102 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 		if torso != null:
 			point = _off_back(torso, point, crown)
 		return to_hair * point)
-	return _taper_rim(fitted, scalp, center, crown, to_body)
+	var tapered := _taper_rim(fitted, scalp, center, crown, to_body)
+	if String(piece.get_meta(&"source_path", "")).contains("double_buns"):
+		return _seat_buns(tapered, to_body)
+	return tapered
+
+
+## The buns floated above the fitted cap. They are the pieces apart from the
+## cap (the largest connected piece); each bun drops until the median gap under
+## its bottom quarter closes, so its flat underside sinks into the cap's dome
+## instead of resting on one point.
+const BUN_SINK := 0.004
+static func _seat_buns(mesh: ArrayMesh, to_body: Transform3D) -> ArrayMesh:
+	# Connected pieces over all surfaces: [surface, vertex] -> piece id.
+	var points: Array[PackedVector3Array] = []
+	var parent: Dictionary = {}
+	var find := func(key: Vector3i) -> Vector3i:
+		var root: Vector3i = key
+		while parent[root] != root:
+			root = parent[root]
+		return root
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var placed := PackedVector3Array()
+		for vertex in vertices:
+			var point := to_body * vertex
+			placed.append(point)
+			var key := Vector3i((point * 10000.0).round())
+			if not parent.has(key):
+				parent[key] = key
+		points.append(placed)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for offset in range(0, indices.size(), 3):
+			var first: Vector3i = find.call(Vector3i((placed[indices[offset]] * 10000.0).round()))
+			for k in [1, 2]:
+				var other: Vector3i = find.call(Vector3i((placed[indices[offset + k]] * 10000.0).round()))
+				if other != first:
+					parent[other] = first
+	var sizes: Dictionary = {}
+	for key: Vector3i in parent:
+		var root: Vector3i = find.call(key)
+		sizes[root] = int(sizes.get(root, 0)) + 1
+	var cap_root: Vector3i = sizes.keys()[0]
+	for root: Vector3i in sizes:
+		if sizes[root] > sizes[cap_root]:
+			cap_root = root
+	var cap_faces := PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		for index: int in (mesh.surface_get_arrays(surface)[Mesh.ARRAY_INDEX] as PackedInt32Array):
+			var point := points[surface][index]
+			if find.call(Vector3i((point * 10000.0).round())) == cap_root:
+				cap_faces.append(point)
+	var cap := TriangleMesh.new()
+	if cap_faces.is_empty() or not cap.create_from_faces(cap_faces):
+		return mesh
+	# Per side of the head: the bun's height span, then the gaps under its bottom.
+	var low := {-1.0: INF, 1.0: INF}
+	var high := {-1.0: -INF, 1.0: -INF}
+	var bun_points: Array[Vector3] = []
+	for placed in points:
+		for point in placed:
+			if find.call(Vector3i((point * 10000.0).round())) != cap_root:
+				var side := 1.0 if point.x >= 0.0 else -1.0
+				low[side] = minf(low[side], point.y)
+				high[side] = maxf(high[side], point.y)
+				bun_points.append(point)
+	var gaps := {-1.0: [], 1.0: []}
+	for point in bun_points:
+		var side := 1.0 if point.x >= 0.0 else -1.0
+		if point.y > lerpf(low[side], high[side], 0.25):
+			continue
+		# From above, so the first hit is the cap's outer surface even once the
+		# bun has sunk into it.
+		var hit := cap.intersect_ray(Vector3(point.x, point.y + 0.3, point.z), Vector3.DOWN)
+		if not hit.is_empty():
+			(gaps[side] as Array).append(point.y - (hit["position"] as Vector3).y)
+	var drop := {-1.0: 0.0, 1.0: 0.0}
+	for side in gaps:
+		var found: Array = gaps[side]
+		if not found.is_empty():
+			found.sort()
+			drop[side] = maxf(0.0, float(found[found.size() / 2]) + BUN_SINK)
+	var to_hair := to_body.affine_inverse()
+	var out := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var point := points[surface][i]
+			if find.call(Vector3i((point * 10000.0).round())) != cap_root:
+				point.y -= drop[1.0 if point.x >= 0.0 else -1.0]
+				vertices[i] = to_hair * point
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(surface, mesh.surface_get_material(surface))
+	return out
 
 
 ## The open edge of a cap stood its clearance off the scalp, and with the volume

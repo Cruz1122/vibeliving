@@ -7,7 +7,8 @@ extends SceneTree
 ## Every cap, male or female, lays its open edge on the skull: standing its
 ## clearance off the scalp, the edge read as a lip lifted off the head.
 ## Long hair down the back stays behind the top: it sank up to 6 cm into the
-## blouse and its ends looked hacked off.
+## blouse and its ends looked hacked off. The double buns sit down on the hair
+## (they floated above it): seating them again moves nothing.
 ## godot --headless --path . -s res://game/world/characters/mannequins/tests/test_mannequin_hair_fit.gd
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
@@ -82,6 +83,7 @@ func _run() -> void:
 				_check_rim(sex, hair)
 				if sex == "female":
 					_check_back(hair)
+	_check_buns()
 	if _failures > 0:
 		quit(1)
 		return
@@ -180,4 +182,25 @@ func _check_back(hair: int) -> void:
 		if not hit.is_empty() and (hit["position"] as Vector3).z - point.z < Avatar.BACK_CLEARANCE * 0.5:
 			tight += 1
 	_check(tight == 0, "female hair %d: %d points hang inside the top" % [hair, tight])
+	avatar.free()
+
+
+func _check_buns() -> void:
+	var look := Avatar.normalize({"sex": "female"})
+	look["hair"] = 5
+	var avatar := Avatar.new()
+	root.add_child(avatar)
+	avatar.build(look)
+	var body := avatar.get("_body") as MeshInstance3D
+	var piece := (avatar.get("_equipped") as Dictionary)["hair"] as MeshInstance3D
+	var to_body := body.global_transform.affine_inverse() * piece.global_transform
+	var seated := piece.mesh as ArrayMesh
+	var again: ArrayMesh = Avatar._seat_buns(seated, to_body)
+	var moved := 0.0
+	for surface in seated.get_surface_count():
+		var before: PackedVector3Array = seated.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		var after: PackedVector3Array = again.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for i in before.size():
+			moved = maxf(moved, before[i].distance_to(after[i]))
+	_check(moved < 0.001, "the buns rest on the hair (seating again moves them %.1f mm)" % (moved * 1000.0))
 	avatar.free()
