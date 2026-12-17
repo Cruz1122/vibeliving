@@ -210,6 +210,9 @@ var _warned_absent: Dictionary = {}  # String id -> true (one warning per missin
 
 
 func _ready() -> void:
+	# A Viewport always turns physics interpolation back on, so the game's root setting does
+	# not reach this world. The camera and the actors move every frame in _process.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.seed = 11
 	_env = Environment.new()
 	var world_env := WorldEnvironment.new()

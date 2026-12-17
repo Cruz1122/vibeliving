@@ -149,6 +149,8 @@ func _check_sharpness(cinematic: Control, label: String) -> void:
 	_check(Vector2(stage.size).is_equal_approx(container.size), "%s: its stage has the size it is shown at (%s for %s)" % [label, stage.size, container.size])
 	_check(stage.msaa_3d == Viewport.MSAA_4X, "%s: its stage uses the player's antialiasing" % label)
 	_check(is_equal_approx(stage.scaling_3d_scale, 0.75), "%s: its stage uses the player's 3D scale" % label)
+	var camera := stage.get_camera_3d()
+	_check(camera != null and not camera.is_physics_interpolated(), "%s: its camera moves every frame, out of physics interpolation" % label)
 
 
 func _stage(cinematic: Control) -> SubViewport:
