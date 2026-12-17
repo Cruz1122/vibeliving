@@ -60,6 +60,15 @@ func _check_hold_to_store() -> void:
 	await _focus(chair)
 	_check(_flow._prompt.text.contains("Mantén") and _flow._prompt.text.contains("Guardar"),
 		"the chair prompt shows the hold gesture and its effect (got '%s')" % _flow._prompt.text)
+	var poster := _starter(&"decoracion_poster_token")
+	_check(poster != null, "the house starts with the token-guard poster")
+	if poster != null:
+		_check(_holds(poster), "the poster can be stored by holding E")
+		for target: WorldInteractable in poster.find_children("*", "WorldInteractable", true, false):
+			_check(not target.prompt_text.is_empty(), "the poster's target has its own prompt (A04-013)")
+		await _focus(poster)
+		_check(_flow._prompt.text == _flow.FurnitureFeedback.store_hint(_flow.action_glyph(&"interact")),
+			"the poster prompt shows only the hold gesture (got '%s')" % _flow._prompt.text)
 	await _focus(bed)
 	_check(not _flow._prompt.text.contains("Guardar"),
 		"the bed prompt offers no storing (got '%s')" % _flow._prompt.text)

@@ -2989,7 +2989,7 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var table: bool = is_meeting_table and _world.has_method(&"office_room_at") \
 		and _world.office_room_at(model.global_position + Vector3.UP * 0.18) != &""
 	var pickup_id := &"daily_table" if table else &"pickup"
-	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ""
+	var pickup_prompt := "Iniciar reunión diaria · 09:00 a 13:00" if table else ("Guardar" if storable else "")
 	var tagged := 0
 	for target: WorldInteractable in model.find_children("*", "WorldInteractable", true, false):
 		if target.interactable_id in [&"shop_product", &"shop_ntronix", &"shop_d2"]:
