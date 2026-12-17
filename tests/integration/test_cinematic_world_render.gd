@@ -22,6 +22,9 @@ func _run() -> void:
 	app.physical_displays = false
 	root.add_child(app)
 	var flow := app.get_node("SessionFlow")
+	# Not the defaults, so a stage that ignores the player's options is noticed.
+	flow._preferences.set_value(&"msaa", Viewport.MSAA_4X)
+	flow._preferences.set_value(&"render_scale", 0.75)
 	var ui := app.presentation_mount
 	var title: Control = ui.get_node("TitleMenu")
 	title.new_game_requested.emit()
@@ -36,6 +39,7 @@ func _run() -> void:
 	var intro: Control = ui.get_node_or_null("IntroCinematic")
 	_check(intro != null and intro.is_playing(), "the intro plays after the creator")
 	if intro != null:
+		_check_sharpness(intro, "intro")
 		await process_frame
 		_check(root.disable_3d, "intro: the main view skips 3D while it plays")
 		_check(_stage(intro).render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "intro: its stage renders while it plays")
@@ -52,6 +56,7 @@ func _run() -> void:
 	var tale: Control = ui.get_node_or_null("AserradorCinematic")
 	_check(tale != null and tale.is_playing() and root.disable_3d, "tale: the main view skips 3D while it plays")
 	if tale != null:
+		_check_sharpness(tale, "tale")
 		tale.min_seconds_before_advance = 0.0
 		tale.hold_skip_seconds = 0.05
 		root.push_input(_key(KEY_ENTER, true))
@@ -82,6 +87,7 @@ func _run() -> void:
 	var ending: Control = flow._ending
 	_check(ending != null and ending.is_playing() and root.disable_3d, "ending: the main view skips 3D while it plays")
 	if ending != null:
+		_check_sharpness(ending, "ending")
 		_check(_stage(ending).render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "ending: its stage renders while it plays")
 		ending.min_seconds_before_advance = 0.0
 		ending.hold_skip_seconds = 0.05
@@ -132,6 +138,17 @@ func _test_reading_pace_of_the_real_scripts() -> void:
 		var seconds: float = ending._beats[i]["seconds"]
 		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "ending beat %d lasts long enough (%.1f s, %d characters)" % [i, seconds, text.length()])
 	ending.free()
+
+
+## The stage draws one pixel per screen pixel (never a shrunken picture stretched back)
+## with the player's antialiasing and 3D scale, as the game itself does.
+func _check_sharpness(cinematic: Control, label: String) -> void:
+	var container := cinematic.get_node("Stage") as SubViewportContainer
+	var stage := _stage(cinematic)
+	_check(container.stretch and container.stretch_shrink == 1, "%s: its stage renders at full resolution" % label)
+	_check(Vector2(stage.size).is_equal_approx(container.size), "%s: its stage has the size it is shown at (%s for %s)" % [label, stage.size, container.size])
+	_check(stage.msaa_3d == Viewport.MSAA_4X, "%s: its stage uses the player's antialiasing" % label)
+	_check(is_equal_approx(stage.scaling_3d_scale, 0.75), "%s: its stage uses the player's 3D scale" % label)
 
 
 func _stage(cinematic: Control) -> SubViewport:

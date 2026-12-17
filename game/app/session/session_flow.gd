@@ -1451,6 +1451,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 		story.beat_shots = shots
 	app.presentation_mount.add_child(story)
 	story.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_apply_cinematic_quality(story)
 	# R3's real models (rigged people, furniture); without them the story shows block figures.
 	story.set_model_library(CinematicModels.build(story.get_model_ids()))
 	story.set_protagonist_look(_mood_look(_milestones.protagonist_look), MANNEQUIN_AVATAR)
@@ -1462,6 +1463,12 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	_set_view(View.CINEMATIC)
 	if not story.play_cinematic(script):
 		_finish_story(&"")
+
+
+## A cinematic draws its stage in its own SubViewport, which the graphics options of the
+## main view never reach: it gets the player's antialiasing and 3D scale here.
+func _apply_cinematic_quality(cinematic: Control) -> void:
+	cinematic.set_render_quality(int(_preferences.read(&"msaa")), float(_preferences.read(&"render_scale")))
 
 
 func _speak_story(_beat: int) -> void:
@@ -1614,6 +1621,7 @@ func _play_ending() -> void:
 		return
 	_ending = _mount(ENDING)
 	_ending.set_reduce_motion(_preferences.read(&"reduce_motion"))
+	_apply_cinematic_quality(_ending)
 	_ending.set_model_library(CinematicModels.build(_ending.get_model_ids()))
 	_ending.set_protagonist_look(_mood_look(_milestones.protagonist_look), MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)

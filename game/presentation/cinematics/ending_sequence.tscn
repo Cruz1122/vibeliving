@@ -139,13 +139,12 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 stretch = true
-stretch_shrink = 2
 
 [node name="Viewport" type="SubViewport" parent="Stage"]
 own_world_3d = true
 handle_input_locally = false
 msaa_3d = 1
-size = Vector2i(960, 540)
+size = Vector2i(1920, 1080)
 render_target_update_mode = 3
 
 [node name="StageWorld" type="Node3D" parent="Stage/Viewport"]

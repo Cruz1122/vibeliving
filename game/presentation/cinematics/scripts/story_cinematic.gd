@@ -232,6 +232,16 @@ func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 
 
+## Antialiasing and 3D scale of the stage. A SubViewport does not inherit them from the
+## main view, so R1 passes the player's graphics options: [param msaa] is a Viewport.MSAA
+## level and [param render_scale] goes from 0.5 to 1.0.
+func set_render_quality(msaa: int, render_scale: float) -> void:
+	if _viewport == null:
+		return
+	_viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X) as Viewport.MSAA
+	_viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+
+
 ## Injects R3's 3D models (`id -> PackedScene`), like EndingSequence: missing
 ## prop ids fall back to primitives, while people without a mannequin stay hidden
 ## and are reported in get_absent_ids(). Ids: get_model_ids(). The view never loads
