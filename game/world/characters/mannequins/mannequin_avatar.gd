@@ -52,6 +52,8 @@ const BLINK_EYES := "cansados"
 const EAR_BAND := Vector2(0.14, 0.27)
 ## Head side at ear height is at |x| 0.12-0.13; ear points stand out past this.
 const EAR_SIDE := 0.133
+## Where a hidden ear is pressed to, inside the side of the head, for the hair fit.
+const EAR_FLAT := 0.122
 ## Hair (per sex) that falls over the ears: the ears are not drawn under it.
 ## The ponytail and the braids (they hang behind) leave them in the open.
 const EAR_COVERING_HAIR := {"male": [], "female": [1, 2, 5]}
@@ -468,7 +470,7 @@ static func _hem_sector(point: Vector3) -> int:
 ## scalp in rest space. The hair keeps its weights and still follows the head bone.
 func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	var crown := _body_mesh.get_aabb().end.y
-	var scalp := _body_mesh.generate_triangle_mesh()
+	var scalp := _scalp(crown, hair_hides_ears(String(get_meta(&"sex", "")), int(piece.get_meta(&"variant", 0))))
 	var center := Vector3(0, crown - 0.13, -0.008)
 	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
 	var to_hair := to_body.affine_inverse()
@@ -483,47 +485,47 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	# What still floats after lowering, per direction: [direction, gap] samples
 	# blended smoothly so each part of the cap rests on the head.
 	var floating: Array = []
-	if not female:
-		var settle: Dictionary = {}
-		var heading: Dictionary = {}
-		var top := -INF
-		for surface in piece.mesh.get_surface_count():
-			for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-				var point := to_body * vertex
-				top = maxf(top, point.y)
-				if point.y <= crown - 0.10:
-					continue
-				var radial := (point - center).normalized()
-				var hit := scalp.intersect_ray(center + radial, -radial)
-				if hit.is_empty():
-					continue
-				var key := _hair_bin(radial)
-				var gap := (point - (hit["position"] as Vector3)).dot(radial)
-				if gap < settle.get(key, INF):
-					settle[key] = gap
-					heading[key] = radial
-		# Lower the whole cap by the gap most of its underside floats at.
-		var gaps: Array = settle.values()
-		gaps.sort()
-		if not gaps.is_empty():
-			lower = maxf(0.0, float(gaps[gaps.size() / 4]) - SCALP_CLEARANCE)
-		for key in settle:
-			var reach := INF if (heading[key] as Vector3).z >= 0.0 else HAIR_SETTLE_MAX
-			floating.append([heading[key], clampf(float(settle[key]) - lower - SCALP_CLEARANCE, 0.0, reach)])
-		top -= lower
-		if top > crown + HAIR_TOP:
-			squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
+	var settle: Dictionary = {}
+	var heading: Dictionary = {}
+	var top := -INF
+	for surface in piece.mesh.get_surface_count():
+		for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := to_body * vertex
+			if female:
+				point.y += _female_lift(point.y, crown)
+			top = maxf(top, point.y)
+			if point.y <= crown - 0.10:
+				continue
+			var radial := (point - center).normalized()
+			var hit := scalp.intersect_ray(center + radial, -radial)
+			if hit.is_empty():
+				continue
+			var key := _hair_bin(radial)
+			var gap := (point - (hit["position"] as Vector3)).dot(radial)
+			if gap < settle.get(key, INF):
+				settle[key] = gap
+				heading[key] = radial
+	# Lower the whole cap by the gap most of its underside floats at.
+	var gaps: Array = settle.values()
+	gaps.sort()
+	if not gaps.is_empty() and not female:
+		lower = maxf(0.0, float(gaps[gaps.size() / 4]) - SCALP_CLEARANCE)
+	for key in settle:
+		var reach := INF if (heading[key] as Vector3).z >= 0.0 else HAIR_SETTLE_MAX
+		floating.append([heading[key], clampf(float(settle[key]) - lower - SCALP_CLEARANCE, 0.0, reach)])
+	top -= lower
+	if not female and top > crown + HAIR_TOP:
+		squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
 	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		if female:
-			# The female hair was fitted to the shorter head in the earlier export.
-			point.y += 0.043 * smoothstep(crown - 0.35, crown - 0.13, point.y)
-		else:
-			var hold := smoothstep(crown - 0.16, crown - 0.08, point.y)
-			point.y -= lower * hold
-			var rest := _floating_gap(floating, (point - center).normalized())
-			if rest > 0.0:
-				point -= (point - center).normalized() * rest * hold
+			point.y += _female_lift(point.y, crown)
+		var hold := smoothstep(crown - 0.16, crown - 0.08, point.y)
+		point.y -= lower * hold
+		var rest := _floating_gap(floating, (point - center).normalized())
+		if rest > 0.0:
+			point -= (point - center).normalized() * rest * hold
+		if not female:
 			var base := crown - HAIR_SQUASH_BASE
 			if point.y > base:
 				point.y = base + (point.y - base) * squash
@@ -541,6 +543,26 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 					var fade := smoothstep(crown - 0.32, crown - 0.28, minf(point.y, surface_point.y))
 					point += radial * (lifted - gap) * fade
 		return to_hair * point)
+
+
+## The female hair was fitted to the shorter head in the earlier export.
+static func _female_lift(y: float, crown: float) -> float:
+	return 0.043 * smoothstep(crown - 0.35, crown - 0.13, y)
+
+
+## The head the hair rests on. Under hair that hides them the ears are pressed
+## into the side of the head: fitted over them, the hair bulged like headphones.
+func _scalp(crown: float, flat_ears: bool) -> TriangleMesh:
+	if not flat_ears:
+		return _body_mesh.generate_triangle_mesh()
+	var faces := _body_mesh.get_faces()
+	for i in faces.size():
+		var point := faces[i]
+		if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_SIDE:
+			faces[i] = Vector3(signf(point.x) * EAR_FLAT, point.y, point.z)
+	var scalp := TriangleMesh.new()
+	scalp.create_from_faces(faces)
+	return scalp
 
 
 ## The wardrobe was skinned with the arms hanging by the hips, so the shirt's

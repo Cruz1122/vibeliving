@@ -35,6 +35,9 @@ func _run() -> void:
 				"%s hair %d: the rule hides the ears only under bob, long hair and buns" % [sex, hair])
 			if hidden:
 				_check(ears["faces"] == 0, "%s hair %d: no ear face is left (%d)" % [sex, hair, ears["faces"]])
+				# Fitted over the hidden ears, the hair bulged out like headphones.
+				var side := _hair_side(avatar)
+				_check(side < MAX_HAIR_SIDE, "%s hair %d: the hair lies flat over the ears (%.3f)" % [sex, hair, side])
 			else:
 				_check(ears["faces"] > 0, "%s hair %d: the ears are drawn" % [sex, hair])
 				_check(float(ears["reach"]) > Avatar.EAR_SIDE + 0.01,
@@ -45,6 +48,21 @@ func _run() -> void:
 		return
 	print("PASS test_mannequin_ears")
 	quit(0)
+
+
+## The hair's widest point beside the head at ear height (body space).
+const MAX_HAIR_SIDE := 0.155
+func _hair_side(avatar: Node3D) -> float:
+	var body := avatar.get("_body") as MeshInstance3D
+	var crown := (avatar.get("_body_mesh") as Mesh).get_aabb().end.y
+	var hair := (avatar.get("_equipped") as Dictionary)["hair"] as MeshInstance3D
+	var to_body := body.global_transform.affine_inverse() * hair.global_transform
+	var widest := 0.0
+	for vertex in hair.mesh.get_faces():
+		var point := to_body * vertex
+		if point.y > crown - Avatar.EAR_BAND.y and point.y < crown - Avatar.EAR_BAND.x and absf(point.z) < 0.03:
+			widest = maxf(widest, absf(point.x))
+	return widest
 
 
 ## Body faces wholly in the ear band, and how far out the drawn ears reach.
