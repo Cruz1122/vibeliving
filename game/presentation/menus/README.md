@@ -83,10 +83,19 @@ R1 decide cuándo empieza, en qué fase va y cuándo termina. El progreso son fa
 |---|---|---|
 | Método | `start_loading(status: String, fade_seconds := -1.0)` | Muestra la pantalla en 0 % y la funde sobre `fade_seconds` (negativo: `fade_in_seconds`). R1 le pasa `exit_duration` del título para fundirla con su salida. |
 | Método | `set_progress(progress: float, status := "")` | Anota la fase (0-100, sin retroceder) y el texto. La barra que se ve sube sola; no salta a la fase. Solo mientras carga. |
+| Método | `set_stage(index: int, count: int, status: String)` | Empieza la etapa real `index` de `count`: muestra «Etapa i de n» y el texto, y la barra puede subir hasta la parte ya hecha. |
+| Método | `set_style(style: StringName)`, `get_style()`, `get_site()` | Fuerza un aspecto (`&"spark"` o `&"fill"`; `&""` vuelve al azar) y devuelve el que se ve. Para pruebas y capturas. |
 | Método | `finish_loading(status := "Listo")` | Permite que la barra llegue a 100 en un máximo de 0,25 s. El texto final, la pausa (`hold_seconds`) y el fundido empiezan cuando el valor mostrado llega de verdad a 100. Sin efecto si no está cargando. |
 | Método | `set_reduce_motion(enabled: bool)` | La barra salta al valor (como máximo 99 hasta `finish_loading`) y los fundidos duran como mucho 0,25 s. |
 | Método | `is_loading()`, `get_progress()`, `get_shown_progress()`, `get_status_text()` | Estado para pruebas. `get_progress` es la fase; `get_shown_progress` es la barra. |
 | Export | `fade_in_seconds`, `fade_out_seconds`, `hold_seconds`, `climb_seconds` | `# PROVISIONAL (R5: menu animation)`. `climb_seconds` controla el recorrido visible de 0 a 99 antes de `finish_loading`. |
+
+Sobre la barra se ve el logo de VibeLiving con uno de dos aspectos, elegido al azar en cada carga sin repetir el anterior:
+
+- «La chispa salta» (`loading_spark_site.gd` y `loading_spark_logo.gd`, low poly 3D, reutiliza el logo de `boot_intro.gd`). La ficha de la chispa salta de letra en letra y enciende cada una; si la carga va por delante, cubre hasta tres letras por salto.
+- «El logo se llena» (`loading_fill_site.gd`, 2D con las piezas del título: `title_icon.gd` y `title_logo.gd`). La palabra se llena de color como un líquido (`logo_fill.gdshader`) y las fichas saltan una a una.
+
+Los dos encienden 10 letras según el progreso real (`get_built_blocks()`), nunca por delante de él. Al terminar encienden las que falten y dan un salto final; la pantalla espera a ese salto antes de irse. Con movimiento reducido las letras se encienden de golpe y no hay saltos.
 
 La barra recorre de 0 a 99 aunque las fases lleguen antes. Se queda en 99 hasta `finish_loading`, que la lleva a 100 en un máximo de 0,25 s. Al marcar 100 suelta el ratón, muestra el estado final y se va.
 

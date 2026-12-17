@@ -46,7 +46,11 @@ func _run() -> void:
 	screen.finish_loading("Listo")
 	_check(screen.get_shown_progress() < 100.0 and screen.is_loading() and screen.visible,
 		"finish_loading does not complete the screen before the bar reads 100")
-	await create_timer(0.5).timeout  # the bar fills and the last house blocks land together
+	# The bar fills, then the logo lights its last letters and does its final jump.
+	var waited := 0
+	while screen.get_status_text() != "Listo" and waited < 40:
+		await create_timer(0.1).timeout
+		waited += 1
 	_check(screen.get_shown_progress() >= 100.0 and screen.get_status_text() == "Listo",
 		"reaching 100 is the completion")
 	_check(screen.get_node(^"Root").mouse_filter == Control.MOUSE_FILTER_IGNORE,

@@ -4,8 +4,10 @@ extends CanvasLayer
 ## progress and the status text; R1 decides when it starts, the phase it is in and
 ## when it finishes. Public API: game/presentation/menus/README.md.
 ##
-## «Obra en construcción»: a low-poly 3D house (loading_site.gd) gains one block per
-## real stage done ([method set_stage]), above a glass bar with "Etapa i de n". The
+## Two looks of the VibeLiving logo, picked at random on each load (never the same
+## twice in a row): «La chispa salta» (loading_spark_site.gd, low-poly 3D) and «El
+## logo se llena» (loading_fill_site.gd, 2D). Both light the ten letters as real
+## stages finish ([method set_stage]), above a glass bar with "Etapa i de n". The
 ## bar is honest: it never runs ahead of the progress reported to it.
 
 enum State { IDLE, LOADING, FINISHING }
@@ -15,10 +17,13 @@ enum State { IDLE, LOADING, FINISHING }
 const MAX_STEP := 1.0 / 30.0
 const REDUCED_FADE := 0.25
 const FINISH_CLIMB_SECONDS := 0.25
-const LoadingSite = preload("res://game/presentation/menus/scripts/loading_site.gd")
+const SparkSite = preload("res://game/presentation/menus/scripts/loading_spark_site.gd")
+const FillSite = preload("res://game/presentation/menus/scripts/loading_fill_site.gd")
+## The looks, by name. [method set_style] forces one; otherwise each load picks.
+const STYLES: Array[StringName] = [&"spark", &"fill"]
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const UiTokens = preload("res://game/presentation/theme/scripts/ui_tokens.gd")
-## Pause after each stage so its block is seen landing (none with reduced motion).
+## Pause after each stage so its letters are seen lighting (none with reduced motion).
 const STAGE_PAUSE := 0.3
 
 @export var fade_in_seconds: float = 0.35  # PROVISIONAL (R5: menu animation)
@@ -46,18 +51,26 @@ var _finish_status := "Listo"
 @onready var _stage: Label = %Stage
 @onready var _stack: Control = %Stack
 
-var _site: SubViewportContainer
+var _site: Control
+var _sites: Dictionary[StringName, Control] = {}
+var _style: StringName = &""
+var _forced_style: StringName = &""
 
 
 func _ready() -> void:
 	_root.modulate.a = 0.0
 	visible = false
 	set_process(false)
-	_site = LoadingSite.new()
-	_site.name = "Site"
-	_stack.add_child(_site)
-	_stack.move_child(_site, 0)
-	_site.set_process(false)
+	_sites[&"spark"] = SparkSite.new()
+	_sites[&"fill"] = FillSite.new()
+	for style: StringName in STYLES:
+		var site: Control = _sites[style]
+		site.name = "Site" + String(style).capitalize()
+		site.visible = false
+		site.set_process(false)
+		_stack.add_child(site)
+		_stack.move_child(site, 0)
+	_use_style(STYLES[randi() % STYLES.size()])
 	_style_bar()
 
 
@@ -74,6 +87,7 @@ func start_loading(status: String, fade_seconds: float = -1.0) -> void:
 		_fade_in = minf(_fade_in, REDUCED_FADE)
 	_status.text = status
 	_stage.text = ""
+	_use_style(_next_style())
 	_site.set_built(0)
 	_site.set_process(true)
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -108,9 +122,26 @@ func get_stage_pause() -> float:
 	return 0.0 if _reduce_motion else STAGE_PAUSE
 
 
-## Blocks of the house standing now (tests).
+## Letters the real progress has earned so far, out of 10 (tests).
 func get_built_blocks() -> int:
 	return _site.get_built()
+
+
+## The look shown now: &"spark" or &"fill".
+func get_style() -> StringName:
+	return _style
+
+
+## The active look's node (tests).
+func get_site() -> Control:
+	return _site
+
+
+## Forces [param style] (one of STYLES) on every load; &"" goes back to random.
+func set_style(style: StringName) -> void:
+	_forced_style = style if STYLES.has(style) else &""
+	if _forced_style != &"" and _state == State.IDLE:
+		_use_style(_forced_style)
 
 
 func get_stage_text() -> String:
@@ -131,8 +162,8 @@ func finish_loading(status: String = "Listo") -> void:
 
 func set_reduce_motion(enabled: bool) -> void:
 	_reduce_motion = enabled
-	if _site != null:
-		_site.reduce_motion = enabled
+	for site: Control in _sites.values():
+		site.set(&"reduce_motion", enabled)
 	_draw_progress()
 
 
@@ -187,7 +218,7 @@ func _complete_if_full() -> void:
 	if _state != State.LOADING or not _finish_requested or _shown < 100.0:
 		return
 	if not _reduce_motion and not _site.is_settled():
-		return  # the last blocks are still landing: the house finishes first
+		return  # the last letters are still lighting: the logo finishes first
 	_state = State.FINISHING
 	_hold = hold_seconds
 	_status.text = _finish_status
@@ -201,7 +232,7 @@ func _draw_progress() -> void:
 		_advance_shown(0.0)
 	if is_node_ready():
 		_bar.value = _shown
-		# One block per real stage done: the reported progress, not the shown climb.
+		# Letters follow the reported progress, not the shown climb.
 		var count: int = _site.get_piece_count()
 		_site.set_built(count if _finish_requested else floori(_progress / 100.0 * count + 0.001), _finish_requested)
 
@@ -225,3 +256,22 @@ func _style_bar() -> void:
 	_bar.add_theme_stylebox_override(&"background", track)
 	_bar.add_theme_stylebox_override(&"fill", fill)
 	_bar.show_percentage = false
+
+
+## The look for the next load: the forced one, else a random one unlike the last.
+func _next_style() -> StringName:
+	if _forced_style != &"":
+		return _forced_style
+	var others := STYLES.filter(func(style: StringName) -> bool: return style != _style)
+	return others[randi() % others.size()] if not others.is_empty() else _style
+
+
+func _use_style(style: StringName) -> void:
+	if style == _style and _site != null:
+		return
+	if _site != null:
+		_site.visible = false
+		_site.set_process(false)
+	_style = style
+	_site = _sites[style]
+	_site.visible = true

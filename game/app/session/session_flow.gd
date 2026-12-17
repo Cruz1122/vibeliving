@@ -160,7 +160,7 @@ var physical_displays := false
 var preview_all_shop_items := false
 var skip_intro_after_creation := false
 ## Builds the run in named stages with a drawn frame between them, so the loading
-## screen shows real progress (one house block per finished stage) instead of a
+## screen shows real progress (the logo lights its letters as stages finish) instead of a
 ## single frozen frame. Off under the headless dummy renderer: tests read the
 ## world right after _begin_play(), and a test that needs the stages turns it on.
 var staged_loading := DisplayServer.get_name() != "headless"
@@ -1088,8 +1088,8 @@ func _start_loading(progress: float) -> void:
 
 
 ## Builds the run in PLAY_STAGES. Each stage is announced on the loading screen
-## before it runs; with staged_loading the screen draws it (and places the block of
-## the stage before) between stages, so its progress is the real one.
+## before it runs; with staged_loading the screen draws it (and lights the letters
+## the stages before earned) between stages, so its progress is the real one.
 func _begin_play() -> void:
 	if is_instance_valid(_world) or _building:
 		return  # The title's exit and a Continue reload can both arrive (A01-021).

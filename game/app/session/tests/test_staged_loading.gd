@@ -60,21 +60,20 @@ func _run() -> void:
 		last_progress = progress
 		last_shown = shown
 		if not ui.has_node("CharacterCreator"):  # the creator opens as the load finishes
-			var done := int(stages.size()) - 1
-			blocks_follow = blocks_follow and loading.get_built_blocks() == done
+			blocks_follow = blocks_follow and loading.get_built_blocks() == floori(progress / 10.0 + 0.001)
 		if flow._building and flow._warmup_polling:
 			ticks_while_building += 1
 
 	_check(stages == ["Etapa 1 de 4", "Etapa 2 de 4", "Etapa 3 de 4", "Etapa 4 de 4"], "the four stages in order: %s" % [stages])
 	_check(honest, "the bar never runs ahead of the reported progress")
 	_check(monotonic, "progress and bar never go back")
-	_check(blocks_follow, "the house has one block per finished stage")
+	_check(blocks_follow, "the logo lights one letter per tenth of real progress")
 	_check(ui.has_node("CharacterCreator"), "the new game reaches the creator")
 	var worlds := app.world_mount.get_children().filter(func(child: Node) -> bool: return child.scene_file_path == MAP.resource_path)
 	_check(is_instance_valid(flow._world) and worlds.size() == 1, "the world is mounted once: %s" % [app.world_mount.get_children()])
 	_check(not flow._building, "the build is over")
 	loading.finish_loading()
-	_check(loading.get_built_blocks() == 5, "finishing places the last block")
+	_check(loading.get_built_blocks() == 10, "finishing lights the last letters")
 
 	app.free()
 	await process_frame
