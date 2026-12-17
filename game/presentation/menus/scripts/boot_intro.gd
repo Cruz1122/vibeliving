@@ -531,7 +531,11 @@ func _build_tiles(world: Node3D) -> void:
 func _tile_body(parent: Node3D, color: Color) -> void:
 	var half := TILE_SIZE * 0.5
 	parent.add_child(_solid("Tile", _extruded(_rounded_square(half, half * 0.42), 0.34), color, Vector3.ZERO))
-	parent.add_child(_solid("Rim", _extruded(_rounded_square(half + 0.07, half * 0.42 + 0.07), 0.26), INK, Vector3(0.0, -0.05, -0.07)))
+	var rim := _solid("Rim", _extruded(_rounded_square(half + 0.07, half * 0.42 + 0.07), 0.26), INK, Vector3(0.0, -0.05, -0.07))
+	# Flat ink, as on the 2D tiles: lit, the side of a tilted tile's rim caught a
+	# grey edge that the other tiles did not have.
+	(rim.get_surface_override_material(0) as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	parent.add_child(rim)
 
 
 ## Outline of a square with rounded corners, three facets per corner.
