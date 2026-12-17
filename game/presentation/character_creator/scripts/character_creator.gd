@@ -34,6 +34,7 @@ const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const GlassButton := preload("res://game/presentation/character_creator/scripts/creator_glass_button.gd")
 const ShapedSlider := preload("res://game/presentation/menus/scripts/shaped_slider.gd")
+const SpeakerIcon := preload("res://game/presentation/character_creator/scripts/creator_speaker_icon.gd")
 const ColorRing := preload("res://game/presentation/character_creator/scripts/creator_color_ring.gd")
 const JuicyButton := preload("res://game/presentation/menus/scripts/juicy_button.gd")
 ## Middle radius and band of the hair color ring, and its distance to the screen edge.
@@ -112,6 +113,8 @@ var _confirmed_frame := -1
 var _exit_confirm: Control
 ## Top-right speaker and the master volume pill it opens.
 var _volume_button: Button
+## The speaker drawn on the volume button: its waves and cross animate.
+var _speaker: Control
 ## Full-screen layer holding the hair color ring (a click outside the ring closes it).
 var _color_layer: Control
 var _color_ring: Container
@@ -686,6 +689,7 @@ func set_reduce_motion(enabled: bool) -> void:
 	for btn: Button in _glass_buttons:
 		btn.reduce_motion = enabled
 	_volume_slider.reduce_motion = enabled
+	_speaker.reduce_motion = enabled
 	_color_ring.reduce_motion = enabled
 	if _exit_confirm != null:
 		_exit_confirm.reduce_motion = enabled
@@ -696,7 +700,7 @@ func set_volume(value: float) -> void:
 	if is_nan(value):
 		return
 	_volume_slider.set_value_no_signal(clampf(value, 0.0, 1.0))
-	_refresh_volume_label()
+	_refresh_volume_label(false)
 
 
 func get_volume() -> float:
@@ -1044,7 +1048,10 @@ func _build_volume() -> void:
 		else:
 			close_volume())
 	corner.add_child(_volume_button)
-	_refresh_volume_label()
+	_speaker = SpeakerIcon.new()
+	_speaker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_volume_button.add_child(_speaker)
+	_refresh_volume_label(false)
 
 
 func _build_color_ring() -> void:
@@ -1149,42 +1156,15 @@ func _pick_ring_color(index: int) -> void:
 	close_color_ring()
 
 
-func _refresh_volume_label() -> void:
+func _refresh_volume_label(animate := true) -> void:
 	_volume_label.text = "%d%%" % roundi(_volume_slider.value * 100.0)
-	if _volume_button == null:
+	if _speaker == null:
 		return
-	# At 0 % the speaker shows a cross: silence reads at a glance.
-	var muted := _volume_slider.value <= 0.0
-	if _volume_button.icon == null or bool(_volume_button.get_meta(&"muted", not muted)) != muted:
-		_volume_button.icon = _speaker_icon(muted)
-		_volume_button.set_meta(&"muted", muted)
-		_volume_button.tooltip_text = "Volumen (silenciado)" if muted else "Volumen"
-
-
-## Smooth anti-aliased speaker for the volume button (32x32): two sound waves, or
-## a cross where they were when [param muted].
-func _speaker_icon(muted := false) -> ImageTexture:
-	var n := 32
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var center := Vector2(13.0, 16.0)
-	for y in n:
-		for x in n:
-			var p := Vector2(x + 0.5, y + 0.5)
-			var d_box := _sd_round_box(p, Vector2(8.5, 16.0), Vector2(3.0, 3.6), 1.0)
-			var d_cone := _sd_triangle(p, Vector2(7.0, 16.0), Vector2(16.0, 7.5), Vector2(16.0, 24.5)) - 0.8
-			var d := minf(d_box, d_cone)
-			var rel := p - center
-			var angle := absf(atan2(rel.y, rel.x))
-			if muted:
-				d = minf(d, _sd_segment(p, Vector2(20.5, 11.5), Vector2(28.5, 20.5)) - 1.4)
-				d = minf(d, _sd_segment(p, Vector2(20.5, 20.5), Vector2(28.5, 11.5)) - 1.4)
-			elif rel.x > 0.0 and angle < 0.8:
-				for radius: float in [7.5, 12.5]:
-					d = minf(d, absf(rel.length() - radius) - 1.3)
-			var a := _aa_alpha(d)
-			if a > 0.0:
-				img.set_pixel(x, y, Color(1, 1, 1, a))
-	return ImageTexture.create_from_image(img)
+	# The waves follow the level; at 0 % a cross pops in where they were.
+	_speaker.set_level(_volume_slider.value, animate)
+	var muted: bool = _speaker.is_muted()
+	_volume_button.set_meta(&"muted", muted)
+	_volume_button.tooltip_text = "Volumen (silenciado)" if muted else "Volumen"
 
 
 ## Shared translucent glass pill style used by both NameInput (Phase 1) and HairPill (Phase 2).

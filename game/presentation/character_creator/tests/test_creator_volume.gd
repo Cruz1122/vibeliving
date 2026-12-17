@@ -44,12 +44,21 @@ func _run() -> void:
 	_check(is_equal_approx(slider.value, 0.4) and sent.is_empty(), "set_volume shows the stored value without emitting")
 	_check(label.text == "40%", "the pill reads the percent: %s" % label.text)
 
-	_check(button.icon != null and not bool(button.get_meta(&"muted", true)), "the speaker shows its sound waves")
-	var sound_icon := button.icon
+	var speaker: Control = button.get_node_or_null(^"SpeakerIcon")
+	_check(speaker != null and not bool(button.get_meta(&"muted", true)) and is_equal_approx(speaker.get_level(), 0.4),
+		"the speaker shows its sound waves at the level")
 	creator.set_volume(0.0)
-	_check(bool(button.get_meta(&"muted", false)) and button.icon != sound_icon, "at 0 % the speaker is crossed out")
+	_check(bool(button.get_meta(&"muted", false)) and speaker.is_muted() and is_equal_approx(speaker.get_cross(), 1.0),
+		"at 0 % the speaker is crossed out")
 	creator.set_volume(0.4)
-	_check(not bool(button.get_meta(&"muted", true)), "turned up, the sound waves come back")
+	_check(not bool(button.get_meta(&"muted", true)) and is_zero_approx(speaker.get_cross()), "turned up, the sound waves come back")
+	# Dragged to silence, the cross pops in over a moment instead of snapping.
+	slider.value = 0.0
+	_check(speaker.is_muted() and speaker.get_cross() < 1.0, "the cross animates in: %.2f" % speaker.get_cross())
+	await create_timer(0.5).timeout
+	_check(is_equal_approx(speaker.get_cross(), 1.0), "the cross settles in: %.2f" % speaker.get_cross())
+	creator.set_volume(0.4)
+	sent.clear()
 
 	button.toggled.emit(true)
 	button.set_pressed_no_signal(true)
@@ -65,7 +74,7 @@ func _run() -> void:
 	_check(commits[0] >= 1, "closing the pill stores the preferences")
 
 	creator.set_reduce_motion(true)
-	_check(slider.reduce_motion and button.reduce_motion, "reduce motion reaches the speaker and the slider")
+	_check(slider.reduce_motion and button.reduce_motion and speaker.reduce_motion, "reduce motion reaches the speaker and the slider")
 
 	creator.free()
 	if _failures > 0:
