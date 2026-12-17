@@ -614,18 +614,23 @@ static func _conform(source: Mesh, placement: Transform3D, gap: float) -> ArrayM
 		for vertex in tri:
 			if not placed.has(vertex):
 				placed[vertex] = _on_skin(vertex, gap)
-			st.add_vertex(placed[vertex])
+			# The skin's normal: the paint shader eases its pull off where the
+			# skin turns away from the camera.
+			st.set_normal(placed[vertex][1])
+			st.add_vertex(placed[vertex][0])
 	return st.commit()
 
 
-static func _on_skin(vertex: Vector3, gap: float) -> Vector3:
+## [position on the skin, the skin's normal there].
+static func _on_skin(vertex: Vector3, gap: float) -> Array:
 	var hit := _surface.intersect_ray(Vector3(vertex.x, vertex.y, vertex.z + 0.2), Vector3.FORWARD)
 	if hit.is_empty():
-		return vertex
+		return [vertex, Vector3.BACK]
 	var normal: Vector3 = hit["normal"]
 	if normal.z < 0.0:
 		normal = -normal
-	return (hit["position"] as Vector3) + normal.normalized() * gap
+	normal = normal.normalized()
+	return [(hit["position"] as Vector3) + normal * gap, normal]
 
 
 static func _paint(color: Color) -> ShaderMaterial:
