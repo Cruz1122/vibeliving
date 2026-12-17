@@ -369,6 +369,11 @@ func dress(look: Dictionary) -> void:
 					_fitted_meshes[cuffs_key] = _lift_cuffs(piece)
 				piece.mesh = _fitted_meshes[cuffs_key]
 				piece.set_meta(&"long_sleeves", true)
+			if slot == "top" and path.contains("hoodie"):
+				var collar_key := path + "#collar"
+				if not _fitted_meshes.has(collar_key):
+					_fitted_meshes[collar_key] = _hug_collar(piece)
+				piece.mesh = _fitted_meshes[collar_key]
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
@@ -549,6 +554,44 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 ## The female hair was fitted to the shorter head in the earlier export.
 static func _female_lift(y: float, crown: float) -> float:
 	return 0.043 * smoothstep(crown - 0.35, crown - 0.13, y)
+
+
+## The hoodie's neckline stood a finger off the neck: through the gap its dark
+## inside and the cut base of the neck showed. Its top band is drawn in toward
+## the neck, keeping some of its thickness, and blends back into the shoulders.
+const COLLAR_BAND := 0.04
+const COLLAR_REACH := 0.11
+const COLLAR_CLEARANCE := 0.006
+const COLLAR_KEEP := 0.2
+func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
+	var neck := _body_mesh.generate_triangle_mesh()
+	var to_body := _relative(_body, self).affine_inverse() * _relative(piece, self)
+	var to_piece := to_body.affine_inverse()
+	var highest := -INF
+	for surface in piece.mesh.get_surface_count():
+		for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			highest = maxf(highest, (to_body * vertex).y)
+	# The neck inside the neckline stays drawn: hidden, its cut base showed.
+	piece.set_meta(&"collar_y", highest - COLLAR_BAND)
+	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		var hold := smoothstep(highest - COLLAR_BAND, highest - COLLAR_BAND * 0.3, point.y)
+		if hold <= 0.0:
+			return vertex
+		var axis := Vector3(0.0, point.y, 0.0)
+		var out := Vector3(point.x, 0.0, point.z)
+		var reach := out.length()
+		if reach < 0.001 or reach > COLLAR_REACH:
+			return vertex
+		out /= reach
+		var hit := neck.intersect_ray(axis, out)
+		if hit.is_empty():
+			return vertex
+		var skin := Vector2((hit["position"] as Vector3).x, (hit["position"] as Vector3).z).length() + COLLAR_CLEARANCE
+		if reach <= skin:
+			return vertex
+		var drawn := lerpf(reach, skin + (reach - skin) * COLLAR_KEEP, hold)
+		return to_piece * Vector3(out.x * drawn, point.y, out.z * drawn))
 
 
 ## The head the hair rests on. Under hair that hides them the ears are pressed
@@ -961,6 +1004,7 @@ func _mask_body() -> void:
 	# longer poke through the sleeve's inner side when the arm swings in.
 	var sleeved := -INF
 	var top := _equipped.get("top") as MeshInstance3D
+	var collar_y := float(top.get_meta(&"collar_y", -INF)) if top != null else -INF
 	if top != null and bool(top.get_meta(&"long_sleeves", false)):
 		var to_body := _relative(_body, self).affine_inverse() * _relative(_skeleton, self)
 		for bone in _skeleton.get_bone_count():
@@ -972,6 +1016,12 @@ func _mask_body() -> void:
 		var covered := false
 		for mask in masks:
 			covered = covered or mask[offset / 3] != 0
+		if covered and collar_y > -INF:
+			var neck := true
+			for k in 3:
+				var point := ear_vertices[indices[offset + k]]
+				neck = neck and point.y > collar_y and Vector2(point.x, point.z).length() < COLLAR_REACH
+			covered = not neck
 		if not covered and sleeved > -INF:
 			var arm := true
 			for k in 3:
