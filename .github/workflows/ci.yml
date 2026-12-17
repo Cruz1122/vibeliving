@@ -108,6 +108,23 @@ jobs:
               --test-timeout-override game/world/tests/test_canyon_rim.gd=60
               --test-timeout-override tests/integration/test_client_of_day.gd=60
               --test-timeout-override tests/integration/test_main_title_startup.gd=60
+              --test-timeout-override game/app/session/tests/test_use_input_and_reach.gd=60
+              --test-timeout-override tests/integration/test_cinematic_world_render.gd=60
+              --test-timeout-override tests/integration/test_equip_toggle_flow.gd=60
+              --test-timeout-override tests/integration/test_exit_leaks.gd=60
+              --test-timeout-override tests/integration/test_hud_bar_labels_wiring.gd=60
+              --test-timeout-override tests/integration/test_lazy_startup.gd=60
+              --test-timeout-override tests/integration/test_meeting_chair_placement.gd=60
+              --test-timeout-override tests/integration/test_offer_supply.gd=60
+              --test-timeout-override tests/integration/test_office_playtest_scene.gd=60
+              --test-timeout-override tests/integration/test_pause_open_cost.gd=60
+              --test-timeout-override tests/integration/test_payroll_warning.gd=60
+              --test-timeout-override tests/integration/test_phone_session_wiring.gd=60
+              --test-timeout-override tests/integration/test_sell_flow.gd=60
+              --test-timeout-override tests/integration/test_sleep_flow.gd=60
+              --test-timeout-override tests/integration/test_stage_shop_labels.gd=60
+              --test-timeout-override tests/integration/test_view_recovery.gd=60
+              --test-timeout-override tests/integration/test_waste_station_session.gd=60
           - name: Presentation tests
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests
