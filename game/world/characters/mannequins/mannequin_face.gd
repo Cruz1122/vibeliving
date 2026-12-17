@@ -33,9 +33,12 @@ const MALE_CROWN := 0.2077
 ## hands back the surface minus this, leaving each feature 2-8 mm off the skin.
 const SURFACE_INSET := 0.008
 ## Gap between a painted piece and the skin (scaled by head size), and the extra
-## gap of each piece painted after it, so a tongue lies over its mouth.
-const PAINT_CLEARANCE := 0.0015
-const PAINT_LAYER := 0.0004
+## gap of each piece painted after it, so a tongue lies over its mouth. Kept tiny:
+## face_paint.gdshader pulls the pieces in front of the skin in depth only, so
+## they never stand out of the head's silhouette.
+const PAINT_CLEARANCE := 0.0003
+const PAINT_SHADER: Shader = preload("res://game/world/characters/mannequins/face_paint.gdshader")
+const PAINT_LAYER := 0.00025
 ## Longest triangle edge of a painted piece: short enough to follow the facets.
 const PAINT_EDGE := 0.004
 
@@ -175,11 +178,34 @@ static func _measure(body: Node3D, local_space: bool) -> Dictionary:
 	_surface = TriangleMesh.new()
 	if not _surface.create_from_faces(faces):
 		_surface = null
+	nose.x = _axis(head, nose, (crown - nose.y) / MALE_CROWN)
 	return {
 		"head": head,
 		"nose": nose,
 		"scale": (crown - nose.y) / MALE_CROWN,
 	}
+
+
+## The nose tip vertex sits off the head's axis, so a face centered on it
+## has one side deeper than the other. The axis is where both eyes and both
+## brow ends meet the skin at the same depth.
+static func _axis(head: Array[Vector3], nose: Vector3, scale: float) -> float:
+	if _surface == null:
+		return nose.x
+	var best := nose.x
+	var best_error := INF
+	for step in 81:
+		var center := nose.x + (float(step) - 40.0) * 0.0005
+		var error := 0.0
+		for offset in [0.6, 1.0, 1.3]:
+			for rise in [EYE_Y, BROW_Y]:
+				var y: float = nose.y + rise * scale
+				var dx: float = EYE_X * offset * scale
+				error += absf(_front(head, center - dx, y) - _front(head, center + dx, y))
+		if error < best_error:
+			best_error = error
+			best = center
+	return best
 
 
 static func _brows(mount: Node3D, measure: Dictionary, kind: String, floor_y: float = -INF) -> void:
@@ -602,13 +628,13 @@ static func _on_skin(vertex: Vector3, gap: float) -> Vector3:
 	return (hit["position"] as Vector3) + normal.normalized() * gap
 
 
-static func _paint(color: Color) -> StandardMaterial3D:
+static func _paint(color: Color) -> ShaderMaterial:
 	var key := color.to_html(false)
 	if _paints.has(key):
-		return _paints[key] as StandardMaterial3D
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return _paints[key] as ShaderMaterial
+	var material := ShaderMaterial.new()
+	material.shader = PAINT_SHADER
+	material.set_shader_parameter(&"albedo", color)
 	_paints[key] = material
 	return material
 
