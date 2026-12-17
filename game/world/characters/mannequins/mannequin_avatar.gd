@@ -633,7 +633,10 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	if not female:
 		tapered = _hug_nape(_even_tail(tapered, crown, to_body), scalp, center, crown, to_body)
 	if female:
-		tapered = _clear_clothes(tapered, _clothed_back("female"), to_body, crown)
+		var clothes := _clothed_back("female")
+		if String(piece.get_meta(&"source_path", "")).contains("02_long"):
+			tapered = _drape_back(tapered, clothes, to_body, crown)
+		tapered = _clear_clothes(tapered, clothes, to_body, crown)
 	if String(piece.get_meta(&"source_path", "")).contains("double_buns"):
 		return _seat_buns(tapered, to_body)
 	return tapered
@@ -995,6 +998,38 @@ static func _clear_clothes(mesh: ArrayMesh, clothes: TriangleMesh, to_body: Tran
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		out.surface_set_material(surface, mesh.surface_get_material(surface))
 	return out
+
+
+## Long hair ended at the shoulders and stood off the back there. Below the
+## shoulders it now falls DRAPE_STRETCH times as far, and every strand keeps its
+## own depth behind the clothed back (at least CLOTH_CLEARANCE, at most
+## DRAPE_DEPTH), so the sheet lies on the back and follows its curve down.
+## The curl in front of the shoulders is left alone: it fades out over DRAPE_FRONT.
+const DRAPE_FROM := 0.28
+const DRAPE_EASE := 0.06
+const DRAPE_STRETCH := 1.45
+const DRAPE_DEPTH := 0.03
+const DRAPE_FRONT := Vector2(-0.02, 0.03)
+static func _drape_back(mesh: ArrayMesh, clothes: TriangleMesh, to_body: Transform3D, crown: float) -> ArrayMesh:
+	var to_hair := to_body.affine_inverse()
+	var shoulder := crown - DRAPE_FROM
+	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
+		var point := to_body * vertex
+		if point.y >= shoulder:
+			return vertex
+		var hold := smoothstep(shoulder, shoulder - DRAPE_EASE, point.y)
+		hold *= 1.0 - smoothstep(DRAPE_FRONT.x, DRAPE_FRONT.y, point.z)
+		if hold <= 0.0:
+			return vertex
+		var below := shoulder - point.y
+		var y := shoulder - below * lerpf(1.0, DRAPE_STRETCH, hold)
+		var was := clothes.intersect_ray(Vector3(point.x, point.y, -0.6), Vector3.BACK)
+		var now := clothes.intersect_ray(Vector3(point.x, y, -0.6), Vector3.BACK)
+		if not was.is_empty() and not now.is_empty():
+			var depth := clampf((was["position"] as Vector3).z - point.z, CLOTH_CLEARANCE, DRAPE_DEPTH)
+			point.z = lerpf(point.z, (now["position"] as Vector3).z - depth, hold)
+		point.y = y
+		return to_hair * point)
 
 
 ## The female hair was fitted to the shorter head in the earlier export.
