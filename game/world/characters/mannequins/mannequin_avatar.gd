@@ -377,6 +377,9 @@ func dress(look: Dictionary) -> void:
 				if not _fitted_meshes.has(collar_key):
 					_fitted_meshes[collar_key] = _hug_collar(piece)
 				piece.mesh = _fitted_meshes[collar_key]
+				# Kept on the cached mesh: set on the piece only when first fitted, a
+				# rebuilt avatar lost it and hid the neck inside the neckline.
+				piece.set_meta(&"collar_y", piece.mesh.get_meta(&"collar_y"))
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
@@ -808,8 +811,7 @@ func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
 		for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
 			highest = maxf(highest, (to_body * vertex).y)
 	# The neck inside the neckline stays drawn: hidden, its cut base showed.
-	piece.set_meta(&"collar_y", highest - COLLAR_BAND)
-	return _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
+	var hugged := _refit_mesh(piece.mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
 		var hold := smoothstep(highest - COLLAR_BAND, highest - COLLAR_BAND * 0.3, point.y)
 		if hold <= 0.0:
@@ -828,6 +830,8 @@ func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
 			return vertex
 		var drawn := lerpf(reach, skin + (reach - skin) * COLLAR_KEEP, hold)
 		return to_piece * Vector3(out.x * drawn, point.y, out.z * drawn))
+	hugged.set_meta(&"collar_y", highest - COLLAR_BAND)
+	return hugged
 
 
 ## The head the hair rests on. Under hair that hides them the ears are pressed
