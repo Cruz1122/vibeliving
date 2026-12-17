@@ -1000,35 +1000,52 @@ static func _clear_clothes(mesh: ArrayMesh, clothes: TriangleMesh, to_body: Tran
 	return out
 
 
-## Long hair ended at the shoulders and stood off the back there. Below the
-## shoulders it now falls DRAPE_STRETCH times as far, and every strand keeps its
-## own depth behind the clothed back (at least CLOTH_CLEARANCE, at most
-## DRAPE_DEPTH), so the sheet lies on the back and follows its curve down.
-## The curl in front of the shoulders is left alone: it fades out over DRAPE_FRONT.
-const DRAPE_FROM := 0.28
-const DRAPE_EASE := 0.06
+## Long hair ended at the shoulders. Below them it falls DRAPE_STRETCH times as far
+## and follows the line of the clothed back: every strand at one height moves by the
+## same amount, so the sheet keeps its shape. Followed strand by strand, its sides
+## tore into spikes where the back gives way to the arms.
+const DRAPE_FROM := 0.24
 const DRAPE_STRETCH := 1.45
-const DRAPE_DEPTH := 0.03
-const DRAPE_FRONT := Vector2(-0.02, 0.03)
+const DRAPE_STEP := 0.02
+## The shoulder blades, below where the drape starts.
+const DRAPE_BLADES := 0.26
+const DRAPE_HALF_WIDTH := 0.06
+const DRAPE_BEHIND := Vector2(-0.10, -0.02)
 static func _drape_back(mesh: ArrayMesh, clothes: TriangleMesh, to_body: Transform3D, crown: float) -> ArrayMesh:
 	var to_hair := to_body.affine_inverse()
-	var shoulder := crown - DRAPE_FROM
+	var start := crown - DRAPE_FROM
+	# The back's depth down its middle, every DRAPE_STEP below the start.
+	var back := PackedFloat32Array()
+	for step in 40:
+		var depth := INF
+		for x: float in [-DRAPE_HALF_WIDTH, 0.0, DRAPE_HALF_WIDTH]:
+			var hit := clothes.intersect_ray(Vector3(x, start - step * DRAPE_STEP, -0.6), Vector3.BACK)
+			if not hit.is_empty():
+				depth = minf(depth, (hit["position"] as Vector3).z)
+		if not is_finite(depth):
+			break
+		back.append(depth)
+	if back.size() < 2:
+		return mesh
+	# The hair already hangs clear of the neck's hollow: it follows the back only from
+	# the shoulder blades down; followed from the neck, it humped out over them.
+	var blades := mini(roundi(DRAPE_BLADES / DRAPE_STEP), back.size() - 1)
+	for step in blades:
+		back[step] = back[blades]
+	var line := func(below: float) -> float:
+		var at := clampf(below / DRAPE_STEP, 0.0, back.size() - 1.001)
+		return lerpf(back[int(at)], back[int(at) + 1], at - int(at))
 	return _refit_mesh(mesh, func(vertex: Vector3) -> Vector3:
 		var point := to_body * vertex
-		if point.y >= shoulder:
+		var below := start - point.y
+		if below <= 0.0:
 			return vertex
-		var hold := smoothstep(shoulder, shoulder - DRAPE_EASE, point.y)
-		hold *= 1.0 - smoothstep(DRAPE_FRONT.x, DRAPE_FRONT.y, point.z)
-		if hold <= 0.0:
-			return vertex
-		var below := shoulder - point.y
-		var y := shoulder - below * lerpf(1.0, DRAPE_STRETCH, hold)
-		var was := clothes.intersect_ray(Vector3(point.x, point.y, -0.6), Vector3.BACK)
-		var now := clothes.intersect_ray(Vector3(point.x, y, -0.6), Vector3.BACK)
-		if not was.is_empty() and not now.is_empty():
-			var depth := clampf((was["position"] as Vector3).z - point.z, CLOTH_CLEARANCE, DRAPE_DEPTH)
-			point.z = lerpf(point.z, (now["position"] as Vector3).z - depth, hold)
-		point.y = y
+		# The locks beside the neck end on the shoulders: longer, they sank into them.
+		var behind := 1.0 - smoothstep(DRAPE_BEHIND.x, DRAPE_BEHIND.y, point.z)
+		# Grows smoothly from nothing, so no crease shows where it starts.
+		var longer := below + (DRAPE_STRETCH - 1.0) * below * smoothstep(0.0, 0.15, below) * behind
+		point.z += (float(line.call(longer)) - float(line.call(below))) * behind
+		point.y = start - longer
 		return to_hair * point)
 
 
