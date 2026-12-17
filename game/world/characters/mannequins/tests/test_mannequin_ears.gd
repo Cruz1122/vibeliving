@@ -38,7 +38,10 @@ func _run() -> void:
 			_check(hidden == (sex == "female" and hair in [1, 2, 5]),
 				"%s hair %d: the rule hides the ears only under bob, long hair and buns" % [sex, hair])
 			if hidden:
-				_check(ears["reach"] == 0.0, "%s hair %d: nothing stands out at the ears (%.3f)" % [sex, hair, ears["reach"]])
+				# The ear's root just inside EAR_SIDE poked through the strands as specks.
+				var widest := _band_width(avatar)
+				_check(widest <= Avatar.EAR_TUCK + 0.0001,
+					"%s hair %d: nothing stands out at the ears (%.4f)" % [sex, hair, widest])
 				_check(_pressed_ear_faces(avatar) > 0,
 					"%s hair %d: the ears lie flat, so no hole opens by the cheek" % [sex, hair])
 				# Fitted over the hidden ears, the hair bulged out like headphones.
@@ -84,6 +87,19 @@ func _temple_side(avatar: Node3D) -> float:
 	for vertex in glasses.mesh.get_faces():
 		var point := to_body * vertex
 		if point.z < Avatar.TEMPLE_TUCK:
+			widest = maxf(widest, absf(point.x))
+	return widest
+
+
+## The widest drawn body vertex in the ear band.
+func _band_width(avatar: Node3D) -> float:
+	var arrays := (avatar.get("_body") as MeshInstance3D).mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var crown := (avatar.get("_body_mesh") as ArrayMesh).get_aabb().end.y
+	var widest := 0.0
+	for index: int in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array):
+		var point := vertices[index]
+		if point.y > crown - Avatar.EAR_BAND.y and point.y < crown - Avatar.EAR_BAND.x:
 			widest = maxf(widest, absf(point.x))
 	return widest
 

@@ -1299,7 +1299,9 @@ func _mask_body() -> void:
 		var pressed: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for index in pressed.size():
 			var point := pressed[index]
-			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_SIDE:
+			# Past EAR_TUCK, not EAR_SIDE: the ear's root just inside EAR_SIDE poked
+			# through the strands beside the cheek as skin-coloured specks.
+			if point.y > crown - EAR_BAND.y and point.y < crown - EAR_BAND.x and absf(point.x) > EAR_TUCK:
 				pressed[index] = Vector3(signf(point.x) * EAR_TUCK, point.y, point.z)
 		arrays[Mesh.ARRAY_VERTEX] = pressed
 	var bottom := _equipped.get("bottom") as MeshInstance3D
