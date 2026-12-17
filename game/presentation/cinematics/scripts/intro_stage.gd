@@ -62,11 +62,45 @@ const RESIGN_TURN := Vector2(3.2, 3.8)
 ## The street (burosoft_street): he walks along the sidewalk from x = START to END.
 const STREET_START := -4.2
 const STREET_END := 2.6
+## How far from the middle of the neck the badge cord goes round it.
+const LANYARD_NECK := 0.085
 const BUROSOFT_BLUE := Color(0.16, 0.45, 0.85)
 const BUROSOFT_DARK := Color(0.1, 0.16, 0.32)
 const MANILA := Color(0.93, 0.78, 0.45)
 const CARDBOARD := Color(0.72, 0.53, 0.33)
 const CODE_BLUE := Color(0.1, 0.16, 0.36)
+
+## What each person feels, by set and shot: [second it starts, emotion], in order. The
+## emotions are the faces of the mannequins (mannequin_face.gd) or the ones in OWN_FACES.
+## The staff keeps one face per set: only who matters changes at a cut (a face takes ~20 ms).
+## Anyone not listed wears the face of "others", or their own.
+const FEELINGS := {
+	"burosoft_desk:0": {"protagonist": [[0.0, "ilusionado"]], "others": [[0.0, "cansado"]]},
+	"burosoft_floor:0": {"protagonist": [[0.0, "cansado"]], "former_boss": [[0.0, "falso"]],
+		"employee_m1": [[0.0, "cansado"]], "employee_f2": [[0.0, "estresado"]], "others": [[0.0, "agobiado"]]},
+	"burosoft_floor:1": {"protagonist": [[0.0, "agobiado"], [2.6, "estresado"]],
+		"former_boss": [[0.0, "falso"], [2.4, "mandon"]],
+		"employee_m1": [[0.0, "cansado"]], "employee_f2": [[0.0, "estresado"]], "others": [[0.0, "agobiado"]]},
+	"burosoft_desk:1": {"protagonist": [[0.0, "pensativo"], [3.2, "cansado"]], "others": [[0.0, "cansado"]]},
+	"burosoft_floor:2": {"protagonist": [[0.0, "cansado"]]},
+	"burosoft_floor:3": {"protagonist": [[0.0, "agobiado"], [1.0, "sorprendido"], [3.2, "estresado"]],
+		"former_boss": [[0.0, "falso"]],
+		"employee_m1": [[0.0, "cansado"]], "employee_f2": [[0.0, "estresado"]], "others": [[0.0, "agobiado"]]},
+	"burosoft_desk:2": {"protagonist": [[0.0, "cansado"], [1.8, "decidido"]], "others": [[0.0, "cansado"]]},
+	"boss_office:0": {"protagonist": [[0.0, "decidido"]], "former_boss": [[0.0, "mandon"], [RESIGN_RELEASE - 0.2, "asustado"]]},
+	"burosoft_street:0": {"protagonist": [[0.0, "decidido"], [2.0, "sereno"]]},
+	"home_start:0": {"protagonist": [[0.0, "pensativo"], [2.6, "ilusionado"]]},
+}
+## Seconds the eyes stay closed when a face changes during a shot.
+const FEELING_BLINK := 0.12
+const OWN_FACES := {
+	"falso": {"brows": "sospecha", "eyes": "punto", "mouth": "comercial", "extras": []},
+	"mandon": {"brows": "enojadas", "eyes": "punto", "mouth": "oh", "extras": []},
+	"agobiado": {"brows": "tristes", "eyes": "punto", "mouth": "nervios", "extras": []},
+	"decidido": {"brows": "enojadas", "eyes": "punto", "mouth": "meh", "extras": []},
+	"ilusionado": {"brows": "arriba", "eyes": "punto", "mouth": "sonrisa", "extras": []},
+	"sereno": {"brows": "neutral", "eyes": "punto", "mouth": "sonrisa", "extras": []},
+}
 
 ## Balance the protagonist starts with (GDD 1.1.0 p. 15 and 38: fixed at -80).
 @export var opening_balance: int = -80
@@ -166,6 +200,7 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 			_animate_street_exit(d, p, delta)
 		&"home_start":
 			_animate_home(d)
+	_show_feelings(d)
 
 
 # --- Sets -------------------------------------------------------------------------
@@ -531,24 +566,51 @@ func _badge(actor: Dictionary) -> void:
 	var at := _bone_mount(actor, "chest")
 	var skeleton: Skeleton3D = actor["skeleton"]
 	var neck_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y + 0.03
-	# The card rests on the chest; the cord climbs to both sides of the neck and
-	# goes round behind it, always just over the clothes.
 	var card_y := neck_y - 0.3
 	var card := _front_at(actor, 0.0, card_y) + Vector3(0, 0, 0.008)
-	var hook := _front_at(actor, 0.0, card_y + 0.06) + Vector3(0, 0, 0.006)
-	var points: Array[Vector3] = []
-	for side: float in [-1.0, 1.0]:
-		var chest := _front_at(actor, 0.045 * side, card_y + 0.17) + Vector3(0, 0, 0.005)
-		var neck_front := _front_at(actor, 0.06 * side, neck_y) + Vector3(0, 0, 0.004)
-		var neck_side := _surface_hit(actor, Vector3(side, neck_y, 0.0), Vector3(-side, 0, 0), Vector3(0.07 * side, neck_y, 0.0)) 			+ Vector3(0.004 * side, 0, 0)
-		var neck_back := _surface_hit(actor, Vector3(0.04 * side, neck_y, -1.0), Vector3.BACK, Vector3(0.04 * side, neck_y, -0.07)) 			+ Vector3(0, 0, -0.004)
-		_strap(hook + Vector3(0.012 * side, 0, 0), chest, 0.011, BUROSOFT_BLUE, at)
-		_strap(chest, neck_front, 0.011, BUROSOFT_BLUE, at)
-		_strap(neck_front, neck_side, 0.011, BUROSOFT_BLUE, at)
-		_strap(neck_side, neck_back, 0.011, BUROSOFT_BLUE, at)
-		points.append(neck_back)
-	_strap(points[0], points[1], 0.011, BUROSOFT_BLUE, at)
-	_strap(hook, card + Vector3(0, 0.05, 0), 0.008, BUROSOFT_BLUE, at)
+	# One cord round the neck: up the chest on one side, over the collar, behind the nape
+	# and down the other side, lying on the clothes all the way.
+	# Each side is measured on its own: the fabric is not the same on both.
+	var path: Array[Vector3] = []
+	var outward: Array[Vector3] = []
+	for side: float in [1.0, -1.0]:
+		var half: Array[Vector3] = []
+		var half_out: Array[Vector3] = []
+		for k in 9:
+			# Up the chest, opening from the card's clip to the side of the neck.
+			var u := k / 8.0
+			var x := lerpf(0.006, LANYARD_NECK, pow(u, 0.8)) * side
+			half.append(_front_at(actor, x, lerpf(card_y + 0.055, neck_y - 0.07, u)))
+			half_out.append(Vector3(0, 0, 1))
+		for k in 4:
+			# Over the collar, from the chest to the shoulder's root.
+			var tilt := lerpf(0.0, PI * 0.5, (k + 1) / 5.0)
+			var out := Vector3(0, sin(tilt), cos(tilt))
+			var root_of_neck := Vector3(LANYARD_NECK * side, neck_y - 0.1, 0.0)
+			half.append(_surface_hit(actor, root_of_neck + out * 0.15, -out, root_of_neck + out * 0.1))
+			half_out.append(out)
+		for k in 8:
+			# Round the nape, seen from above.
+			var angle := lerpf(0.0, -PI * 0.5, k / 7.0)
+			var flat := Vector3(cos(angle) * LANYARD_NECK * side, 0, sin(angle) * LANYARD_NECK * 0.95 - 0.01)
+			half.append(_surface_hit(actor, flat + Vector3(0, neck_y + 0.02, 0), Vector3.DOWN, flat + Vector3(0, neck_y - 0.03, 0)))
+			half_out.append(Vector3.UP)
+		if side < 0.0:
+			half.pop_back()  # the middle of the nape is already there
+			half_out.pop_back()
+			half.reverse()
+			half_out.reverse()
+		path.append_array(half)
+		outward.append_array(half_out)
+	var rows: Array[PackedVector3Array] = []
+	for k in path.size():
+		var along := (path[mini(k + 1, path.size() - 1)] - path[maxi(k - 1, 0)]).normalized()
+		var out := (outward[k] - along * along.dot(outward[k])).normalized()
+		var across := along.cross(out) * 0.0055
+		rows.append(PackedVector3Array([path[k] - across - out * 0.003, path[k] - across + out * 0.005,
+			path[k] + across + out * 0.005, path[k] + across - out * 0.003]))
+	_sewn(actor, rows, BUROSOFT_BLUE, true, "Lanyard")
+	_strap(path[0] + Vector3(-0.006, 0, 0.004), card + Vector3(0, 0.045, 0.002), 0.012, BUROSOFT_BLUE, at)
 	_badge_card(_node(at, card), false)
 
 
@@ -577,16 +639,24 @@ func _primitive_desk_lamp(at: Vector3) -> void:
 func _tie(actor: Dictionary) -> void:
 	if not actor.get("rig", false):
 		return
-	var at := _bone_mount(actor, "chest")
 	var skeleton: Skeleton3D = actor["skeleton"]
 	var knot_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y - 0.02
-	# Flat on the shirt front from the collar down (it used to float 5 cm out).
-	var knot := _front_at(actor, 0.0, knot_y) + Vector3(0, 0, 0.022)
-	var tip := _front_at(actor, 0.0, knot_y - 0.36) + Vector3(0, 0, 0.02)
-	var blade := _box(Vector3(0.07, knot.distance_to(tip), 0.01), (knot + tip) * 0.5, BOSS_TIE, Vector3.ZERO, at)
-	var up := (knot - tip).normalized()
-	blade.basis = Basis(Vector3.RIGHT, up, Vector3.RIGHT.cross(up).normalized())
-	_box(Vector3(0.06, 0.05, 0.02), knot, BOSS_TIE.darkened(0.2), Vector3.ZERO, at)
+	# [distance under the knot, half width, thickness]: the knot, the blade and its point.
+	var knot: Array[Vector3] = [Vector3(0.0, 0.026, 0.012), Vector3(0.02, 0.026, 0.017), Vector3(0.048, 0.017, 0.013)]
+	var blade: Array[Vector3] = [Vector3(0.04, 0.016, 0.006)]
+	for k in 10:
+		blade.append(Vector3(lerpf(0.07, 0.33, k / 9.0), lerpf(0.021, 0.038, k / 9.0), 0.006))
+	blade.append(Vector3(0.365, 0.002, 0.005))
+	for part: Array in [[blade, BOSS_TIE, "Tie"], [knot, BOSS_TIE.darkened(0.2), "TieKnot"]]:
+		var rows: Array[PackedVector3Array] = []
+		for cut: Vector3 in part[0]:
+			var row := PackedVector3Array()
+			for x: float in [-1.0, -0.96, 0.0, 0.96, 1.0]:
+				# Its edges go into the shirt, so no gap shows from the side.
+				var lift := -0.004 if absf(x) == 1.0 else cut.z
+				row.append(_front_at(actor, x * cut.y, knot_y - cut.x) + Vector3(0, 0, lift))
+			rows.append(row)
+		_sewn(actor, rows, part[1], false, part[2])
 
 
 ## A cardboard box with a plant and a frame sticking out, held in front.
@@ -749,6 +819,33 @@ func _set_actor_visible(actor: Dictionary, shown: bool) -> void:
 	(actor["root"] as Node3D).visible = shown and not actor.get("absent", false)
 
 
+## Puts on everybody in the shot the face they have at this second (FEELINGS).
+func _show_feelings(d: Dictionary) -> void:
+	var feelings: Dictionary = FEELINGS.get("%s:%d" % [_set_id, _shot], {})
+	for actor: Dictionary in d["actors"]:
+		var times: Array = feelings.get(actor["model_id"], feelings.get("others", []))
+		var model := actor.get("model") as Node
+		if times.is_empty() or model == null or not model.has_method(&"set_face"):
+			continue
+		var now: Array = times[0]
+		var before := now
+		for entry: Array in times:
+			if _t >= float(entry[0]):
+				before = now
+				now = entry
+		var face := _feeling_face(model, now[1])
+		if before != now and _t < float(now[0]) + FEELING_BLINK:
+			face = _feeling_face(model, before[1])
+			face["eyes"] = "cansados"
+		if actor.get("feeling", {}) != face:
+			actor["feeling"] = face
+			model.set_face(face)
+
+
+func _feeling_face(model: Node, id: String) -> Dictionary:
+	return (OWN_FACES[id] as Dictionary).duplicate() if OWN_FACES.has(id) else model.Face.emotion(id)
+
+
 func _animate_desk(d: Dictionary) -> void:
 	var chat: Node3D = d["chat"]
 	if chat.visible:
@@ -846,8 +943,7 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_look(a, 6.0 * sin(t * 0.8), 8.0 + 4.0 * sin(t * 3.0))
 		&"boss_wait":
 			# Arms crossed behind his desk, waiting.
-			_limb(a, "R", 22.0, -14.0, 96.0, 84.0)
-			_limb(a, "L", 26.0, -14.0, 92.0, 80.0)
+			_cross_arms(a)
 			_look(a, 0.0, 6.0, 3.0 * sin(t * 0.7))
 		&"shock":
 			# The boss steps back with both hands on his head: they stay above it,

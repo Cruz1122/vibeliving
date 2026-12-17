@@ -1404,8 +1404,10 @@ func _monitor(at: Vector3, screen_mat: StandardMaterial3D, error: bool) -> MeshI
 	if glass != null:
 		var box := _box_in_set(glass)
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(box.size.x * 0.94, box.size.y * 0.9, 0.006)
-		screen = _add_mesh(mesh, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.004), screen_mat, Vector3.ZERO, null)
+		# Flush with the glass: standing out, it hid the frame on the far side when the
+		# monitor is seen at an angle, and the screen looked cut.
+		mesh.size = Vector3(box.size.x * 0.94, box.size.y * 0.9, 0.001)
+		screen = _add_mesh(mesh, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.001), screen_mat, Vector3.ZERO, null)
 	else:
 		_box(Vector3(0.1, 0.24, 0.1), at + Vector3(0, 0.12, -0.04), Color(0.1, 0.1, 0.13))
 		_box(Vector3(1.0, 0.62, 0.06), at + Vector3(0, 0.52, -0.06), Color(0.08, 0.08, 0.11))
@@ -1798,6 +1800,112 @@ func _strap(a: Vector3, b: Vector3, width: float, color: Color, parent: Node3D) 
 	strap.basis = Basis(side, up, side.cross(up).normalized())
 
 
+## Cloth of the actor's top near the middle of the body: [points in rest space, their
+## bones, their weights, bones per point, the piece]. Empty without a skinned top.
+func _top_cloth(actor: Dictionary) -> Array:
+	if actor.has("top_cloth"):
+		return actor["top_cloth"]
+	var cloth := []
+	for piece: MeshInstance3D in (actor["model"] as Node).find_children("top_*", "MeshInstance3D", true, false):
+		if not piece.visible or piece.skin == null:
+			continue
+		var to_skeleton := _relative_xf(actor["skeleton"], actor["model"]).affine_inverse() * _relative_xf(piece, actor["model"])
+		var points := PackedVector3Array()
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		var per := 4
+		for surface in piece.mesh.get_surface_count():
+			var arrays := piece.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var from: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var share: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			if from.size() != vertices.size() * per:
+				continue
+			for v in vertices.size():
+				var point := to_skeleton * vertices[v]
+				if absf(point.x) < 0.14:
+					points.append(point)
+					bones.append_array(from.slice(v * per, (v + 1) * per))
+					weights.append_array(share.slice(v * per, (v + 1) * per))
+		if not points.is_empty():
+			cloth = [points, bones, weights, per, piece, to_skeleton]
+		break
+	actor["top_cloth"] = cloth
+	return cloth
+
+
+## A piece sewn onto the actor's top (a lanyard's cord, a tie): [param rows] of points in
+## rest space, each joined to the next. It bends with the fabric under it, so it stays
+## on the body in any pose. `closed` joins the last point of each row to the first.
+func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, closed: bool, name_text: String) -> MeshInstance3D:
+	var cloth := _top_cloth(actor)
+	if cloth.is_empty() or rows.size() < 2:
+		return null
+	var points: PackedVector3Array = cloth[0]
+	var per: int = cloth[3]
+	var piece: MeshInstance3D = cloth[4]
+	var to_piece := (cloth[5] as Transform3D).affine_inverse()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var columns := rows[0].size()
+	for row in rows:
+		# One set of bones for the whole row: it keeps its width when the body bends.
+		var middle := Vector3.ZERO
+		for point in row:
+			middle += point / float(columns)
+		var mix := _nearest_weights(points, cloth[1], cloth[2], per, middle)
+		for point in row:
+			st.set_bones(mix[0])
+			st.set_weights(mix[1])
+			st.add_vertex(to_piece * point)
+	for r in rows.size() - 1:
+		for c in (columns if closed else columns - 1):
+			var a := r * columns + c
+			var b := r * columns + (c + 1) % columns
+			for i: int in [a, a + columns, b, b, a + columns, b + columns]:
+				st.add_index(i)
+	st.generate_normals()
+	var sewn := MeshInstance3D.new()
+	sewn.name = name_text
+	sewn.mesh = st.commit()
+	var material := _mat(color).duplicate() as StandardMaterial3D
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sewn.material_override = material
+	piece.get_parent().add_child(sewn)
+	sewn.transform = piece.transform
+	sewn.skin = piece.skin
+	sewn.skeleton = piece.skeleton
+	return sewn
+
+
+## Bones and weights at [param at], mixed from the three nearest points of the cloth.
+static func _nearest_weights(points: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array, per: int, at: Vector3) -> Array:
+	var near: Array[Vector2] = []  # [distance, point]
+	for i in points.size():
+		var distance := points[i].distance_to(at)
+		if near.size() < 3 or distance < near[2].x:
+			near.append(Vector2(distance, i))
+			near.sort()
+			near.resize(mini(near.size(), 3))
+	var shares := {}
+	for entry in near:
+		for k in per:
+			var i := int(entry.y) * per + k
+			shares[bones[i]] = float(shares.get(bones[i], 0.0)) + weights[i] / (entry.x + 0.01)
+	var order := shares.keys()
+	order.sort_custom(func(a: int, b: int) -> bool: return shares[a] > shares[b])
+	var out_bones := PackedInt32Array()
+	var out_weights := PackedFloat32Array()
+	var total := 0.0
+	for k in 4:
+		out_bones.append(order[k] if k < order.size() else 0)
+		out_weights.append(shares[order[k]] if k < order.size() else 0.0)
+		total += out_weights[k]
+	for k in 4:
+		out_weights[k] /= total
+	return [out_bones, out_weights]
+
+
 ## The D2 apron, fitted to the body: a bib that follows the chest on the chest
 ## bone, a skirt on the hips hanging just in front of the thighs (so trousers and
 ## legs stay behind it), straps round the neck and the yellow D2 patch.
@@ -1915,6 +2023,30 @@ func _limb(a: Dictionary, side: String, lift: float, spread: float, bend: float,
 	_turn(a, FOREARM[side], Vector3.UP, -inward * s)
 
 
+## Turns bone `bone` so it points along `dir` (character's space), whatever the clip does.
+func _aim(a: Dictionary, bone: String, child: String, dir: Vector3) -> void:
+	var skeleton: Skeleton3D = a["skeleton"]
+	var bones: Dictionary = a["bones"]
+	var from: int = bones.get(bone, -1)
+	var to: int = bones.get(child, -1)
+	if from < 0 or to < 0:
+		return
+	var now := (skeleton.get_bone_global_pose(to).origin - skeleton.get_bone_global_pose(from).origin).normalized()
+	var axis := now.cross(dir.normalized())
+	if axis.length_squared() > 0.000001:
+		_turn(a, bone, axis, rad_to_deg(now.angle_to(dir)))
+
+
+## Arms folded flat across the chest, one forearm over the other, each hand by the
+## opposite elbow.
+func _cross_arms(a: Dictionary) -> void:
+	for side: String in ["L", "R"]:
+		var s := 1.0 if side == "L" else -1.0
+		var over := side == "R"
+		_aim(a, UPPER_ARM[side], FOREARM[side], Vector3(0.2 * s, -0.8, 0.62 if over else 0.48))
+		_aim(a, FOREARM[side], "hand." + side, Vector3(-0.97 * s, 0.12 if over else 0.04, 0.1 if over else 0.08))
+
+
 func _look(a: Dictionary, yaw: float, pitch: float = 0.0, roll: float = 0.0) -> void:
 	_turn(a, "neck", Vector3.UP, yaw * 0.4)
 	_turn(a, "head", Vector3.UP, yaw * 0.6)
@@ -1932,8 +2064,7 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 		&"look":
 			_look(a, 38.0 * sin(t * 0.55), -3.0, 3.0 * sin(t * 0.4))
 		&"crossed":
-			_limb(a, "R", 22.0, -14.0, 96.0, 84.0)
-			_limb(a, "L", 26.0, -14.0, 92.0, 80.0)
+			_cross_arms(a)
 			_look(a, 14.0 * sin(t * 1.2) * maxf(sin(t * 0.4), 0.0), 6.0, -4.0)
 			_turn(a, "chest", Vector3.BACK, 2.0 * sin(t * 0.6))
 		&"hands_head":

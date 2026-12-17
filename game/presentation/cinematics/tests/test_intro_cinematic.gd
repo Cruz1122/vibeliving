@@ -90,6 +90,51 @@ func _run_stage_part() -> void:
 	await _test_boss_hands_clear_of_the_monitor()
 	await _test_walk_out_with_the_box()
 	await _test_props_in_place()
+	_test_sewn_pieces_and_feelings()
+
+
+## User's check (17/12): the badge's cord and the boss's tie are sewn onto the clothes, the
+## boss folds his arms flat, and everybody's face follows the story.
+func _test_sewn_pieces_and_feelings() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_floor", 0, 6.0)
+	var d: Dictionary = stage._data[&"burosoft_floor"]
+	for piece: Array in [["hero", "Lanyard"], ["boss", "Tie"], ["boss", "TieKnot"]]:
+		var actor: Dictionary = d[piece[0]]
+		var sewn := (actor["skeleton"] as Node).find_child(piece[1], true, false) as MeshInstance3D
+		_check(sewn != null and sewn.skin != null and sewn.get_node_or_null(sewn.skeleton) == actor["skeleton"], "%s bends with the clothes" % piece[1])
+		if sewn == null:
+			continue
+		var surface: TriangleMesh = stage._rest_surface(actor)
+		var to_rest: Transform3D = stage._relative_xf(actor["skeleton"], actor["model"]).affine_inverse() * stage._relative_xf(sewn, actor["model"])
+		var farthest := 0.0
+		for vertex in sewn.mesh.get_faces():
+			var at := to_rest * vertex
+			var nearest := INF
+			for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT]:
+				var hit := surface.intersect_ray(at - way * 0.02, way)
+				if not hit.is_empty():
+					nearest = minf(nearest, at.distance_to(hit["position"]))
+			farthest = maxf(farthest, nearest)
+		_check(farthest < 0.03, "%s lies on the clothes (%.3f m off)" % [piece[1], farthest])
+	_at(stage, 1.0)
+	var skeleton: Skeleton3D = d["boss"]["skeleton"]
+	for side: String in ["L", "R"]:
+		var elbow := skeleton.get_bone_global_pose(skeleton.find_bone("forearm." + side)).origin
+		var wrist := skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+		_check(absf(wrist.y - elbow.y) < 0.35 * absf(wrist.x - elbow.x), "the boss's %s forearm lies flat across his chest" % side)
+	for key: String in stage.FEELINGS:
+		for who: String in stage.FEELINGS[key]:
+			for entry: Array in stage.FEELINGS[key][who]:
+				_check(not stage._feeling_face(d["boss"]["model"], entry[1]).is_empty(), "%s: %s has the face '%s'" % [key, who, entry[1]])
+	stage.play_set(&"burosoft_floor", 1, 6.0)
+	_at(stage, 1.0)
+	var smiling: Dictionary = d["boss"]["model"].get_face()
+	_at(stage, 3.0)
+	_check(d["boss"]["model"].get_face() != smiling, "the boss's face changes as he gives the order")
+	intro.free()
 
 
 ## User's check (2/12): nobody stands or walks below the floor, road or

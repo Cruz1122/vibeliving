@@ -181,3 +181,4 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | 2026-12-09 | The ending uses the same hold: the whole hint fills and the rest of the sequence finishes at once. | Pending | Pending R1, R5 |
 | 2026-12-13 | Clarify that people have no primitive fallback: missing mannequins leave hidden actor roots reported by `get_absent_ids()` (on stage and cinematic views) with a single non-headless `push_warning` instead of `push_error`. | Pending | Pending R1, R5 |
 | 2026-12-17 | Add `set_render_quality(msaa, render_scale)` to both views: their `SubViewport` renders at full resolution (it was half the width and height) with the player's antialiasing and 3D scale. Existing signatures unchanged. | #490 | Pending R1, R5 |
+| 2026-12-17 | Intro only: people change their face with the story (`intro_stage.gd` `FEELINGS`); the badge's cord and the former boss's tie are sewn onto the clothes. No signal or method changes. | #490 | Pending R1, R5 |

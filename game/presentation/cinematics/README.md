@@ -16,7 +16,7 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | `tests/test_ending_sequence.gd` | Pruebas headless. |
 | `intro_cinematic.tscn` | **Pública.** Introducción S01 «la renuncia» (#183). Ver abajo. |
 | `scripts/story_cinematic.gd` | Script de las cinemáticas cortas de historia: un plano 3D por subtítulo de un `CinematicScriptData` (#194). |
-| `scripts/intro_stage.gd` | Interno: decorados 3D de la introducción. **Extiende `ending_stage.gd`** (misma cámara, luces, personajes con `Rig_Humano`, primitivas de respaldo) y añade sus decorados por los ganchos `_knows_set`, `_model_ids`, `_build_extra_set`, `_animate_extra_set`, `_animate_extra_rig`, que el final nunca usa. |
+| `scripts/intro_stage.gd` | Interno: decorados 3D de la introducción. **Extiende `ending_stage.gd`** (misma cámara, luces, personajes con `Rig_Humano`, primitivas de respaldo) y añade sus decorados por los ganchos `_knows_set`, `_model_ids`, `_build_extra_set`, `_animate_extra_set`, `_animate_extra_rig`, que el final nunca usa. Las caras siguen la historia: `FEELINGS` dice, por plano (`"decorado:plano"`) y persona, qué emoción lleva desde cada segundo. El cordón del carné y la corbata van cosidos a la ropa (`_sewn`) y se doblan con ella. |
 | `scripts/intro_script_stub.gd` | **Stub** con una **copia** del texto de `intro_script.tres` de la PR #214 (#194, R5). Solo playground y pruebas. Se borra cuando #194 se fusione y R1 inyecte el recurso real. |
 | `tests/test_intro_cinematic.gd` | Pruebas headless de la introducción. |
 | `aserrador_cinematic.tscn` | **Pública.** Cuento S04 «Que pase el aserrador» (#184). Ver abajo. |
