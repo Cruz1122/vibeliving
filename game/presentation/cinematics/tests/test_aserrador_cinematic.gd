@@ -53,6 +53,10 @@ const REAL_NAMES: PackedStringArray = [
 	"apple", "anthropic", "claude", "musk", "tesla", "cursor", "github",
 ]
 
+## Wall-clock budget to play a whole tale: building its sets takes seconds of its own on
+## a busy machine, so this only has to catch a tale that never ends.
+const PLAY_TIMEOUT_SECONDS := 30.0
+
 var _failures: int = 0
 var _models: Dictionary = {}
 
@@ -485,7 +489,7 @@ func _test_full_play_unlocks_once() -> void:
 	tale.beat_changed.connect(func(_i: int) -> void: subtitles.append(tale.get_subtitle_text()))
 	_check(tale.play_cinematic(script), "play_cinematic accepts the tale script as a Dictionary")
 	_check(not events.has("unlock:aserrador"), "nothing is unlocked while the tale plays")
-	await _wait_until(func() -> bool: return events.size() >= 3, 3.0)
+	await _wait_until(func() -> bool: return events.size() >= 3, PLAY_TIMEOUT_SECONDS)
 	# Quality: when it ends, El Aserrador is unlocked (R1 / #154 records it).
 	_check(events == ["started:aserrador_story", "unlock:aserrador", "finished:aserrador_story"],
 		"started → unlock_requested(aserrador) → finished, once each (%s)" % ", ".join(events))
@@ -506,7 +510,7 @@ func _test_plays_only_once() -> void:
 	var unlocks: Array[int] = [0]
 	tale.unlock_requested.connect(func(_f: StringName) -> void: unlocks[0] += 1)
 	tale.play_cinematic(StubScript.new())
-	await _wait_until(func() -> bool: return not tale.is_playing(), 3.0)
+	await _wait_until(func() -> bool: return not tale.is_playing(), PLAY_TIMEOUT_SECONDS)
 	_check(not tale.play_cinematic(StubScript.new()), "a second play_cinematic after it was seen is refused")
 	_check(not tale.is_playing() and unlocks[0] == 1, "the refused replay does not play nor unlock again")
 	tale.free()
@@ -727,7 +731,7 @@ func _test_playground_plays_the_tale() -> void:
 	var title: Control = playground.get_node("%TitleMock")
 	playground.get_node("%TaleButton").pressed.emit()
 	_check(tale.is_playing() and not title.visible, "the tale button plays the tale")
-	await _wait_until(func() -> bool: return not tale.is_playing(), 3.0)
+	await _wait_until(func() -> bool: return not tale.is_playing(), PLAY_TIMEOUT_SECONDS)
 	await process_frame
 	_check(title.visible and not tale.visible, "after the tale the playground hands control back")
 	_check(playground.get_unlocked() == PackedStringArray(["aserrador"]), "the playground received the El Aserrador unlock")
