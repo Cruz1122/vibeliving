@@ -92,7 +92,7 @@ const HAIR_COLORS: Array[Dictionary] = [
 ]
 const OUTFIT_FIELDS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas", "skin": "Piel"}
 ## Rows of the in-world wardrobe (open_wardrobe), top to bottom.
-const WARDROBE_ROWS := {"top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas"}
+const WARDROBE_ROWS := {"hair": "Peinado", "hair_color": "Color de pelo", "top": "Superior", "bottom": "Pantalón", "shoes": "Zapatos", "glasses": "Gafas"}
 ## Degrees per pixel of a mouse drag, and per second at full right stick.
 const DRAG_TURN := 0.4
 const STICK_TURN := 140.0
@@ -387,9 +387,9 @@ func _blocks_preview(prop: Node3D) -> bool:
 	return false
 
 
-## Clothes-only mode for the in-world wardrobe: one pill row per WARDROBE_ROWS slot
-## (the hair pill style) over the full-body shot. Name, sex, hair and face are
-## never touched; the primary button confirms and back emits back_requested.
+## Wardrobe mode for the in-world wardrobe: one pill row per WARDROBE_ROWS slot
+## (the hair pill style) over the full-body shot: hair, hair color and clothes. Name,
+## sex, skin and face are never touched; the primary button confirms and back emits back_requested.
 ## Call after set_avatar_factory() and set_look().
 func open_wardrobe() -> void:
 	if _wardrobe_only or _avatar_factory == null:
@@ -444,7 +444,13 @@ func open_wardrobe() -> void:
 			arrow.tooltip_text = "%s %s" % [WARDROBE_ROWS[slot], "siguiente" if step > 0 else "anterior"]
 			_share_selection(arrow)
 			arrow.add_theme_stylebox_override(&"pressed", _pill_arrow_box(0.32))
-			arrow.pressed.connect(step_outfit.bind(slot, step))
+			match slot:
+				"hair":
+					arrow.pressed.connect(step_hair.bind(step))
+				"hair_color":
+					arrow.pressed.connect(step_hair_color.bind(step))
+				_:
+					arrow.pressed.connect(step_outfit.bind(slot, step))
 			inner.add_child(arrow)
 			if step < 0:
 				inner.add_child(value)
@@ -1776,7 +1782,7 @@ func _refresh() -> void:
 		_build_preview()
 	_hair_label.text = get_hair_name()
 	for slot: String in _wardrobe_values:
-		(_wardrobe_values[slot] as Label).text = get_outfit_name(slot)
+		(_wardrobe_values[slot] as Label).text = _wardrobe_value(slot)
 	for slot: String in _outfit_fields:
 		var field: OptionButton = _outfit_fields[slot]
 		var options: Dictionary = _avatar_factory.options(sex, slot)
@@ -1784,6 +1790,16 @@ func _refresh() -> void:
 		for id: int in get_outfit_options(slot):
 			field.add_item(options[id], id)
 		field.select(field.get_item_index(int(_look[slot])))
+
+
+## Text of a wardrobe pill: the hair style, the hair color or the piece worn.
+func _wardrobe_value(slot: String) -> String:
+	match slot:
+		"hair":
+			return get_hair_name()
+		"hair_color":
+			return String(HAIR_COLORS[maxi(_hair_color_index, 0)]["name"])
+	return get_outfit_name(slot)
 
 
 func _refresh_color_carousel() -> void:

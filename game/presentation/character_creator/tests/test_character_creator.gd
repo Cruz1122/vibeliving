@@ -448,11 +448,11 @@ func _test_wardrobe_mode() -> void:
 	await process_frame
 	_check(creator.is_wardrobe(), "open_wardrobe switches to the clothes-only mode")
 	var rows := creator.find_child("WardrobeRows", true, false) as VBoxContainer
-	_check(rows != null and rows.visible and rows.get_child_count() == 4, "the wardrobe shows four rows")
+	_check(rows != null and rows.visible and rows.get_child_count() == 6, "the wardrobe shows six rows")
 	for hidden: String in ["%NameWrap", "%SexRow", "%HairStyleWrap", "%HairColorRow"]:
 		_check(not (creator.get_node(hidden) as Control).visible, "%s stays hidden in the wardrobe" % hidden)
 	_check(creator.find_children("*", "OptionButton", true, false).is_empty(), "no editor option grid (skin) remains")
-	_check(creator.get_focus_chain().size() == 10, "focus walks the eight arrows, back and apply")
+	_check(creator.get_focus_chain().size() == 14, "focus walks the twelve arrows, back and apply")
 	for control: Control in creator.get_focus_chain():
 		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			var path := control.get_focus_neighbor(side)
@@ -484,6 +484,10 @@ func _test_wardrobe_mode() -> void:
 	creator.set_locked_outfits({})
 	_check(creator.get_outfit_options("top").has(7), "unlocking offers the tuxedo again")
 	creator.step_outfit("top", -1)
+	creator.step_hair(1)
+	creator.step_hair_color(1)
+	var hair_after: int = creator.get_look()["hair"]
+	_check(hair_after != 4 and creator.get_look().has("hair_color"), "the wardrobe changes hair and its color")
 	var got: Array = []
 	creator.look_confirmed.connect(func(look: Dictionary) -> void: got.append(look))
 	var backs: Array = []
@@ -492,8 +496,8 @@ func _test_wardrobe_mode() -> void:
 	_check(got.size() == 1, "apply confirms straight away")
 	if got.size() == 1:
 		var look: Dictionary = got[0]
-		_check(look["sex"] == "female" and look["name"] == "Ada" and look["hair"] == 4,
-			"the wardrobe keeps sex, name and hair")
+		_check(look["sex"] == "female" and look["name"] == "Ada" and look["hair"] == hair_after,
+			"the wardrobe keeps sex and name, and returns the new hair")
 		_check(look["top"] == 7 and look["glasses"] == 1, "the wardrobe returns the new clothes")
 	creator.previous_step()
 	_check(backs.size() == 1, "back closes the wardrobe")
