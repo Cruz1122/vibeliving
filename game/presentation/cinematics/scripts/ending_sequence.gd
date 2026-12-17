@@ -47,6 +47,8 @@ enum State { IDLE, PLAYING, FINISHING }
 @export var credits_seconds: float = 14.0
 ## Fade-in from black at the start of every beat. # PROVISIONAL (R5)
 @export var fade_seconds: float = 0.35
+## The first shot rises slowly out of the black the title card left.
+@export var opening_fade_seconds: float = 1.4
 ## Fade to black after the credits, before ending_finished. # PROVISIONAL (R5)
 @export var final_fade_seconds: float = 1.0
 ## Scale the durations above so the whole sequence lasts the script's
@@ -313,7 +315,8 @@ func _process(delta: float) -> void:
 	match _state:
 		State.PLAYING:
 			_beat_elapsed += delta
-			_fade.color.a = 1.0 - clampf(_beat_elapsed / fade_seconds, 0.0, 1.0) if _beat_fades else 0.0
+			var rise := opening_fade_seconds if _beat_index == 0 else fade_seconds
+			_fade.color.a = 1.0 - smoothstep(0.0, maxf(rise, 0.001), _beat_elapsed) if _beat_fades else 0.0
 			_animate(delta)
 			if _beat_elapsed >= float(_beats[_beat_index]["seconds"]):
 				_next_beat()

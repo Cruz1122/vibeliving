@@ -108,7 +108,7 @@ func _test_way_out(reduce_motion: bool) -> void:
 	else:
 		_check(halfway.distance_to(target) < start.distance_to(target) - 0.2, "the camera glides toward the exit view")
 		_check(camera.global_position.distance_to(target) < 0.01, "the camera ends at the exit view")
-	_check(waited < 5.0, "%s: the way out stays short (%.1f s)" % [label, waited])
+	_check(waited < 6.5, "%s: the way out stays short (%.1f s)" % [label, waited])
 	creator.free()
 
 

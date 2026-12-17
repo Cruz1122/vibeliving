@@ -10,12 +10,12 @@ const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 ## The card has been shown (or skipped) and the screen is black again.
 signal finished()
 
-const PAINT_SECONDS := 0.45
-const TEXT_DELAY := 0.2
-const TEXT_SECONDS := 0.25
-const HOLD_SECONDS := 1.0
-const FADE_SECONDS := 0.3
-const STILL_SECONDS := 1.4
+const PAINT_SECONDS := 0.7
+const TEXT_DELAY := 0.3
+const TEXT_SECONDS := 0.5
+const HOLD_SECONDS := 1.8
+const FADE_SECONDS := 0.7
+const STILL_SECONDS := 2.4
 ## Skipping is ignored this long after the card appears, so the key that started
 ## it does not also skip it.
 const SKIP_GUARD := 0.15
@@ -84,8 +84,8 @@ func play() -> void:
 	_tween.tween_method(_set_paint, 0.0, 1.0, PAINT_SECONDS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_tween.parallel().tween_property(_label, "modulate:a", 1.0, TEXT_SECONDS).set_delay(TEXT_DELAY)
 	_tween.tween_interval(HOLD_SECONDS)
-	_tween.tween_property(_clip, "modulate:a", 0.0, FADE_SECONDS)
-	_tween.parallel().tween_property(_label, "modulate:a", 0.0, FADE_SECONDS)
+	_tween.tween_property(_clip, "modulate:a", 0.0, FADE_SECONDS).set_trans(Tween.TRANS_SINE)
+	_tween.parallel().tween_property(_label, "modulate:a", 0.0, FADE_SECONDS).set_trans(Tween.TRANS_SINE)
 	_tween.tween_callback(_finish)
 
 
