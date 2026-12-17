@@ -69,8 +69,8 @@ const START_CANCEL := "Seguir editando"
 const TITLE_CARD := preload("res://game/presentation/cinematics/scripts/story_title_card.gd")
 ## The start of the story: the camera glides to the laptop on the desk until its
 ## screen fills the view, the screen fades to black and the title card shows.
-const EXIT_FLY_SECONDS := 1.2
-const EXIT_FADE_SECONDS := 0.35
+const EXIT_FLY_SECONDS := 1.9
+const EXIT_FADE_SECONDS := 0.45
 const EXIT_UI_FADE := 0.2
 const MODEL_IDS: PackedStringArray = ["rig_male", "rig_female"]
 const SEXES: PackedStringArray = ["male", "female"]
