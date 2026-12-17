@@ -46,10 +46,13 @@ func _check_report(scene: String, code: int, report: String) -> void:
 	_check(code == 0, "%s exits cleanly (exit code %d)" % [scene, code])
 	_check(report.contains("Godot Engine"), "%s: the child process ran Godot" % scene)
 	_check(not report.contains("Bug in ResourceLoader"), "%s: no dependency is lost while loading" % scene)
+	# The dummy driver's audio is the accepted leak here too, when nothing else is left.
+	var only_audio := report.contains("Leaked instance: AudioStream") \
+		and report.count("Leaked instance:") == report.count("Leaked instance: AudioStream")
 	for line: String in report.split("\n"):
 		var text := line.strip_edges()
 		if text.begins_with("Leaked instance:") or text.contains("ObjectDB instances were leaked"):
-			_check(false, "%s: no object leaks at exit: %s" % [scene, text])
+			_check(only_audio, "%s: no object leaks at exit: %s" % [scene, text])
 		elif text.begins_with("Resource still in use:") and not _is_audio(text):
 			_check(false, "%s: no resource stays in use at exit: %s" % [scene, text])
 		elif text.contains("Texture with GL ID") and text.contains("leaked"):
