@@ -830,8 +830,38 @@ func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
 			return vertex
 		var drawn := lerpf(reach, skin + (reach - skin) * COLLAR_KEEP, hold)
 		return to_piece * Vector3(out.x * drawn, point.y, out.z * drawn))
-	hugged.set_meta(&"collar_y", highest - COLLAR_BAND)
-	return hugged
+	var trimmed := _drop_lining(hugged, neck, to_body, highest - COLLAR_BAND)
+	trimmed.set_meta(&"collar_y", highest - COLLAR_BAND)
+	return trimmed
+
+
+## The hoodie's lining sank inside the neck: its faces running up to the
+## neckline cut through the skin as dark tips. Faces of the neckline's band with
+## a corner inside the neck are dropped, so the neck shows down into the collar.
+static func _drop_lining(mesh: ArrayMesh, neck: TriangleMesh, to_body: Transform3D, band: float) -> ArrayMesh:
+	var trimmed := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var inside := PackedByteArray()
+		inside.resize(vertices.size())
+		for index in vertices.size():
+			var point := to_body * vertices[index]
+			var out := Vector3(point.x, 0.0, point.z)
+			if point.y <= band or out.length() > COLLAR_REACH or out.length() < 0.001:
+				continue
+			var hit := neck.intersect_ray(Vector3(0.0, point.y, 0.0), out.normalized())
+			if not hit.is_empty() and out.length() < Vector2((hit["position"] as Vector3).x, (hit["position"] as Vector3).z).length():
+				inside[index] = 1
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for offset in range(0, indices.size(), 3):
+			if inside[indices[offset]] == 0 and inside[indices[offset + 1]] == 0 and inside[indices[offset + 2]] == 0:
+				kept.append_array([indices[offset], indices[offset + 1], indices[offset + 2]])
+		arrays[Mesh.ARRAY_INDEX] = kept
+		trimmed.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		trimmed.surface_set_material(surface, mesh.surface_get_material(surface))
+	return trimmed
 
 
 ## The head the hair rests on. Under hair that hides them the ears are pressed
