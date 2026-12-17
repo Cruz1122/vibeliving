@@ -794,6 +794,8 @@ func _refresh_input_bindings() -> void:
 		var options := _embedded_options(menu)
 		if options != null:
 			options.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
+	if is_instance_valid(_creator):
+		_creator.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
 
 
 func _stand_prompt() -> String:
@@ -1251,6 +1253,10 @@ func _create_character(editing := false) -> void:
 	_creator.set_volume(clampf(float(_preferences.read(&"master")), 0.0, 1.0))
 	_creator.volume_change_requested.connect(_save_volume)
 	_creator.preferences_commit_requested.connect(_flush_preferences)
+	# The creator's «Controles» remaps like the options screen, through the same bindings.
+	_creator.input_binding_change_requested.connect(_on_input_binding_change)
+	_creator.input_bindings_reset_requested.connect(_on_input_bindings_reset)
+	_creator.set_input_bindings(InputBindings.get_labels(), _input_bindings.get_bindings())
 	# With the avatar factory the creator needs no model ids, and an empty
 	# filter would load the whole cinematic catalog.
 	var model_ids: PackedStringArray = _creator.get_model_ids()

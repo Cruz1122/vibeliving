@@ -23,6 +23,11 @@ signal back_requested()
 signal volume_change_requested(channel: StringName, value: float)
 ## The volume pill let go of its slider: time to store the preferences.
 signal preferences_commit_requested()
+## The controls panel asks to bind [param event] to [param action] (same contract
+## as the options menu); the bindings come back through set_input_bindings().
+signal input_binding_change_requested(action: StringName, event: InputEvent)
+## The controls panel asks for the default controls back.
+signal input_bindings_reset_requested()
 
 enum Step { IDENTITY = 0, HAIR = 1 }
 
@@ -34,6 +39,8 @@ const QuickShape := preload("res://game/presentation/hud/scripts/hud_quick_shape
 const FocusRing := preload("res://game/presentation/theme/scripts/focus_ring.gd")
 const GlassButton := preload("res://game/presentation/character_creator/scripts/creator_glass_button.gd")
 const ShapedSlider := preload("res://game/presentation/menus/scripts/shaped_slider.gd")
+const ControlsPanel := preload("res://game/presentation/character_creator/scripts/creator_controls_panel.gd")
+const PadIcon := preload("res://game/presentation/character_creator/scripts/creator_pad_icon.gd")
 const SpeakerIcon := preload("res://game/presentation/character_creator/scripts/creator_speaker_icon.gd")
 const ColorRing := preload("res://game/presentation/character_creator/scripts/creator_color_ring.gd")
 const JuicyButton := preload("res://game/presentation/menus/scripts/juicy_button.gd")
@@ -115,6 +122,9 @@ var _exit_confirm: Control
 var _volume_button: Button
 ## The speaker drawn on the volume button: its waves and cross animate.
 var _speaker: Control
+## Top-right gamepad button and the controls panel it opens.
+var _controls_button: Button
+var _controls_panel: Control
 ## Full-screen layer holding the hair color ring (a click outside the ring closes it).
 var _color_layer: Control
 var _color_ring: Container
@@ -208,7 +218,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _asking_exit():
 		return
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
-		if is_color_ring_open():
+		if is_controls_open():
+			_controls_panel.close()
+		elif is_color_ring_open():
 			close_color_ring()
 		elif is_volume_open():
 			close_volume()
@@ -690,6 +702,7 @@ func set_reduce_motion(enabled: bool) -> void:
 		btn.reduce_motion = enabled
 	_volume_slider.reduce_motion = enabled
 	_speaker.reduce_motion = enabled
+	_controls_panel.reduce_motion = enabled
 	_color_ring.reduce_motion = enabled
 	if _exit_confirm != null:
 		_exit_confirm.reduce_motion = enabled
@@ -729,6 +742,31 @@ func close_volume(refocus: bool = true) -> void:
 
 func is_volume_open() -> bool:
 	return _volume_pill != null and _volume_pill.visible
+
+
+## Opens the controls panel (keyboard and gamepad remapping) over the creator.
+func open_controls() -> void:
+	close_volume(false)
+	close_color_ring()
+	_controls_panel.open()
+
+
+func close_controls() -> void:
+	_controls_panel.close()
+
+
+func is_controls_open() -> bool:
+	return _controls_panel != null and _controls_panel.is_open()
+
+
+func get_controls_panel() -> Control:
+	return _controls_panel
+
+
+## Remappable actions ([action id, label] pairs) and their bindings, as the options
+## menu receives them.
+func set_input_bindings(labels: Array, bindings: Dictionary) -> void:
+	_controls_panel.set_input_bindings(labels, bindings)
 
 
 ## Opens the glass ring of hair colors with the chosen one selected. The current
@@ -1048,6 +1086,24 @@ func _build_volume() -> void:
 		else:
 			close_volume())
 	corner.add_child(_volume_button)
+	_controls_button = GlassButton.new()
+	_controls_button.name = "ControlsButton"
+	_controls_button.custom_minimum_size = Vector2(56, 56)
+	_controls_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_controls_button.tooltip_text = "Controles"
+	_controls_button.idle_tint = QuickShape.NEUTRAL
+	_controls_button.idle_kind = QuickShape.Kind.HEXAGON
+	_controls_button.active_kind = QuickShape.Kind.CIRCLE
+	_controls_button.pressed.connect(open_controls)
+	var pad := PadIcon.new()
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_controls_button.add_child(pad)
+	corner.add_child(_controls_button)
+	_controls_panel = ControlsPanel.new()
+	_controls_panel.binding_change_requested.connect(input_binding_change_requested.emit)
+	_controls_panel.reset_requested.connect(input_bindings_reset_requested.emit)
+	_controls_panel.closed.connect(func() -> void: _controls_button.grab_focus.call_deferred())
+	add_child(_controls_panel)
 	_speaker = SpeakerIcon.new()
 	_speaker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_volume_button.add_child(_speaker)
