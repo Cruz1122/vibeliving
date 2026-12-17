@@ -58,6 +58,29 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	_check(color.get_swatch_grow() < 0.1, "leaving it settles the dot back: %.2f" % color.get_swatch_grow())
 
+	# The colour ring: passing over a colour wears it, and leaving the ring keeps it.
+	creator.select_hair_color(0)
+	creator.open_color_ring()
+	var colors: Array = creator.get_color_ring().get_buttons()
+	await process_frame
+	colors[5].mouse_entered.emit()
+	_check(creator.get_hair_color_index() == 0, "while the ring opens, a colour under a still mouse changes nothing")
+	await create_timer(1.2).timeout
+	colors[3].mouse_entered.emit()
+	_check(creator.get_hair_color_index() == 3 and creator.is_color_ring_open(), "hovering a colour wears it and the ring stays open")
+	colors[4].grab_focus()
+	_check(creator.get_hair_color_index() == 4, "reaching a colour with the keys wears it too")
+	creator.close_color_ring()
+	_check(creator.get_hair_color_index() == 4, "leaving the ring without a click keeps the last colour")
+	await create_timer(0.6).timeout
+
+	# The sex starts the look over, so only a click picks it.
+	creator.set_step(0, false)
+	await process_frame
+	var sex: String = creator.get_look()["sex"]
+	(creator.get_node("%FemaleButton" if sex == "male" else "%MaleButton") as Button).mouse_entered.emit()
+	_check(creator.get_look()["sex"] == sex, "hovering the other sex does not change the character")
+
 	creator.free()
 	if _failures > 0:
 		quit(1)

@@ -1315,6 +1315,9 @@ func _build_color_ring() -> void:
 		button.text = String(entry["name"])
 		button.tooltip_text = String(entry["name"])
 		button.pressed.connect(_pick_ring_color.bind(i))
+		# The glass button takes the focus when the mouse enters it, so this covers the
+		# mouse, the keys and the pad.
+		button.focus_entered.connect(_try_ring_color.bind(i))
 		_color_ring.add_child(button)
 	_color_ring.tints = tints
 	_color_layer.add_child(_color_ring)
@@ -1383,6 +1386,15 @@ func _build_color_hint() -> void:
 
 func get_color_hint() -> Control:
 	return _color_hint
+
+
+## Passing over a color wears it at once: no click per try. A click, Enter, Esc or a click
+## outside only close the ring, on the color worn last. While the ring opens it changes
+## nothing: a color growing under a still mouse was not chosen.
+func _try_ring_color(index: int) -> void:
+	var opening := _color_ring_tween != null and _color_ring_tween.is_running()
+	if is_color_ring_open() and not opening and index != maxi(_hair_color_index, 0):
+		select_hair_color(index)
 
 
 func _pick_ring_color(index: int) -> void:
