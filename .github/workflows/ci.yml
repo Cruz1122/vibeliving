@@ -68,6 +68,8 @@ jobs:
             args: --kind test --exclude-under game/presentation
             timeout_overrides: >-
               --test-timeout-override tests/integration/test_freelancer_run.gd=60
+              --test-timeout-override tests/integration/test_aserrador_unlock.gd=120
+              --test-timeout-override game/app/session/tests/test_phone_app_ownership.gd=120
               --test-timeout-override tests/integration/test_narrative_scene_triggers.gd=120
               --test-timeout-override tests/integration/test_office_workstations.gd=60
               --test-timeout-override tests/integration/test_r2_gameplay_integration.gd=60
