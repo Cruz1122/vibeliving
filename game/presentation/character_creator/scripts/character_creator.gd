@@ -1002,7 +1002,6 @@ func _build_volume() -> void:
 	_volume_button.idle_tint = QuickShape.NEUTRAL
 	_volume_button.idle_kind = QuickShape.Kind.HEXAGON
 	_volume_button.active_kind = QuickShape.Kind.CIRCLE
-	_volume_button.icon = _speaker_icon()
 	_volume_button.toggled.connect(func(on: bool) -> void:
 		if on:
 			open_volume()
@@ -1051,10 +1050,19 @@ func _pick_ring_color(index: int) -> void:
 
 func _refresh_volume_label() -> void:
 	_volume_label.text = "%d%%" % roundi(_volume_slider.value * 100.0)
+	if _volume_button == null:
+		return
+	# At 0 % the speaker shows a cross: silence reads at a glance.
+	var muted := _volume_slider.value <= 0.0
+	if _volume_button.icon == null or bool(_volume_button.get_meta(&"muted", not muted)) != muted:
+		_volume_button.icon = _speaker_icon(muted)
+		_volume_button.set_meta(&"muted", muted)
+		_volume_button.tooltip_text = "Volumen (silenciado)" if muted else "Volumen"
 
 
-## Smooth anti-aliased speaker with two sound waves for the volume button (32x32).
-func _speaker_icon() -> ImageTexture:
+## Smooth anti-aliased speaker for the volume button (32x32): two sound waves, or
+## a cross where they were when [param muted].
+func _speaker_icon(muted := false) -> ImageTexture:
 	var n := 32
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	var center := Vector2(13.0, 16.0)
@@ -1066,7 +1074,10 @@ func _speaker_icon() -> ImageTexture:
 			var d := minf(d_box, d_cone)
 			var rel := p - center
 			var angle := absf(atan2(rel.y, rel.x))
-			if rel.x > 0.0 and angle < 0.8:
+			if muted:
+				d = minf(d, _sd_segment(p, Vector2(20.5, 11.5), Vector2(28.5, 20.5)) - 1.4)
+				d = minf(d, _sd_segment(p, Vector2(20.5, 20.5), Vector2(28.5, 11.5)) - 1.4)
+			elif rel.x > 0.0 and angle < 0.8:
 				for radius: float in [7.5, 12.5]:
 					d = minf(d, absf(rel.length() - radius) - 1.3)
 			var a := _aa_alpha(d)

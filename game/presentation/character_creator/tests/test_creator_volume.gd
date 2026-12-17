@@ -1,7 +1,7 @@
 extends SceneTree
 ## The creator's speaker opens a glass pill with the master volume: it shows the
-## stored value, emits the options' volume contract while moving, and Escape closes
-## it without leaving the creator.
+## stored value, emits the options' volume contract while moving, shows a crossed
+## speaker at 0 %, and Escape closes it without leaving the creator.
 ## godot --headless --path . -s res://game/presentation/character_creator/tests/test_creator_volume.gd
 
 const CREATOR := preload("res://game/presentation/character_creator/character_creator.tscn")
@@ -43,6 +43,13 @@ func _run() -> void:
 	creator.set_volume(0.4)
 	_check(is_equal_approx(slider.value, 0.4) and sent.is_empty(), "set_volume shows the stored value without emitting")
 	_check(label.text == "40%", "the pill reads the percent: %s" % label.text)
+
+	_check(button.icon != null and not bool(button.get_meta(&"muted", true)), "the speaker shows its sound waves")
+	var sound_icon := button.icon
+	creator.set_volume(0.0)
+	_check(bool(button.get_meta(&"muted", false)) and button.icon != sound_icon, "at 0 % the speaker is crossed out")
+	creator.set_volume(0.4)
+	_check(not bool(button.get_meta(&"muted", true)), "turned up, the sound waves come back")
 
 	button.toggled.emit(true)
 	button.set_pressed_no_signal(true)
