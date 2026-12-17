@@ -160,7 +160,8 @@ func _check_rim(sex: String, hair: int) -> void:
 	avatar.free()
 
 
-## Hair hanging behind the body keeps room for the top between it and the skin.
+## Hair hanging behind the middle of the back keeps room for the top between it
+## and the skin (the sides curl around the shoulders as modelled).
 func _check_back(hair: int) -> void:
 	var look := Avatar.normalize({"sex": "female"})
 	look["hair"] = hair
@@ -176,7 +177,7 @@ func _check_back(hair: int) -> void:
 	var tight := 0
 	for vertex: Vector3 in piece.mesh.get_faces():
 		var point := to_body * vertex
-		if point.y > crown - 0.30 or point.z > 0.0 or absf(point.x) > 0.12:
+		if point.y > crown - 0.30 or point.z > 0.0 or absf(point.x) > Avatar.BACK_SPAN.x:
 			continue
 		var hit := torso.intersect_ray(Vector3(point.x, point.y, -0.6), Vector3.BACK)
 		if not hit.is_empty() and (hit["position"] as Vector3).z - point.z < Avatar.BACK_CLEARANCE * 0.5:

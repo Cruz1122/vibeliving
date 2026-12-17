@@ -775,9 +775,12 @@ static func _taper_rim(mesh: ArrayMesh, scalp: TriangleMesh, center: Vector3, cr
 ## Long hair hanging down the back sank into the top and its ends looked hacked
 ## off where the fabric cut through them. Below the neck, behind the body, hair
 ## stays BACK_CLEARANCE behind the skin (room for the top), eased so its layers
-## keep their order.
+## keep their order. Only the middle of the back is moved, fading out toward
+## the shoulders over BACK_SPAN (|x|): there the sheet curls forward around
+## them, and flattening that curl against the back folded it over itself.
 const BACK_CLEARANCE := 0.028
 const BACK_SOFT := 0.01
+const BACK_SPAN := Vector2(0.10, 0.15)
 static func _off_back(torso: TriangleMesh, point: Vector3, crown: float) -> Vector3:
 	if point.y > crown - 0.24 or point.z > 0.04:
 		return point
@@ -790,6 +793,7 @@ static func _off_back(torso: TriangleMesh, point: Vector3, crown: float) -> Vect
 		return point
 	var eased := BACK_SOFT * (0.5 + 0.5 * exp(2.0 * (room - BACK_SOFT) / BACK_SOFT))
 	var fade := smoothstep(crown - 0.24, crown - 0.30, point.y)
+	fade *= 1.0 - smoothstep(BACK_SPAN.x, BACK_SPAN.y, absf(point.x))
 	point.z = lerpf(point.z, limit - eased, fade)
 	return point
 
