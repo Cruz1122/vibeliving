@@ -78,12 +78,75 @@ func _run() -> void:
 				arm_faces += 1
 		_check(arm_faces == 0, "%s top %d: no arm skin is drawn under the sleeve (%d faces)" % [spec[0], spec[1], arm_faces])
 		_check_cuff_band(top, spec)
+		_check(_across_elbow(skeleton, top) == 0, "%s top %d: no stiff triangle spans the elbow (it opened the sleeve's seam)" % spec)
+		var stretch := _worst_stretch(skeleton, top)
+		_check(stretch < 0.12, "%s top %d: no cloth stretches into shards with the elbows bent (%.2f m)" % [spec[0], spec[1], stretch])
 		avatar.free()
 	if _failures > 0:
 		quit(1)
 		return
 	print("PASS test_mannequin_cuffs")
 	quit(0)
+
+
+## Sleeve triangles that reach from above the elbow's bend to below it.
+static func _across_elbow(skeleton: Skeleton3D, top: MeshInstance3D) -> int:
+	var elbow := skeleton.get_bone_global_rest(skeleton.find_bone("forearm.L")).origin.y
+	var found := 0
+	for surface in top.mesh.get_surface_count():
+		var arrays := top.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var per := bones.size() / vertices.size()
+		for i in range(0, indices.size(), 3):
+			var low := INF
+			var high := -INF
+			var forearm := 0.0
+			for k in 3:
+				var v := indices[i + k]
+				var y := (top.transform * vertices[v]).y
+				low = minf(low, y)
+				high = maxf(high, y)
+				for j in per:
+					if String(top.skin.get_bind_name(bones[v * per + j])).begins_with("forearm"):
+						forearm += weights[v * per + j]
+			if forearm > 0.5 and low < elbow - Avatar.ELBOW_BEND - 0.002 and high > elbow + Avatar.ELBOW_BEND + 0.002:
+				found += 1
+	return found
+
+
+## How much the longest edge of the top grows (m) with the arms on a keyboard.
+static func _worst_stretch(skeleton: Skeleton3D, top: MeshInstance3D) -> float:
+	for side: String in ["L", "R"]:
+		for turn: Array in [["upper_arm.", -30.0], ["forearm.", -80.0]]:
+			var bone := skeleton.find_bone(turn[0] + side)
+			var up := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.get_rotation_quaternion()
+			skeleton.set_bone_pose_rotation(bone, up.inverse() * Quaternion(Vector3.RIGHT, deg_to_rad(turn[1])) * up * skeleton.get_bone_pose_rotation(bone))
+	var moves: Array[Transform3D] = []
+	for i in top.skin.get_bind_count():
+		moves.append(skeleton.get_bone_global_pose(skeleton.find_bone(top.skin.get_bind_name(i))) * top.skin.get_bind_pose(i))
+	var worst := 0.0
+	for surface in top.mesh.get_surface_count():
+		var arrays := top.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var per := bones.size() / vertices.size()
+		var posed := PackedVector3Array()
+		for v in vertices.size():
+			var point := Vector3.ZERO
+			for k in per:
+				point += (moves[bones[v * per + k]] * vertices[v]) * weights[v * per + k]
+			posed.append(point)
+		for i in range(0, indices.size(), 3):
+			for k in 3:
+				var a := indices[i + k]
+				var b := indices[i + (k + 1) % 3]
+				worst = maxf(worst, posed[a].distance_to(posed[b]) - vertices[a].distance_to(vertices[b]))
+	return worst
 
 
 ## Highest an open edge of the sleeve may end over the wrist: no higher than the top of
