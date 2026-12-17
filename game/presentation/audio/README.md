@@ -70,11 +70,11 @@ la música del lugar, para que se oigan con ella.
 
 | Tipo | Firma | Uso |
 |---|---|---|
-| Señal | `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea con su vocalización. |
+| Señal | `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea (sin sonido). |
 | Señal | `subtitle_requested(speaker: String, text: String, seconds: float)` | Solo con subtítulos activos; texto vacío = borrar. Conéctala a `subtitle_bar.show_line`. |
 | Método | `speak(speaker, text, show_subtitle := true) -> float` | Sin sonido: los personajes ya no tienen voces (2026-12-08). Emite `line_spoken` y, con subtítulos, `subtitle_requested`; devuelve cuánto dura la línea (más texto, más tiempo). |
 | Método | `set_subtitles_enabled(enabled)`, `is_subtitles_enabled()` | El ajuste de #177: apagado borra el subtítulo y las voces siguen. |
-| Método | `stop_voices()` | Se conserva para R1 (cinemáticas); ya no hay nada que callar. |
+| Método | `set_cinematic(active: bool)` | Durante una animación callan el lugar y Stopify. Solo el desenlace tiene sonido propio. |
 | Export | `syllable_interval` (0.12 s), `chars_per_syllable` (6), `min_syllables` (2), `max_syllables` (14) | Duración de una línea. `# PROVISIONAL (R5)` |
 
 `bind_sawing` además observa el estado de El Aserrador (no tiene señal de línea): cada

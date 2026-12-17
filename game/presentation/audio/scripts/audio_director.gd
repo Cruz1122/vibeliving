@@ -20,9 +20,6 @@ signal line_spoken(speaker: String, text: String, seconds: float)
 ## "clear the subtitle" (sent when subtitles are turned off). Connect a subtitle_bar here.
 signal subtitle_requested(speaker: String, text: String, seconds: float)
 
-## A vocalization blip of a line sounded (speaker, index of the syllable). For tests.
-signal voice_blip_played(speaker: String, index: int)
-
 const SILENT_DB := -60.0
 ## Footsteps one walk notification may play. A bigger delta is a teleport or a hitch, not
 ## a run of steps, so the rest of the distance is dropped.
@@ -30,15 +27,6 @@ const MAX_STEPS_PER_NOTIFICATION := 2
 ## Positioned cues share this many players; a new cue past it takes the oldest one.
 const POSITIONAL_POOL_SIZE := 8
 const POSITIONAL_MAX_DISTANCE := 14.0
-## Vocalization blips: the base pitch, how many semitones a speaker or a syllable can move
-## it, and the loudness on the Voices bus. # PROVISIONAL (R5: mix)
-const BLIP_BASE_HZ := 220.0
-const BLIP_RATE := 22050
-const BLIP_SECONDS := 0.07
-const BLIP_DB := -14.0
-const BLIP_SPEAKER_SEMITONES := 8
-const BLIP_SYLLABLE_SEMITONES := 4
-
 ## Metres walked per footstep. # PROVISIONAL (R5: step length; R1 sends the distance)
 @export var step_distance: float = 0.75
 ## Voices a cue can play at once. # PROVISIONAL (R5: mix)
@@ -89,20 +77,13 @@ var _fades: Dictionary[AudioStreamPlayer, Tween] = {}
 var _stopify: AudioStreamPlayer
 var _song: int = -1
 var _song_playing: bool = false
+var _cinematic: bool = false                       # an animation covers the game
 
 var _positional_pool: Array[AudioStreamPlayer3D] = []
 ## Start order of each positional player: the steal takes the lowest, so a new cue is
 ## never the one that gets cut.
 var _positional_started: Dictionary[AudioStreamPlayer3D, int] = {}
 var _positional_serial: int = 0
-var _voice_player: AudioStreamPlayer
-var _blip_streams: Dictionary[int, AudioStreamWAV] = {}
-var _blip_speaker: String = ""
-var _blips_left: int = 0
-var _blip_index: int = 0
-var _blip_clock: float = 0.0
-var _blips_played: int = 0
-
 var _subtitles_enabled: bool = true
 var _sawing: WeakRef
 var _saw_key: String = ""
@@ -120,7 +101,6 @@ func _exit_tree() -> void:
 	for player: AudioStreamPlayer in _loop_players.values():
 		_release_player(player)
 	_release_player(_stopify)
-	_release_player(_voice_player)
 	for player: AudioStreamPlayer3D in find_children("*", "AudioStreamPlayer3D", true, false):
 		player.stop()
 		player.stream = null
@@ -160,12 +140,6 @@ func _ready() -> void:
 	_stopify.bus = &"Music"
 	add_child(_stopify)
 	_stopify.finished.connect(_on_song_finished)
-	_voice_player = AudioStreamPlayer.new()
-	_voice_player.name = "Voice"
-	_voice_player.bus = &"Voices"
-	_voice_player.volume_db = BLIP_DB
-	_voice_player.max_polyphony = max_polyphony
-	add_child(_voice_player)
 
 
 ## Back in the tree after being taken out (R1 re-parenting it): the loops that were
@@ -177,17 +151,14 @@ func _enter_tree() -> void:
 
 func _process(delta: float) -> void:
 	_poll_sawing()
-	_process_blips(delta)
 	_poll_clock(delta)
 
 
 # ---------------------------------------------------------------- lines and subtitles
 
 ## [param speaker] says [param text]: line_spoken and, if subtitles are on and
-## [param show_subtitle], subtitle_requested. A non-empty line also plays one short
-## stylized blip per syllable on the Voices bus for as long as the line lasts (AST-041);
-## the blips are generated, there is no voice file. Returns the seconds the line lasts
-## (longer text, longer line).
+## [param show_subtitle], subtitle_requested. It makes no sound: the characters have no
+## voice. Returns the seconds the line lasts (longer text, longer line).
 func speak(speaker: String, text: String, show_subtitle: bool = true) -> float:
 	if speaker.strip_edges().is_empty():
 		push_warning("AudioDirector: a line without speaker is ignored.")
@@ -197,12 +168,6 @@ func speak(speaker: String, text: String, show_subtitle: bool = true) -> float:
 	line_spoken.emit(speaker, text, seconds)
 	if show_subtitle and _subtitles_enabled:
 		subtitle_requested.emit(speaker, text, seconds)
-	stop_voices()
-	if not text.strip_edges().is_empty():
-		_blip_speaker = speaker
-		_blips_left = count
-		_blip_index = 0
-		_blip_clock = 0.0
 	return seconds
 
 
@@ -216,70 +181,6 @@ func set_subtitles_enabled(enabled: bool) -> void:
 
 func is_subtitles_enabled() -> bool:
 	return _subtitles_enabled
-
-
-## Silences the vocalization of the line that is playing (a new line, a skipped cinematic).
-func stop_voices() -> void:
-	_blips_left = 0
-	if is_instance_valid(_voice_player):
-		_voice_player.stop()
-
-
-## Syllable blips still to play for the current line (tests).
-func get_pending_blips() -> int:
-	return _blips_left
-
-
-## Blips played since the scene started (tests).
-func get_blip_count() -> int:
-	return _blips_played
-
-
-func _process_blips(delta: float) -> void:
-	if _blips_left <= 0:
-		return
-	_blip_clock -= delta
-	if _blip_clock > 0.0:
-		return
-	_blip_clock += maxf(syllable_interval, 0.02)
-	_play_blip(_blip_speaker, _blip_index)
-	_blip_index += 1
-	_blips_left -= 1
-
-
-func _play_blip(speaker: String, index: int) -> void:
-	if not is_inside_tree() or not is_instance_valid(_voice_player):
-		return
-	# The same speaker keeps a pitch of their own; syllables wander a few semitones around it.
-	var semitones: int = (hash(speaker) & 0x7fffffff) % (BLIP_SPEAKER_SEMITONES + 1)
-	semitones += ((index * 7) % (BLIP_SYLLABLE_SEMITONES * 2 + 1)) - BLIP_SYLLABLE_SEMITONES
-	_voice_player.stream = _blip_stream(semitones)
-	_voice_player.play()
-	_blips_played += 1
-	voice_blip_played.emit(speaker, index)
-
-
-## A short decaying triangle wave, cached per semitone. Procedural so the game ships no
-## voice recording (and no licence to track).
-func _blip_stream(semitones: int) -> AudioStreamWAV:
-	if _blip_streams.has(semitones):
-		return _blip_streams[semitones]
-	var hz: float = BLIP_BASE_HZ * pow(2.0, semitones / 12.0)
-	var samples: int = int(BLIP_RATE * BLIP_SECONDS)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	for i in samples:
-		var phase: float = fposmod(hz * i / BLIP_RATE, 1.0)
-		var triangle: float = 4.0 * absf(phase - 0.5) - 1.0
-		var envelope: float = minf(i / 80.0, 1.0) * (1.0 - float(i) / samples)
-		data.encode_s16(i * 2, int(triangle * envelope * 0.6 * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = BLIP_RATE
-	stream.stereo = false
-	stream.data = data
-	_blip_streams[semitones] = stream
-	return stream
 
 
 ## El Aserrador has no "line started" signal: watch its read-only state (bound by
@@ -525,6 +426,17 @@ func set_working_employees(count: int) -> void:
 	_refresh_soundscape()
 
 
+## An animation covers the game: the ambience and the music of the place, and the phone's
+## song, wait until it ends. Only the ending has a soundscape of its own.
+func set_cinematic(active: bool) -> void:
+	if _cinematic == active:
+		return
+	_cinematic = active
+	if _song_playing:
+		_stopify.stream_paused = active
+	_refresh_soundscape()
+
+
 func get_place() -> StringName:
 	return _place
 
@@ -650,7 +562,7 @@ func _refresh_soundscape() -> void:
 		for id: StringName in ending["ambience"]:
 			layers[id] = _gain(id)
 		music = ending["music"]
-	elif AudioCatalog.PLACES.has(_place):
+	elif AudioCatalog.PLACES.has(_place) and not _cinematic:
 		var place: Dictionary = AudioCatalog.PLACES[_place]
 		var stage: Dictionary = AudioCatalog.STAGES[_stage]
 		for id: StringName in place["ambience"]:
@@ -683,7 +595,7 @@ func _apply_music() -> void:
 	for id: StringName in AudioCatalog.LOOPS:
 		if AudioCatalog.LOOPS[id]["bus"] != &"Music":
 			continue
-		var wanted: bool = id == _music and not _song_playing
+		var wanted: bool = id == _music and (_cinematic or not _song_playing)
 		if wanted:
 			_fade(_loop_player(id), _gain(id), true)
 		elif _loop_players.has(id) and _loop_players[id].playing:

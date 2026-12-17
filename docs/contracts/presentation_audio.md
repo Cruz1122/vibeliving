@@ -44,7 +44,7 @@ Al entrar al árbol, `ensure_buses()` crea por código los buses que falten (ide
 | `Crews` | `SFX` | `&"crews"` |
 | `Voices` | `SFX` | `&"voices"` |
 
-Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía a `SFX`, así que bajar `crews` no toca nada más (UIX-015). Los blips de voz van por `Voices`, que también envía a `SFX`: sin deslizador propio, siguen al de Efectos. Los canales `master`, `music`, `ambience`, `sfx` y `crews` son los que emite el menú de opciones; `voices` no tiene deslizador y queda en 1.0 salvo que R1 lo mande. `# PROVISIONAL (R1: disposición final de #153)`
+Todo efecto sale por `SFX`; la notificación de Crews va por `Crews`, que envía a `SFX`, así que bajar `crews` no toca nada más (UIX-015). `Voices` también envía a `SFX`; hoy nada suena por ahí. Los canales `master`, `music`, `ambience`, `sfx` y `crews` son los que emite el menú de opciones; `voices` no tiene deslizador y queda en 1.0 salvo que R1 lo mande. `# PROVISIONAL (R1: disposición final de #153)`
 
 ### Métodos públicos (nodo raíz)
 
@@ -86,9 +86,9 @@ Los bucles de ambiente van por `Ambience` y la música (lugar y Stopify) por `Mu
 
 | Firma | Quién llama | Descripción |
 |---|---|---|
-| `speak(speaker: String, text: String, show_subtitle: bool = true) -> float` | R1 (compras, diálogos), `bind_sawing` | Calcula la duración de la línea (`ceil(len / chars_per_syllable)` acotado entre `min_syllables` y `max_syllables`, por `syllable_interval`, más 0.2 s), emite `line_spoken` y, si los subtítulos están activos y `show_subtitle`, `subtitle_requested`. Una línea con texto toca además un blip generado por sílaba en el bus `Voices` (uno cada `syllable_interval`, tono propio de cada hablante; sin archivos de voz, AST-041) y cualquier línea nueva reemplaza la anterior; emite `voice_blip_played(speaker, index)` por cada blip. Sin hablante: aviso y `0.0`. Devuelve los segundos de la línea. |
+| `speak(speaker: String, text: String, show_subtitle: bool = true) -> float` | R1 (compras, diálogos), `bind_sawing` | Calcula la duración de la línea (`ceil(len / chars_per_syllable)` acotado entre `min_syllables` y `max_syllables`, por `syllable_interval`, más 0.2 s), emite `line_spoken` y, si los subtítulos están activos y `show_subtitle`, `subtitle_requested`. No suena nada. Sin hablante: aviso y `0.0`. Devuelve los segundos de la línea. |
 | `set_subtitles_enabled(enabled: bool) -> void` / `is_subtitles_enabled() -> bool` | R1 (reenvía `subtitles_change_requested` de #177) | Apagado: no se piden subtítulos y se borra el visible (`subtitle_requested("", "", 0.0)`); Por defecto, activados. |
-| `stop_voices() -> void` | R1 | Silencia los blips pendientes de la línea en curso. |
+| `set_cinematic(active: bool) -> void` | R1 (al empezar y terminar una animación) | Mientras dura callan el ambiente y la música del lugar y la canción de Stopify; al terminar vuelven. Solo el desenlace (`set_stage(&"ending")`) tiene sonido propio. |
 
 `bind_sawing(node)` además observa el estado de solo lectura de El Aserrador (`get_phase_name`, `get_line_index`, `get_active_speaker`, `get_subtitle_text`, `get_reaction_text`), porque no tiene señal de inicio de línea: cada frase nueva hace hablar a quien la dice, la respuesta hace hablar al jugador y la reacción a quien reacciona. Lo hace con `show_subtitle = false`. Guarda una referencia débil: una reunión liberada se ignora.
 

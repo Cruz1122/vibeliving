@@ -6,8 +6,7 @@ extends RefCounted
 ##
 ## Routing: every bus sends to Master, except Crews and Voices, which send to SFX. So every
 ## sound effect leaves through SFX, and lowering Crews leaves the rest untouched (UIX-015).
-## The voice blips have no slider of their own: they follow Efectos, so a player who
-## turns Efectos down hears no blips either.
+## Nothing plays on Voices today: the characters have no voice.
 ## # PROVISIONAL (R1: final layout of #153; if R1 ships a default_bus_layout with these
 ## names, nothing is created here)
 

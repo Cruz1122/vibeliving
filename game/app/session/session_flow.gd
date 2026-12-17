@@ -1468,6 +1468,7 @@ func _play_story(scene: StringName, script: CinematicScriptData, node_name: Stri
 	story.cinematic_finished.connect(_finish_story)
 	_cinematic = story
 	_cinematic_scene = scene
+	_audio.set_cinematic(true)
 	_stop_world_render_for(story)
 	_set_view(View.CINEMATIC)
 	if not story.play_cinematic(script):
@@ -1488,7 +1489,7 @@ func _finish_story(_id: StringName) -> void:
 	if not is_instance_valid(_cinematic):
 		return
 	var scene := _cinematic_scene
-	_audio.stop_voices()
+	_audio.set_cinematic(false)
 	_resume_world_render()
 	_cinematic.hide()
 	_cinematic.queue_free()
@@ -1595,7 +1596,6 @@ func _cancel_negotiation(_meeting_id: StringName, _reason: StringName) -> void:
 
 func _end_meeting() -> void:
 	_release_daily_staff()
-	_audio.stop_voices()
 	if is_instance_valid(_sawing):
 		_sawing.hide()
 		_sawing.queue_free()
@@ -1634,6 +1634,7 @@ func _play_ending() -> void:
 	_ending.set_model_library(CinematicModels.build(_ending.get_model_ids()))
 	_ending.set_protagonist_look(_mood_look(_milestones.protagonist_look), MANNEQUIN_AVATAR)
 	_ending.ending_finished.connect(_finish_ending)
+	_audio.set_cinematic(true)
 	_audio.set_stage(&"ending")
 	_stop_world_render_for(_ending)
 	_set_view(View.CINEMATIC)

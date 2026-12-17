@@ -41,6 +41,7 @@ func _run() -> void:
 	if intro != null:
 		_check_sharpness(intro, "intro")
 		await process_frame
+		_check(flow._audio.get_active_layers().is_empty() and flow._audio.get_current_music() == &"", "intro: the sound of the house waits")
 		_check(root.disable_3d, "intro: the main view skips 3D while it plays")
 		_check(_stage(intro).render_target_update_mode == SubViewport.UPDATE_WHEN_PARENT_VISIBLE, "intro: its stage renders while it plays")
 		intro.final_fade_seconds = 0.0
@@ -49,6 +50,7 @@ func _run() -> void:
 		_check(_stage(intro).render_target_update_mode == SubViewport.UPDATE_DISABLED, "intro: its stage stops rendering when it ends")
 		await process_frame
 		_check(not root.disable_3d, "intro: skipping it restores the main 3D view")
+		_check(not flow._audio.get_active_layers().is_empty(), "intro: the sound of the house comes back")
 
 	# The tale is skipped by holding the key, the way a player does.
 	flow._play_story(RunMilestones.SCENE_ASERRADOR, flow.ASERRADOR_SCRIPT, "AserradorCinematic", PackedStringArray(), flow.ASERRADOR)

@@ -557,7 +557,6 @@ func _stop_audio(app: AppRoot) -> void:
 	var flow := app.get_node_or_null("SessionFlow")
 	if flow == null or flow._audio == null:
 		return
-	flow._audio.stop_voices()
 	for player_node: Node in flow._audio.find_children("*", "AudioStreamPlayer", true, false):
 		(player_node as AudioStreamPlayer).stop()
 	for player_3d: Node in flow._audio.find_children("*", "AudioStreamPlayer3D", true, false):

@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await _test_stages()
 	await _test_day_and_night()
 	await _test_stopify()
+	await _test_cinematic()
 	await _test_fades()
 	await _test_out_of_tree()
 	await _test_playground()
@@ -263,6 +264,37 @@ func _test_stopify() -> void:
 	_check(director.get_stopify_state()["track"] == -1 and _states.back() == [-1, false], "a lower phone stops an extra song")
 	director.queue_free()
 	phone.queue_free()
+	await process_frame
+
+
+## An animation is silent: the place and the phone's song wait, and come back after it.
+## The ending keeps the sound made for it.
+func _test_cinematic() -> void:
+	var director: Node = DirectorScene.instantiate()
+	director.fade_seconds = 0.0
+	root.add_child(director)
+	await process_frame
+	director.set_place(&"home")
+	var layers: Array = director.get_active_layers()
+	var music: StringName = director.get_current_music()
+	director.play_stopify(0)
+	var song: AudioStreamPlayer = director.get_node("Stopify")
+	director.set_cinematic(true)
+	director.set_place(&"street")  # the session keeps telling where the player is
+	_check(director.get_active_layers().is_empty(), "animation: no ambience")
+	_check(song.stream_paused, "animation: the phone's song waits")
+	for player: AudioStreamPlayer in director.find_children("*", "AudioStreamPlayer", true, false):
+		_check(player == song or not player.playing, "animation: %s is silent" % player.name)
+	director.set_place(&"home")
+	director.set_cinematic(false)
+	_check(director.get_active_layers() == layers and not song.stream_paused, "after it the place and the song come back")
+	director.stop_stopify()
+	_check(director.get_current_music() == music and director.get_loop_player(music).playing, "and so does the music")
+	director.play_stopify(0)
+	director.set_cinematic(true)
+	director.set_stage(&"ending")
+	_check(director.get_active_layers() == ([&"amb_ending"] as Array[StringName]) and director.get_loop_player(&"mus_ending").playing, "the ending keeps its own sound, even with a song on the phone")
+	director.queue_free()
 	await process_frame
 
 
