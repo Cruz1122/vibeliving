@@ -480,8 +480,12 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 	# one shell left coincident sheets that flickered as dark holes.
 	var lower := 0.0
 	var squash := 1.0
+	# What still floats after lowering, per direction: [direction, gap] samples
+	# blended smoothly so each part of the cap rests on the head.
+	var floating: Array = []
 	if not female:
 		var settle: Dictionary = {}
+		var heading: Dictionary = {}
 		var top := -INF
 		for surface in piece.mesh.get_surface_count():
 			for vertex: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
@@ -494,12 +498,18 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 				if hit.is_empty():
 					continue
 				var key := _hair_bin(radial)
-				settle[key] = minf(settle.get(key, INF), (point - (hit["position"] as Vector3)).dot(radial))
+				var gap := (point - (hit["position"] as Vector3)).dot(radial)
+				if gap < settle.get(key, INF):
+					settle[key] = gap
+					heading[key] = radial
 		# Lower the whole cap by the gap most of its underside floats at.
 		var gaps: Array = settle.values()
 		gaps.sort()
 		if not gaps.is_empty():
 			lower = maxf(0.0, float(gaps[gaps.size() / 4]) - SCALP_CLEARANCE)
+		for key in settle:
+			var reach := INF if (heading[key] as Vector3).z >= 0.0 else HAIR_SETTLE_MAX
+			floating.append([heading[key], clampf(float(settle[key]) - lower - SCALP_CLEARANCE, 0.0, reach)])
 		top -= lower
 		if top > crown + HAIR_TOP:
 			squash = (HAIR_TOP + HAIR_SQUASH_BASE) / (top - crown + HAIR_SQUASH_BASE)
@@ -509,7 +519,11 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 			# The female hair was fitted to the shorter head in the earlier export.
 			point.y += 0.043 * smoothstep(crown - 0.35, crown - 0.13, point.y)
 		else:
-			point.y -= lower * smoothstep(crown - 0.16, crown - 0.08, point.y)
+			var hold := smoothstep(crown - 0.16, crown - 0.08, point.y)
+			point.y -= lower * hold
+			var rest := _floating_gap(floating, (point - center).normalized())
+			if rest > 0.0:
+				point -= (point - center).normalized() * rest * hold
 			var base := crown - HAIR_SQUASH_BASE
 			if point.y > base:
 				point.y = base + (point.y - base) * squash
@@ -697,6 +711,24 @@ func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 		out.surface_set_material(surface, mesh.surface_get_material(surface))
 	return out
+
+
+## How far the cap still floats over the scalp toward [param direction]: the
+## per-direction gaps blended with a wide angular falloff, so neighbouring
+## columns move together and the cap keeps its shape and thickness.
+const HAIR_SETTLE_SPREAD := deg_to_rad(16.0)
+## Deep volume at the back (the mullet) only settles part of the way: pulling
+## it all in sheared its thin layers. The front settles fully onto the forehead.
+const HAIR_SETTLE_MAX := 0.02
+static func _floating_gap(floating: Array, direction: Vector3) -> float:
+	var total := 0.0
+	var weight := 0.0
+	for sample: Array in floating:
+		var angle := (sample[0] as Vector3).angle_to(direction)
+		var w := exp(-angle * angle / (2.0 * HAIR_SETTLE_SPREAD * HAIR_SETTLE_SPREAD))
+		total += w * float(sample[1])
+		weight += w
+	return total / weight if weight > 0.000001 else 0.0
 
 
 static func _hair_bin(radial: Vector3) -> Vector2i:
