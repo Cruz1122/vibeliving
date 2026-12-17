@@ -1402,6 +1402,12 @@ func _monitor(at: Vector3, screen_mat: StandardMaterial3D, error: bool) -> MeshI
 	var holder := _spawn("monitor", at)
 	var glass := _mesh_named(holder, "Pantalla") if holder != null else null
 	if glass != null:
+		# Its near-black frame was lost against the dark offices and the monitor looked cut.
+		for part: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			for surface in part.mesh.get_surface_count():
+				var made := part.get_active_material(surface)
+				if made != null and made.resource_name.begins_with("Marco") and not made.resource_name.contains("Marca"):
+					part.set_surface_override_material(surface, _mat(MONITOR_FRAME))
 		var box := _box_in_set(glass)
 		var mesh := BoxMesh.new()
 		# Flush with the glass: standing out, it hid the frame on the far side when the
@@ -1834,6 +1840,9 @@ func _top_cloth(actor: Dictionary) -> Array:
 	return cloth
 
 
+const MONITOR_FRAME := Color(0.5, 0.54, 0.64)
+
+
 ## A piece sewn onto the actor's top (a lanyard's cord, a tie): [param rows] of points in
 ## rest space, each joined to the next. It bends with the fabric under it, so it stays
 ## on the body in any pose. `closed` joins the last point of each row to the first.
@@ -1848,13 +1857,17 @@ func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, clo
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var columns := rows[0].size()
+	var mixes: Array[Array] = []
 	for row in rows:
 		# One set of bones for the whole row: it keeps its width when the body bends.
 		var middle := Vector3.ZERO
 		for point in row:
 			middle += point / float(columns)
-		var mix := _nearest_weights(points, cloth[1], cloth[2], per, middle)
-		for point in row:
+		mixes.append(_nearest_weights(points, cloth[1], cloth[2], per, middle))
+	for r in rows.size():
+		# Shared with the rows around it, or the piece breaks where the fabric changes bone.
+		var mix := _blend_weights(mixes, r, closed)
+		for point in rows[r]:
 			st.set_bones(mix[0])
 			st.set_weights(mix[1])
 			st.add_vertex(to_piece * point)
@@ -1878,6 +1891,17 @@ func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, clo
 	return sewn
 
 
+## The weights of row [param at] averaged with its neighbours' ([param wide]: four rows).
+static func _blend_weights(mixes: Array[Array], at: int, wide: bool) -> Array:
+	var reach := 4 if wide else 1
+	var shares := {}
+	for r in range(maxi(at - reach, 0), mini(at + reach, mixes.size() - 1) + 1):
+		for k in 4:
+			var bone: int = mixes[r][0][k]
+			shares[bone] = float(shares.get(bone, 0.0)) + mixes[r][1][k] * (reach + 1.0 - absi(r - at))
+	return _heaviest(shares)
+
+
 ## Bones and weights at [param at], mixed from the three nearest points of the cloth.
 static func _nearest_weights(points: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array, per: int, at: Vector3) -> Array:
 	var near: Array[Vector2] = []  # [distance, point]
@@ -1892,6 +1916,11 @@ static func _nearest_weights(points: PackedVector3Array, bones: PackedInt32Array
 		for k in per:
 			var i := int(entry.y) * per + k
 			shares[bones[i]] = float(shares.get(bones[i], 0.0)) + weights[i] / (entry.x + 0.01)
+	return _heaviest(shares)
+
+
+## The four heaviest bones of [param shares] and their weights, adding up to one.
+static func _heaviest(shares: Dictionary) -> Array:
 	var order := shares.keys()
 	order.sort_custom(func(a: int, b: int) -> bool: return shares[a] > shares[b])
 	var out_bones := PackedInt32Array()

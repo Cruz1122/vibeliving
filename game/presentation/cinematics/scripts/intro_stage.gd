@@ -602,13 +602,24 @@ func _badge(actor: Dictionary) -> void:
 			half_out.reverse()
 		path.append_array(half)
 		outward.append_array(half_out)
+	# The measured points follow every facet of the cloth and the cord looked broken at the
+	# collarbone: it is drawn as one even curve that never goes under the fabric.
+	for turn in 10:
+		var before := path.duplicate()
+		for k in range(1, path.size() - 1):
+			path[k] = before[k].lerp((before[k - 1] + before[k + 1]) * 0.5, 0.6)
+			outward[k] = (outward[k - 1] + outward[k] + outward[k + 1]).normalized()
+			var cloth := _surface_hit(actor, path[k] + outward[k] * 0.04, -outward[k], path[k])
+			var under := (cloth - path[k]).dot(outward[k])
+			if under > 0.0:
+				path[k] += outward[k] * under
 	var rows: Array[PackedVector3Array] = []
 	for k in path.size():
 		var along := (path[mini(k + 1, path.size() - 1)] - path[maxi(k - 1, 0)]).normalized()
 		var out := (outward[k] - along * along.dot(outward[k])).normalized()
-		var across := along.cross(out) * 0.0055
-		rows.append(PackedVector3Array([path[k] - across - out * 0.003, path[k] - across + out * 0.005,
-			path[k] + across + out * 0.005, path[k] + across - out * 0.003]))
+		var across := along.cross(out) * 0.0038
+		rows.append(PackedVector3Array([path[k] - across - out * 0.003, path[k] - across + out * 0.003,
+			path[k] + across + out * 0.003, path[k] + across - out * 0.003]))
 	_sewn(actor, rows, BUROSOFT_BLUE, true, "Lanyard")
 	_strap(path[0] + Vector3(-0.006, 0, 0.004), card + Vector3(0, 0.045, 0.002), 0.012, BUROSOFT_BLUE, at)
 	_badge_card(_node(at, card), false)
