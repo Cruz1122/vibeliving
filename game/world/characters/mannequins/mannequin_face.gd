@@ -32,11 +32,12 @@ const MALE_CROWN := 0.2077
 ## surface it is far too much (the mouth stood out of the face), so _front()
 ## hands back the surface minus this, leaving each feature 2-8 mm off the skin.
 const SURFACE_INSET := 0.008
-## Gap between a painted piece and the skin (scaled by head size), and the extra
-## gap of each piece painted after it, so a tongue lies over its mouth. Kept tiny:
-## face_paint.gdshader pulls the pieces in front of the skin in depth only, so
-## they never stand out of the head's silhouette.
-const PAINT_CLEARANCE := 0.0003
+## Where a painted piece lies against the skin (scaled by head size), and the
+## extra gap of each piece painted after it, so a tongue lies over its mouth.
+## Just under the skin: inside the head it can never show past its outline (a
+## millimetre off, the mouth's corners did when the head turned), and
+## face_paint.gdshader pulls it in front of the skin in depth only.
+const PAINT_CLEARANCE := -0.0006
 const PAINT_SHADER: Shader = preload("res://game/world/characters/mannequins/face_paint.gdshader")
 const PAINT_LAYER := 0.00025
 ## Longest triangle edge of a painted piece: short enough to follow the facets.
@@ -614,8 +615,7 @@ static func _conform(source: Mesh, placement: Transform3D, gap: float) -> ArrayM
 		for vertex in tri:
 			if not placed.has(vertex):
 				placed[vertex] = _on_skin(vertex, gap)
-			# The skin's normal: the paint shader eases its pull off where the
-			# skin turns away from the camera.
+			# The skin's normal, so the paint is lit like the skin under it.
 			st.set_normal(placed[vertex][1])
 			st.add_vertex(placed[vertex][0])
 	return st.commit()
