@@ -247,7 +247,11 @@ func build_paced(look: Dictionary) -> void:
 	add_child(model)
 	_skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	_body = model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	_body_mesh = _body.mesh as ArrayMesh
+	var body_key := "body|" + sex
+	if not _fitted_meshes.has(body_key):
+		_fitted_meshes[body_key] = _bent_body()
+	_body_mesh = _fitted_meshes[body_key]
+	_body.mesh = _body_mesh
 	_animation = model.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	_skin_material.roughness = 0.8
 	# Two-sided: bent wrists and fingers showed their inside and read see-through.
@@ -1190,6 +1194,18 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 				long = await _part_sleeves(arrays, arm, piece)
 				weights = arrays[Mesh.ARRAY_WEIGHTS]
 				bones = arrays[Mesh.ARRAY_BONES]
+			else:
+				_close_trousers(arrays, piece.transform)
+				weights = arrays[Mesh.ARRAY_WEIGHTS]
+				bones = arrays[Mesh.ARRAY_BONES]
+			vertices = arrays[Mesh.ARRAY_VERTEX]
+			if everywhere or _sleeve_end(piece) > SLEEVE_EDGE_LONG:
+				# Trousers end over the foot: with a share of it, their edge tore into points.
+				# A short sleeve bends exactly like the bare arm under it.
+				if everywhere:
+					_give_weights(piece, bones, weights, "foot", "shin")
+				else:
+					_bend_elbows(piece, vertices, bones, weights)
 			for v in vertices.size():
 				if v % FIT_BREATH == 0:
 					await BuildPacer.breathe()
@@ -1211,8 +1227,11 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 					var is_arm := arm[bones[i]] == 1
 					weights[i] = (0.0 if is_arm else weights[i] / total) if keep_body 						else (weights[i] / total if is_arm else 0.0)
 			arrays[Mesh.ARRAY_WEIGHTS] = weights
-			if long:
-				await _soften_armpits(arrays, piece)
+			arrays[Mesh.ARRAY_BONES] = bones
+			if everywhere:
+				await _soften_joint(arrays, piece, KNEE_BAND, KNEE_SIDE, KNEE_BONES)
+			else:
+				await _soften_joint(arrays, piece, ARMPIT_BAND, ARMPIT_SIDE, ARMPIT_BONES)
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 			mesh.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 		out.surface_set_material(surface, mesh.surface_get_material(surface))
@@ -1228,10 +1247,15 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 ## below it): its own weights changed from point to point and folded it over. It is also
 ## cut at ELBOW_CUTS: some triangles ran from the elbow to the cuff beside an edge split in
 ## four, and with the elbow bent the seam between them opened. Writes [param arrays].
-## Only for long sleeves: a short one ends above SLEEVE_LONG and never reaches the waist.
+## A top whose sleeves end over SLEEVE_LONG has none to tell apart.
 const SLEEVE_SIDE := 0.2
-const SLEEVE_LONG := 1.05
+const SLEEVE_LONG := 1.2
+const TROUSER_HEM := 0.2
+const TROUSER_WIDTH := 0.078
+const SLEEVE_EDGE := 0.004
+const SLEEVE_EDGE_LONG := 1.05
 const ELBOW_BEND := 0.11
+const ELBOW_CREASE := 0.07
 const ELBOW_CUTS := [-0.11, -0.075, -0.04, 0.0, 0.04, 0.075, 0.11]
 const SEAM_GAP := 0.0015
 const SEAM_SIDE := 0.08
@@ -1307,6 +1331,10 @@ func _part_sleeves(arrays: Array, arm: PackedByteArray, piece: MeshInstance3D) -
 			_cut_sleeve(arrays, points, weld, part, elbow + cut)
 		others.append_array(arrays[Mesh.ARRAY_INDEX])
 		arrays[Mesh.ARRAY_INDEX] = others
+		# The cloth beside the sleeves was not cut: its edges are split at the new points.
+		follows.resize(weld.size())
+		_close_seams(arrays, points, weld, part, follows)
+		_fill_holes(arrays, points, weld)
 		await BuildPacer.breathe()
 	vertices = arrays[Mesh.ARRAY_VERTEX]
 	bones = arrays[Mesh.ARRAY_BONES]
@@ -1370,14 +1398,108 @@ func _part_sleeves(arrays: Array, arm: PackedByteArray, piece: MeshInstance3D) -
 	return has_sleeves
 
 
-## Eases the weights of a long-sleeved top around the armpits (ARMPIT_BAND heights, from
-## ARMPIT_SIDE out): the cloth went from following the body to following the arm in a
-## single point, and a raised arm showed a step there. Each point takes in its neighbours'.
+## The body with its elbows bent by the sleeves' own curve (see _bend_elbows).
+func _bent_body() -> ArrayMesh:
+	var source := _body.mesh
+	var out := ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		_bend_elbows(_body, arrays[Mesh.ARRAY_VERTEX], bones, weights)
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			source.surface_get_format(surface) & ~Mesh.ARRAY_FORMAT_VERTEX & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(surface, source.surface_get_material(surface))
+	return out
+
+
+## Splits the arm's share of every point between the upper arm and the forearm by its
+## height alone (ELBOW_BEND). The model's own split changed from point to point: the bent
+## elbow folded into a spike, and the skin came out through a short sleeve.
+func _bend_elbows(piece: MeshInstance3D, vertices: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
+	var per := bones.size() / vertices.size()
+	var upper := {}
+	var lower := {}
+	for i in piece.skin.get_bind_count():
+		var name_text := String(piece.skin.get_bind_name(i))
+		if name_text.is_empty():
+			name_text = _skeleton.get_bone_name(piece.skin.get_bind_bone(i))
+		if name_text.begins_with("upper_arm."):
+			upper[name_text.right(1)] = i
+		elif name_text.begins_with("forearm."):
+			lower[name_text.right(1)] = i
+	var elbow := _skeleton.get_bone_global_rest(_skeleton.find_bone("forearm.L")).origin.y
+	for v in vertices.size():
+		var point := piece.transform * vertices[v]
+		var side := "L" if point.x > 0.0 else "R"
+		var share := 0.0
+		for k in per:
+			var i := v * per + k
+			if weights[i] > 0.0 and (bones[i] == upper[side] or bones[i] == lower[side]):
+				share += weights[i]
+				weights[i] = 0.0
+		if share < 0.001:
+			continue
+		# The crease in front forms lower, clear of a short sleeve's edge.
+		var middle := elbow - ELBOW_CREASE * clampf((point.z + 0.02) / 0.05, 0.0, 1.0)
+		var below := 1.0 - smoothstep(middle - ELBOW_BEND, middle + ELBOW_BEND, point.y)
+		for part: Array in [[lower[side], share * below], [upper[side], share * (1.0 - below)]]:
+			if part[1] <= 0.0:
+				continue
+			# In an empty place, or over the lightest bone.
+			var place := 0
+			for k in per:
+				if weights[v * per + k] < weights[v * per + place]:
+					place = k
+			bones[v * per + place] = part[0]
+			weights[v * per + place] = part[1]
+		var total := 0.0
+		for k in per:
+			total += weights[v * per + k]
+		for k in per:
+			weights[v * per + k] /= total
+
+
+## Height where the sleeves of [param top] end.
+static func _sleeve_end(top: MeshInstance3D) -> float:
+	var low := INF
+	for surface in top.mesh.get_surface_count():
+		for vertex: Vector3 in top.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := top.transform * vertex
+			if absf(point.x) > SLEEVE_SIDE:
+				low = minf(low, point.y)
+	return low
+
+
+## Gives the weights on the bones named [param from] (and the ones past it) to [param to]'s,
+## on the same side.
+static func _give_weights(piece: MeshInstance3D, bones: PackedInt32Array, weights: PackedFloat32Array, from: String, to: String) -> void:
+	var heirs := {}
+	for i in piece.skin.get_bind_count():
+		var name_text := String(piece.skin.get_bind_name(i))
+		if name_text.begins_with(from) or (from == "foot" and name_text.begins_with("toe")):
+			for other in piece.skin.get_bind_count():
+				if String(piece.skin.get_bind_name(other)) == to + name_text.right(2):
+					heirs[i] = other
+	for k in bones.size():
+		if weights[k] > 0.0 and heirs.has(bones[k]):
+			bones[k] = heirs[bones[k]]
+
+
+## Eases the weights of a garment around a joint (the points at [param band] heights, from
+## [param from_side] out): the cloth went from following one bone to following the next in a
+## single point, and bent it showed a step there. Each point takes in its neighbours',
+## the nearest the most: points a millimetre apart with other weights crossed over.
 const ARMPIT_BAND := Vector2(1.08, 1.34)
 const ARMPIT_SIDE := 0.06
-const ARMPIT_TURNS := 12
 const ARMPIT_BONES := ["upper_arm", "forearm", "clavicle", "chest", "spine", "pelvis", "neck", "thigh"]
-func _soften_armpits(arrays: Array, piece: MeshInstance3D) -> void:
+const KNEE_BAND := Vector2(0.33, 0.72)
+const KNEE_SIDE := 0.02
+const KNEE_BONES := ["thigh", "shin", "pelvis", "spine"]
+const JOINT_TURNS := 20
+func _soften_joint(arrays: Array, piece: MeshInstance3D, band: Vector2, from_side: float, joint: Array) -> void:
 	var pose := piece.transform
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
@@ -1390,8 +1512,8 @@ func _soften_armpits(arrays: Array, piece: MeshInstance3D) -> void:
 	for i in piece.skin.get_bind_count():
 		var name_text := String(piece.skin.get_bind_name(i))
 		var stem := name_text.trim_suffix(".L").trim_suffix(".R")
-		if stem in ARMPIT_BONES:
-			var lane := ARMPIT_BONES.find(stem)
+		if stem in joint:
+			var lane := joint.find(stem)
 			lane_of.append(lane)
 			if name_text != stem:
 				bone_at[Vector2i(lane, 0 if name_text.ends_with(".L") else 1)] = i
@@ -1405,11 +1527,13 @@ func _soften_armpits(arrays: Array, piece: MeshInstance3D) -> void:
 	var first := PackedVector4Array()
 	var second := PackedVector4Array()
 	var moves := PackedByteArray()
+	var places := PackedVector3Array()
 	for v in vertices.size():
 		var point := pose * vertices[v]
 		var key := Vector3i((point * 5000.0).round())
 		if not known.has(key):
 			known[key] = moves.size()
+			places.append(point)
 			var low := Vector4.ZERO
 			var high := Vector4.ZERO
 			for k in per:
@@ -1420,7 +1544,7 @@ func _soften_armpits(arrays: Array, piece: MeshInstance3D) -> void:
 					low[lane] += weights[v * per + k]
 			first.append(low)
 			second.append(high)
-			moves.append(1 if point.y > ARMPIT_BAND.x and point.y < ARMPIT_BAND.y and absf(point.x) > ARMPIT_SIDE else 0)
+			moves.append(1 if point.y > band.x and point.y < band.y and absf(point.x) > from_side else 0)
 		weld.append(known[key])
 	await BuildPacer.breathe()
 	var sets := {}  # point that moves -> its neighbours
@@ -1438,28 +1562,40 @@ func _soften_armpits(arrays: Array, piece: MeshInstance3D) -> void:
 						mine[other] = true
 	var movers := PackedInt32Array(sets.keys())
 	var near: Array[PackedInt32Array] = []
+	var pulls: Array[PackedFloat32Array] = []  # how much of each neighbour, adding up to a half
 	for at in movers:
-		near.append(PackedInt32Array(sets[at].keys()))
-	for turn in ARMPIT_TURNS:
+		var others := PackedInt32Array(sets[at].keys())
+		var pull := PackedFloat32Array()
+		var all := 0.0
+		for other in others:
+			pull.append(1.0 / (places[at].distance_to(places[other]) + 0.001))
+			all += pull[-1]
+		for n in pull.size():
+			pull[n] *= 0.5 / all
+		near.append(others)
+		pulls.append(pull)
+	for turn in JOINT_TURNS:
 		await BuildPacer.breathe()
 		var was_first := first.duplicate()
 		var was_second := second.duplicate()
 		for n in movers.size():
 			var low := Vector4.ZERO
 			var high := Vector4.ZERO
-			for other in near[n]:
-				low += was_first[other]
-				high += was_second[other]
+			var others := near[n]
+			var pull := pulls[n]
+			for k in others.size():
+				low += was_first[others[k]] * pull[k]
+				high += was_second[others[k]] * pull[k]
 			var at := movers[n]
-			first[at] = was_first[at] * 0.5 + low * (0.5 / near[n].size())
-			second[at] = was_second[at] * 0.5 + high * (0.5 / near[n].size())
+			first[at] = was_first[at] * 0.5 + low
+			second[at] = was_second[at] * 0.5 + high
 	for v in vertices.size():
 		var at := weld[v]
 		if not sets.has(at):
 			continue
 		var side := 0 if (pose * vertices[v]).x > 0.0 else 1
 		var order: Array[Vector2] = []  # [share, place], heaviest first
-		for lane in ARMPIT_BONES.size():
+		for lane in joint.size():
 			var share := first[at][lane] if lane < 4 else second[at][lane - 4]
 			if share > 0.001 and bone_at.has(Vector2i(lane, side)):
 				order.append(Vector2(-share, lane))
@@ -1491,13 +1627,13 @@ static func _lowest_point(points: PackedVector3Array, wanted: Callable) -> int:
 ## sleeve is never joined to the torso. The new vertices are added to
 ## [param weld] and [param follows] (see _part_sleeves).
 static func _close_seams(arrays: Array, points: PackedVector3Array, weld: PackedInt32Array,
-		part: PackedByteArray, follows: PackedByteArray) -> void:
+		part: PackedByteArray, follows: PackedByteArray, from_side: float = SEAM_SIDE) -> void:
 	var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var kept := PackedInt32Array()
 	var indices := PackedInt32Array()
 	for i in range(0, all.size(), 3):
 		var triangle := all.slice(i, i + 3)
-		if maxf(absf(points[weld[triangle[0]]].x), maxf(absf(points[weld[triangle[1]]].x), absf(points[weld[triangle[2]]].x))) > SEAM_SIDE:
+		if maxf(absf(points[weld[triangle[0]]].x), maxf(absf(points[weld[triangle[1]]].x), absf(points[weld[triangle[2]]].x))) > from_side:
 			indices.append_array(triangle)
 		else:
 			kept.append_array(triangle)
@@ -1571,6 +1707,95 @@ static func _close_seams(arrays: Array, points: PackedVector3Array, weld: Packed
 	arrays[Mesh.ARRAY_INDEX] = kept
 
 
+## The same seams in the trousers (they opened at the bent knee).
+static func _close_trousers(arrays: Array, pose: Transform3D) -> void:
+	var points := PackedVector3Array()
+	var weld := PackedInt32Array()
+	var known := {}
+	for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var point := pose * vertex
+		var key := Vector3i((point * 5000.0).round())
+		if not known.has(key):
+			known[key] = points.size()
+			points.append(point)
+		weld.append(known[key])
+	var part := PackedByteArray()
+	part.resize(points.size())
+	var follows := PackedByteArray()
+	follows.resize(weld.size())
+	_close_seams(arrays, points, weld, part, follows, -1.0)
+	# A level hem, a little wider: three of its points were dented and the shoe came out
+	# through it, so it looked torn.
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var low := INF
+	for point in points:
+		low = minf(low, point.y)
+	if low < TROUSER_HEM:
+		for v in vertices.size():
+			var point := points[weld[v]]
+			if point.y > low + 0.06:
+				continue
+			var out := Vector3(point.x - 0.09 * signf(point.x), 0.0, point.z - 0.012)
+			var flare := 1.0 - smoothstep(low + 0.02, low + 0.06, point.y)
+			point += out.normalized() * maxf(0.006, TROUSER_WIDTH - out.length()) * flare
+			if point.y < low + 0.02:
+				point.y = low
+			vertices[v] = pose.affine_inverse() * point
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+
+
+## The modeled armpit has a gap between sleeve and torso, seen as soon as the arm goes up:
+## each small open ring there is covered.
+const HOLE_HEIGHTS := Vector2(1.0, 1.3)
+const HOLE_EDGES := 40
+static func _fill_holes(arrays: Array, points: PackedVector3Array, weld: PackedInt32Array) -> void:
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var uses := {}
+	for i in range(0, indices.size(), 3):
+		for k in 3:
+			var a := weld[indices[i + k]]
+			var b := weld[indices[i + (k + 1) % 3]]
+			var edge := Vector2i(mini(a, b), maxi(a, b))
+			uses[edge] = int(uses.get(edge, 0)) + 1
+	var next := {}  # point -> [point, vertex] at the other end of each open edge
+	for i in range(0, indices.size(), 3):
+		for k in 3:
+			var from := indices[i + k]
+			var to := indices[i + (k + 1) % 3]
+			var edge := Vector2i(mini(weld[from], weld[to]), maxi(weld[from], weld[to]))
+			if edge.x == edge.y or uses[edge] != 1:
+				continue
+			for at in [weld[from], weld[to]]:
+				var place := points[at]
+				if absf(place.x) < 0.1 or place.y < HOLE_HEIGHTS.x or place.y > HOLE_HEIGHTS.y:
+					edge = Vector2i(-1, -1)
+			if edge.x >= 0:
+				(next.get_or_add(weld[from], []) as Array).append([weld[to], to])
+				(next.get_or_add(weld[to], []) as Array).append([weld[from], from])
+	var filled := PackedInt32Array()
+	for start: int in next:
+		while not (next[start] as Array).is_empty():
+			var ring := PackedInt32Array()
+			var at := start
+			while ring.size() < HOLE_EDGES and not (next[at] as Array).is_empty():
+				var step: Array = (next[at] as Array).pop_back()
+				var back: Array = next[step[0]]
+				for n in back.size():
+					if back[n][0] == at:
+						back.remove_at(n)
+						break
+				ring.append(step[1])
+				at = step[0]
+				if at == start:
+					break
+			if at != start:
+				continue
+			for n in range(1, ring.size() - 1):
+				filled.append_array([ring[0], ring[n], ring[n + 1]])
+	indices.append_array(filled)
+	arrays[Mesh.ARRAY_INDEX] = indices
+
+
 ## The [param open] points (with their places, by height) inside the segment, as
 ## [place along it 0-1, point], in order.
 static func _points_on(open: PackedInt32Array, places: PackedVector3Array, heights: PackedFloat32Array, from: Vector3, to: Vector3) -> Array[Vector2]:
@@ -1590,7 +1815,7 @@ static func _points_on(open: PackedInt32Array, places: PackedVector3Array, heigh
 
 
 ## Adds to every array one vertex between each of [param pairs]; with [param mates], the
-## new one takes the place and the weights of that vertex.
+## new one takes the place, the weights and the shading of that vertex.
 static func _add_between(arrays: Array, pairs: Array[Vector2i], ratios: PackedFloat32Array, mates := PackedInt32Array()) -> void:
 	var count := (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	for kind in Mesh.ARRAY_INDEX:
@@ -1602,7 +1827,7 @@ static func _add_between(arrays: Array, pairs: Array[Vector2i], ratios: PackedFl
 		for n in pairs.size():
 			for k in per:
 				var from: Variant = list[pairs[n].x * per + k]
-				if not mates.is_empty() and (whole or kind == Mesh.ARRAY_VERTEX):
+				if not mates.is_empty() and (whole or kind in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT]):
 					list.append(list[mates[n] * per + k])
 				elif whole or (kind == Mesh.ARRAY_TANGENT and k == 3):
 					list.append(from)  # a sleeve's own weights are written afterwards
@@ -2238,6 +2463,9 @@ func _mask_body() -> void:
 		for bone in _skeleton.get_bone_count():
 			if _skeleton.get_bone_name(bone).begins_with("hand"):
 				sleeved = maxf(sleeved, (to_body * _skeleton.get_bone_global_rest(bone).origin).y + ARM_HIDE_ABOVE_WRIST)
+	elif top != null:
+		# Same under a short sleeve, down to just over its edge.
+		sleeved = _sleeve_end(top) + SLEEVE_EDGE
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var visible_indices := PackedInt32Array()
 	for offset in range(0, indices.size(), 3):
