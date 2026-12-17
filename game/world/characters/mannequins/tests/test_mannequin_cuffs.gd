@@ -80,7 +80,7 @@ func _run() -> void:
 		_check_cuff_band(top, spec)
 		_check(_across_elbow(skeleton, top) == 0, "%s top %d: no stiff triangle spans the elbow (it opened the sleeve's seam)" % spec)
 		var stretch := _worst_stretch(skeleton, top)
-		_check(stretch < 0.12, "%s top %d: no cloth stretches into shards with the elbows bent (%.2f m)" % [spec[0], spec[1], stretch])
+		_check(stretch < 0.06, "%s top %d: no cloth stretches into shards with the elbows bent (%.2f m)" % [spec[0], spec[1], stretch])
 		avatar.free()
 	if _failures > 0:
 		quit(1)
