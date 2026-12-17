@@ -14,6 +14,15 @@ class CountingPreferences:
 		return _config.save(_path)
 
 
+## Stands for the title: it records the quality its 3D room receives.
+class MenuStub:
+	extends Control
+	var render_scale := 0.0
+
+	func set_render_quality(_msaa: int, scale_3d: float) -> void:
+		render_scale = scale_3d
+
+
 var _failures := 0
 
 
@@ -129,6 +138,7 @@ func _test_graphics_session_wiring() -> void:
 			render_scale.value = value
 		_check(prefs.save_count == saves_before_ticks, "slider ticks through session wiring do not write settings")
 		var final_scale := render_scale.value
+		_check(is_equal_approx(title_menu.get(&"render_scale"), final_scale), "the render scale also reaches the room behind the title")
 		flow._exit_tree()
 		_check(prefs.save_count == saves_before_ticks + 1, "SessionFlow._exit_tree flushes the pending slider value once")
 		var reloaded := PlayerPreferences.new(path)
@@ -145,7 +155,7 @@ func _test_graphics_session_wiring() -> void:
 
 
 func _menu_with_options(menu_name: String) -> Control:
-	var menu := Control.new()
+	var menu := MenuStub.new()
 	menu.name = menu_name
 	menu.size = Vector2(1920, 1080)
 	var options := (load(OPTIONS_PATH) as PackedScene).instantiate() as Control

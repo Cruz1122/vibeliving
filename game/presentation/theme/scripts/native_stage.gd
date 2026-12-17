@@ -23,6 +23,8 @@ func get_pixel_scale() -> float:
 
 
 func fit() -> void:
+	if not is_inside_tree():
+		return  # the parent also resizes while the scene is being taken down
 	var area := get_parent_area_size()
 	var pixels := (area * get_pixel_scale()).round()
 	if pixels.x < 1.0 or pixels.y < 1.0:
