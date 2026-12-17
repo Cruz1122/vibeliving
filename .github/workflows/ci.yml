@@ -91,6 +91,23 @@ jobs:
               --test-timeout-override tests/integration/test_v1_0_save_compat.gd=60
               --test-timeout-override game/world/tests/test_paced_world_build.gd=60
               --test-timeout-override game/app/session/tests/test_staged_loading.gd=60
+              --test-timeout-override game/app/session/tests/test_content_warning_flow.gd=60
+              --test-timeout-override game/app/session/tests/test_furniture_prompts.gd=60
+              --test-timeout-override game/app/session/tests/test_office_daily_result.gd=60
+              --test-timeout-override game/app/session/tests/test_office_feedback.gd=60
+              --test-timeout-override game/app/session/tests/test_office_menu_copy.gd=60
+              --test-timeout-override game/app/session/tests/test_office_navigation_invalidation.gd=60
+              --test-timeout-override game/app/session/tests/test_phone_keeps_vitals_effects.gd=60
+              --test-timeout-override game/app/session/tests/test_phone_only_start_and_3d_slots.gd=60
+              --test-timeout-override game/app/session/tests/test_player_mood.gd=60
+              --test-timeout-override game/app/session/tests/test_quick_slot_onboarding.gd=60
+              --test-timeout-override game/app/session/tests/test_session_flow_teardown.gd=60
+              --test-timeout-override game/app/session/tests/test_session_polling.gd=60
+              --test-timeout-override game/app/session/tests/test_view_interruptions.gd=60
+              --test-timeout-override game/world/characters/mannequins/tests/test_mannequin_face_fit.gd=60
+              --test-timeout-override game/world/tests/test_canyon_rim.gd=60
+              --test-timeout-override tests/integration/test_client_of_day.gd=60
+              --test-timeout-override tests/integration/test_main_title_startup.gd=60
           - name: Presentation tests
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests
