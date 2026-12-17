@@ -368,6 +368,7 @@ func dress(look: Dictionary) -> void:
 				if not _fitted_meshes.has(cuffs_key):
 					_fitted_meshes[cuffs_key] = _lift_cuffs(piece)
 				piece.mesh = _fitted_meshes[cuffs_key]
+				piece.set_meta(&"long_sleeves", true)
 		if slot in COVER_SLOTS:
 			if not _coverage.has(path):
 				_coverage[path] = _covered_faces(piece, skirt)
@@ -618,6 +619,11 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 const CUFF_ABOVE_WRIST := 0.006
 const CUFF_BAND := 0.14
 const CUFF_CLEARANCE := 0.014
+## The arm skin hidden under long sleeves: from just above the wrist to the
+## shoulder (below the neck), out at the arms' side of the body.
+const ARM_HIDE_ABOVE_WRIST := 0.008
+const ARM_HIDE_BELOW_CROWN := 0.36
+const ARM_SIDE := 0.15
 func _lift_cuffs(piece: MeshInstance3D) -> ArrayMesh:
 	var forearm := {}
 	# Each forearm's axis, elbow to wrist, by side: the cuff slides along it.
@@ -951,12 +957,27 @@ func _mask_body() -> void:
 	var arrays := _body_mesh.surface_get_arrays(0)
 	var crown := _body_mesh.get_aabb().end.y
 	var ear_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	# Under long sleeves the arm never shows: hidden from the wrist up, it can no
+	# longer poke through the sleeve's inner side when the arm swings in.
+	var sleeved := -INF
+	var top := _equipped.get("top") as MeshInstance3D
+	if top != null and bool(top.get_meta(&"long_sleeves", false)):
+		var to_body := _relative(_body, self).affine_inverse() * _relative(_skeleton, self)
+		for bone in _skeleton.get_bone_count():
+			if _skeleton.get_bone_name(bone).begins_with("hand"):
+				sleeved = maxf(sleeved, (to_body * _skeleton.get_bone_global_rest(bone).origin).y + ARM_HIDE_ABOVE_WRIST)
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var visible_indices := PackedInt32Array()
 	for offset in range(0, indices.size(), 3):
 		var covered := false
 		for mask in masks:
 			covered = covered or mask[offset / 3] != 0
+		if not covered and sleeved > -INF:
+			var arm := true
+			for k in 3:
+				var point := ear_vertices[indices[offset + k]]
+				arm = arm and absf(point.x) > ARM_SIDE and point.y > sleeved and point.y < crown - ARM_HIDE_BELOW_CROWN
+			covered = arm
 		if hide_ears and not covered:
 			# Hair over the ears: pressed flat, they still showed through it like
 			# headphones. Any face touching a point that stands out of the side of

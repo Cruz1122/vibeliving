@@ -55,6 +55,22 @@ func _run() -> void:
 					if y < wrist + 0.1:
 						_check(hand < 0.001, "%s top %d: the cuff follows the forearm, not the hand" % spec)
 		_check(cuff >= wrist, "%s top %d: the sleeve ends at the wrist (%.3f vs %.3f)" % [spec[0], spec[1], cuff, wrist])
+		# The arm under the sleeve is hidden: it poked through the sleeve's inner side.
+		var body := avatar.get("_body") as MeshInstance3D
+		var crown := (avatar.get("_body_mesh") as Mesh).get_aabb().end.y
+		var arrays := body.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var shown: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var arm_faces := 0
+		for offset in range(0, shown.size(), 3):
+			var arm := true
+			for k in 3:
+				var point := points[shown[offset + k]]
+				arm = arm and absf(point.x) > Avatar.ARM_SIDE and point.y > wrist + Avatar.ARM_HIDE_ABOVE_WRIST + 0.01 \
+					and point.y < crown - Avatar.ARM_HIDE_BELOW_CROWN
+			if arm:
+				arm_faces += 1
+		_check(arm_faces == 0, "%s top %d: no arm skin is drawn under the sleeve (%d faces)" % [spec[0], spec[1], arm_faces])
 		avatar.free()
 	if _failures > 0:
 		quit(1)
