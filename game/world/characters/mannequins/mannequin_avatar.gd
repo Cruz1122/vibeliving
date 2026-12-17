@@ -623,6 +623,8 @@ func _fit_hair(piece: MeshInstance3D, female: bool) -> ArrayMesh:
 			point = _off_back(torso, point, crown)
 		return to_hair * point)
 	var tapered := _taper_rim(fitted, scalp, center, crown, to_body)
+	if female:
+		tapered = _clear_clothes(tapered, _clothed_back("female"), to_body, crown)
 	if String(piece.get_meta(&"source_path", "")).contains("double_buns"):
 		return _seat_buns(tapered, to_body)
 	return tapered
@@ -796,6 +798,80 @@ static func _off_back(torso: TriangleMesh, point: Vector3, crown: float) -> Vect
 	fade *= 1.0 - smoothstep(BACK_SPAN.x, BACK_SPAN.y, absf(point.x))
 	point.z = lerpf(point.z, limit - eased, fade)
 	return point
+
+
+## The body and every top [param sex] can wear, as one surface in body space: from
+## behind, the first one met is the outside of the bulkiest top there.
+func _clothed_back(sex: String) -> TriangleMesh:
+	var faces := _body_mesh.get_faces()
+	var to_body := _relative(_body, self).affine_inverse() * _relative(_skeleton, self)
+	for id: int in options(sex, "top"):
+		var scene := load(wardrobe_path(sex, "top", id)) as PackedScene
+		if scene == null:
+			continue
+		var source := scene.instantiate()
+		var piece := source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var rig := piece.get_node(piece.skeleton) as Skeleton3D
+		var placed := to_body * _relative(rig, source).affine_inverse() * _relative(piece, source)
+		for face in piece.mesh.get_faces():
+			faces.append(placed * face)
+		source.free()
+	var surface := TriangleMesh.new()
+	surface.create_from_faces(faces)
+	return surface
+
+
+## Long hair's sides curl forward around the shoulders, and there the shoulders of
+## the tops covered them: from behind, its ends looked hacked off. What any top
+## covers there is moved back, CLOTH_CLEARANCE behind it, by one smooth push over
+## the back: the most any nearby point needs, less BACK_SLOPE per metre away across
+## and down. Moved each to its own spot, the curl flattened and folded over itself;
+## pushed the whole way between arm and chest, the ends flared out in profile, so
+## no spot asks for more than CLOTH_PUSH_MAX.
+const CLOTH_CLEARANCE := 0.010
+const CLOTH_PUSH_MAX := 0.03
+const BACK_GRID := 0.02
+const BACK_SLOPE := Vector2(0.6, 0.3)
+static func _clear_clothes(mesh: ArrayMesh, clothes: TriangleMesh, to_body: Transform3D, crown: float) -> ArrayMesh:
+	var needs := {}  # grid cell (x, y) -> push needed there
+	var points: Array[PackedVector3Array] = []
+	for surface in mesh.get_surface_count():
+		var placed := PackedVector3Array()
+		for vertex: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := to_body * vertex
+			placed.append(point)
+			if point.y > crown - 0.30 or point.z > 0.04:
+				continue
+			var hit := clothes.intersect_ray(Vector3(point.x, point.y, -0.6), Vector3.BACK)
+			if hit.is_empty():
+				continue
+			var need := point.z - ((hit["position"] as Vector3).z - CLOTH_CLEARANCE)
+			if need > 0.0:
+				var cell := Vector2i(roundi(point.x / BACK_GRID), roundi(point.y / BACK_GRID))
+				needs[cell] = maxf(float(needs.get(cell, 0.0)), minf(need, CLOTH_PUSH_MAX))
+		points.append(placed)
+	if needs.is_empty():
+		return mesh
+	var to_hair := to_body.affine_inverse()
+	var out := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var point := points[surface][i]
+			var push := 0.0
+			for cell: Vector2i in needs:
+				var away := Vector2(point.x - cell.x * BACK_GRID, point.y - cell.y * BACK_GRID) * BACK_SLOPE
+				push = maxf(push, float(needs[cell]) - away.length())
+			if push <= 0.0:
+				continue
+			push *= smoothstep(crown - 0.24, crown - 0.30, point.y) * (1.0 - smoothstep(0.0, 0.04, point.z))
+			point.z -= push
+			vertices[i] = to_hair * point
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		out.surface_set_material(surface, mesh.surface_get_material(surface))
+	return out
 
 
 ## The female hair was fitted to the shorter head in the earlier export.
