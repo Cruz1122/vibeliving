@@ -1065,11 +1065,11 @@ const HOME_CEILING := 2.555
 const HOME_LAPTOP := Vector3(-1.70, 0.0, -2.41)
 const HOME_SEAT := Vector3(-1.62, 0.0, -1.98)
 const HOME_CAM_FROM := Vector3(1.5, 1.7, 2.5)
-## Beside the protagonist's left shoulder, past his arm, then in front of the screen.
-const HOME_CAM_SIDE := Vector3(-2.35, 1.08, -2.32)
+## Beside the protagonist's head at seated eye height, then down to the screen as he sees it.
+const HOME_CAM_SIDE := Vector3(-2.3, 1.2, -2.2)
 const HOME_SCREEN_LOOK := Vector3(-1.70, 0.88, -2.47)
 const HOME_DESK_LOOK := Vector3(-1.45, 0.95, -2.3)
-const HOME_CAM_SCREEN := Vector3(-1.70, 0.93, -2.24)
+const HOME_CAM_SCREEN := Vector3(-1.70, 1.1, -2.2)
 ## Share of the home beat before the push-in starts, and when it reaches the screen.
 const HOME_PUSH := Vector2(0.35, 0.97)
 

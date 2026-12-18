@@ -119,7 +119,7 @@ const SLOT_SUMMARIES := {
 ## from the eyes to the screen and backs away, pauses, then the player stands up.
 const START_DESK_CHAIR := Vector3(1.62, 0.115, -1.42)
 const START_LAPTOP_SCREEN := Vector3(2.47, 1.0, -1.70)
-const START_SCREEN_REACH := 0.72
+const START_SCREEN_REACH := 0.55
 const START_BACK_SECONDS := 1.8
 const START_PAUSE_SECONDS := 0.35
 const START_RISE_SECONDS := 0.7
