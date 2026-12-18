@@ -115,10 +115,10 @@ func _run() -> void:
 		flow._on_interaction(&"sit", &"sit", sofa_seat)
 		_check(flow._player.is_seated(), "the player sits on the placed sofa")
 		var stand := InputEventAction.new()
-		stand.action = &"interact"
+		stand.action = &"run"
 		stand.pressed = true
 		flow._input(stand)
-		_check(not flow._player.is_seated(), "E stands up from the sofa")
+		_check(not flow._player.is_seated(), "Shift stands up from the sofa")
 		var sofa_unit := int(sofa.get("unit"))
 		flow._on_hold_completed(&"sit", &"sit", sofa_seat)
 		_check(flow._inventory.available_units(&"sofa_tres_puestos").size() == 1,

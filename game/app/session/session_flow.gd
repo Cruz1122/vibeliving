@@ -115,13 +115,12 @@ const SLOT_SUMMARIES := {
 	SaveService.Status.INCOMPATIBLE: "Otra versión",
 }
 ## Where the intro hands over (house-local, model_playtest_map.starting_furniture()): the
-## desk chair and the middle of the laptop screen; the view starts this share of the way
-## from the eyes to the screen and backs away, pauses, then the player stands up.
+## desk chair and the middle of the laptop screen; the view holds on the screen from the
+## seated eyes, rises to the room, then the player stands up.
 const START_DESK_CHAIR := Vector3(1.62, 0.115, -1.42)
 const START_LAPTOP_SCREEN := Vector3(2.47, 1.0, -1.70)
-const START_SCREEN_REACH := 0.55
-const START_BACK_SECONDS := 1.8
-const START_PAUSE_SECONDS := 0.35
+const START_HOLD_SECONDS := 1.0
+const START_BACK_SECONDS := 0.9
 const START_RISE_SECONDS := 0.7
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
 ## _consume_portion result: the consumable's effect is full, nothing was spent.
@@ -833,7 +832,7 @@ func _refresh_input_bindings() -> void:
 func _stand_prompt() -> String:
 	if _stand_prompt_text.is_empty() or _stand_prompt_pad != _using_pad:
 		_stand_prompt_pad = _using_pad
-		_stand_prompt_text = "%s · Levantarse" % action_glyph(&"interact")
+		_stand_prompt_text = "%s · Levantarse" % action_glyph(&"run")
 	return _stand_prompt_text
 
 
@@ -974,9 +973,10 @@ func _input(event: InputEvent) -> void:
 			if _office_hold_unit != 0:
 				get_viewport().set_input_as_handled()
 				return
+	# Seated, Shift (run) stands up: E stays free for what the player looks at, like the PC.
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
-			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing() \
-			and event.is_action_pressed(&"interact") and not event.is_echo():
+			and not _player.is_lying() and not _is_furnishing() \
+			and event.is_action_pressed(&"run") and not event.is_echo():
 		_player.stand_up()
 		_prompt.hide()
 		get_viewport().set_input_as_handled()
@@ -1564,9 +1564,9 @@ func _finish_story(_id: StringName) -> void:
 			_say_self("Vaya sueño. Hoy me toca ser el aserrador.")
 
 
-## The intro ends inside the laptop screen of the starter room; the game picks up there:
-## the player sits on the desk chair of the house, the view backs away from the laptop to
-## the eyes, and then the player stands up, inside the house. Headless or with reduce
+## The intro ends on the laptop screen of the starter room; the game picks up there:
+## the player sits on the desk chair of the house looking down at the laptop, the view
+## rises, and then the player stands up, inside the house. Headless or with reduce
 ## motion it is immediate.
 func _start_at_desk() -> void:
 	var house := _world.get_node_or_null(^"House") as Node3D if is_instance_valid(_world) else null
@@ -1586,18 +1586,21 @@ func _start_at_desk() -> void:
 		_player.stand_up()
 		return
 	_player.set_input_enabled(false)
+	_player.settle_view()
+	# The first frame is the protagonist's own view from the chair, looking down at the
+	# laptop as the intro ended; then the view rises to the room and he stands up.
 	var rest := _player_camera.transform
 	var screen := house.global_transform * START_LAPTOP_SCREEN
 	var eye := _player_camera.global_position
-	var close := Transform3D(Basis.IDENTITY, eye.lerp(screen, START_SCREEN_REACH)).looking_at(screen, Vector3.UP)
-	var start := _player_camera.get_parent_node_3d().global_transform.affine_inverse() * close
+	var looking := Transform3D(Basis.IDENTITY, eye).looking_at(screen, Vector3.UP)
+	var start := _player_camera.get_parent_node_3d().global_transform.affine_inverse() * looking
 	_player_camera.transform = start
 	var tween := create_tween()
+	tween.tween_interval(START_HOLD_SECONDS)
 	tween.tween_method(func(k: float) -> void:
 		if is_instance_valid(_player_camera):
 			_player_camera.transform = start.interpolate_with(rest, k), 0.0, 1.0, START_BACK_SECONDS) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_interval(START_PAUSE_SECONDS)
 	tween.tween_callback(_stand_from_desk.bind(rest))
 
 

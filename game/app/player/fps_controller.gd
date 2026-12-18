@@ -371,6 +371,13 @@ func stand_up() -> void:
 	interaction_triggered.emit(&"stand", &"stand", seat_target)
 
 
+## Puts the eye at the seated (or standing) height at once, without the usual ease: for
+## a view that must start already in place, like the game's first frame after the intro.
+func settle_view() -> void:
+	_head.position.y = _seated_eye if _seated else _head_height
+	snap_view_smoothing()
+
+
 func is_seated() -> bool:
 	return _seated
 
@@ -658,7 +665,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
 		return
-	if _hold_toggle and event.is_action_pressed(&"run"):
+	if _hold_toggle and event.is_action_pressed(&"run") and not _seated:
 		_run_latched = not _run_latched
 		return
 	if event.is_action_pressed(ACTION_INTERACT):
@@ -862,6 +869,10 @@ func _update_focus() -> void:
 	var target: WorldInteractable = null
 	if input_enabled:
 		target = _resolve_interaction_target()
+		# Seated, the seats around are not targets: Shift stands up, and E stays for
+		# what the player looks at from the chair (the PC on the desk).
+		if _seated and target != null and target.interactable_id == &"sit":
+			target = null
 	if _has_focus and is_instance_valid(_focused) and target == _focused:
 		# The target can change its prompt while it stays focused (e.g. a door that was
 		# just bought), so a changed prompt is announced again without a refocus.
