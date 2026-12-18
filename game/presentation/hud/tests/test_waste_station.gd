@@ -12,9 +12,12 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_model_injection()
+	await _test_boot_chime_waits_for_power_on()
+	await _test_boot_intro()
 	await _test_session_intents()
 	await _test_game_runs()
 	await _test_cartridges()
+	await _test_fog_rng_and_single_roll()
 	await _test_integration_sources()
 	await _test_leave_gives_control_back()
 	await _test_playground()
@@ -49,6 +52,80 @@ func _test_model_injection() -> void:
 	await process_frame
 	_check(not screen.has_console_model() and _console_meshes(screen) > 0, "an empty library brings the stand-in back")
 	screen.get_parent().free()
+
+
+## The screen is built when the game starts: the console's boot chime must wait until
+## the player switches the console on, never play while the screen is being built.
+func _test_boot_chime_waits_for_power_on() -> void:
+	var screen: Control = await _screen()
+	_check(screen.get_node_or_null(^"BootSound") == null, "building the screen plays no boot chime")
+	screen.power_on()
+	var boot := screen.get_node_or_null(^"BootSound") as AudioStreamPlayer
+	_check(boot != null and boot.stream != null and boot.stream.resource_path.ends_with("ws_boot.wav"), "power_on() plays the Waste Station chime")
+	screen.power_on()
+	_check(screen.find_children("BootSound*", "AudioStreamPlayer", false, false).size() == 1, "switching it on again reuses the same player")
+	screen.get_parent().free()
+
+
+## Switching the console on plays its own 3D low-poly intro (emblem + extruded
+## «WASTE STATION») with the chime, then the catalog. Any key skips it.
+func _test_boot_intro() -> void:
+	var screen: Control = await _screen()
+	screen.enable_tv_catalog()
+	await process_frame
+	_check(not screen.is_booting() and screen.get_node_or_null(^"BootIntro") == null, "building the screen shows no boot intro")
+	screen.power_on()
+	await process_frame
+	var intro: Control = screen.get_node_or_null(^"BootIntro")
+	_check(screen.is_booting() and intro != null and intro.visible, "power_on() shows the boot intro")
+	_check(intro != null and screen.get_child(screen.get_child_count() - 1) == intro, "the intro covers the catalog")
+	var words: Array = []
+	var meshes := 0
+	if intro != null:
+		for node: Node in intro.find_children("*", "MeshInstance3D", true, false):
+			meshes += 1
+			if (node as MeshInstance3D).mesh is TextMesh:
+				words.append(((node as MeshInstance3D).mesh as TextMesh).text)
+		_check(not intro.has_method("_draw") and not intro.get_script().source_code.contains("func _draw"), "the intro draws no 2D art")
+	_check(meshes >= 3 and words.has("WASTE STATION"), "the intro is a 3D emblem with an extruded «WASTE STATION» (%d meshes, %s)" % [meshes, words])
+	var index: int = screen._tv_catalog.index
+	_push_key(KEY_RIGHT)
+	await process_frame
+	_check(screen._tv_catalog.index == index, "the catalog ignores the key that skips the intro")
+	await create_timer(0.5).timeout
+	_check(not screen.is_booting() and screen.get_node_or_null(^"BootIntro") == null, "any key skips the intro")
+	_check(screen.get_screen_state() == &"catalog", "after the intro the catalog shows")
+
+	screen.power_on()
+	await create_timer(3.4).timeout
+	_check(not screen.is_booting(), "the intro ends by itself in about 2.5 s")
+
+	screen.reduce_motion = true
+	screen.power_on()
+	await process_frame
+	_check(screen.is_booting(), "with reduce_motion the intro still shows")
+	await create_timer(0.9).timeout
+	_check(not screen.is_booting(), "with reduce_motion the intro is a short fade")
+
+	screen.reduce_motion = false
+	screen.power_on()
+	await process_frame
+	screen.open_menu(0)
+	await process_frame
+	_check(not screen.is_booting() and screen.get_screen_state() == &"menu", "opening a cabinet ends the intro at once")
+	screen.get_parent().free()
+	await process_frame
+
+
+func _push_key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.physical_keycode = keycode
+	event.pressed = true
+	root.push_input(event)
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	root.push_input(release)
 
 
 func _test_session_intents() -> void:
@@ -151,9 +228,11 @@ func _test_integration_sources() -> void:
 	_check(screen._taco.get_menu_data()["title"] == "Taco Express", "cartridge 0 is the Taco Express module")
 	_check(screen._doom.get_menu_data()["icon_draw_key"] == "horned_crt", "cartridge 4 is the Infernal Resources module")
 	screen.open_menu(4)
-	_check(screen.get_cartridge_module() == screen._doom, "the Doom menu exposes its module")
+	var doom = screen._doom   # building it is explicit: the accessor never builds
+	_check(screen.get_cartridge_module() == doom, "the Doom menu exposes its module")
 	screen.open_menu(0)
-	_check(screen.get_cartridge_module() == screen._taco, "the Taco menu exposes its module")
+	var taco = screen._taco
+	_check(screen.get_cartridge_module() == taco, "the Taco menu exposes its module")
 	screen.get_parent().free()
 	await process_frame
 
@@ -200,6 +279,12 @@ func _test_cartridges() -> void:
 	screen.jump()
 	orbit.step(0.02, Vector2(1, -1).normalized())
 	_check(orbit.visible and not arena.visible and orbit._ball.position.y > ball_start.y and orbit._ball.position.x > ball_start.x and orbit._ball.position.z < ball_start.z, "Órbita Neón jumps and rolls across a 3D field")
+	orbit._finished = true
+	orbit._finale_time = 0.0
+	for _tick in 150:
+		orbit.step(0.04, Vector2.ZERO)
+	_check(orbit._finale_ring.scale.x <= 2.001 and orbit._finale_ring.scale.y <= 2.001 and orbit._finale_ring.scale.z <= 2.001,
+		"Órbita Neón finale ring scale caps at 2.0 (got %.2f)" % orbit._finale_ring.scale.x)
 	screen.set_session_active(false)
 	picker.select(3)
 	screen.set_session_active(true)
@@ -316,6 +401,40 @@ func _test_cartridges() -> void:
 	_check(not doom.is_started() and not doom.visible, "ending the session stops and hides Doom")
 	_check(screen._sun.visible, "the shared showroom sun is restored after Doom")
 	screen.get_parent().free()
+
+
+func _test_fog_rng_and_single_roll() -> void:
+	var fog_source: String = FileAccess.get_file_as_string("res://game/presentation/hud/arcade/waste_fog_game.gd")
+	_check(not fog_source.contains(" randf(") and not fog_source.contains(" randf_range("),
+		"waste_fog_game.gd does not call global randf()/randf_range()")
+	var screen: Control = await _screen()
+	var fog = screen._fog_game
+	_check(fog.get("_rng") is RandomNumberGenerator, "waste_fog_game owns an instance RandomNumberGenerator")
+	_check(fog.has_method("get_habit_rolls") and int(fog.get_habit_rolls()) == 0,
+		"Paso de Niebla does not roll shadow habits in _ready() before start()")
+	var any_nonzero_before := false
+	for mark: float in fog._shadow_mark:
+		if not is_zero_approx(mark):
+			any_nonzero_before = true
+			break
+	_check(not any_nonzero_before, "shadow marks remain unrolled before start()")
+	fog.start(screen._camera)
+	_check(fog.has_method("get_habit_rolls") and int(fog.get_habit_rolls()) == 1,
+		"Paso de Niebla rolls shadow habits once on start()")
+	if fog.has_method("set_seed"):
+		fog.set_seed(4242)
+		fog.start(screen._camera)
+		var roam_a: PackedByteArray = fog._shadow_roam.duplicate()
+		var mark_a: PackedFloat32Array = fog._shadow_mark.duplicate()
+		fog.set_seed(4242)
+		fog.start(screen._camera)
+		_check(fog._shadow_roam == roam_a and fog._shadow_mark == mark_a,
+			"Paso de Niebla instance RNG is reproducible with set_seed()")
+	else:
+		_check(false, "Paso de Niebla exposes set_seed() for instance RNG")
+	fog.stop()
+	screen.get_parent().free()
+	await process_frame
 
 
 func _test_playground() -> void:

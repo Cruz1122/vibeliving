@@ -1,6 +1,6 @@
 # Composition (R1)
 
-`main.tscn` is the production entry point: it keeps the Playground map and visual profile but uses a clean `AppRoot` instead of developer-playtest seeding. It opens the title menu with physical screens enabled; a new game starts at −80 lucas with no test inventory and follows normal character creation and intro. `model_playtest.tscn` preserves the separate developer setup with test money, extra products, and the intro skipped; `office_playtest.tscn` builds on it. `app_root.tscn` remains the plain composition scene; session tests use it.
+`boot.tscn` is what the engine opens (`run/main_scene`): a light scene that plays the 3D opening (`presentation/menus/scripts/boot_intro.gd`) while it loads `main.tscn` on a worker thread, then switches the tree to it with `change_scene_to_packed`, so `reload_current_scene` reloads the game. `tools/validate_structure.py` checks that pairing. `main.tscn` is the production composition root: it keeps the Playground map and visual profile but uses a clean `AppRoot` instead of developer-playtest seeding. It opens the title menu with physical screens enabled; a new game starts at −80 lucas with no test inventory and follows normal character creation and intro. `model_playtest.tscn` preserves the separate developer setup with test money, extra products, and the intro skipped; `office_playtest.tscn` builds on it. `app_root.tscn` remains the plain composition scene; session tests use it.
 
 - `WorldMount`: mount point for R3's 3D environments and entities.
 - `PresentationMount`: mount point for R4's interfaces.
@@ -24,7 +24,7 @@
    - **Canonical bars**: `&"dopamine"`, `&"sleep"`, `&"stress"`, `&"rumination"`, normalized in `[0.0, 1.0]`.
    - **Initial synchronization**: Reads each bar with `get_bar_value(bar_id)` and pushes it to `hud_target.set_bar_value(bar_id, value)`.
    - **Reactive updates**: Connects the canonical six-field `value_changed` signal and forwards `affected_bar_value` for `affected_bar_id`. Events with an empty `affected_bar_id` (attribute changes) do not reach the HUD.
-   - **Effective capacity**: When the provider has `get_bar_capacity(bar_id)`, values are clamped to `[0.0, capacity]`. The capacity itself is forwarded through `set_bar_capacity(bar_id, capacity)` only to a HUD that has that method. R4's HUD does not have it yet, so today it receives values only.
+   - **Effective capacity**: When the provider has `get_bar_capacity(bar_id)`, values are clamped to `[0.0, capacity]`. The capacity itself is forwarded through `set_bar_capacity(bar_id, capacity)` only to a HUD that has that method. R4's HUD has it (`Hud.set_bar_capacity`, which shows the padlock and the capped segment), so it receives both values and capacity.
    - **Stub compatibility**: A provider without `value_changed` may still emit the two-argument `bar_changed(bar_id, new_value)` or `vital_changed(bar_id, new_value)` (and expose `get_vital(bar_id)` instead of `get_bar_value`). R4's `BarStateStub` uses `bar_changed`.
    - **Clean teardown (`unbind_vitals_from_hud()`)**: Disconnects the bound signal when unbinding, rebinding, or exiting the scene tree.
 
@@ -40,14 +40,14 @@ phone, timing, shop, and cinematic scenes. `GameSession` owns the clock and
 autosave. The domain owns the rules for contracts, balance, staff, tools, and
 progression.
 
-Use WASD and the mouse to explore, Shift to run, Space to jump, and right click to
-interact. Use the selected object with E. Open the phone with P and the inventory
+Use WASD and the mouse to explore, Shift to run, Space to jump, and E to
+interact. Use the selected object with F. Open the phone with P and the inventory
 with Tab. Accept and deliver contracts in
 Mensajes. Use the laptop and press Enter inside the timing zone to add work.
 Sleep in the bed to save. Esc opens the pause menu in exploration.
 
 Startup and Enterprise unlock at their street doors. Buy a computer in
-Ntronix, place it at a marked office position with a right click, and configure the tool and
+Ntronix, place it at a marked office position with F, and configure the tool and
 employee in Crews. The office positions come from the world scenes.
 
 `SessionFlow` also plays the narrative scenes of

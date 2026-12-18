@@ -13,7 +13,7 @@ const MIN_SCALE := 720.0 / 1080.0
 ## Smallest readable text on that screen, in physical pixels. # PROVISIONAL (R5)
 const MIN_TEXT_PX := 18.0
 const LINES: Array[Dictionary] = [
-	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube"},
+	{"speaker": "Accionista", "text": "Todo se guarda en la", "word": "nube", "blurt": "¡Carpeta local!"},
 	{"speaker": "Accionista", "text": "Y luego hacemos un...", "word": "Deploy", "blurt": "¿Trampolín?"},
 	{"speaker": "", "text": "", "word": "API"},
 ]
@@ -26,6 +26,7 @@ var _cancelled: Array = []
 
 func _initialize() -> void:
 	await _test_idle_and_layout()
+	await _test_idle_does_not_process()
 	await _test_all_hits()
 	await _test_misses()
 	await _test_deadline_and_determinism()
@@ -50,6 +51,13 @@ func _initialize() -> void:
 	await _test_strip_reactions_reduce_motion_and_determinism()
 	await _test_short_palette()
 	await _test_minimal_screen()
+	await _test_no_hit_time_bonus()
+	await _test_meeting_swallows_all_keys_and_leave_toggle()
+	await _test_deterministic_letter_spot_and_blurt_hash()
+	await _test_first_time_prompt_timer_and_idle_counter()
+	await _test_per_phrase_length_tier_seconds()
+	await _test_escape_blocked_by_default_per_ase_002()
+	await _test_miss_shows_blurt_and_failure_response()
 	if _failures == 0:
 		print("test_sawing_minigame: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -73,6 +81,25 @@ func _test_idle_and_layout() -> void:
 	_check(game.get_typed_count() == 0, "typing is ignored while idle")
 	game.cancel_meeting()
 	_check(_cancelled.is_empty(), "cancel_meeting while idle emits nothing")
+	game.free()
+
+
+func _test_idle_does_not_process() -> void:
+	var game: Control = _spawn()
+	await _frames(2)
+	var strip: Control = game.get_node("Strip")
+	strip.set_progress(0.7)
+	game._process(0.016)
+	_check(is_equal_approx(strip.get_progress(), 0.7), "an idle minigame leaves the strip alone every frame (A15-005)")
+	game.start_meeting(&"idle1", &"project_meeting", LINES, 3, 4.0)
+	strip.set_progress(0.7)
+	game._process(0.016)
+	_check(not is_equal_approx(strip.get_progress(), 0.7), "a running meeting still refreshes the strip every frame")
+	game.set_player_can_leave(true)
+	game.cancel_meeting()
+	strip.set_progress(0.7)
+	game._process(0.016)
+	_check(is_equal_approx(strip.get_progress(), 0.7), "a cancelled meeting goes back to idle")
 	game.free()
 
 
@@ -206,7 +233,11 @@ func _test_cancel_and_invalid() -> void:
 	esc.pressed = true
 	root.push_input(esc)
 	await _frames(1)
-	_check(_cancelled == [[&"c1", &"player"]], "ui_cancel leaves: meeting_cancelled(id, player)")
+	_check(game.is_running() and _cancelled.is_empty(), "ui_cancel is blocked by default (ASE-002 / GDD-D2)")
+	game.set_player_can_leave(true)
+	root.push_input(esc)
+	await _frames(1)
+	_check(_cancelled == [[&"c1", &"player"]], "ui_cancel leaves when enabled: meeting_cancelled(id, player)")
 	game.start_meeting(&"c2", &"project_meeting", LINES, 3, 4.0)
 	game.start_meeting(&"c3", &"project_meeting", LINES, 3, 4.0)
 	_check(_cancelled.back() == [&"c2", &"system"], "starting while running cancels the old meeting with system")
@@ -556,7 +587,7 @@ func _test_playground() -> void:
 	game.advance(game.get_word_seconds())
 	game.advance(game.reaction_delay_seconds)
 	var stub: Node = playground.get_node("ReactionStub")
-	_check(stub.get_last_played() == &"awkward_silence" and game.get_subtitle_text() == "(Silencio incómodo)", "playground: each answer asks the #173 stub for a reaction and shows its subtitle")
+	_check(stub.get_last_played() == &"awkward_silence" and not game.get_subtitle_text().is_empty() and game.get_subtitle_text() == game.get_interlocutor_reaction_text(), "playground: each answer asks the #173 stub for a reaction and shows the phrase failure response subtitle")
 	playground.get_node("%Cancel").pressed.emit()
 	_check(not game.is_running() and (playground.get_node("%ResultLog") as Label).text.contains("meeting_cancelled"), "playground cancels and logs the signal")
 	_check((playground.get_node("Controls") as CanvasItem).visible, "the form comes back after the meeting")
@@ -613,13 +644,13 @@ func _test_no_regional_words() -> void:
 				sources[sub + file] = FileAccess.get_file_as_string(dir + sub + file)
 	var game_script: GDScript = load(dir + "scripts/sawing_minigame.gd")
 	var pg_script: GDScript = load(dir + "scripts/sawing_playground.gd")
-	var texts := PackedStringArray(game_script.BLURTS)
+	var texts := PackedStringArray()
 	for caption: String in game_script.REACTION_CAPTIONS.values():
 		texts.append(caption)
 	texts.append_array((load(STUB_PATH) as GDScript).QUESTIONS)
 	for bank in [pg_script.PROJECT_LINES, pg_script.DAILY_LINES, pg_script.RECOVERY_LINES, LINES]:
 		for line: Dictionary in bank:
-			texts.append("%s %s %s %s" % [line.get("speaker", ""), line.get("text", ""), line.get("word", ""), line.get("blurt", "")])
+			texts.append("%s %s %s %s %s" % [line.get("speaker", ""), line.get("text", ""), line.get("word", ""), line.get("blurt", ""), line.get("failure_response", "")])
 	sources["(runtime texts)"] = " | ".join(texts)
 	var found := PackedStringArray()
 	for name: String in sources:
@@ -627,14 +658,18 @@ func _test_no_regional_words() -> void:
 			if _has_word(String(sources[name]).to_lower(), word):
 				found.append("%s: %s" % [name, word])
 	_check(sources.size() > 5 and found.is_empty(), "no regional words in the placeholder texts (%s)" % ", ".join(found))
-	_check(game_script.BLURTS.size() >= 6, "there are still enough placeholder blurts (%d)" % game_script.BLURTS.size())
+	_check(not String(sources["scripts/sawing_minigame.gd"]).contains("const BLURTS"), "random fallback BLURTS list removed (ASE-007 / T-530)")
 	var blurt_is_word := false
+	var all_have_blurt_and_response := true
 	for bank in [pg_script.PROJECT_LINES, pg_script.DAILY_LINES, pg_script.RECOVERY_LINES]:
 		for line: Dictionary in bank:
-			for blurt in game_script.BLURTS:
-				blurt_is_word = blurt_is_word or game_script.normalize(blurt) == game_script.normalize(line["word"])
-	_check(not blurt_is_word, "a blurt is never one of the software words")
-	_check(String(sources["scripts/sawing_minigame.gd"]).contains("PROVISIONAL (R5: blurts)") and String(sources["scripts/sawing_playground.gd"]).contains("PROVISIONAL (R5: meeting lines)"), "the texts are still marked as placeholders for R5")
+			var b: String = String(line.get("blurt", "")).strip_edges()
+			var fr: String = String(line.get("failure_response", "")).strip_edges()
+			all_have_blurt_and_response = all_have_blurt_and_response and not b.is_empty() and not fr.is_empty()
+			blurt_is_word = blurt_is_word or game_script.normalize(b) == game_script.normalize(line["word"])
+	_check(all_have_blurt_and_response, "every playground line carries its own blurt and failure_response")
+	_check(not blurt_is_word, "a blurt is never the missing software word")
+	_check(String(sources["scripts/sawing_playground.gd"]).contains("PROVISIONAL (R5: meeting lines)"), "playground texts are still marked as placeholders for R5")
 
 
 ## [param word] appears in [param text] as a whole word (not inside another word).
@@ -799,6 +834,215 @@ func _test_minimal_screen() -> void:
 	_check(game.get_phase_name() == "feedback" and texts.size() == 2 and not " ".join(texts).contains("Tú") and not game.find_child("WordTimer", true, false).is_visible_in_tree(), "after the answer: only the subtitle, no «Tú: …» and no time bar (%s)" % str(texts))
 	game.advance(game.feedback_seconds)
 	game.cancel_meeting()
+	game.free()
+
+
+## BUG-D1 / X-D4 / #140: correct letters never extend the phrase clock.
+func _test_no_hit_time_bonus() -> void:
+	var script: GDScript = load("res://game/presentation/sawing/scripts/sawing_minigame.gd")
+	_check(not script.source_code.contains("HIT_TIME_BONUS"), "no HIT_TIME_BONUS constant left in the view")
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"nb1", &"project_meeting", LINES, 3, 8.0)
+	_check(is_equal_approx(game.get_time_left(), 8.0), "clock starts at seconds_per_phrase (8.0 s)")
+	_type(game, "nub")
+	_check(is_equal_approx(game.get_time_left(), 8.0), "correct letters add no time bonus (still 8.0 s)")
+	game.advance(3.0)
+	_check(is_equal_approx(game.get_time_left(), 5.0), "after 3.0 s elapsed, exactly 5.0 s remain")
+	game.advance(5.0)
+	_check(_words == [[&"nb1", 0, false]], "phrase still times out at exactly 8.0 s even after 3 correct letters")
+	game.free()
+
+
+## A15-006 / A15-004: Space, Enter, Tab and every other key event are swallowed
+## during a meeting; set_player_can_leave gates ui_cancel without letting it leak.
+func _test_meeting_swallows_all_keys_and_leave_toggle() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	var probe: Node = _key_probe()
+	game.set_player_can_leave(false)
+	game.start_meeting(&"sw1", &"project_meeting", LINES, 3, 8.0)
+	for spec: Array in [[KEY_SPACE, 32], [KEY_ENTER, 13], [KEY_ENTER, 0], [KEY_TAB, 9], [KEY_TAB, 0]]:
+		var ev := InputEventKey.new()
+		ev.pressed = true
+		ev.keycode = spec[0]
+		ev.physical_keycode = spec[0]
+		ev.unicode = spec[1]
+		root.push_input(ev)
+	await _frames(1)
+	_check(probe.get("keys") == 0, "Space, Enter and Tab are swallowed during a meeting (leaked: %d)" % probe.get("keys"))
+	_check(game.get_typed_count() == 0 and _words.is_empty(), "swallowed control/whitespace keys do not type or miss")
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	root.push_input(esc)
+	await _frames(1)
+	_check(game.is_running() and _cancelled.is_empty(), "set_player_can_leave(false) blocks ui_cancel from cancelling")
+	game.set_player_can_leave(true)
+	root.push_input(esc)
+	await _frames(1)
+	_check(not game.is_running() and _cancelled == [[&"sw1", &"player"]], "set_player_can_leave(true) re-enables ui_cancel")
+	game.free()
+	var after_space := InputEventKey.new()
+	after_space.pressed = true
+	after_space.keycode = KEY_SPACE
+	after_space.physical_keycode = KEY_SPACE
+	after_space.unicode = 32
+	root.push_input(after_space)
+	await _frames(1)
+	_check(probe.get("keys") == 1, "after the meeting ends, Space reaches the game again")
+	probe.free()
+
+
+## A15-010: letter spots and fallback blurts use a stable cross-run FNV-1a hash.
+func _test_deterministic_letter_spot_and_blurt_hash() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"pin", &"project_meeting", [{"speaker": "A", "text": "B", "word": "nube"}], 1, 8.0)
+	var spots: Array[Vector2] = game.get_letter_spots()
+	var expected_spot := Vector2(0.28373, 0.40673006)
+	_check(spots.size() == 1 and spots[0].is_equal_approx(expected_spot),
+		"_letter_spot for pinned meeting/line/letter equals %s (got %s)" % [expected_spot, spots[0] if not spots.is_empty() else Vector2.ZERO])
+	_type(game, "x")
+	_check(game.get_reaction_text() == "…",
+		"line without authored blurt uses neutral ellipsis, never a random word (got %s)" % game.get_reaction_text())
+	game.free()
+
+
+## A15-008 / A15-003 / A15-014 (T-307): first-time typing prompt with word length,
+## monotonic honest time bar, and hidden wood counter when idle.
+func _test_first_time_prompt_timer_and_idle_counter() -> void:
+	var game: Control = _spawn(false)
+	await _frames(1)
+	var right_panel: Control = game.get_node("Strip/Overlay/RightPanel")
+	_check(not right_panel.visible, "idle minigame hides wood counter (no 'Maderas: 0/5')")
+	_check(game.has_method(&"set_first_time_hint"), "minigame exposes set_first_time_hint")
+	if not game.has_method(&"set_first_time_hint"):
+		game.free()
+		return
+	game.call(&"set_first_time_hint", true)
+	game.start_meeting(&"ft1", &"project_meeting", LINES, 3, 8.0)
+	_check(right_panel.visible and game.get_wood_text() == "Maderas: 0/3", "wood counter appears once a meeting starts")
+	game.advance(game.intro_seconds)
+	var prompt: Label = game.find_child("TypingPrompt", true, false) as Label
+	_check(prompt != null and not prompt.is_visible_in_tree(), "prompt stays hidden during speak phase")
+	game.advance(game.speak_seconds)
+	_check(prompt != null and prompt.is_visible_in_tree(), "first-time prompt is visible during typing")
+	if prompt != null:
+		_check(prompt.text.contains("Escribe la palabra que falta") and prompt.text.contains("4"),
+			"prompt shows 'Escribe la palabra que falta' and missing word length 4 (got '%s')" % prompt.text)
+	var timer: ProgressBar = game.find_child("WordTimer", true, false) as ProgressBar
+	var prev_val: float = timer.value
+	_check(is_equal_approx(prev_val, 1.0), "time bar starts at 1.0")
+	game.advance(2.0)
+	var after_2s: float = timer.value
+	_check(after_2s < prev_val and after_2s <= 1.0, "time bar decreases strictly before typing")
+	_type(game, "nu")
+	_check(timer.value <= after_2s and timer.value <= 1.0, "typing correct letters never refills the time bar above its current level")
+	_type(game, "be")
+	_check(prompt != null and not prompt.is_visible_in_tree(), "prompt hides during feedback")
+	game.advance(game.feedback_seconds + game.speak_seconds)
+	if prompt != null:
+		_check(prompt.is_visible_in_tree() and prompt.text.contains("Escribe la palabra que falta") and prompt.text.contains("6"),
+			"second phrase updates prompt to word length 6 (got '%s')" % prompt.text)
+	_type(game, "deploy")
+	game.advance(game.feedback_seconds + game.speak_seconds)
+	_check(prompt != null and not prompt.is_visible_in_tree(), "prompt hides automatically after 2 successful phrases")
+	_type(game, "api")
+	game.advance(game.feedback_seconds + game.summary_seconds)
+	_check(not game.is_running() and not right_panel.visible, "wood counter hides again once the meeting returns to idle")
+	game.call(&"set_first_time_hint", false)
+	game.start_meeting(&"ft2", &"project_meeting", LINES, 3, 8.0)
+	game.advance(game.intro_seconds + game.speak_seconds)
+	_check(prompt != null and not prompt.is_visible_in_tree(), "returning player (first_time_hint=false) does not see the typing prompt")
+	game.cancel_meeting()
+	_check(not right_panel.visible, "cancelling hides the wood counter again")
+	game.free()
+
+
+## T-411 / X-D4: when R2/R1 passes per-line 'seconds' (length tier: 8 s <= 8 letters,
+## 10 s > 8 letters), the view obeys that exact phrase timer with no formula of its own.
+func _test_per_phrase_length_tier_seconds() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	var tiered_lines: Array[Dictionary] = [
+		{"speaker": "Cliente", "text": "Guardemos los", "word": "datos", "seconds": 8.0},
+		{"speaker": "Directora", "text": "La expansión exige", "word": "internacionalización", "seconds": 10.0},
+		{"speaker": "Cliente", "text": "Falta la", "word": "firma"},
+	]
+	game.start_meeting(&"tier1", &"project_meeting", tiered_lines, 3, 8.0)
+	_check(is_equal_approx(game.get_word_seconds(), 8.0) and is_equal_approx(game.get_time_left(), 8.0),
+		"short phrase starts at 8.0 s")
+	_type(game, "datos")
+	game.advance(0.0)
+	_check(is_equal_approx(game.get_word_seconds(), 10.0) and is_equal_approx(game.get_time_left(), 10.0),
+		"long phrase (> 8 letters) obeys R2's 10.0 s tier timer (got %.2f)" % game.get_word_seconds())
+	var timer: ProgressBar = game.find_child("WordTimer", true, false) as ProgressBar
+	game.advance(5.0)
+	_check(is_equal_approx(game.get_time_left(), 5.0) and is_equal_approx(timer.value, 0.5),
+		"long phrase time bar normalizes against 10.0 s (5 s left -> 0.5, got %.2f)" % timer.value)
+	game.advance(4.9)
+	_check(game.get_phase_name() == "typing" and game.get_line_index() == 1,
+		"long phrase is still active at 9.9 s")
+	game.advance(0.1)
+	_check(_words.back() == [&"tier1", 1, false], "long phrase times out at exactly 10.0 s")
+	game.advance(0.0)
+	_check(is_equal_approx(game.get_word_seconds(), 8.0),
+		"phrase without per-line seconds falls back to seconds_per_phrase (8.0 s)")
+	game.cancel_meeting()
+	game.free()
+
+
+## T-517 / A15-007 / ASE-002 / GDD-D2: Escape does not leave a meeting by default;
+## R1 enables leaving explicitly with set_player_can_leave(true).
+func _test_escape_blocked_by_default_per_ase_002() -> void:
+	var game: Control = _spawn()
+	await _frames(1)
+	game.start_meeting(&"ase002", &"project_meeting", LINES, 3, 8.0)
+	var esc := InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	root.push_input(esc)
+	await _frames(1)
+	_check(game.is_running() and _cancelled.is_empty(),
+		"ASE-002 default: Escape does not leave the meeting when player_can_leave is not enabled")
+	game.set_player_can_leave(true)
+	root.push_input(esc)
+	await _frames(1)
+	_check(not game.is_running() and _cancelled == [[&"ase002", &"player"]],
+		"ASE-002 opt-in: set_player_can_leave(true) lets Escape cancel with reason player")
+	game.free()
+
+
+## T-530 / A15-009 / A15-015 / ASE-007 / ASE-010: every miss shows the phrase's own
+## contextual blurt and its team-written failure response, never a random word from BLURTS.
+func _test_miss_shows_blurt_and_failure_response() -> void:
+	var script: GDScript = load("res://game/presentation/sawing/scripts/sawing_minigame.gd")
+	_check(not script.source_code.contains("const BLURTS"), "random fallback BLURTS list is deleted from sawing_minigame.gd")
+	var game: Control = _spawn(false)
+	await _frames(1)
+	var authored: Array[Dictionary] = [
+		{
+			"speaker": "Cliente",
+			"text": "El software estará listo dentro de cinco",
+			"word": "días",
+			"blurt": "mañana",
+			"failure_response": "¿Mañana? Perfecto, entonces agendamos la entrega a primera hora.",
+		},
+	]
+	game.start_meeting(&"t530", &"project_meeting", authored, 1, 8.0)
+	game.advance(game.intro_seconds + game.speak_seconds)
+	_type(game, "x")
+	_check(game.get_phase_name() == "feedback", "wrong letter enters feedback")
+	_check(game.get_reaction_text() == "mañana", "miss records phrase's own blurt")
+	_check(_speaker(game) == "Tú" and _sentence(game) == "mañana",
+		"miss shows player's blurt subtitle before reaction delay (got %s: %s)" % [_speaker(game), _sentence(game)])
+	game.show_reaction(&"t530", 0, &"awkward_silence")
+	game.advance(game.reaction_delay_seconds)
+	_check(_speaker(game) == "Cliente" and _sentence(game) == "¿Mañana? Perfecto, entonces agendamos la entrega a primera hora.",
+		"miss shows phrase's own team-written failure_response (got %s: %s)" % [_speaker(game), _sentence(game)])
+	_check(game.has_method(&"get_interlocutor_reaction_text") and game.call(&"get_interlocutor_reaction_text") == "¿Mañana? Perfecto, entonces agendamos la entrega a primera hora.",
+		"interlocutor reaction text is readable for audio/logging (A17-002)")
 	game.free()
 
 

@@ -4,17 +4,17 @@ extends Control
 ## pane, a hotbar that mirrors the four HUD quick access slots, and the actions
 ## "Colocar en el mundo" / "Guardar en inventario". It only shows what it receives and
 ## emits intents; R1 owns the inventory, the hotbar and the placing.
-## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): right click
-## "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-4 assign the
-## selected item to a hotbar slot. The hotbar has the exact format of the HUD quick
-## access (figure by distance to the slot holding the selected item, item tint, slow turn).
-## Public API: docs/contracts/presentation_inventory.md.
+## Keys (team, 12/12), each shown as a keycap (theme/scripts/key_cap.gd): F (or RT on
+## gamepad) "Colocar en el mundo", G "Guardar en inventario", Tab or Esc "Cerrar", 1-4
+## assign the selected item to a hotbar slot. The hotbar has the exact format of the HUD
+## quick access (figure by distance to the slot holding the selected item, item tint, slow
+## turn). Public API: docs/contracts/presentation_inventory.md.
 
 ## The player asked to put [param item_id] on hotbar slot [param slot] (0-3, key 1-4) by
 ## dragging it, by pressing 1-4 with it selected or by clicking the slot. &"" clears the
 ## slot (right click). The view does not change its hotbar: R1 answers with set_hotbar.
 signal hotbar_assign_requested(slot: int, item_id: StringName)
-## "Colocar en el mundo" for the selected item (button or a right click).
+## "Colocar en el mundo" for the selected item (button, F or RT on gamepad).
 signal place_requested(item_id: StringName)
 ## "Guardar en inventario" for the selected item (an item placed in the world; button or
 ## the G key).
@@ -78,6 +78,7 @@ const HOTBAR_TITLE: String = "Acceso rápido"
 const EMPTY_NAME: String = "Ranura vacía"
 const EMPTY_DESCRIPTION: String = "Elige un objeto para ver sus detalles."
 const NO_ITEMS: String = "No tienes objetos."
+const ASSIGN_EMPTY_STATUS: String = "Elige un objeto para asignarlo al acceso rápido."
 const NONE: StringName = &""
 
 var show_store_action := true
@@ -140,11 +141,14 @@ func _ready() -> void:
 ## Items owned, in display order. Each Dictionary: id (StringName, required),
 ## display_name (String), description (String), count (int), placeable (bool), placed
 ## (bool, the item is out in the world), model (a Mesh or a PackedScene with a Node3D
-## root, or null) and icon_kind (a hud_icon.gd Kind, or -1 for none: then the first
-## letter of the name is drawn) and color (optional Color that tints its hotbar figure;
-## by default it comes from the model's main material, else its icon). Entries without id, or repeating one, are skipped with a
-## warning. The selection is kept while its item is still there.
+## root, or null: the slot then draws nothing and only the name shows, as the slot
+## tooltip and in the detail panel; there are no 2D icons or letters), stand_flat (bool,
+## stands a flat model upright, like the chips), icon_kind (optional hud_icon.gd Kind, only
+## a tint hint when there is no model) and color (optional Color that tints its hotbar
+## figure; by default it comes from the model's main material). Entries without id, or
+## repeating one, are skipped with a warning. The selection is kept while its item is still there.
 func set_items(items: Array) -> void:
+	var had_items: bool = not _items.is_empty()
 	_items.clear()
 	var seen: Dictionary = {}
 	for raw: Variant in items:
@@ -160,8 +164,10 @@ func set_items(items: Array) -> void:
 			continue
 		seen[item.id] = true
 		_items.append(item)
-	if _find(_selected).is_empty():
-		_selected = _items[0].id if not _items.is_empty() else NONE
+	if _items.is_empty():
+		_selected = NONE
+	elif (not had_items or _selected != NONE) and _find(_selected).is_empty():
+		_selected = _items[0].id
 	if is_node_ready():
 		_rebuild_grid()
 		_refresh_hotbar()
@@ -462,6 +468,7 @@ func _build_details() -> Control:
 	_big_preview = ItemPreview.new()
 	_big_preview.name = "BigPreview"
 	_big_preview.resolution = 192
+	_big_preview.spinning = true  # The one preview that turns: the selected item.
 	_big_shape.add_child(_big_preview)
 	_detail_name = Label.new()
 	_detail_name.name = "Name"
@@ -587,7 +594,7 @@ func _refresh_details() -> void:
 	if item.id != _shown_id:
 		_shown_id = item.id
 		_pop_details()
-	_big_preview.set_model(item.model, item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
+	_big_preview.set_model(item.model, bool(item.get("stand_flat", false)) or item.get("icon_kind", -1) == HudIcon.Kind.PAPAS)
 	_big_preview.reduce_motion = _reduce_motion
 	_big_shape.tint = ItemTint.resolve(item.get("color", Color(0, 0, 0, 0)), item.model, item.get("icon_kind", -1))
 	_detail_name.text = item.display_name
@@ -641,6 +648,13 @@ func _refresh_tip() -> void:
 	_place_tip.call_deferred(target)
 
 
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on:
+	# only run it while it can be seen.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
+
+
 func _process(_delta: float) -> void:
 	# The name is a top-level plate: it does not inherit the opening scale of the panel,
 	# so it follows its slot again every frame while the screen opens or resizes.
@@ -682,6 +696,7 @@ func _on_slot_hovered(slot: InventorySlot, inside: bool) -> void:
 
 func _assign(slot: int, item_id: StringName) -> void:
 	if item_id == NONE or _find(item_id).is_empty():
+		show_status(ASSIGN_EMPTY_STATUS)
 		return
 	hotbar_assign_requested.emit(slot, item_id)
 
@@ -713,7 +728,7 @@ func _find(item_id: StringName) -> Dictionary:
 static func _normalize(raw: Dictionary) -> Dictionary:
 	var model: Resource = raw.get("model", null) as Resource
 	if model != null and not ItemPreview.is_valid_model(model):
-		push_warning("Inventory.set_items: the model of '%s' is not a Mesh or a 3D scene; its icon is used." % raw.get("id", ""))
+		push_warning("Inventory.set_items: the model of '%s' is not a Mesh or a 3D scene; skipped." % raw.get("id", ""))
 		model = null
 	var item_id := StringName(str(raw.get("id", "")))
 	return {
@@ -725,6 +740,7 @@ static func _normalize(raw: Dictionary) -> Dictionary:
 		"placed": bool(raw.get("placed", false)),
 		"model": model,
 		"icon_kind": int(raw.get("icon_kind", -1)),
+		"stand_flat": bool(raw.get("stand_flat", false)),
 		"color": raw.get("color", Color(0, 0, 0, 0)) if raw.get("color") is Color else Color(0, 0, 0, 0),
 	}
 

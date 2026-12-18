@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_zone_floors_and_ceiling()
 	_test_phrase_floor()
 	_test_thresholds_tolerate_float_drift()
+	_test_debuffed_bars()
 
 	if _failures == 0:
 		print("PASS test_state_modifiers")
@@ -49,7 +50,7 @@ func _test_calm_bars_change_nothing() -> void:
 	var calm: StateModifiers = _eval(CALM)
 	_check(is_equal_approx(calm.work_multiplier, 1.0), "calm bars keep work")
 	_check(is_equal_approx(calm.zone_multiplier, 1.0), "calm bars keep the zone")
-	_check(is_equal_approx(calm.zone_floor, 0.08), "calm bars use the normal floor")
+	_check(is_equal_approx(calm.zone_floor, 0.05), "calm bars use the 5 % floor")
 	_check(is_equal_approx(calm.sweep_multiplier, 1.0), "calm bars keep the sweep")
 	_check(is_zero_approx(calm.phrase_seconds_delta), "calm bars keep the phrase")
 	_check(not calm.ignores_zone_penalties and not calm.has_decoy_zone, "calm bars set no flag")
@@ -147,7 +148,8 @@ func _test_buff_ignores_zone_penalties_only() -> void:
 
 func _test_zone_floors_and_ceiling() -> void:
 	var stressed: StateModifiers = _eval({&"dopamine": 0.5, &"stress": 0.95, &"sleep": 0.95, &"rumination": 0.0})
-	_check(is_equal_approx(stressed.apply_zone(0.08), 0.08), "a penalized zone never drops below 8 %")
+	_check(is_equal_approx(stressed.apply_zone(0.05), 0.05), "a penalized zone never drops below 5 %")
+	_check(is_equal_approx(stressed.apply_zone(0.10), 0.10 * 0.70 * 0.85), "a zone above the 5 % floor keeps the whole penalty")
 	_check(is_equal_approx(stressed.apply_zone(0.20), 0.20 * 0.70 * 0.85), "a zone above the floor keeps the penalty")
 	var buff: StateModifiers = StateModifiersScript.evaluate(CALM, true, false)
 	_check(is_equal_approx(buff.apply_zone(0.08), 1.0), "a narrow ramp in the buff still fills the bar")
@@ -174,6 +176,22 @@ func _test_thresholds_tolerate_float_drift() -> void:
 	_check(is_equal_approx(_eval(_with(&"stress", drifted)).zone_multiplier, 0.85), "a drifted 0.7 still reaches stress 70")
 	_check(StateModifiersScript.reaches(0.9, 0.9), "reaches() is inclusive")
 	_check(not StateModifiersScript.reaches(0.89, 0.9), "reaches() rejects a lower value")
+
+
+func _test_debuffed_bars() -> void:
+	_check(StateModifiersScript.debuffed_bars(CALM, false, false).is_empty(), "calm bars debuff nothing")
+	var stressed: Dictionary = StateModifiersScript.debuffed_bars(_with(&"stress", 0.7), false, false)
+	_check(stressed.keys() == [&"stress"], "stress at 70 debuffs only the stress bar")
+	var sleepy: Dictionary = StateModifiersScript.debuffed_bars(_with(&"sleep", 0.75), false, false)
+	_check(sleepy.keys() == [&"sleep"], "sleep at 75 debuffs only the sleep bar")
+	var low: Dictionary = StateModifiersScript.debuffed_bars(_with(&"dopamine", 0.2), false, false)
+	_check(low.keys() == [&"dopamine"], "dopamine below 25 shortens the phrase: a dopamine debuff")
+	var high: Dictionary = StateModifiersScript.debuffed_bars(_with(&"dopamine", 0.8), false, false)
+	_check(high.is_empty(), "a dopamine bonus is not a debuff")
+	_check(StateModifiersScript.debuffed_bars(_with(&"stress", 0.8), true, false).is_empty(), "the buff lifts the zone penalties")
+	var mad: Dictionary = StateModifiersScript.debuffed_bars(_with(&"sleep", 0.95), false, true)
+	_check(mad.has(&"sleep") and not mad.has(&"rumination"), "psychosis shows on the sleep bar")
+	_check(StateModifiersScript.debuffed_bars(_with(&"rumination", 1.0), false, false).is_empty(), "rumination never carries a debuff")
 
 
 func _eval(bars: Dictionary) -> StateModifiers:

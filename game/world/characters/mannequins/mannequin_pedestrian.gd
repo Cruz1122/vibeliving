@@ -6,8 +6,10 @@ extends CharacterBody3D
 ## sliding along it. Talking freezes the route and turns the body toward the player.
 
 const Avatar := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const FaceMoodWander := preload("res://game/world/characters/mannequins/face_mood_wander.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Attention := preload("res://game/world/characters/npc_attention.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 const SPEED := 1.25
 const TURN_PAUSE := 0.55
 ## Wide enough to meet a post standing 0.40 m off the walk line. The mesh is about
@@ -18,6 +20,15 @@ const ARRIVE := 0.08
 const STUCK_SECONDS := 0.8
 ## Farther than this from the current stretch, the walker walks back to the path.
 const OFF_PATH := 1.2
+## Beyond this distance from the camera (or while the player is inside a building) the
+## walker sleeps: no physics probes and no animation. It wakes WAKE_MARGIN closer.
+const ACTIVE_DISTANCE := 45.0
+const WAKE_MARGIN := 5.0
+## With the player inside a building only the walkers this close stay awake: the ones
+## seen through its windows and door. The rest of the street sleeps.
+const INDOOR_DISTANCE := 25.0
+## Seconds between the distance checks of a sleeping or awake walker.
+const WATCH_INTERVAL := 0.25
 
 var _avatar: Node3D
 var _route: PackedVector3Array
@@ -32,6 +43,9 @@ var _cursor := 1
 var _stuck := 0.0
 var _reversals := 0
 var _conversation_animation_overridden := false
+var _attention: Node
+var _asleep := false
+var _player_indoors := false
 ## Which side of a lamp the walker is using to get past it.
 var _pass_side := 1
 
@@ -47,7 +61,7 @@ func begin(
 	position = start
 	rotation.y = _heading(end - start)
 	_body()
-	_dress(look, character_id, display_name)
+	await _dress(look, character_id, display_name)
 
 
 ## Roam [param network]. [param start_at] is a node index, or the nearest node to
@@ -72,7 +86,7 @@ func begin_network(
 	position = points[start]
 	rotation.y = _heading(points[nxt] - points[start])
 	_body()
-	_dress(look, character_id, display_name)
+	await _dress(look, character_id, display_name)
 
 
 func _resolve_start(start_at: Variant) -> int:
@@ -86,8 +100,15 @@ func _resolve_start(start_at: Variant) -> int:
 
 
 func _body() -> void:
-	collision_layer = 1
-	collision_mask = 1
+	add_to_group(&"street_pedestrians")
+	var watch := Timer.new()
+	watch.name = "WatchTimer"
+	watch.wait_time = WATCH_INTERVAL
+	watch.timeout.connect(_refresh_sleep)
+	add_child(watch)
+	watch.start()
+	collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
+	collision_mask = CollisionLayers.STATIC_WORLD
 	safe_margin = 0.01
 	var shape := CapsuleShape3D.new()
 	shape.radius = CAPSULE_RADIUS
@@ -102,8 +123,11 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 	_avatar = Avatar.new()
 	_avatar.name = "Avatar"
 	add_child(_avatar)
-	_avatar.build(Avatar.normalize(look))
+	await _avatar.build_paced(Avatar.normalize(look))
 	_avatar.play_loop(&"Caminar")
+	var moods := FaceMoodWander.new()
+	moods.name = "Moods"
+	_avatar.add_child(moods)
 	if character_id.is_empty():
 		return
 	set_meta(&"character_id", character_id)
@@ -116,10 +140,14 @@ func _dress(look: Dictionary, character_id: StringName, display_name: String) ->
 	var attention := Attention.new()
 	attention.name = "Attention"
 	add_child(attention)
+	_attention = attention
 
 
 func hold_for_conversation(focus: Vector3) -> void:
 	_conversation_animation_overridden = true
+	var moods := _avatar.get_node_or_null(^"Moods") if _avatar != null else null
+	if moods != null:
+		moods.call(&"react", "feliz" if randf() < 0.7 else "sorprendido", 6.0)
 	var attention := get_node_or_null(^"Attention")
 	if attention != null:
 		attention.call(&"hold_for_conversation", focus)
@@ -132,8 +160,40 @@ func release_conversation() -> void:
 
 
 func _in_conversation() -> bool:
-	var attention := get_node_or_null(^"Attention")
-	return attention != null and bool(attention.call(&"is_holding"))
+	return is_instance_valid(_attention) and bool(_attention.call(&"is_holding"))
+
+
+## True while the walker is not simulated (far from the camera, or the player is inside).
+func is_asleep() -> bool:
+	return _asleep
+
+
+## The map tells the walkers when the player goes inside a building or comes out: from
+## there only the street by its windows and door shows, so only nearby walkers keep walking.
+func set_player_indoors(indoors: bool) -> void:
+	_player_indoors = indoors
+	_refresh_sleep()
+
+
+func _refresh_sleep() -> void:
+	var sleep := _should_sleep()
+	if sleep == _asleep:
+		return
+	_asleep = sleep
+	set_physics_process(not sleep)
+	if _avatar != null:
+		# Disabling the avatar also pauses its animation and the NPC head look under it.
+		_avatar.process_mode = Node.PROCESS_MODE_DISABLED if sleep else Node.PROCESS_MODE_INHERIT
+
+
+func _should_sleep() -> bool:
+	if _in_conversation():
+		return false
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return _player_indoors  # Nothing to judge by: keep walking unless indoors.
+	var limit := (INDOOR_DISTANCE if _player_indoors else ACTIVE_DISTANCE) - (WAKE_MARGIN if _asleep else 0.0)
+	return camera.global_position.distance_squared_to(global_position) > limit * limit
 
 
 func _physics_process(delta: float) -> void:
@@ -179,7 +239,7 @@ func _walk_network(delta: float) -> void:
 	if _cursor <= 0 or _cursor >= _waypoints.size():
 		return
 	if _distance_to_segment() > OFF_PATH:
-		_rejoin(false)
+		_rejoin()
 		return
 	var destination := _waypoints[_cursor]
 	if _turn_left > 0.0:
@@ -193,10 +253,10 @@ func _walk_network(delta: float) -> void:
 	if blocked:
 		_pass_around(destination, delta)
 	_plant(_waypoints[_cursor - 1], destination)
-	# Beside a lamp the line back to the waypoint still crosses the post, but the
-	# street ahead is free. A wall blocks that direction too, so they turn back.
-	var along := global_position + _segment_forward()
-	if _forward_open(destination) or _forward_open(along):
+	# The probes below only run after a blocked step (A21-007). Beside a lamp the line
+	# back to the waypoint still crosses the post, but the street ahead is free. A wall
+	# blocks that direction too, so they turn back.
+	if not blocked or _forward_open(destination) or _forward_open(global_position + _segment_forward()):
 		_stuck = 0.0
 	else:
 		_stuck += delta
@@ -213,8 +273,7 @@ func _arrive_network() -> void:
 	_from = _node
 	_node = nxt
 	var points: PackedVector3Array = _network.get(&"points")
-	_waypoints.append(points[nxt])
-	_cursor += 1
+	_push_waypoint(points[nxt])
 	_stuck = 0.0
 	_reversals = 0
 	_pause_for_turn()
@@ -229,8 +288,7 @@ func _reverse_network() -> void:
 	_from = _node
 	_node = back
 	var points: PackedVector3Array = _network.get(&"points")
-	_waypoints.append(points[back])
-	_cursor = _waypoints.size() - 1
+	_push_waypoint(points[back])
 	_stuck = 0.0
 	_pause_for_turn()
 
@@ -243,18 +301,25 @@ func _take_another_street() -> void:
 	var nxt: int = _network.call(&"next_index", stand, _node, _rng)
 	_from = stand
 	_node = nxt
-	_waypoints.append(points[nxt])
-	_cursor = _waypoints.size() - 1
+	_push_waypoint(points[nxt])
 	_stuck = 0.0
 	_reversals = 0
 	_pause_for_turn()
 
 
-## Walk to the nearest stretch. [param skip_current] avoids the node that just blocked them.
-func _rejoin(skip_current: bool) -> void:
+## Makes [param point] the next waypoint. Only the stretch being walked (the last two
+## waypoints) is kept, so the list does not grow for the whole session (A21-016).
+func _push_waypoint(point: Vector3) -> void:
+	_waypoints.append(point)
+	if _waypoints.size() > 2:
+		_waypoints = _waypoints.slice(_waypoints.size() - 2)
+	_cursor = _waypoints.size() - 1
+
+
+## Walk back to the nearest stretch of the network.
+func _rejoin() -> void:
 	var here := Vector2(global_position.x, global_position.z)
-	var avoid := _node if skip_current else -1
-	var goal: int = _network.call(&"nearest_except", here, avoid)
+	var goal: int = _network.call(&"nearest", here)
 	var points: PackedVector3Array = _network.get(&"points")
 	_waypoints = PackedVector3Array([global_position, points[goal]])
 	_cursor = 1

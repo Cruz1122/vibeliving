@@ -40,6 +40,15 @@ const CUES: Dictionary[StringName, Dictionary] = {
 	&"door_glass_close": {"files": ["sfx/door_glass_close.wav"], "bus": &"SFX", "gain_db": -3.0, "group": "Puertas", "label": "Corrediza de vidrio: cerrar"},
 	&"window_open": {"files": ["sfx/window_open.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Ventana: abrir"},
 	&"window_close": {"files": ["sfx/window_close.wav"], "bus": &"SFX", "gain_db": -4.0, "group": "Puertas", "label": "Ventana: cerrar"},
+	# Opening animation (boot_intro.gd plays them itself: it runs before the AudioDirector exists).
+	&"intro_letter": {"files": ["sfx/intro_letter.wav"], "bus": &"SFX", "gain_db": -11.0, "group": "Apertura", "label": "Apertura: letra que cae"},
+	&"intro_jump": {"files": ["sfx/intro_jump.wav"], "bus": &"SFX", "gain_db": -12.0, "group": "Apertura", "label": "Apertura: ficha que salta"},
+	&"intro_wink": {"files": ["sfx/intro_wink.wav"], "bus": &"SFX", "gain_db": -10.0, "group": "Apertura", "label": "Apertura: guiño"},
+	&"intro_glasses_down": {"files": ["sfx/intro_glasses_down.wav"], "bus": &"SFX", "gain_db": -13.0, "group": "Apertura", "label": "Apertura: gafas que bajan"},
+	&"intro_glasses_up": {"files": ["sfx/intro_glasses_up.wav"], "bus": &"SFX", "gain_db": -13.0, "group": "Apertura", "label": "Apertura: gafas que suben"},
+	&"intro_spin": {"files": ["sfx/intro_spin.wav"], "bus": &"SFX", "gain_db": -13.0, "group": "Apertura", "label": "Apertura: giro de la chispa"},
+	&"intro_snap": {"files": ["sfx/intro_snap.wav"], "bus": &"SFX", "gain_db": -11.0, "group": "Apertura", "label": "Apertura: corchetes que cierran"},
+	&"intro_finale": {"files": ["sfx/intro_finale.wav"], "bus": &"SFX", "gain_db": -10.0, "group": "Apertura", "label": "Apertura: brillo final"},
 }
 
 ## Groups in the order the playground shows them.
@@ -52,6 +61,7 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 	&"workstation": &"sit",
 	&"seat": &"sit",
 	&"meeting": &"sit",
+	&"stand": &"stand",
 	&"device": &"use_object",
 	&"consumable": &"use_object",
 	&"leisure": &"use_object",
@@ -61,9 +71,10 @@ const INTERACTION_CUES: Dictionary[StringName, StringName] = {
 
 ## Loops of ambience and music (#186). id -> {file, bus, gain_db, label}.
 ## gain_db: # PROVISIONAL (R5: mix of each loop)
+## Home and street sat 10 dB under their own music, which hid them: now they are ~2 dB under it.
 const LOOPS: Dictionary[StringName, Dictionary] = {
-	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -23.2, "label": "Casa"},
-	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -24.0, "label": "Calle"},
+	&"amb_home": {"file": "ambience/amb_home.wav", "bus": &"Ambience", "gain_db": -15.2, "label": "Casa"},
+	&"amb_street": {"file": "ambience/amb_street.wav", "bus": &"Ambience", "gain_db": -16.0, "label": "Calle"},
 	&"amb_office": {"file": "ambience/amb_office.wav", "bus": &"Ambience", "gain_db": -30.0, "label": "Oficina tranquila"},
 	&"amb_office_active": {"file": "ambience/amb_office_active.wav", "bus": &"Ambience", "gain_db": -22.0, "label": "Oficina activa"},
 	&"amb_keys_a": {"file": "ambience/amb_keys_a.wav", "bus": &"Ambience", "gain_db": -10.7, "label": "Teclados"},
@@ -77,15 +88,44 @@ const LOOPS: Dictionary[StringName, Dictionary] = {
 	&"mus_startup": {"file": "music/mus_startup.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Startup"},
 	&"mus_enterprise": {"file": "music/mus_enterprise.wav", "bus": &"Music", "gain_db": -12.0, "label": "Oficina Enterprise", "mood": &"bright"},
 	&"mus_ending": {"file": "music/mus_ending.wav", "bus": &"Music", "gain_db": -8.0, "label": "Cierre"},
+	# Zone music (2026-12-16): soft background tracks of 2-3 minutes in sections, a little
+	# under the shop jingles. They follow the Música slider and yield to Stopify.
+	&"mus_home_day": {"file": "music/mus_home_day.wav", "bus": &"Music", "gain_db": -10.0, "label": "Casa (día)"},
+	&"mus_home_night": {"file": "music/mus_home_night.wav", "bus": &"Music", "gain_db": -17.0, "label": "Casa (noche)"},
+	&"mus_street_day": {"file": "music/mus_street_day.wav", "bus": &"Music", "gain_db": -12.0, "label": "Calle (día)"},
+	&"mus_street_night": {"file": "music/mus_street_night.wav", "bus": &"Music", "gain_db": -13.0, "label": "Calle (noche)"},
+	&"mus_freelancer": {"file": "music/mus_freelancer.wav", "bus": &"Music", "gain_db": -11.0, "label": "Oficina Freelancer"},
+	# Music of the animations (2026-12-17): under the words, softer than the zone music.
+	&"sto_hope": {"file": "music/sto_hope.wav", "bus": &"Music", "gain_db": -16.6, "label": "Historia: esperanza"},
+	&"sto_stress": {"file": "music/sto_stress.wav", "bus": &"Music", "gain_db": -16.2, "label": "Historia: estrés"},
+	&"sto_frustration": {"file": "music/sto_frustration.wav", "bus": &"Music", "gain_db": -14.8, "label": "Historia: frustración"},
+	&"sto_dignity": {"file": "music/sto_dignity.wav", "bus": &"Music", "gain_db": -16.2, "label": "Historia: dignidad"},
+	&"sto_goal": {"file": "music/sto_goal.wav", "bus": &"Music", "gain_db": -15.8, "label": "Historia: meta"},
+	&"sto_sly": {"file": "music/sto_sly.wav", "bus": &"Music", "gain_db": -15.6, "label": "Cuento: picardía"},
+	&"sto_road": {"file": "music/sto_road.wav", "bus": &"Music", "gain_db": -16.4, "label": "Cuento: camino"},
+	&"sto_shore": {"file": "music/sto_shore.wav", "bus": &"Music", "gain_db": -18.2, "label": "Cuento: la otra orilla"},
+	&"sto_feast": {"file": "music/sto_feast.wav", "bus": &"Music", "gain_db": -15.2, "label": "Cuento: buena vida"},
+	&"sto_trouble": {"file": "music/sto_trouble.wav", "bus": &"Music", "gain_db": -15.4, "label": "Cuento: apuro"},
+	&"sto_craft": {"file": "music/sto_craft.wav", "bus": &"Music", "gain_db": -17.6, "label": "Cuento: oficio"},
+}
+
+## Music of each story cinematic (CinematicScriptData.id), one loop per subtitle, following
+## what the scene feels. The loops of a story share tempo and length, so they cross in time.
+const STORY_BEATS: Dictionary[StringName, Array] = {
+	&"intro_resignation": [&"sto_hope", &"sto_stress", &"sto_stress", &"sto_stress", &"sto_frustration",
+		&"sto_frustration", &"sto_frustration", &"sto_dignity", &"sto_dignity", &"sto_goal"],
+	&"aserrador_story": [&"sto_sly", &"sto_sly", &"sto_road", &"sto_road", &"sto_sly", &"sto_sly", &"sto_shore",
+		&"sto_feast", &"sto_feast", &"sto_feast", &"sto_trouble", &"sto_trouble", &"sto_craft", &"sto_craft", &"sto_shore"],
 }
 
 ## Places (ids: # PROVISIONAL (R1/R3: place ids of the world)). ambience: loops always on
-## there; music: place music (&"" = none; Stopify is the music at home). office: true when
-## the stage decides the music and the employees the density.
+## there; music: place music (&"" = none); music_night, when present, replaces it from
+## 18:00 to 5:59 (AudioDirector.is_night_hour). Stopify covers either while a song plays.
+## office: true when the stage decides the music and the employees the density.
 const PLACES: Dictionary[StringName, Dictionary] = {
-	&"home": {"label": "Casa", "ambience": [&"amb_home", &"amb_fan"], "music": &"", "office": false},
-	&"street": {"label": "Calle", "ambience": [&"amb_street"], "music": &"", "office": false},
-	&"parking": {"label": "Parqueadero", "ambience": [&"amb_street"], "music": &"", "office": false},
+	&"home": {"label": "Casa", "ambience": [&"amb_home", &"amb_fan"], "music": &"mus_home_day", "music_night": &"mus_home_night", "office": false},
+	&"street": {"label": "Calle", "ambience": [&"amb_street"], "music": &"mus_street_day", "music_night": &"mus_street_night", "office": false},
+	&"parking": {"label": "Parqueadero", "ambience": [&"amb_street"], "music": &"mus_street_day", "music_night": &"mus_street_night", "office": false},
 	&"office": {"label": "Oficina", "ambience": [&"amb_office", &"amb_fan"], "music": &"", "office": true},
 	&"startup_office": {"label": "Oficina Startup", "ambience": [&"amb_office", &"amb_fan"], "music": &"mus_startup", "office": true},
 	&"enterprise_office": {"label": "Oficina Enterprise", "ambience": [&"amb_office", &"amb_fan", &"amb_corporate"], "music": &"mus_enterprise", "office": true},
@@ -98,7 +138,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 ## whole soundscape with its own ambience and closing music (ART-016).
 ## Enterprise music is bright and never changes as the end nears (ART-015).
 const STAGES: Dictionary[StringName, Dictionary] = {
-	&"freelancer": {"label": "Freelancer", "office_music": &"", "office_ambience": []},
+	&"freelancer": {"label": "Freelancer", "office_music": &"mus_freelancer", "office_ambience": []},
 	&"startup": {"label": "Startup", "office_music": &"mus_startup", "office_ambience": []},
 	&"enterprise": {"label": "Enterprise", "office_music": &"mus_enterprise", "office_ambience": []},
 	&"ending": {"label": "Desenlace", "ambience": [&"amb_ending"], "music": &"mus_ending"},

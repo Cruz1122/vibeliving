@@ -7,6 +7,8 @@ const MAX_EVENTS := 200
 const MAX_PENDING := 50
 const KINDS: Array[StringName] = [&"start", &"progress", &"blocked", &"late", &"delivered", &"idle"]
 const ADMIN_ROLES: Array[StringName] = [&"administrative", &"coordination"]
+## Routine updates are added to Crews without a notification (BAL-D7).
+const QUIET_KINDS: Array[StringName] = [&"start", &"progress", &"idle"]
 
 var _messages: Array[Dictionary] = []
 var _events: Array[StringName] = []
@@ -38,6 +40,8 @@ func publish(event_id: StringName, kind: StringName, sender: Dictionary,
 		return sent
 	var main := _message(sender.get("display_name", "Tú"), body, event_id)
 	main["kind"] = kind
+	if QUIET_KINDS.has(kind):
+		main["notify"] = false
 	sent.append(main)
 	if not admin.is_empty() and admin.get("id") != sender.get("id"):
 		var answer := _reply_text(kind, title, context)
@@ -76,6 +80,79 @@ func advance(active_staff: Array[Dictionary]) -> Array[Dictionary]:
 				_messages.pop_front()
 			return sent
 	return []
+
+
+## Posts one Crews warning per seated employee whose pay box is unpaid before
+## its first missed settlement (`missed_day == 0`, T-506, GDD-D1). Overdue
+## employees (`missed_day > 0`) are already covered by the missed-pay notice, so
+## they are skipped here. Only the first warning in the batch sets `notify = true`
+## so one day produces one notification cue and one stress charge.
+func publish_payroll_warnings(day: int, unpaid: Array[Dictionary]) -> Array[Dictionary]:
+	var sent: Array[Dictionary] = []
+	var already_notified := false
+	for entry: Dictionary in unpaid:
+		var emp_id: StringName = entry.get("id", &"")
+		if emp_id == &"" or int(entry.get("missed_day", 0)) > 0:
+			continue
+		var event_id := StringName("payroll_warning_%s_%d" % [emp_id, day])
+		if _events.has(event_id):
+			continue
+		_events.append(event_id)
+		while _events.size() > MAX_EVENTS:
+			var expired_event: StringName = _events.pop_front()
+			_pending = _pending.filter(func(item: Dictionary) -> bool: return item["event_id"] != expired_event)
+		var emp_name: String = str(entry.get("display_name", "Equipo"))
+		var deficit: int = int(entry.get("deficit", entry.get("salary", 0)))
+		var body: String = (
+			"%s tiene la caja de nómina sin fondos (faltan %d lucas). Deposita antes del cierre del día %d para que trabaje hoy."
+			% [emp_name, deficit, day]
+		)
+		var warning := _message(emp_name, body, event_id)
+		warning["kind"] = &"payroll_warning"
+		if already_notified:
+			warning["notify"] = false
+		else:
+			already_notified = true
+		sent.append(warning)
+		_messages.append(warning.duplicate(true))
+	while _messages.size() > MAX_MESSAGES:
+		_messages.pop_front()
+	return sent.duplicate(true)
+
+
+## Posts one Crews message when an employee resigns (T-509), naming the employee
+## and the reason (`stress`, `unpaid`, or `discipline`).
+func publish_resignation_notice(info: Dictionary) -> Array[Dictionary]:
+	var emp_id: StringName = info.get("id", &"")
+	if emp_id == &"":
+		return []
+	var day: int = int(info.get("day", 1))
+	var event_id := StringName("employee_resigned_%s_%d" % [emp_id, day])
+	if _events.has(event_id):
+		return []
+	_events.append(event_id)
+	while _events.size() > MAX_EVENTS:
+		var expired_event: StringName = _events.pop_front()
+		_pending = _pending.filter(func(item: Dictionary) -> bool: return item["event_id"] != expired_event)
+	var emp_name: String = str(info.get("display_name", "Equipo"))
+	var reason: StringName = info.get("reason", &"")
+	var reason_text: String = ""
+	match reason:
+		&"stress":
+			reason_text = "por estrés extremo"
+		&"unpaid":
+			reason_text = "por falta de pago en la nómina"
+		&"discipline":
+			reason_text = "por falta de disciplina"
+		_:
+			reason_text = "del equipo"
+	var body: String = "%s renunció %s. Su avance en el proyecto se conserva y su puesto quedó libre." % [emp_name, reason_text]
+	var notice := _message(emp_name, body, event_id)
+	notice["kind"] = &"resignation"
+	_messages.append(notice.duplicate(true))
+	while _messages.size() > MAX_MESSAGES:
+		_messages.pop_front()
+	return [notice.duplicate(true)]
 
 
 func get_messages() -> Array[Dictionary]:

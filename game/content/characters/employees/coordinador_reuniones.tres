@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_employee")
 archetype_id = &"coordinador_reuniones"
-display_name = "Coordinador Obsesionado con Reuniones"
+display_name = "Coordinador obsesionado con reuniones"
 level = &"intermediate"
 speech_style = "Protocolario y redundante; propone hacer una reunión corta para alinear la próxima reunión en Crews y mide el progreso por cantidad de minutas enviadas."
 behavior_note = "Alta habilidad social orientada a políticas y coordinación; se luce en agendas y asignaciones, pero tiende a dispersarse cuando no hay decisiones de equipo o supervisión activa."

@@ -406,7 +406,11 @@ outline_size = 8
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, -4)
 light_color = Color(1, 0.95, 0.85, 1)
 light_energy = 1.2
-omni_range = 7
+omni_range = 5.5
+shadow_enabled = false
+distance_fade_enabled = true
+distance_fade_begin = 16.0
+distance_fade_length = 8.0
 
 [node name="Furniture" type="Node3D" parent="House"]
 
@@ -553,7 +557,7 @@ size = Vector3(1.4, 2.3, 0.1)
 material = ExtResource("10_glass")
 metadata/interactable_id = &"shop_d2"
 metadata/interaction_kind = &"shop"
-metadata/prompt_text = "Comprar en D2"
+metadata/prompt_text = "Vender en D2"
 
 [node name="Ntronix" type="Node3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 5, 0, 7)
@@ -607,7 +611,7 @@ size = Vector3(1.4, 2.3, 0.1)
 material = ExtResource("10_glass")
 metadata/interactable_id = &"shop_ntronix"
 metadata/interaction_kind = &"shop"
-metadata/prompt_text = "Comprar en Ntronix"
+metadata/prompt_text = "Vender en Ntronix"
 
 [node name="NeighborhoodShop" type="Node3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 17, 0, 7)

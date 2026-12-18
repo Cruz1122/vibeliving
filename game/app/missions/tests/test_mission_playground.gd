@@ -29,7 +29,7 @@ func _initialize() -> void:
 	manager.preview_complete_mission()
 	await create_timer(0.6).timeout
 	_check(manager.get_current_mission().id == &"m02_phone_unemployment", "completing a mission advances the chain")
-	_check(tracker.get_title_text() == "El teléfono del desempleo", "the tracker follows the next mission")
+	_check(tracker.get_title_text() == "El celular del desempleo", "the tracker follows the next mission")
 
 	manager.preview_goto(11)
 	await create_timer(0.6).timeout

@@ -22,19 +22,20 @@ reports one hit or miss per phrase; it computes no result.
 
 Results are `&"perfect"`, `&"partial"` (won below perfect) or `&"failed"`.
 
-El Aserrador unlocks with the sleep that ends day 3 (`ASE-001`, `OQ-21`). The
-app forwards the sleep day and checks the state:
+In live sessions, El Aserrador and scope changes unlock only when the S04
+cinematic finishes (`RunMilestones.is_aserrador_unlocked()` and
+`AserradorRules.unlock_from_cinematic()`, `ASE-001`, `OQ-21`). `on_sleep(day)`
+remains on `AserradorRules` for standalone unit tests that model the day-3 rule. A loaded session overwrites the saved flag with the milestone (`sync_unlock`), so a v1.0.0 save made before S04 does not unlock early, and scope requests it left open stay hidden from Crews until S04 ends:
 
 ```gdscript
 var rules := AserradorRules.new({"unlock_day": 3})
-rules.on_sleep(day)              # true only on the unlocking sleep
-rules.is_aserrador_unlocked()    # false before that sleep
+rules.unlock_from_cinematic()    # live session unlock at the end of S04
+rules.on_sleep(day)              # legacy day-threshold unlock for unit tests
+rules.sync_unlock(milestones.is_aserrador_unlocked())  # session load: S04 is the source of truth, not the saved flag
+rules.is_aserrador_unlocked()    # false before unlock
 rules.get_phrase_count(&"recovery")
 rules.get_result(&"recovery", 3) # partial
 ```
-
-`ContractsState` already opens no meeting before its own
-`sawing_unlock_day` (default 3), so both modules agree on the same day.
 
 ### One meeting
 
@@ -42,9 +43,9 @@ rules.get_result(&"recovery", 3) # partial
 `game/content/aserrador/aserrador_phrases.tres`) and one contract:
 
 ```gdscript
-var meeting := AserradorMeeting.new(contracts)
+var meeting := AserradorMeeting.new(contracts)  # a recovery also needs the economy as 4th argument
 meeting.start(&"meeting_1", contract_id, &"acquisition")
-meeting.get_lines()              # [{speaker, text, word, blurt}, ...] for R1
+meeting.get_lines()              # [{speaker, text, word, blurt, failure_response}, ...] for R1
 meeting.get_seconds_per_phrase() # 8.0
 meeting.resolve_phrase(0, true)  # one call per line, in any order
 meeting.close()                  # applies every consequence once
@@ -58,8 +59,18 @@ meeting.close()                  # applies every consequence once
   is rejected; unresolved phrases count as misses at close.
 - Closing twice applies nothing the second time and returns the same result.
   `cancel()` stops without applying anything.
-- Acquisition and recovery failures mark the contract lost (`ASE-019`,
-  `OQ-51`); a failed recovery therefore pays 0. A daily meeting never loses the
+- An acquisition failure marks the contract lost (`ASE-019`, `OQ-51`). A
+  recovery meeting resolves its late contract through
+  `ContractsState.deliver_recovered` (`CON-021`, `OQ-10`): 5 hits deliver it as
+  on time, a partial result pays the full price with esteem -8, a failure loses
+  it, pays 0 and costs esteem -15. It needs the `economy` collaborator passed as
+  the fourth constructor argument; without it a won recovery changes nothing.
+  Recovery applies the bank deltas except added work: the project's work is
+  already done. The deltas are applied before the
+  settlement, so they negotiate the price and quality it settles on.
+  `was_recovery_settled()` is false when the settlement was refused (the contract
+  is no longer late with its work done, or the economy rejected the credit); a
+  failed recovery then still loses the contract, as it did before the payout. A daily meeting never loses the
   contract. A scope change negotiation reports its result but leaves the +25 %
   price to the contracts module (`#163`), so this module applies no bank deltas
   in that context.
@@ -130,7 +141,7 @@ expires at the next reading, as before the save.
 | `AserradorRules.get_seconds_per_phrase(context)` | `float` | 5 for recovery, 8 otherwise. |
 | `AserradorRules.get_min_hits(context)` | `int` | 3 for recovery, 2 otherwise. |
 | `AserradorRules.get_result(context, hits)` | `StringName` | `perfect` / `partial` / `failed`. |
-| `AserradorMeeting.start(id, contract, context, seed)` | `bool` | Only accepted contracts (active, ready or late). |
+| `AserradorMeeting.start(id, contract, context, seed, also_contract_ids)` | `bool` | Only accepted contracts (active, ready or late). `also_contract_ids` (optional) are further accepted contracts that take the same phrase consequences: the team daily covers every pending project. |
 | `AserradorMeeting.get_lines()` | `Array[Dictionary]` | The `presentation_sawing` line format. |
 | `AserradorMeeting.resolve_phrase(index, hit)` | `bool` | Once per line. |
 | `AserradorMeeting.close()` | `StringName` | Applies once; repeated calls return the result. |
@@ -138,7 +149,11 @@ expires at the next reading, as before the save.
 | `DailyMeetings.set_stage(stage)` | `bool` | `freelancer`, `startup` or `enterprise`. |
 | `DailyMeetings.advance_hour(day, hour)` | `void` | Publishes at 09:00 and expires at 13:00, once each. |
 | `DailyMeetings.get_pending_meetings()` | `Array[DailyMeeting]` | Typed records with id, project, client, day and state. |
-| `DailyMeetings.attend(meeting_id)` | `bool` | Pending only; marks `attended`. |
+| `DailyMeetings.attend(meeting_id)` | `bool` | Pending only; marks `attended`. The session calls it after the Aserrador session started, never before. |
+| `DailyMeetings.team_meeting(day, hour)` | `DailyMeeting` or null | The table daily. Creates nothing: with no pending project it returns a detached meeting. Null outside 09:00-13:00 or when `is_team_meeting_done`. |
+| `DailyMeetings.get_team_project_ids(day)` | `Array[StringName]` | Projects the one table meeting covers (BUG-D5). |
+| `DailyMeetings.is_team_meeting_done(day)` | `bool` | Something was attended and no project waits. A Crews card attended alone leaves the table daily open. |
+| `DailyMeetings.attend_team(day)` | `void` | Attends every pending meeting of the day, or records one attended `daily_team_N` meeting when none was pending. |
 | `DailyMeetings.skip(meeting_id)` | `bool` | Pending only; quality -3 and esteem -1. |
 | `DailyMeetings.expire_pending()` | `int` | Expires pending meetings with the same cost. |
 | `DailyMeetings.delegate(meeting_id, employee_id, seed)` | `DelegateOutcome` | Enterprise only; social skill decides each phrase. |

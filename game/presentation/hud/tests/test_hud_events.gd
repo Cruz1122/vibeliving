@@ -13,7 +13,7 @@ const STATE := {
 	"salary": 1300, "station_label": "Estación 2", "project_id": &"p1", "project_label": "Cliente · App",
 	"projects": [{"id": &"p1", "label": "Cliente · App"}, {"id": &"p2", "label": "Tía Marta · Arepas"}],
 	"bars": {&"dopamine": 0.42, &"sleep": 0.35, &"stress": 0.78, &"rumination": 0.6},
-	"experience": 0.35, "quality_effect": -2,
+	"experience": 14.0, "quality_effect": -2,
 }
 
 var _failures: int = 0
@@ -21,6 +21,8 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_each_event_notice()
+	await _test_event_notice_queue()
+	await _test_event_notice_detail_and_remount()
 	await _test_event_end_and_unknown()
 	await _test_event_notice_below_lock()
 	await _test_panel_three_actions()
@@ -38,14 +40,21 @@ func _initialize() -> void:
 
 func _test_each_event_notice() -> void:
 	var hud: Control = await _hud()
+	hud.style = hud.style.duplicate()
+	hud.style.event_notice_seconds = 1.0   # wide margins: the host runs loaded
+	hud.style.lock_notice_fade = 0.0
 	var titles: Array[String] = []
 	for event_id in EVENTS:
+		titles.append(hud.style.event_titles[event_id])
+	# Back to back events queue: each one shows in its turn (A12-010).
+	for event_id in EVENTS:
 		hud.show_event_started(event_id, "detalle %s" % event_id)
-		await process_frame
+	await create_timer(0.5).timeout   # the middle of the first notice
+	for event_id in EVENTS:
 		var title: String = hud.style.event_titles[event_id]
-		titles.append(title)
-		_check(hud.is_event_notice_visible(), "%s shows a notice when it starts" % event_id)
+		_check(hud.is_event_notice_visible(), "%s shows a notice in its turn" % event_id)
 		_check(hud.get_event_notice_text() == "%s\n%s\ndetalle %s" % [title, hud.style.event_bodies[event_id], event_id], "%s: title, line and the domain's detail: %s" % [event_id, hud.get_event_notice_text().c_escape()])
+		await create_timer(1.0).timeout
 	_check(hud.get_active_events() == EVENTS, "the four events go on at once")
 	var chips: PackedStringArray = hud.get_event_chip_texts()
 	await process_frame
@@ -54,10 +63,86 @@ func _test_each_event_notice() -> void:
 	hud.free()
 
 
+## A12-010: notices that arrive together show one after another in arrival order, an end
+## does not cut a start that is still on screen, and a restored event shows only its chip.
+func _test_event_notice_queue() -> void:
+	var hud: Control = await _hud()
+	hud.style = hud.style.duplicate()
+	hud.style.event_notice_seconds = 1.0
+	hud.style.event_end_seconds = 1.0
+	hud.style.lock_notice_fade = 0.0
+	hud.show_event_started(&"ai_outage", "uno")
+	hud.show_event_started(&"connectivity", "dos")
+	hud.show_event_ended(&"ai_outage")
+	await process_frame
+	_check(hud.get_event_notice_text().contains("uno") and hud.get_node("EventNotice").get_queued_count() == 2, "the first notice shows first and two wait: %s" % hud.get_event_notice_text().c_escape())
+	await create_timer(1.5).timeout
+	_check(hud.get_event_notice_text().contains("dos"), "the second shows next: %s" % hud.get_event_notice_text().c_escape())
+	await create_timer(1.0).timeout
+	_check(hud.get_event_notice_text().begins_with("Se acabó: Se cayó la IA"), "the end shows last, it did not cut the starts: %s" % hud.get_event_notice_text().c_escape())
+	await create_timer(1.0).timeout
+	_check(not hud.is_event_notice_visible() and hud.get_node("EventNotice").get_queued_count() == 0, "the queue empties")
+	# A repeated start refreshes the one on screen instead of queueing a copy.
+	hud.show_event_started(&"requirements_change", "primero")
+	hud.show_event_started(&"requirements_change", "segundo")
+	await process_frame
+	_check(hud.get_node("EventNotice").get_queued_count() == 0 and hud.get_event_notice_text().contains("segundo"), "a repeated start only refreshes the detail")
+	await create_timer(0.4).timeout
+	# The queue is bounded.
+	hud.style.event_notice_queue_max = 2
+	for id in [&"ai_outage", &"employee_absence", &"requirements_change", &"connectivity", &"power_cut"]:
+		hud.show_event_started(id)
+	await process_frame
+	_check(hud.get_node("EventNotice").get_queued_count() <= 2, "the queue keeps at most event_notice_queue_max notices")
+	hud.free()
+	# Replays on load are chip-only.
+	var loaded: Control = await _hud()
+	loaded.restore_event(&"ai_outage", "desde antes")
+	await process_frame
+	_check(not loaded.is_event_notice_visible() and loaded.get_active_events() == [&"ai_outage"] and loaded.get_event_chip_texts().size() == 1, "a restored event shows its chip and no notice")
+	loaded.free()
+
+
+## P-27 review: a remount mid-notice does not leave the queue stuck (the tween is bound
+## to the node and pauses), and the urgent 03:00 cue jumps the queue and survives the cap.
+func _test_event_notice_detail_and_remount() -> void:
+	var hud: Control = await _hud()
+	hud.style = hud.style.duplicate()
+	hud.style.event_notice_seconds = 1.0
+	hud.style.lock_notice_fade = 0.0
+	var notice: Node = hud.get_node("EventNotice")
+	hud.show_event_started(&"ai_outage", "uno")
+	hud.show_event_started(&"connectivity", "dos")
+	await process_frame
+	var parent: Node = notice.get_parent()
+	parent.remove_child(notice)
+	parent.add_child(notice)
+	await process_frame
+	_check(notice.visible and hud.get_event_notice_text().contains("uno"), "a remount keeps the notice on screen: %s" % hud.get_event_notice_text().c_escape())
+	await create_timer(1.5).timeout
+	_check(hud.get_event_notice_text().contains("dos"), "the queue keeps moving after the remount: %s" % hud.get_event_notice_text().c_escape())
+	hud.free()
+	var first: Control = await _hud()
+	first.style = first.style.duplicate()
+	first.style.event_notice_queue_max = 2
+	first.style.event_notice_seconds = 1.0
+	first.style.lock_notice_fade = 0.0
+	first.show_event_started(&"ai_outage", "uno")
+	first.show_event_started(&"connectivity", "dos")
+	first.set_time(2, 0)
+	first.set_time(3, 0)
+	first.show_event_started(&"requirements_change", "tres")
+	first.show_event_started(&"power_cut", "cuatro")
+	await create_timer(1.5).timeout
+	_check(first.get_event_notice_text().begins_with(first.style.day_end_cue_title), "the 03:00 cue jumps the queue and is not dropped by the cap: %s" % first.get_event_notice_text().c_escape())
+	first.free()
+
+
 func _test_event_end_and_unknown() -> void:
 	var hud: Control = await _hud()
 	hud.style = hud.style.duplicate()
 	hud.style.event_notice_seconds = 1.0
+	hud.style.event_end_seconds = 0.5
 	hud.style.lock_notice_fade = 0.0
 	hud.show_event_started(&"connectivity")
 	await process_frame
@@ -70,7 +155,7 @@ func _test_event_end_and_unknown() -> void:
 	_check(hud.get_active_events().is_empty() and hud.get_event_chip_texts().is_empty(), "the chip goes away when it ends")
 	hud.show_event_ended(&"connectivity")   # warning, ignored
 	hud.show_event_started(&"power_cut")
-	await process_frame
+	await create_timer(1.0).timeout   # it waits for the end notice, then shows
 	_check(hud.get_event_notice_text().begins_with("Suceso inesperado"), "an unknown event still shows a generic notice")
 	hud.free()
 
@@ -111,7 +196,7 @@ func _test_panel_state() -> void:
 	await process_frame
 	var panel: Control = hud.get_node("EmployeePanel")
 	_check(_has_text(panel, "Ana Torres") and _has_text(panel, "Desarrollo · Intermedio") and _has_text(panel, "Trabajando"), "name, role, level and status in text")
-	var expected := {&"dopamine": ["Dopamina", "42%"], &"sleep": ["Sueño", "35%"], &"stress": ["Estrés", "78%"], &"rumination": ["Elucubración", "60%"], &"experience": ["Experiencia", "35%"]}
+	var expected := {&"dopamine": ["Dopamina", "42%"], &"sleep": ["Sueño", "35%"], &"stress": ["Estrés", "78%"], &"rumination": ["Elucubración", "60%"], &"experience": ["Experiencia", "14 h"]}
 	for key in expected:
 		var row: Node = panel.find_child("Row_%s" % key, true, false)
 		_check(row != null and row.get_node("Name").text == expected[key][0] and row.get_percent_text() == expected[key][1], "%s shows %s" % [expected[key][0], expected[key][1]])

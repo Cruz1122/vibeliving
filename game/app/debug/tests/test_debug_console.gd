@@ -227,7 +227,7 @@ func _test_live_console_and_commands() -> void:
 		_check(is_equal_approx(float(visitor.call(&"get_speed")), 1.25), "the client walks at normal speed")
 		var left := float(visitor.call(&"remaining_distance"))
 		var due := (9.0 - float(flow.session.clock.get_hour_float())) * GameClock.REAL_SECONDS_PER_GAME_HOUR * 1.25
-		_check(absf(left - due) < 1.5, "the sidewalk left is exactly the walk until 09:00")
+		_check(absf(left - due) < 1.5, "the sidewalk left is exactly the walk until 09:00 (left %.2f m, due %.2f m at %.3f, scale %.2f)" % [left, due, flow.session.clock.get_hour_float(), flow.session.clock.time_scale])
 		var started := visitor.global_position
 		visitor.call(&"advance", 0.2)
 		_check(visitor.global_position.distance_to(started) < 0.4, "a step does not teleport the client")

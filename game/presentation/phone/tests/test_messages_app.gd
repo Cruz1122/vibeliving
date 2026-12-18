@@ -32,6 +32,7 @@ func _initialize() -> void:
 	await _test_unread_preview_hidden()
 	await _test_stub_replies_arrive_later()
 	await _test_palette()
+	await _test_day_labels()
 	if _failures == 0:
 		print("test_messages_app: all checks passed")
 	quit(0 if _failures == 0 else 1)
@@ -58,6 +59,11 @@ func _test_sections_by_stage() -> void:
 	await process_frame
 	phone.open_app(&"chateo")
 	var app: Control = _app(phone)
+	_check(phone.get_message_sections() == [&"chats"] and _tab(app, &"compose") == null, "with no client to write to there is no Redactar (OQ-08)")
+	var no_contacts: Label = app.find_child("SectionHint", true, false)
+	_check(no_contacts != null and no_contacts.text.contains("Redactar aparece cuando") and not no_contacts.text.contains("no está en esta etapa"),
+		"Freelancer without contacts says when Redactar appears, not that the stage lacks it")
+	phone.show_client(&"k1", "Tía Marta", 60, true)
 	_check(phone.get_message_sections() == [&"compose", &"chats"], "Freelancer: Redactar and Chats")
 	_check(_tab(app, &"compose") != null and _tab(app, &"requests") == null and app.get_section() == &"chats", "Freelancer shows the Redactar tab, no Solicitudes tab, and opens on Chats")
 	var hint: Label = app.find_child("SectionHint", true, false)
@@ -104,7 +110,7 @@ func _test_outreach() -> void:
 	app.get_outreach_button().pressed.emit()
 	app.close_conversation()
 	app.open_section(&"compose")
-	_check(app.get_compose_row(&"k1") == null and app.get_compose_row(&"k2") != null, "a client with a conversation leaves Redactar")
+	_check(app.get_compose_row(&"k1") != null and app.get_compose_row(&"k2") != null, "a contact stays in Redactar with a conversation (OQ-08 contacts always have one)")
 	_check(asked == [&"k1"], "a waiting client emits nothing else")
 	phone.show_client(&"k1", "Tía Marta", 10, false)
 	_check(phone.get_clients()[0]["pending"], "refreshing the client keeps the wait")
@@ -403,9 +409,10 @@ func _test_compose_hides_known_clients() -> void:
 	phone.open_app(&"chateo")
 	var app: Control = _app(phone)
 	app.open_section(&"compose")
-	_check(app.get_compose_row(&"k1") != null, "Redactar lists a client with no conversation")
-	for id: StringName in [&"k2", &"k3", &"k4", &"k5"]:
-		_check(app.get_compose_row(id) == null, "Redactar hides %s, who already has a conversation" % id)
+	# GDD-D8 / OQ-08: the domain lists only contacts, who always have a conversation, so
+	# Redactar lists every listed client (the comment of 2/12 hid them).
+	for id: StringName in [&"k1", &"k2", &"k3", &"k4", &"k5"]:
+		_check(app.get_compose_row(id) != null, "Redactar lists %s, conversation or not" % id)
 	app.open_conversation("Panadería La Miga")
 	_check(app.get_outreach_button() != null and app.get_outreach_button().is_visible_in_tree(), "a known client is still reached from its chat")
 	phone.free()
@@ -597,6 +604,44 @@ func _is_loud(color: Color) -> bool:
 	if color.a < 0.05 or color.s < 0.3 or color.v < 0.25:
 		return false
 	return not ((color.h >= 0.25 and color.h <= 0.45) or (color.h >= 0.66 and color.h <= 0.85))
+
+
+func _test_day_labels() -> void:
+	var phone: Control = _spawn(PHONE_PATH)
+	await process_frame
+	phone.add_chat_message(&"d0", "Antiguo", "Antes de saber el día")
+	phone.set_day(3)
+	phone.add_chat_message(&"d1", "Panadería", "Primero")
+	phone.add_chat_message(&"d2", "Panadería", "Segundo")
+	phone.set_day(5)
+	phone.add_chat_message(&"d3", "Panadería", "Tercero")
+	phone.add_chat_message(&"d4", "Ferretería", "Hoy llegó")
+	phone.open_app(&"chateo")
+	var app: Control = _app(phone)
+	await process_frame
+	_check(phone.get_chat_messages().size() == 5 and phone.get_chat_messages()[2].get("day", -1) == 3, "the phone stamps each new chat message with the game day")
+	var row: Control = app.get_conversation_row("Panadería")
+	_check(_texts(row).has("Día 5") and not _texts(row).has("ahora"), "a chat row shows the day of its newest message, not 'ahora'")
+	_check(app.get_conversation_row("Antiguo").find_child("Time", true, false) == null and not _texts(app.get_conversation_row("Antiguo")).has("ahora"), "a message with no known day shows no time label")
+	phone.add_chat_message(&"d1", "Panadería", "Primero (editado)")
+	_check(phone.get_chat_messages().filter(func(m: Dictionary) -> bool: return m["id"] == &"d1")[0]["day"] == 3, "replacing a message keeps its original day")
+	app.open_conversation("Panadería")
+	var thread: Node = app.find_child("Chat", true, false)
+	var pills: PackedStringArray = []
+	for child in thread.get_children():
+		if child.name.begins_with("DayPill"):
+			pills.append(_texts(child)[0])
+	_check(pills == PackedStringArray(["Día 3", "Día 5"]), "the thread has one separator per game day, not 'Hoy' (%s)" % str(pills))
+	_check(not _texts(thread).has("Hoy") and not _texts(thread).has("ahora"), "no 'Hoy' or 'ahora' left in the thread")
+	_check(_texts(thread.find_child("Bubble_d3", true, false)).has("Día 5"), "a bubble is stamped with its own day")
+	app.open_conversation("Antiguo")
+	var bare: Node = app.find_child("Chat", true, false)
+	var bare_pills := 0
+	for child in bare.get_children():
+		if child.name.begins_with("DayPill"):
+			bare_pills += 1
+	_check(bare_pills == 0, "a thread with no known day has no separator")
+	phone.free()
 
 
 # --- Helpers -------------------------------------------------------------------

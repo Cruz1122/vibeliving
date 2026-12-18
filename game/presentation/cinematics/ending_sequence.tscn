@@ -1,10 +1,11 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://game/presentation/cinematics/scripts/ending_sequence.gd" id="2_seq"]
 [ext_resource type="Script" path="res://game/presentation/cinematics/scripts/ending_stage.gd" id="3_stage"]
 [ext_resource type="Shader" path="res://game/presentation/cinematics/assets/shaders/ending_vignette.gdshader" id="4_vignette"]
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/title_logo.gd" id="5_logo"]
+[ext_resource type="Script" path="res://game/presentation/theme/scripts/native_stage.gd" id="native_stage"]
 
 [sub_resource type="ShaderMaterial" id="vignette"]
 shader = ExtResource("4_vignette")
@@ -139,14 +140,14 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 stretch = true
-stretch_shrink = 2
+script = ExtResource("native_stage")
 
 [node name="Viewport" type="SubViewport" parent="Stage"]
 own_world_3d = true
 handle_input_locally = false
 msaa_3d = 1
-size = Vector2i(960, 540)
-render_target_update_mode = 4
+size = Vector2i(1920, 1080)
+render_target_update_mode = 3
 
 [node name="StageWorld" type="Node3D" parent="Stage/Viewport"]
 unique_name_in_owner = true

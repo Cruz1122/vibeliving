@@ -46,7 +46,7 @@ func _ready() -> void:
 
 
 func _start_playtest() -> void:
-	_playtest_flow._begin_play()
+	await _playtest_flow._begin_play()
 	if is_instance_valid(_playtest_flow._cinematic):
 		_playtest_flow._finish_story(&"")
 	_after_play_start()

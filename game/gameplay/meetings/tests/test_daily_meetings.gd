@@ -39,6 +39,10 @@ func _initialize() -> void:
 	_test_delegation_resolves_with_the_social_skill()
 	_test_delegation_needs_enterprise_and_a_known_employee()
 	_test_a_new_day_expires_the_previous_pending_meetings()
+	_test_a_failed_team_gathering_leaves_the_board_unchanged()
+	_test_the_team_daily_lists_every_pending_project()
+	_test_a_team_daily_without_projects_is_recorded_once_attended()
+	_test_a_crews_attend_leaves_the_rest_of_the_team_daily_open()
 
 	if _failures == 0:
 		print("PASS test_daily_meetings")
@@ -241,6 +245,7 @@ func _test_delegation_resolves_with_the_social_skill() -> void:
 	_check(contracts.get_work_required(PROJECT_A) == 75.0, "the daily work phrase applies to that project")
 	_check(contracts.get_quality(PROJECT_A) == 85.0, "the daily quality phrase applies to that project")
 	_check(contracts.get_deadline_day(PROJECT_A) == 5, "the daily deadline phrase applies to that project")
+	_check(contracts.get_deadline_hour(PROJECT_A) == 92 + 8, "the favorable deadline phrase adds its 8 hours")
 	_check(contracts.get_agreed_price(PROJECT_A) == 1000, "daily phrases never touch the price")
 	_check(contracts.get_work_required(PROJECT_B) == 100.0, "the other project keeps its work")
 	_check(contracts.get_quality(PROJECT_B) == 80.0, "the other project keeps its quality")
@@ -256,7 +261,9 @@ func _test_delegation_resolves_with_the_social_skill() -> void:
 	_check(missed.get_hits() == 0 and missed.get_misses() == 3, "the delegated meeting reports 3 misses")
 	_check(contracts.get_work_required(PROJECT_B) == 125.0, "the missed work phrase applies to that project")
 	_check(contracts.get_quality(PROJECT_B) == 75.0, "the missed quality phrase applies to that project")
-	_check(contracts.get_deadline_day(PROJECT_B) == 3, "the missed deadline phrase applies to that project")
+	# T-523: a missed deadline phrase takes its 8 hours, no longer a whole day.
+	_check(contracts.get_deadline_hour(PROJECT_B) == 92 - 8, "the missed deadline phrase takes its 8 hours")
+	_check(contracts.get_deadline_day(PROJECT_B) == 4, "and the deadline stays on the same day")
 	_check(contracts.get_agreed_price(PROJECT_B) == 2000, "the missed daily phrases keep the price")
 	_check(contracts.get_status(PROJECT_B) == ContractsState.STATUS_ACTIVE, "a failed daily never loses the project")
 	_check(board.delegate(perfect_id, &"employee_social", 0) == null, "an already delegated meeting cannot be delegated twice")
@@ -293,6 +300,72 @@ func _test_a_new_day_expires_the_previous_pending_meetings() -> void:
 	_check(contracts.get_quality(PROJECT_A) == 77.0, "the leftover meeting still costs 3 quality")
 	_check(contracts.get_client_esteem(PROJECT_A) == 49.0, "the leftover meeting still costs 1 esteem")
 	_check(board.get_pending_meetings().size() == 2, "the new day publishes its own two meetings")
+
+
+func _test_a_failed_team_gathering_leaves_the_board_unchanged() -> void:
+	var contracts: ContractsState = _new_contracts()
+	contracts.mark_lost(PROJECT_A)
+	contracts.mark_lost(PROJECT_B)
+	var board: DailyMeetings = _new_board(contracts, DailyMeetingsScript.STAGE_STARTUP)
+	board.advance_hour(1, 9)
+	var before := board.to_save()
+
+	var meeting := board.team_meeting(1, 10)
+	_check(meeting != null, "a team with no open project can still sit down for a daily")
+	_check(board.to_save() == before, "asking for the team daily creates no meeting")
+	_check(board.get_meetings().is_empty() and _changed_events.is_empty(), "a failed gathering leaves no phantom meeting or event")
+	board.advance_hour(1, 13)
+	_check(board.get_meetings().is_empty() and _changed_events.is_empty(), "nothing expires at 13:00 after a failed gathering")
+
+
+func _test_the_team_daily_lists_every_pending_project() -> void:
+	var contracts: ContractsState = _new_contracts()
+	var board: DailyMeetings = _new_board(contracts, DailyMeetingsScript.STAGE_STARTUP)
+	board.advance_hour(1, 9)
+
+	var projects: Array[StringName] = board.get_team_project_ids(1)
+	_check(projects.size() == 2 and projects.has(PROJECT_A) and projects.has(PROJECT_B),
+		"the team daily covers both pending projects")
+	_check(board.team_meeting(1, 10).get_project_id() == projects[0], "the table daily opens on the first project")
+	board.attend_team(1)
+	_check(board.get_pending_meetings().is_empty(), "the team daily attends every pending project")
+	_check(board.get_team_project_ids(1).is_empty(), "an attended project is no longer listed")
+	_check(board.is_team_meeting_done(1), "the team daily is done once every project was attended")
+	_check(board.team_meeting(1, 11) == null, "a second team daily the same day is refused")
+
+
+func _test_a_team_daily_without_projects_is_recorded_once_attended() -> void:
+	var contracts: ContractsState = _new_contracts()
+	contracts.mark_lost(PROJECT_A)
+	contracts.mark_lost(PROJECT_B)
+	var board: DailyMeetings = _new_board(contracts, DailyMeetingsScript.STAGE_STARTUP)
+	board.advance_hour(1, 9)
+	_check(not board.is_team_meeting_done(1), "nothing was attended yet")
+
+	board.attend_team(1)
+	var team_id := StringName("daily_team_1")
+	_check(board.get_meeting(team_id) != null and board.get_meeting(team_id).get_state() == DailyMeetingsScript.STATE_ATTENDED,
+		"attending the team creates the synthetic meeting already attended")
+	_check(_changed_events == [[team_id, DailyMeetingsScript.STATE_ATTENDED]], "the synthetic meeting is announced once, attended")
+	_check(board.is_team_meeting_done(1) and board.team_meeting(1, 11) == null, "the +25 % daily cannot be repeated that day")
+	board.attend_team(1)
+	_check(board.get_meetings().size() == 1, "attending again adds nothing")
+	var other := _new_board(contracts, DailyMeetingsScript.STAGE_STARTUP)
+	_check(other.from_save(board.to_save()) and other.is_team_meeting_done(1), "the attended synthetic meeting survives a save")
+
+
+func _test_a_crews_attend_leaves_the_rest_of_the_team_daily_open() -> void:
+	var contracts: ContractsState = _new_contracts()
+	var board: DailyMeetings = _new_board(contracts, DailyMeetingsScript.STAGE_STARTUP)
+	board.advance_hour(1, 9)
+
+	board.attend(_pending_id_for(board, PROJECT_A))
+	_check(not board.is_team_meeting_done(1), "attending one Crews card does not finish the team daily")
+	var meeting := board.team_meeting(1, 10)
+	_check(meeting != null and meeting.get_project_id() == PROJECT_B, "the table daily still serves the project left pending")
+	_check(board.get_team_project_ids(1) == ([PROJECT_B] as Array[StringName]), "only the pending project is listed")
+	board.attend_team(1)
+	_check(board.is_team_meeting_done(1) and board.team_meeting(1, 11) == null, "the table daily then closes the day")
 
 
 func _check(condition: bool, label: String) -> void:

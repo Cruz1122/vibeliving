@@ -70,7 +70,8 @@ func _test_speak() -> void:
 	_check(seconds > 0.0, "speak returns the line length")
 	_check(director.speak("Tú", "¡Ok!") < seconds, "a short line lasts less")
 	_check(director.speak("Cliente", "Una frase muy larga ".repeat(20)) <= director.max_syllables * director.syllable_interval + 0.21, "long lines are capped")
-	director.stop_voices()
+	for player: AudioStreamPlayer in director.find_children("*", "AudioStreamPlayer", true, false):
+		_check(not player.playing, "a line makes no sound (%s)" % player.name)
 	_check(director.speak("  ", "Hola") == 0.0, "no speaker, no line")
 	_check(_spoken.size() == 3, "one line_spoken per line")
 	director.queue_free()
@@ -148,8 +149,9 @@ func _test_sawing_lines() -> void:
 	await process_frame
 	_check(_spoken.size() == 2 and _spoken[1][0] == "Tú" and _spoken[1][1] == "¡Deploy!", "the answer voices the player")
 	sawing.speaker = "Gerente"
+	sawing.subtitle = "¿Mañana? Entonces revisamos todo a las ocho."
 	await process_frame
-	_check(_spoken.size() == 3 and _spoken[2][0] == "Gerente", "the reaction voices the speaker")
+	_check(_spoken.size() == 3 and _spoken[2][0] == "Gerente" and _spoken[2][1] == "¿Mañana? Entonces revisamos todo a las ocho.", "the reaction voices the speaker with non-empty reaction text (A17-002)")
 	sawing.phase = "speak"
 	sawing.line = 1
 	sawing.speaker = "Cliente"

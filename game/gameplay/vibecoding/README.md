@@ -27,12 +27,12 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 |---|---|---|
 | `is_configured() -> bool` | config valid | A session with an invalid config cannot start. |
 | `start(contract_id, station_id, contract, tool_level, team_level) -> bool` | `true` when the session opened | Requires the contract API below and known factor levels. |
-| `attempt(position: float, crossing_index: int = NO_CROSSING) -> bool` | `true` when the attempt resolved | Position must be within `[0.0, 1.0]`. Every press resolves; the legacy `crossing_index` is ignored. |
+| `attempt(position: float, crossing_index: int = NO_CROSSING) -> bool` | `true` when the attempt resolved | Position must be within `[0.0, 1.0]`. Every press resolves, except while the elucubración buff is active: then one attempt per `crossing_index` resolves and repeats return `false` with no work, quality, stress or streak change. `NO_CROSSING` is never gated. |
 | `finish(reason: StringName = REASON_LEFT) -> bool` | `true` when an active session stopped | Keeps the work and quality already applied. |
 | `is_active() -> bool` | session open | |
 | `get_contract_id() / get_station_id()` | `StringName` | Identify the running session. |
-| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()`: floor `0.08` (the whole bar, centered, in the buff), never wider than the bar. |
-| `get_crossing_seconds() -> float` | seconds one sweep takes now | The ramp, floored at `min_crossing_seconds`, times the state sweep multiplier (`x1.3` in the buff). |
+| `get_effective_zone_ratio() -> float` | zone width after the hit ramp and the state modifiers | `StateModifiers.apply_zone()` on the ramped zone (held at `min_zone_ratio`) times the tool tier's optional `zone_factors` entry (`ToolTierData.zone_factor`, 1.0 to 1.3, VIB-019): floor `0.05` (the whole bar, centered, in the buff), never wider than the bar. |
+| `get_crossing_seconds() -> float` | seconds one sweep takes now | The ramp, floored at `min_crossing_seconds` (0.9 s in the shipped data), times the state sweep multiplier (`x1.3` in the buff). |
 | `get_zone_center() -> float` | center of the zone | Moved inward as needed, so the whole zone always fits in the bar. |
 | `get_zone_bounds() -> Vector2` | inclusive `[start, end]` on the bar | Always inside `[0.0, 1.0]`; use it to draw the zone. |
 | `set_zone_center(center: float) -> bool` | accepted | Rejects values outside the bar. |
@@ -62,12 +62,14 @@ snapshot from `game/gameplay/wellbeing/`; their numbers live only there.
 3. **Miss.** No work. Quality receives `miss_quality_delta`; stress receives
    `miss_stress_delta` through the injected vitals collaborator, if present. The
    miss resets the streak but keeps the ramp.
-4. **Every press counts.** There is no one-attempt-per-crossing limit: each call
-   resolves while the session is active. The legacy `crossing_index` argument is
-   accepted and ignored.
+4. **Every press counts, except under the buff.** There is no
+   one-attempt-per-crossing limit: each call resolves while the session is
+   active. While the elucubración buff is active (`ignores_zone_penalties`), only
+   the first attempt of each `crossing_index` resolves (BAL-D1); the gate opens
+   again when a buff starts and when a session starts.
 5. **Ramp.** Every hit multiplies the sweep time by `speed_factor`, floored at
    `min_crossing_seconds`, and multiplies the working zone width by
-   `zone_shrink_factor`, floored at `min_zone_ratio`. The ramp is contract state:
+   `zone_shrink_factor`, floored at `min_zone_ratio` (12 % in the shipped data). A contract listed in the optional `flat_contract_ids` config key (the introduction) never ramps. The state modifiers multiply the ramped zone afterwards and floor the product at 5 % of the bar. The ramp is contract state:
    it survives misses, streak awards, leaving and returning to the computer, and
    only a different contract resets it.
 6. **Completion.** The hit that leaves the contract ready emits
@@ -114,6 +116,15 @@ Save section (#207): `to_save()` returns `{"delivered_contracts": int,
 "won_meetings": int}`, and `from_save(data) -> bool` restores both counters, or
 rejects, changing nothing, any other keys or a value that is not a non-negative
 int. Levels are derived from the counters, so they are not saved.
+
+## Balance data (ECO-018)
+
+The session tunables (`zone_ratio`, `min_zone_ratio`, `base_crossing_seconds`, `speed_factor`,
+`min_crossing_seconds`, `zone_shrink_factor`, `hit_work_units`, `zone_jump_distance`,
+`miss_quality_delta`, `miss_stress_delta`) live in `VibecodingConfigData`
+(`game/content/balance/vibecoding_config.tres`). `SessionContent.vibecoding_config()` turns them
+into the config dictionary of this module, so editing the `.tres` needs no code edit. The tool,
+zone and team factors still come from the tier resources.
 
 ## Injected collaborators
 

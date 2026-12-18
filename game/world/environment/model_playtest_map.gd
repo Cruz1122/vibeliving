@@ -1,6 +1,13 @@
 extends Node3D
 
 signal door_motion(opened: bool, position: Vector3, kind: StringName)
+signal interior_visibility_changed(building_id: StringName, is_visible: bool)
+## The map finished building: in its _ready(), or frames later when the build is paced.
+signal built
+## A paced build reached [param share] (0-1) of its usual time. Only while it is paced.
+signal build_advanced(share: float)
+## The static pass merged the finished map (the last step of a load).
+signal batched
 
 const StaticMeshBatcher := preload("res://game/world/performance/static_mesh_batcher.gd")
 const CoplanarParts := preload("res://game/world/visuals/coplanar_parts.gd")
@@ -14,7 +21,13 @@ const PedestrianNetwork := preload("res://game/world/characters/mannequins/pedes
 const Attention := preload("res://game/world/characters/npc_attention.gd")
 const Interactable := preload("res://game/core/interaction/world_interactable.gd")
 const Mannequin := preload("res://game/world/characters/mannequins/mannequin_avatar.gd")
+const NightEmissiveScript := preload("res://game/world/visuals/night_emissive.gd")
 const D2DrinkCooler := preload("res://game/world/furnishings/stores/d2_drink_cooler.gd")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
+## Office walk graphs kept at once (see _office_walk_graph).
+const MAX_OFFICE_WALK_GRAPHS := 8
+const StartupTrace := preload("res://game/core/startup_trace.gd")
+const RenderLayers := preload("res://game/core/rendering/render_layers.gd")
 const SHOP_UNIFORMS := {
 	&"shop_d2": {
 		"male": preload("res://game/world/characters/mannequins/uniforms/d2_male.png"),
@@ -43,8 +56,29 @@ const STAIR_SLAB_DEPTH := 0.12
 const STAIR_FLOOR_GAP := 0.105
 const LaptopRgb := preload("res://game/world/visuals/laptop_rgb.gd")
 const StreetLampBank := preload("res://game/world/visuals/street_lamp_bank.gd")
-const SUN_OCCLUDER_LAYER := 1 << 1
+const BuildingRoomScript := preload("res://game/world/buildings/building_room.gd")
 const BATCH_CELL_SIZE := 48.0
+const FURNITURE_BATCH_CELL_SIZE := 16.0
+## Show an interior within this distance of its building bounds. Keep it visible
+## until it is six metres farther away to avoid flicker near the show threshold.
+const INTERIOR_CULL_DISTANCE := 26.0
+const INTERIOR_CULL_HYSTERESIS := 6.0
+const INTERIOR_CULL_INTERVAL := 0.1
+const BUILDING_PATH_TO_ID := {
+	^"House": &"house",
+	^"StartupOffice": &"startup",
+	^"EnterpriseOffice": &"enterprise",
+}
+
+class InteriorEntry extends RefCounted:
+	var holder: Node3D
+	var extra_nodes: Array[Node3D] = []
+	var door_position := Vector3.ZERO
+	var bounds_node: Node3D
+	var local_bounds := AABB()
+	var visible := true
+	var cull_evaluated := false
+
 const GRASS_ISLAND_RADIUS := 6.9
 const GRASS_ISLAND_Y := 0.386
 const GRASS_LOT_Y := 0.226
@@ -148,6 +182,10 @@ const WALL_DECOR: Array[StringName] = [
 	&"decoracion_poster_token", &"decoracion_poster_saltman",
 ]
 const SCREEN_PRODUCTS: Array[StringName] = [&"televisor", &"monitor"]
+## Meshes of a placed computer that office code finds by name (the work display and the
+## seated worker's keyboard). They are looked up when an employee starts working, after
+## the deferred furniture batch, so they must never be merged.
+const COMPUTER_LOOKED_UP_MESHES: PackedStringArray = ["Vidrio frontal*", "Teclado*"]
 const BED_PRODUCTS: Array[StringName] = [&"cama_individual", &"cama_doble"]
 ## Procedural two-door wardrobe (no source GLB): width (x), height (y) and depth (z) in metres.
 const WARDROBE_SIZE := Vector3(1.0, 2.0, 0.58)
@@ -180,7 +218,22 @@ const NT_STAIR_RUN := 3.40 / 12.0
 var _d2_stock: Array[WorldInteractable] = []
 var _next_d2_restock := 0
 var _furnished_items: Node3D
+var _furnished_by_building: Dictionary[StringName, Node3D] = {}
+var _materialize_materials: Dictionary[Color, StandardMaterial3D] = {}
 var _shop_audio_bounds: Dictionary[Node3D, AABB] = {}
+var _interiors: Dictionary[StringName, InteriorEntry] = {}
+var _interior_rooms: Array[Area3D] = []
+var _room_buildings: Dictionary[StringName, StringName] = {}
+var _interior_culling_ready := false
+var _built := false
+## Walk graphs of the office floors, built on the first request and dropped when furniture
+## changes (A20-002). Key: office name, floor height and the walker's body (0 for none).
+var _office_walk_graphs: Dictionary[String, AStar3D] = {}
+var _office_walk_graph_builds := 0
+var _cull_viewer: Node3D = null
+var _cull_elapsed := 0.0
+var _last_cull_pos := Vector3(INF, INF, INF)
+var _viewer_indoors := false
 var _waste_spot: Marker3D
 var _waste_console_id := 0
 var _waste_batched_console_id := 0
@@ -194,6 +247,28 @@ var _sculpture_scene: PackedScene
 
 
 func _ready() -> void:
+	await _build()
+	_built = true
+	built.emit()
+
+
+## False while a paced build (BuildPacer) still has frames to go. [signal built] follows.
+func is_built() -> bool:
+	return _built
+
+
+## False until the static pass after the build is over. [signal batched] follows.
+func is_batched() -> bool:
+	return _interior_culling_ready
+
+
+## The shares are the measured time each part takes, so the loading bar moves evenly.
+func _advance_build(share: float) -> void:
+	if BuildPacer.is_pacing():
+		build_advanced.emit(share)
+
+
+func _build() -> void:
 	for path in [^"Ground", ^"StreetProps", ^"Boundary", ^"NeighborhoodShop", ^"CompanyDoors"]:
 		_remove(get_node(path))
 	var terrain := StaticBody3D.new()
@@ -207,8 +282,11 @@ func _ready() -> void:
 	floor_shape.position.y = SLAB_CENTER_Y
 	terrain.add_child(floor_shape)
 	var roundabout := _model(self, "roundabout", Vector3.ZERO)
-	HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
+	await BuildPacer.breathe()
+	await HillsideTerrain.reshape(roundabout, Rect2(CanyonRim.CENTER - CanyonRim.CONTENT_HALF_SIZE, CanyonRim.CONTENT_HALF_SIZE * 2.0))
+	_advance_build(0.06)
 	var lawn := load("res://game/world/visuals/lawn_ground.tres") as Material
+	await BuildPacer.breathe()
 	var ground := _ground_meshes(roundabout)
 	var hill_tree_sites := PackedVector3Array()
 	for mesh: MeshInstance3D in roundabout.find_children("*", "MeshInstance3D", true, false):
@@ -228,6 +306,7 @@ func _ready() -> void:
 					or material.resource_name.contains("Terreno") or label.begins_with("Terreno"):
 				mesh.set_surface_override_material(surface, lawn)
 		if _is_walkable(label):
+			await BuildPacer.breathe()
 			mesh.create_trimesh_collision()
 		if label.begins_with("Andén") or label.begins_with("Bordillo circular") or label.begins_with("Terreno") \
 				or label.contains("Calzada") or label.begins_with("Césped") or label.begins_with("Pasto"):
@@ -239,35 +318,312 @@ func _ready() -> void:
 	var canyon := CanyonRimScene.instantiate()
 	canyon.name = "CanyonRim"
 	canyon.call("set_hill_tree_sites", _ground_sites(ground, hill_tree_sites))
+	(canyon as CanyonRim).build_advanced.connect(func(share: float) -> void: _advance_build(lerpf(0.06, 0.46, share)))
+	await (canyon as CanyonRim).build()
 	add_child(canyon)
+	_advance_build(0.46)
 	var road_works := RoadWorksScript.new() as Node3D
 	road_works.name = "RoadWorks"
 	add_child(road_works)
 	_crosswalk_ramps(roundabout)
+	await BuildPacer.breathe()
 	_home()
-	_shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
-	_shop($Ntronix, &"ntronix", NTRONIX_SITE, -PI * 0.5)
+	await BuildPacer.breathe()
+	_advance_build(0.47)
+	await _shop($D2, &"d2", Vector3(-19.5, 0, -14.0), 0.0)
+	_advance_build(0.58)
+	await _shop($Ntronix, &"ntronix", NTRONIX_SITE, -PI * 0.5)
+	await BuildPacer.breathe()
+	_advance_build(0.63)
 	_ntronix_access(roundabout)
 	_clear_shop_forecourt(roundabout)
+	await BuildPacer.breathe()
 	_office($StartupOffice, "two_story_house", Vector3(21, BUILDING_FLOOR_HEIGHT - 0.115, -18), 0.0, false)
+	await BuildPacer.breathe()
 	_office($EnterpriseOffice, "three_story_luxury_building",
 		Vector3(19.25, BUILDING_FLOOR_HEIGHT - 0.115 * ENTERPRISE_SCALE.y, 24.6), PI, true)
+	await BuildPacer.breathe()
+	_advance_build(0.64)
 	_remove($Parking)
 	_parking(roundabout)
+	_light_facades_at_night()
 	var reset := Marker3D.new()
 	reset.name = "PlayerReset"
 	reset.position = Vector3(0, 0.48, 0)
 	add_child(reset)
-	_grass()
+	await _grass()
+	_advance_build(0.66)
 	_furnished_items = Node3D.new()
 	_furnished_items.name = "FurnishedItems"
 	add_child(_furnished_items)
-	_meadow_forest(ground, canyon as CanyonRim)
+	for building_id: StringName in [&"house", &"startup", &"enterprise", &"other"]:
+		var group_holder := Node3D.new()
+		group_holder.name = String(building_id).capitalize()
+		_furnished_items.add_child(group_holder)
+		_furnished_by_building[building_id] = group_holder
+	await BuildPacer.breathe()
+	await _meadow_forest(ground, canyon as CanyonRim)
+	await BuildPacer.breathe()
+	_advance_build(0.68)
 	_talk_to_shop_clerks()
-	_spawn_pedestrians(ground)
+	await _spawn_pedestrians(ground)
+	await BuildPacer.breathe()
+	_assign_city_layer()
+	_setup_interior_culling()
 	# Deferred so the session mounts the waste station model (added after
 	# _mount_world) before the static pass runs.
 	_batch_static_scene.call_deferred()
+
+
+## Moves everything outside the player's house to the city render layer, so the
+## character creator's preview camera (which omits that layer) draws only the
+## avatar and the house instead of the whole neighbourhood (T-214). The main
+## camera keeps the full mask, so the street looks the same. Runs before the
+## static batch, which keeps each mesh's layers on the batches it builds.
+func _assign_city_layer() -> void:
+	for child in get_children():
+		if child.name == &"House":
+			continue
+		_set_city_layer(child)
+
+
+func _set_city_layer(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).layers = RenderLayers.CITY
+	for child in node.get_children():
+		# The player's own furniture stays on the default layer: the preview shows it.
+		if node == _furnished_items and child.name == &"House":
+			continue
+		_set_city_layer(child)
+
+
+func _process(delta: float) -> void:
+	if not _interior_culling_ready:
+		return
+	var viewer := _resolve_cull_viewer()
+	if viewer == null:
+		return
+	_cull_elapsed += delta
+	var viewer_pos := viewer.global_position
+	if _cull_elapsed < INTERIOR_CULL_INTERVAL and viewer_pos.distance_squared_to(_last_cull_pos) < 0.25:
+		return
+	_cull_elapsed = 0.0
+	_apply_interior_culling(viewer_pos)
+
+
+func set_cull_viewer(viewer: Node3D) -> void:
+	_cull_viewer = viewer
+	refresh_interior_culling()
+
+
+func interior_holder(building_id: StringName) -> Node3D:
+	var entry: InteriorEntry = _interiors.get(building_id)
+	return entry.holder if entry != null else null
+
+
+func is_interior_visible(building_id: StringName) -> bool:
+	var entry: InteriorEntry = _interiors.get(building_id)
+	return entry.visible if entry != null else false
+
+
+func refresh_interior_culling() -> void:
+	if not _interior_culling_ready:
+		return
+	var viewer := _resolve_cull_viewer()
+	if viewer == null:
+		return
+	_cull_elapsed = 0.0
+	_apply_interior_culling(viewer.global_position)
+
+
+func _setup_interior_culling() -> void:
+	_interiors.clear()
+	_interior_rooms.clear()
+	_room_buildings.clear()
+	_register_interior(&"house", _furnished_by_building[&"house"], [$House/Furniture, $House/CeilingLight],
+		$House/single_story_house/EntranceDoor, $House, FURNISHING_INTERIORS[^"House"])
+	var d2_building := $D2/d2 as Node3D
+	_register_interior(&"d2", $D2/d2/Interior, [],
+		$D2/d2/EntranceDoor, d2_building, _shop_audio_bounds[d2_building])
+	var nt_building := $Ntronix/ntronix as Node3D
+	var nt_interior := $Ntronix/ntronix/Interior as Node3D
+	var nt_props := nt_interior.get_node(^"InteriorProps") as Node3D
+	var nt_shell := nt_interior.get_node(^"UpperShell") as Node3D
+	var nt_extra: Array[Node3D] = []
+	for child in nt_interior.get_children():
+		if child != nt_props and child != nt_shell and child is Node3D:
+			nt_extra.append(child as Node3D)
+	_register_interior(&"ntronix", nt_props, nt_extra,
+		$Ntronix/ntronix/EntranceDoor, nt_building, _shop_audio_bounds[nt_building])
+	_register_interior(&"startup", _furnished_by_building[&"startup"], [$StartupOffice/Lights],
+		$StartupOffice/two_story_house/EntranceDoor, $StartupOffice, FURNISHING_INTERIORS[^"StartupOffice"])
+	_register_interior(&"enterprise", _furnished_by_building[&"enterprise"], [$EnterpriseOffice/Lights],
+		$EnterpriseOffice/three_story_luxury_building/EntranceDoor, $EnterpriseOffice, FURNISHING_INTERIORS[^"EnterpriseOffice"])
+	for rooms_parent: Node in [$StartupOffice/Rooms, $EnterpriseOffice/Rooms]:
+		for child in rooms_parent.get_children():
+			var room := child as Area3D
+			if room == null or room.get_script() != BuildingRoomScript:
+				continue
+			var building_id: StringName = room.call(&"building_id")
+			if not _interiors.has(building_id):
+				continue
+			_interior_rooms.append(room)
+			var room_id: StringName = room.get(&"room_id")
+			_room_buildings[room_id] = building_id
+			room.connect(&"player_entered_room", _on_cull_room_entered)
+			room.connect(&"player_left_room", _on_cull_room_left)
+
+
+func _register_interior(
+	building_id: StringName,
+	holder: Node3D,
+	extra_nodes: Array,
+	door: Node3D,
+	bounds_node: Node3D,
+	local_bounds: AABB,
+) -> void:
+	var entry := InteriorEntry.new()
+	entry.holder = holder
+	for node in extra_nodes:
+		if node is Node3D:
+			entry.extra_nodes.append(node as Node3D)
+	entry.door_position = _door_passage_position(door)
+	entry.bounds_node = bounds_node
+	entry.local_bounds = local_bounds
+	_interiors[building_id] = entry
+
+
+func _door_passage_position(door: Node3D) -> Vector3:
+	if door == null:
+		return Vector3.ZERO
+	for child in door.get_children():
+		if child is Area3D and child.get_child_count() > 0 and child.get_child(0) is CollisionShape3D:
+			return (child.get_child(0) as CollisionShape3D).global_position
+	return door.global_position
+
+
+func _resolve_cull_viewer() -> Node3D:
+	if is_instance_valid(_cull_viewer) and _cull_viewer.is_inside_tree():
+		return _cull_viewer
+	var viewport := get_viewport()
+	if viewport != null:
+		var camera := viewport.get_camera_3d()
+		if is_instance_valid(camera) and camera.is_inside_tree():
+			return camera
+	var tree := get_tree()
+	if tree != null:
+		var player := tree.get_first_node_in_group(&"player") as Node3D
+		if is_instance_valid(player) and player.is_inside_tree():
+			return player
+	return null
+
+
+func _on_cull_room_entered(room_id: StringName) -> void:
+	if _room_buildings.has(room_id):
+		refresh_interior_culling()
+
+
+func _on_cull_room_left(room_id: StringName) -> void:
+	if _room_buildings.has(room_id):
+		refresh_interior_culling()
+
+
+func _occupied_building(viewer_pos: Vector3) -> StringName:
+	for room in _interior_rooms:
+		if _viewer_is_inside_room(room, viewer_pos):
+			return _room_buildings[room.room_id]
+	for building_id: StringName in _interiors:
+		var entry: InteriorEntry = _interiors[building_id]
+		if is_instance_valid(entry.bounds_node) and entry.local_bounds.has_point(entry.bounds_node.to_local(viewer_pos)):
+			return building_id
+	return &""
+
+
+func _viewer_is_inside_room(room: Area3D, viewer_pos: Vector3) -> bool:
+	var volume := room.get_node_or_null(^"Volume") as CollisionShape3D
+	if volume == null or not volume.shape is BoxShape3D or volume.disabled:
+		return false
+	var half_size := (volume.shape as BoxShape3D).size * 0.5
+	var local_pos := volume.global_transform.affine_inverse() * viewer_pos
+	return absf(local_pos.x) <= half_size.x and absf(local_pos.y) <= half_size.y \
+		and absf(local_pos.z) <= half_size.z
+
+
+func _apply_interior_culling(viewer_pos: Vector3) -> void:
+	_last_cull_pos = viewer_pos
+	var occupied := _occupied_building(viewer_pos)
+	_update_office_floor_lights(office_room_at(viewer_pos))
+	var indoors := occupied != &""
+	if indoors != _viewer_indoors:
+		# The street cannot be seen from inside: its walkers sleep until the player comes out.
+		_viewer_indoors = indoors
+		get_tree().call_group(&"street_pedestrians", &"set_player_indoors", indoors)
+	for building_id: StringName in _interiors:
+		var entry: InteriorEntry = _interiors[building_id]
+		var want := building_id == occupied
+		if not want:
+			var cull_distance := INTERIOR_CULL_DISTANCE
+			if entry.visible and entry.cull_evaluated:
+				cull_distance += INTERIOR_CULL_HYSTERESIS
+			want = _distance_to_interior_sq(entry, viewer_pos) <= cull_distance * cull_distance
+		_set_building_interior_visible(building_id, want)
+		entry.cull_evaluated = true
+
+
+## Office partitions hide the other floors while the player is inside a room.
+## Keep every light when the player is outside a known room so the facade view
+## through windows remains unchanged.
+func _update_office_floor_lights(room_id: StringName) -> void:
+	var floor_id := String(room_id).get_slice("_", 1) if not room_id.is_empty() else ""
+	for office_path: NodePath in [^"StartupOffice", ^"EnterpriseOffice"]:
+		var lights := get_node_or_null(NodePath(String(office_path) + "/Lights")) as Node3D
+		if lights == null:
+			continue
+		for child: Node in lights.get_children():
+			var light := child as Light3D
+			if light == null:
+				continue
+			var on_floor := floor_id.is_empty() or String(light.name).to_lower().begins_with(floor_id)
+			if light.visible != on_floor:
+				light.visible = on_floor
+
+
+func _distance_to_interior_sq(entry: InteriorEntry, viewer_pos: Vector3) -> float:
+	if not is_instance_valid(entry.bounds_node):
+		return Vector2(viewer_pos.x - entry.door_position.x, viewer_pos.z - entry.door_position.z).length_squared()
+	var local_viewer := entry.bounds_node.to_local(viewer_pos)
+	var closest_local := Vector3(
+		clampf(local_viewer.x, entry.local_bounds.position.x, entry.local_bounds.end.x),
+		local_viewer.y,
+		clampf(local_viewer.z, entry.local_bounds.position.z, entry.local_bounds.end.z)
+	)
+	var closest_world := entry.bounds_node.to_global(closest_local)
+	return Vector2(viewer_pos.x - closest_world.x, viewer_pos.z - closest_world.z).length_squared()
+
+
+func _set_building_interior_visible(building_id: StringName, want: bool) -> void:
+	var entry: InteriorEntry = _interiors[building_id]
+	if is_instance_valid(entry.holder):
+		entry.holder.visible = want
+	for node: Node3D in entry.extra_nodes:
+		if is_instance_valid(node):
+			node.visible = want
+	var previous := entry.visible
+	entry.visible = want
+	if previous != want:
+		interior_visibility_changed.emit(building_id, want)
+
+
+func _furnished_holder_for(world_position: Vector3) -> Node3D:
+	for path: NodePath in FURNISHING_INTERIORS:
+		var building := get_node_or_null(path) as Node3D
+		if building == null:
+			continue
+		var interior: AABB = (FURNISHING_INTERIORS[path] as AABB).grow(0.5)
+		if interior.has_point(building.to_local(world_position)):
+			var building_id: StringName = BUILDING_PATH_TO_ID.get(path, &"other")
+			return _furnished_by_building.get(building_id, _furnished_items)
+	return _furnished_by_building.get(&"other", _furnished_items)
 
 
 ## Capsule matching the mannequin body, so the player cannot walk through a person.
@@ -346,7 +702,10 @@ func _spawn_pedestrians(ground: Array[TriangleMesh]) -> void:
 		var look: Dictionary = person["look"]
 		var own := RandomNumberGenerator.new()
 		own.seed = rng.randi()
-		pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
+		var _trace_dress := StartupTrace.mark()
+		await pedestrian.begin_network(look, network, person["id"], person["name"], own, at)
+		StartupTrace.accumulate("avatar_dressing", _trace_dress)
+		_advance_build(lerpf(0.68, 0.87, float(people.find(person) + 1) / people.size()))
 
 
 func _is_walkable(label: String) -> bool:
@@ -407,7 +766,7 @@ func _meadow_forest(ground: Array[TriangleMesh], canyon: CanyonRim) -> void:
 	var forest := MeadowForestScript.new() as Node3D
 	forest.name = "MeadowForest"
 	add_child(forest)
-	forest.call("plant", rects, discs, func(point: Vector2) -> float: return _meadow_height(ground, canyon, point))
+	await forest.call("plant", rects, discs, func(point: Vector2) -> float: return _meadow_height(ground, canyon, point))
 
 
 ## Where the player can interact: the group targets of the street scene plus the
@@ -493,14 +852,65 @@ func _ground_height(ground: Array[TriangleMesh], point: Vector2) -> float:
 func _batch_static_scene() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
-	StaticMeshBatcher.batch(self, {
+	await BuildPacer.breathe()
+	var _trace_batch := StartupTrace.mark()
+	var total := await StaticMeshBatcher.batch_paced(self, {
 		"cell_size": BATCH_CELL_SIZE,
 		# The session-mounted waste station is baked separately so it can be replaced.
 		# Stock must stay attached to the individual D2 units so sold items vanish,
-		# and furnished items are moved by the player.
-		"excluded_names": [&"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest", &"empty_shelf_d2", &"FurnishedItems"],
+		# furnished items are moved by the player, and building interiors are batched
+		# per building so interior culling can toggle each one independently.
+		"excluded_names": [
+			&"WasteStationSpot", &"CanyonRim", &"RoadWorks", &"MeadowForest",
+			&"empty_shelf_d2", &"FurnishedItems", &"Interior", &"Furniture",
+		],
 	})
+	_advance_build(0.91)
+	_disable_interior_shadows()
+	var interior_targets: Array[Array] = [
+		[$D2/d2/Interior, {"cell_size": BATCH_CELL_SIZE, "excluded_names": [&"empty_shelf_d2"]}],
+		[$Ntronix/ntronix/Interior/UpperShell, {"cell_size": BATCH_CELL_SIZE}],
+		[$Ntronix/ntronix/Interior/InteriorProps, {"cell_size": BATCH_CELL_SIZE}],
+		[$Ntronix/ntronix/Interior/display_case, {"cell_size": 0.0}],
+		[$House/Furniture, {"cell_size": 0.0, "excluded_names": [&"WasteStationSpot"]}],
+	]
+	for target in interior_targets:
+		var node := target[0] as Node3D
+		if node == null or not node.is_inside_tree():
+			continue
+		await BuildPacer.breathe()
+		var sub_stats := await StaticMeshBatcher.batch_paced(node, target[1] as Dictionary)
+		for key in total:
+			total[key] = int(total[key]) + int(sub_stats.get(key, 0))
+	set_meta(&"static_batch_stats", total)
 	_watch_waste_station()
+	_interior_culling_ready = true
+	refresh_interior_culling()
+	StartupTrace.section("static_batching", _trace_batch)
+	batched.emit()
+
+
+## Interior props and furniture sit under solid roofs; disabling shadow casting
+## before batching removes their shadow draw calls and shadow-proxy batches
+## while exterior shells (including Ntronix UpperShell) keep casting shadows.
+func _disable_interior_shadows() -> void:
+	_disable_shadows($D2/d2/Interior)
+	_disable_shadows($House/Furniture)
+	var nt_interior := get_node_or_null(^"Ntronix/ntronix/Interior") as Node3D
+	if nt_interior != null:
+		for child in nt_interior.get_children():
+			if child.name == &"UpperShell":
+				continue
+			_disable_shadows(child)
+
+
+func _disable_shadows(root_node: Node) -> void:
+	if root_node == null:
+		return
+	if root_node is GeometryInstance3D:
+		(root_node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in root_node.find_children("*", "GeometryInstance3D", true, false):
+		(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The session mounts this console after the map is built and may replace it on a
@@ -569,6 +979,7 @@ func _rebatch_waste_station() -> void:
 	_waste_batched_console_id = 0
 	if console_id == 0:
 		return
+	_disable_shadows(_waste_spot)
 	StaticMeshBatcher.batch(_waste_spot, {"cell_size": 0.0})
 	_waste_batched_console_id = console_id
 
@@ -637,6 +1048,7 @@ func _grass() -> void:
 	# its outer edge (measured at r = 16.6 on the roundabout mesh) while keeping
 	# the island inside the ring.
 	grass.add_exclusion_ring(Vector2.ZERO, 7.4, 16.6)
+	await grass.build()
 	add_child(grass)
 
 
@@ -662,6 +1074,9 @@ func _home() -> void:
 		if child.name != &"WasteStationSpot":
 			_remove(child)
 	$House/CeilingLight.position = Vector3(0, 2.56, -0.1)
+	_starter_note(house)
+	_starter_box(house)
+	_starter_diploma(house)
 	# Past the ramp and facing the door, outside the room's furniture bounds.
 	$Spawn.global_transform = house.global_transform * Transform3D(Basis.IDENTITY,
 		Vector3(DOOR_X, LAWN_HEIGHT - house.position.y + 0.06, DOOR_FRONT + 1.40))
@@ -674,10 +1089,134 @@ const LEGACY_STARTER_SOFA_POSITION := Vector3(-0.18, 0.115, 1.50)
 const LEGACY_STARTER_WALL_CHAIR_POSITION := Vector3(2.701, 0.115, 0.95)
 const STARTER_WALL_CHAIR_POSITION := Vector3(-2.35, 0.115, 2.0)
 const STARTER_WALL_CHAIR_YAW := -PI * 0.5
+## On the east wall, over the right half of the starter desk.
+const STARTER_NOTE_POSITION := Vector3(2.996, 1.495, -0.95)
 const LEGACY_SECOND_CHAIR_POSITION := Vector3(1.62, 0.115, -0.37)
 const LEGACY_SECOND_CHAIR_YAW := PI * 0.5
 const LEGACY_DOOR_WALL_CHAIR_POSITION := Vector3(-0.18, 0.115, 2.376)
 const LEGACY_DOOR_WALL_CHAIR_YAW := PI
+
+
+## The yellow "Ser mi propio jefe" note on the wall over the starter desk: the intro
+## ends looking at this desk (intro_stage._build_home) and the game starts there.
+func _starter_note(house: Node3D) -> void:
+	var note := Node3D.new()
+	note.name = "OwnBossNote"
+	house.add_child(note)
+	note.position = STARTER_NOTE_POSITION
+	note.rotation = Vector3(0, -PI * 0.5, deg_to_rad(-5.0))
+	var paper := MeshInstance3D.new()
+	var quad := BoxMesh.new()
+	quad.size = Vector3(0.12, 0.12, 0.005)
+	paper.mesh = quad
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.82, 0.18)
+	paper.material_override = mat
+	note.add_child(paper)
+	var text := Label3D.new()
+	text.text = "Ser mi\npropio jefe"
+	text.pixel_size = 0.022 / 32.0
+	text.font_size = 32
+	text.modulate = Color(0.12, 0.1, 0.14)
+	text.outline_size = 0
+	text.position = Vector3(0, 0, 0.004)
+	text.double_sided = false
+	note.add_child(text)
+
+
+## The office box the hero carried home, on the floor past the foot of the bed: his
+## desk plant, his blue BuroSoft mug, the algorithms books and a frame, as in the intro.
+func _starter_box(house: Node3D) -> void:
+	var box := Node3D.new()
+	box.name = "OfficeBox"
+	house.add_child(box)
+	box.position = Vector3(-2.62, 0.115, 0.35)
+	box.rotation.y = deg_to_rad(12.0)
+	# An open box: bottom, four sides and crumpled paper inside, so what it holds shows
+	# above the rim and nothing goes through anything else.
+	var cardboard := Color(0.72, 0.53, 0.33)
+	_prop(box, Vector3(0.5, 0.02, 0.38), Vector3(0, 0.01, 0), cardboard)
+	for side in [-1, 1]:
+		_prop(box, Vector3(0.5, 0.28, 0.015), Vector3(0, 0.14, side * 0.1825), cardboard)
+		_prop(box, Vector3(0.015, 0.28, 0.35), Vector3(side * 0.2425, 0.14, 0), cardboard)
+	_prop(box, Vector3(0.47, 0.1, 0.35), Vector3(0, 0.07, 0), Color(0.9, 0.88, 0.82))
+	# The frame stands at the back left, leaning on the side.
+	_prop(box, Vector3(0.16, 0.2, 0.03), Vector3(-0.11, 0.22, -0.15), Color(0.36, 0.24, 0.16), Vector3(-10, 0, 0))
+	# The algorithms books, stacked at the front left as on his desk.
+	for i in 3:
+		var book: Color = [Color(0.2, 0.42, 0.7), Color(0.75, 0.3, 0.3), Color(0.3, 0.6, 0.45)][i]
+		_prop(box, Vector3(0.2, 0.045, 0.14), Vector3(-0.11, 0.1425 + i * 0.046, 0.06), book, Vector3(0, -4 + i * 4, 0))
+	var title := Label3D.new()
+	title.text = "ALGORITMOS"
+	title.font_size = 28
+	title.pixel_size = 0.0008
+	title.modulate = Color(0.95, 0.95, 0.95)
+	title.outline_size = 0
+	title.double_sided = false
+	title.position = Vector3(-0.11, 0.2585, 0.06)
+	title.rotation_degrees = Vector3(-90, 4, 0)
+	box.add_child(title)
+	# His desk plant at the back right and his blue BuroSoft mug at the front right.
+	_model(box, "small_plant", Vector3(0.11, 0.12, -0.07), 0.2)
+	var mug := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.042
+	cyl.bottom_radius = 0.038
+	cyl.height = 0.1
+	mug.mesh = cyl
+	mug.material_override = _flat(Color(0.16, 0.45, 0.85))
+	mug.position = Vector3(0.13, 0.17, 0.11)
+	box.add_child(mug)
+	# Decoration: solid, so the player cannot walk through it, but no target, so it is
+	# never picked up.
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = CollisionLayers.STATIC_WORLD
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var extent := BoxShape3D.new()
+	extent.size = Vector3(0.5, 0.3, 0.38)
+	shape.shape = extent
+	shape.position = Vector3(0, 0.15, 0)
+	body.add_child(shape)
+	box.add_child(body)
+
+
+## The framed diploma hung on the wall at the head of the bed, beside the headboard.
+func _starter_diploma(house: Node3D) -> void:
+	var diploma := Node3D.new()
+	diploma.name = "Diploma"
+	house.add_child(diploma)
+	diploma.position = Vector3(-1.25, 1.42, -2.69)
+	_prop(diploma, Vector3(0.52, 0.38, 0.02), Vector3.ZERO, Color(0.36, 0.24, 0.16))
+	_prop(diploma, Vector3(0.46, 0.32, 0.01), Vector3(0, 0, 0.012), Color(0.97, 0.94, 0.86))
+	for line: Array in [["DIPLOMA", 0.09, 40], ["Ingeniería de Sistemas", 0.0, 26], ["Promoción 2026", -0.085, 20]]:
+		var text := Label3D.new()
+		text.text = line[0]
+		text.font_size = line[2]
+		text.pixel_size = 0.0015
+		text.modulate = Color(0.3, 0.2, 0.12)
+		text.outline_size = 0
+		text.double_sided = false
+		text.position = Vector3(0, line[1], 0.019)
+		diploma.add_child(text)
+
+
+func _prop(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot_deg := Vector3.ZERO) -> void:
+	var mesh := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
+	mesh.material_override = _flat(color)
+	mesh.position = pos
+	mesh.rotation_degrees = rot_deg
+	parent.add_child(mesh)
+
+
+func _flat(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	return mat
 
 
 func starting_furniture() -> Array[Dictionary]:
@@ -687,10 +1226,12 @@ func starting_furniture() -> Array[Dictionary]:
 	var layout: Array[Dictionary] = []
 	for entry in [
 		[&"escritorio", Vector3(2.55, FLOOR, -1.42), -PI * 0.5],
-		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.70), -PI * 0.5],
+		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.42), -PI * 0.5],
 		[&"silla", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
 		[&"silla", STARTER_WALL_CHAIR_POSITION, STARTER_WALL_CHAIR_YAW],
 		[&"cama_individual", Vector3(-2.36, FLOOR, -1.51), 0.0],
+		# The token-guard poster on the east wall, behind the creator's stand.
+		[&"decoracion_poster_token", Vector3(2.999, 1.05, 1.7), -PI * 0.5, true],
 	]:
 		layout.append({"product": entry[0], "wall": entry.size() == 4,
 			"pose": house.global_transform * Transform3D(Basis(Vector3.UP, entry[2]), entry[1])})
@@ -766,18 +1307,36 @@ func _shop(shop: Node3D, id: StringName, at: Vector3, angle: float) -> void:
 	interior.name = "Interior"
 	interior.position.y = floor.end.y
 	building.add_child(interior)
-	for x in [-3.2, 3.2]:
-		var light := OmniLight3D.new()
-		light.position = Vector3(x, 2.8, -0.45)
-		light.omni_range = 8.0
-		light.light_energy = 0.65
-		interior.add_child(light)
 	if id == &"d2":
+		for x in [-3.2, 3.2]:
+			var light := OmniLight3D.new()
+			light.position = Vector3(x, 2.8, -0.45)
+			light.omni_range = 6.0
+			light.light_energy = 0.65
+			light.shadow_enabled = false
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = 16.0
+			light.distance_fade_length = 8.0
+			interior.add_child(light)
 		_quiet_ceiling_lamps(building)
-		_stock_d2(interior)
+		await _stock_d2(interior)
 	else:
-		_stock_ntronix(interior)
-		_ntronix_upper(interior, building)
+		var props := Node3D.new()
+		props.name = "InteriorProps"
+		interior.add_child(props)
+		for x in [-3.2, 3.2]:
+			var light := OmniLight3D.new()
+			light.position = Vector3(x, 2.8, -0.45)
+			light.omni_range = 6.0
+			light.light_energy = 0.65
+			light.shadow_enabled = false
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = 16.0
+			light.distance_fade_length = 8.0
+			props.add_child(light)
+		await _stock_ntronix(interior, props)
+		await BuildPacer.breathe()
+		await _ntronix_upper(interior, props, building)
 
 
 ## The D2 ceiling lamps are thin shells sitting on the roof. Folded into the
@@ -920,7 +1479,7 @@ func _office_glazing(building: Node3D, enterprise: bool) -> void:
 		_office_side_walls(building, 7.86, edges, 3.17, 5.72, wall)
 		var rear_wall := _nt_box(building, Vector3(7.66, 2.55, 0.20),
 			Vector3(0, 4.445, edges.x), wall, true, "StartupBackWall")
-		_add_sun_occluder(rear_wall)
+		_share_wall_collision(rear_wall)
 		_office_glass_floor(building, 7.86, edges, 3.17, 5.72, 5.125,
 			[Vector2(-0.0055, 1.211)], false, 3.56, glass, frame, "StartupF2Glass")
 
@@ -931,7 +1490,7 @@ func _office_side_walls(building: Node3D, width: float, edges: Vector2, bottom: 
 		var wall := _nt_box(building, Vector3(0.20, top - bottom, edges.y - edges.x),
 			Vector3(side * width * 0.5, (bottom + top) * 0.5, (edges.x + edges.y) * 0.5),
 			material, true, "OfficeSideWall")
-		_add_sun_occluder(wall)
+		_share_wall_collision(wall)
 
 
 func _office_glass_floor(building: Node3D, width: float, edges: Vector2, floor_y: float,
@@ -1023,7 +1582,8 @@ func _building_shell(building: Node3D) -> void:
 		if _is_stair_rail(label):
 			continue
 		if label.begins_with("Cubierta") or label.begins_with("Techo") or label.begins_with("Fachada") or label.begins_with("Muro"):
-			_add_sun_occluder(mesh)
+			_share_wall_collision(mesh)
+			continue
 		if label.contains("Pasamanos") or label.contains("Baranda"):
 			mesh.create_trimesh_collision()
 			continue
@@ -1033,13 +1593,23 @@ func _building_shell(building: Node3D) -> void:
 				break
 
 
-func _add_sun_occluder(mesh: MeshInstance3D) -> void:
+func _share_wall_collision(mesh: MeshInstance3D) -> void:
+	for child in mesh.get_children():
+		var existing := child as StaticBody3D
+		if existing == null:
+			continue
+		existing.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
+		for shape_node in existing.get_children():
+			if shape_node is CollisionShape3D and shape_node.shape is ConcavePolygonShape3D:
+				(shape_node.shape as ConcavePolygonShape3D).backface_collision = false
+		return
 	var body := StaticBody3D.new()
-	body.collision_layer = SUN_OCCLUDER_LAYER
+	body.name = "ShellCollision"
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.SUN_OCCLUSION
 	body.collision_mask = 0
 	var collision := CollisionShape3D.new()
 	var surface := mesh.mesh.create_trimesh_shape()
-	surface.backface_collision = true
+	surface.backface_collision = false
 	collision.shape = surface
 	body.add_child(collision)
 	mesh.add_child(body)
@@ -1295,21 +1865,49 @@ func _append_office_stairs(
 	return true
 
 
+## Drops the cached office walk graphs. Call it whenever furniture is placed, moved or stored.
+func invalidate_office_navigation() -> void:
+	_office_walk_graphs.clear()
+
+
+## How many office walk graphs have been built so far (tests).
+func office_walk_graph_builds() -> int:
+	return _office_walk_graph_builds
+
+
+## How many office walk graphs are cached right now (tests).
+func office_walk_graph_count() -> int:
+	return _office_walk_graphs.size()
+
+
 func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float, walker := RID()) -> bool:
 	var start := route[route.size() - 1]
 	if _office_walk_clear(start, target, walker) and _office_staff_has_floor(start, target):
 		route.append(target)
 		return true
+	return _append_cached_office_walk(route, target, office, front, walker)
+
+
+## Floor graph of [param office] at the height of [param y] (local): one point per walkable
+## cell, joined to its left and upper neighbours when the straight line is clear. A walker
+## with a body excludes only itself from the rays, so what blocks an edge depends on who
+## is standing where: each body gets its own graph (key), and the walkers without one share
+## a graph. The cache is capped so visitors that already left do not pile up.
+func _office_walk_graph(office: Node3D, front: float, y: float, walker: RID) -> AStar3D:
+	var key := "%s:%d:%d" % [office.name, roundi(y * 20.0), walker.get_id() if walker.is_valid() else 0]
+	if _office_walk_graphs.has(key):
+		return _office_walk_graphs[key]
+	_office_walk_graph_builds += 1
+	while _office_walk_graphs.size() >= MAX_OFFICE_WALK_GRAPHS:
+		_office_walk_graphs.erase(_office_walk_graphs.keys()[0])
 	var graph := AStar3D.new()
-	graph.add_point(0, start)
-	graph.add_point(1, target)
 	var grid := {}
 	var step := 0.52
 	var width := 5.0 if front > 4.0 else 3.4
-	var y := office.to_local(target).y
+	var level := roundi(y * 20.0) / 20.0
 	for row in range(-ceili(front / step), ceili(front / step)):
 		for column in range(-ceili(width / step), ceili(width / step)):
-			var local := Vector3(column * step, y, row * step)
+			var local := Vector3(column * step, level, row * step)
 			if absf(local.x) > width or absf(local.z) > front - 0.25:
 				continue
 			var point := office.to_global(local)
@@ -1323,11 +1921,30 @@ func _append_office_walk(route: PackedVector3Array, target: Vector3, office: Nod
 			for previous in [cell + Vector2i.LEFT, cell + Vector2i.UP]:
 				if grid.has(previous) and _office_walk_clear(point, graph.get_point_position(grid[previous]), walker):
 					graph.connect_points(id, grid[previous])
-			for end in [0, 1]:
-				var endpoint := graph.get_point_position(end)
-				if point.distance_squared_to(endpoint) < 0.90 and _office_walk_clear(point, endpoint, walker):
-					graph.connect_points(id, end)
-	var path := graph.get_point_path(0, 1)
+	_office_walk_graphs[key] = graph
+	return graph
+
+
+## Walk through the cached floor graph. The start and the target are joined to the cells
+## around them for this request only.
+func _append_cached_office_walk(route: PackedVector3Array, target: Vector3, office: Node3D, front: float, walker: RID) -> bool:
+	var start := route[route.size() - 1]
+	var graph := _office_walk_graph(office, front, office.to_local(target).y, walker)
+	var start_id := graph.get_available_point_id()
+	graph.add_point(start_id, start)
+	var target_id := graph.get_available_point_id()
+	graph.add_point(target_id, target)
+	for endpoint_id: int in [start_id, target_id]:
+		var endpoint := graph.get_point_position(endpoint_id)
+		for id in graph.get_point_ids():
+			if id == start_id or id == target_id:
+				continue
+			var point := graph.get_point_position(id)
+			if point.distance_squared_to(endpoint) < 0.90 and _office_walk_clear(point, endpoint, walker):
+				graph.connect_points(id, endpoint_id)
+	var path := graph.get_point_path(start_id, target_id)
+	graph.remove_point(start_id)
+	graph.remove_point(target_id)
 	if path.is_empty():
 		return false
 	route.append_array(path.slice(1))
@@ -1402,6 +2019,15 @@ func _parking(roundabout: Node3D) -> void:
 			mesh.create_trimesh_collision()
 
 
+## Shop signs and facade windows glow after dusk (ART-012), on the street lamps' schedule.
+func _light_facades_at_night() -> void:
+	for site: Node3D in [$D2, $Ntronix, $House, $StartupOffice, $EnterpriseOffice]:
+		var glow := NightEmissiveScript.new() as Node
+		glow.name = "NightEmissive"
+		site.add_child(glow)
+		glow.call(&"bind", site)
+
+
 func _stock_d2(interior: Node3D) -> void:
 	var groceries := Node3D.new()
 	groceries.name = "GroceryAisles"
@@ -1435,7 +2061,7 @@ func _stock_d2(interior: Node3D) -> void:
 	sign.position = Vector3(-0.30, 2.43, 0.33)
 	cold_section.add_child(sign)
 	_d2_freezer_aisle(interior)
-	_checkout(interior, Vector3(3.62, 0, 2.62), &"shop_d2")
+	await _checkout(interior, Vector3(3.62, 0, 2.62), &"shop_d2")
 
 
 ## Two facing rows of chest freezers east of the gondolas, parallel to them and
@@ -1480,6 +2106,30 @@ func take_d2_unit(target: WorldInteractable) -> void:
 	_set_d2_unit_available(target, false)
 
 
+## D2 shelf state for the save (A20-014): the sold-out units, as indices in
+## the fixed order the shelves are stocked, and the next restock day.
+func get_d2_stock_state() -> Dictionary:
+	var sold: Array[int] = []
+	for index in _d2_stock.size():
+		# Visibility, not interaction: the session also disables units the
+		# tutorial locks, and those are still on the shelf.
+		if not (_d2_stock[index].get_parent() as Node3D).visible:
+			sold.append(index)
+	return {"sold_units": sold, "next_restock": _next_d2_restock}
+
+
+## Restores [method get_d2_stock_state]. An empty state (a new game, or a save
+## from before 1.1) changes nothing. Indices past the current shelves are
+## ignored, so a later build with fewer units still loads.
+func set_d2_stock_state(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var sold: Array = state.get("sold_units", [])
+	_next_d2_restock = int(state.get("next_restock", 0))
+	for index in _d2_stock.size():
+		_set_d2_unit_available(_d2_stock[index], not sold.has(index))
+
+
 func restock_d2(day: int) -> void:
 	if day < _next_d2_restock:
 		return
@@ -1494,7 +2144,7 @@ func _set_d2_unit_available(target: WorldInteractable, available: bool) -> void:
 	(target.get_parent() as Node3D).visible = available
 
 
-func _stock_ntronix(interior: Node3D) -> void:
+func _stock_ntronix(interior: Node3D, props: Node3D) -> void:
 	# Ground floor keeps the technology. All four computer tiers use the
 	# player-authored laptop models; no desktop, workstation or tower prop is
 	# shown or sold in the playtest showroom.
@@ -1513,13 +2163,13 @@ func _stock_ntronix(interior: Node3D) -> void:
 		var at: Vector3 = row[0]
 		var podiums: bool = row[1]
 		var items: Array = row[2]
-		var table := _fixture(interior, "display_table", at, 2.28, 0.0, podiums)
+		var table := _fixture(props, "display_table", at, 2.28, 0.0, podiums)
 		var height := _bounds(table).end.y - (0.045 if podiums else 0.0)
 		for index in items.size():
 			var item: Array = items[index]
 			var x := (index - 1) * 0.70 if podiums else (index - (items.size() - 1) * 0.5) * 0.55
 			var location := at + Vector3(x, height, 0.30 if podiums else 0.12)
-			var sample := _model(interior, item[1], location, item[2])
+			var sample := _model(props, item[1], location, item[2])
 			if String(item[1]).begins_with("laptop"):
 				var animated := LaptopRgb.prepare(sample, item[0])
 				LaptopRgb.attach_driver(sample, animated, index * 0.18)
@@ -1534,13 +2184,15 @@ func _stock_ntronix(interior: Node3D) -> void:
 				label.pixel_size = 0.0025
 				label.outline_size = 8
 				label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				interior.add_child(label)
+				props.add_child(label)
 				label.position = location + Vector3(0, _bounds(sample).end.y + 0.075, 0.12)
-	var waste_table := _fixture(interior, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
-	var waste_sample := make_furniture(interior, &"wastestation",
+	var waste_table := _fixture(props, "display_table", Vector3(-0.85, 0, -2.85), 2.28, 0.0, false)
+	var waste_sample := make_furniture(props, &"wastestation",
 		Vector3(-0.85, _bounds(waste_table).end.y, -2.73))
 	_display_product(waste_sample, &"ntronix", &"wastestation")
-	_checkout(interior, Vector3(NT_STAIR_X0 - 1.16, 0, -1.55), &"shop_ntronix")
+	# Keep checkout and clerk as direct children of Interior (expected by showroom
+	# layout tests); interior culling toggles them alongside InteriorProps.
+	await _checkout(interior, Vector3(NT_STAIR_X0 - 1.16, 0, -1.55), &"shop_ntronix")
 	var upstairs := Label3D.new()
 	upstairs.text = "MUEBLES Y DECORACIÓN · PISO 2"
 	upstairs.font_size = 28
@@ -1548,13 +2200,16 @@ func _stock_ntronix(interior: Node3D) -> void:
 	upstairs.outline_size = 8
 	upstairs.modulate = Color("f2f5f7")
 	upstairs.position = Vector3(3.55, 2.15, 1.22)
-	interior.add_child(upstairs)
+	props.add_child(upstairs)
 
 
 ## Second storey of Ntronix: a 14 x 10 m showroom over the authored shop, with a
 ## two-flight stair that replaces the removable roof. Every sellable household
 ## model has one physical sample here so the player can inspect the real size.
-func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
+func _ntronix_upper(interior: Node3D, props: Node3D, building: Node3D) -> void:
+	var upper_shell := Node3D.new()
+	upper_shell.name = "UpperShell"
+	interior.add_child(upper_shell)
 	var floor_material := _first_material(building, "Piso", Color("3d4248"), false)
 	var wall_material := _first_material(building, "Muros laterales", Color("26323a"), false)
 	var glass_material: Material = building.get_meta(&"showroom_glass", null)
@@ -1571,38 +2226,39 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	var brand := _flat_material(Color("e07b35"))
 	var deck_y := NT_UPPER_Y - 0.08
 	var landing_y := NT_STAIR_RISE * NT_STAIR_STEPS
+	# Exterior shell stays visible under UpperShell when InteriorProps is culled.
 	# Three slabs leave the open 3.4 m stair mouth (x 2.5..5.9, z -3.8..0.8)
 	# free; the old right-hand strip that read as an empty corridor is gone.
-	_nt_box(interior, Vector3(9.5, 0.16, 10.0), Vector3(-2.25, deck_y, 0.0), floor_material)
-	_nt_box(interior, Vector3(3.4, 0.16, 4.2), Vector3(4.20, deck_y, 2.9), floor_material)
-	_nt_box(interior, Vector3(3.4, 0.16, 1.2), Vector3(4.20, deck_y, -4.4), floor_material)
+	_nt_box(upper_shell, Vector3(9.5, 0.16, 10.0), Vector3(-2.25, deck_y, 0.0), floor_material)
+	_nt_box(upper_shell, Vector3(3.4, 0.16, 4.2), Vector3(4.20, deck_y, 2.9), floor_material)
+	_nt_box(upper_shell, Vector3(3.4, 0.16, 1.2), Vector3(4.20, deck_y, -4.4), floor_material)
 	# Perimeter walls and roof, all pulled in to the new east wall at x=5.9.
-	_nt_box(interior, Vector3(13.0, NT_UPPER_WALL, 0.14), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL * 0.5, -5.06), wall_material)
-	_nt_box(interior, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(-7.06, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
-	_nt_box(interior, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(5.90, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
-	_nt_box(interior, Vector3(12.9, NT_UPPER_WALL - 0.2, 0.08), Vector3(-0.55, NT_UPPER_Y + (NT_UPPER_WALL - 0.2) * 0.5, 5.02), glass_material)
+	_nt_box(upper_shell, Vector3(13.0, NT_UPPER_WALL, 0.14), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL * 0.5, -5.06), wall_material)
+	_nt_box(upper_shell, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(-7.06, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
+	_nt_box(upper_shell, Vector3(0.14, NT_UPPER_WALL, 10.2), Vector3(5.90, NT_UPPER_Y + NT_UPPER_WALL * 0.5, 0.0), wall_material)
+	_nt_box(upper_shell, Vector3(12.9, NT_UPPER_WALL - 0.2, 0.08), Vector3(-0.55, NT_UPPER_Y + (NT_UPPER_WALL - 0.2) * 0.5, 5.02), glass_material)
 	for x in range(-6, 6, 2):
-		_nt_box(interior, Vector3(0.09, NT_UPPER_WALL, 0.15), Vector3(float(x), NT_UPPER_Y + NT_UPPER_WALL * 0.5, 5.08), dark, false)
+		_nt_box(upper_shell, Vector3(0.09, NT_UPPER_WALL, 0.15), Vector3(float(x), NT_UPPER_Y + NT_UPPER_WALL * 0.5, 5.08), dark, false)
 	# The kick and brand strips reach 2 cm past the glass's inner face: flush
 	# with it, the double-sided glass z-fought with both strips.
-	_nt_box(interior, Vector3(12.9, 0.26, 0.20), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.06), dark, false)
-	_nt_box(interior, Vector3(12.9, 0.46, 0.18), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.05), brand, false)
-	_nt_box(interior, Vector3(13.0, 0.14, 10.2), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL + 0.07, 0.0), dark)
+	_nt_box(upper_shell, Vector3(12.9, 0.26, 0.20), Vector3(-0.55, NT_UPPER_Y + 0.13, 5.06), dark, false)
+	_nt_box(upper_shell, Vector3(12.9, 0.46, 0.18), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL - 0.10, 5.05), brand, false)
+	_nt_box(upper_shell, Vector3(13.0, 0.14, 10.2), Vector3(-0.55, NT_UPPER_Y + NT_UPPER_WALL + 0.07, 0.0), dark)
 	# The staircase is open against the east wall: no stairwell walls, no
 	# central divider. The deck opening only gets low glass guards, and the
 	# two flights get sloped guards so neither can be stepped off sideways.
-	_nt_railing(interior, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X0, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
-	_nt_railing(interior, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X1, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
-	_nt_railing(interior, Vector3(3.4, 1.10, 0.08), Vector3(4.20, NT_UPPER_Y + 0.55, -3.8), glass_material, steel)
+	_nt_railing(props, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X0, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
+	_nt_railing(props, Vector3(0.08, 1.10, 4.6), Vector3(NT_STAIR_X1, NT_UPPER_Y + 0.55, -1.5), glass_material, steel)
+	_nt_railing(props, Vector3(3.4, 1.10, 0.08), Vector3(4.20, NT_UPPER_Y + 0.55, -3.8), glass_material, steel)
 	# The front edge only guards the drop above the lower flight; the upper
 	# flight lands there, so its 2.5..4.1 top must stay open to the deck.
-	_nt_railing(interior, Vector3(1.8, 1.10, 0.08), Vector3(5.00, NT_UPPER_Y + 0.55, 0.8), glass_material, steel)
-	_nt_stairs(interior, floor_material)
-	_stair_side_guard(interior, NT_STAIR_X0, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
-	_stair_side_guard(interior, 4.10, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
-	_stair_side_guard(interior, 4.30, -2.60, NT_STAIR_Z1, landing_y, 0.0, glass_material, steel)
-	_nt_railing(interior, Vector3(0.08, 1.10, 1.2), Vector3(NT_STAIR_X0, landing_y + 0.55, -3.2), glass_material, steel)
-	_nt_railing(interior, Vector3(3.4, 1.10, 0.08), Vector3(4.20, landing_y + 0.55, -3.8), glass_material, steel)
+	_nt_railing(props, Vector3(1.8, 1.10, 0.08), Vector3(5.00, NT_UPPER_Y + 0.55, 0.8), glass_material, steel)
+	_nt_stairs(props, floor_material)
+	_stair_side_guard(props, NT_STAIR_X0, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
+	_stair_side_guard(props, 4.10, -2.60, NT_STAIR_Z1, landing_y, NT_UPPER_Y, glass_material, steel)
+	_stair_side_guard(props, 4.30, -2.60, NT_STAIR_Z1, landing_y, 0.0, glass_material, steel)
+	_nt_railing(props, Vector3(0.08, 1.10, 1.2), Vector3(NT_STAIR_X0, landing_y + 0.55, -3.2), glass_material, steel)
+	_nt_railing(props, Vector3(3.4, 1.10, 0.08), Vector3(4.20, landing_y + 0.55, -3.8), glass_material, steel)
 	# Lights: four ceiling lamps plus visible strip panels keep the showroom
 	# brighter than the street and read as a shop rather than an empty box.
 	var panel_material := StandardMaterial3D.new()
@@ -1614,10 +2270,14 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 			Vector3(-4.2, NT_UPPER_Y + 2.5, 2.6), Vector3(3.4, NT_UPPER_Y + 2.5, 2.6)]:
 		var light := OmniLight3D.new()
 		light.position = at
-		light.omni_range = 9.5
+		light.omni_range = 7.0
 		light.light_energy = 1.05
-		interior.add_child(light)
-		_nt_box(interior, Vector3(2.6, 0.06, 0.5), Vector3(at.x, NT_UPPER_Y + NT_UPPER_WALL - 0.34, at.z),
+		light.shadow_enabled = false
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 16.0
+		light.distance_fade_length = 8.0
+		props.add_child(light)
+		_nt_box(props, Vector3(2.6, 0.06, 0.5), Vector3(at.x, NT_UPPER_Y + NT_UPPER_WALL - 0.34, at.z),
 			panel_material, false, "UpperCeilingLight")
 	var sign := Label3D.new()
 	sign.text = "NTRONIX"
@@ -1626,7 +2286,7 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	sign.outline_size = 10
 	sign.modulate = Color("f7fbfc")
 	sign.position = Vector3(-0.55, NT_UPPER_Y + 2.82, 5.15)
-	interior.add_child(sign)
+	upper_shell.add_child(sign)
 	var subtitle := Label3D.new()
 	subtitle.text = "MUEBLES Y DECORACIÓN · PISO 2"
 	subtitle.font_size = 26
@@ -1634,9 +2294,9 @@ func _ntronix_upper(interior: Node3D, building: Node3D) -> void:
 	subtitle.outline_size = 8
 	subtitle.modulate = Color("f7fbfc")
 	subtitle.position = Vector3(-0.55, NT_UPPER_Y + 2.47, 5.15)
-	interior.add_child(subtitle)
-	_nt_labels(interior)
-	_nt_showroom(interior)
+	upper_shell.add_child(subtitle)
+	_nt_labels(props)
+	await _nt_showroom(props)
 
 
 func _nt_stairs(parent: Node3D, tread_material: Material) -> void:
@@ -1960,6 +2620,7 @@ func _nt_showroom(parent: Node3D) -> void:
 			["sawyers_poster", &"decoracion_poster_aserrador", -4.9],
 			["token_guard_poster", &"decoracion_poster_token", -3.6],
 			["saltman_vs_husk_poster", &"decoracion_poster_saltman", -2.3]]:
+		await BuildPacer.breathe()
 		_display_furniture(parent, entry[1], Vector3(entry[2], NT_UPPER_Y + 1.5, -4.92), 0.0)
 	# The shower is 2.32 m wide; it sits fully on the deck so the wider stair
 	# mouth at x=2.5 stays clean instead of running under the sample.
@@ -2016,6 +2677,17 @@ func _display_furniture(parent: Node3D, product: StringName, at: Vector3, angle 
 	if product in SEATS:
 		_add_seats(display, product, true)
 	return display
+
+
+## Every furniture model path, so the session can load them on a loader thread
+## while the map builds instead of blocking on the first purchase (T-233).
+func furniture_model_paths() -> PackedStringArray:
+	var paths := PackedStringArray()
+	for entry: Array in FURNITURE.values():
+		var path := ASSETS + String(entry[0]) + ".glb"
+		if not paths.has(path):
+			paths.append(path)
+	return paths
 
 
 func can_furnish(product: StringName) -> bool:
@@ -2252,8 +2924,14 @@ func bounds_excluding(node: Node3D, prefixes: Array[String]) -> AABB:
 
 
 func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := false) -> Node3D:
-	var model := make_furniture(_furnished_items, product, Vector3.ZERO)
+	var holder := _furnished_holder_for(pose.origin)
+	var model := make_furniture(holder, product, Vector3.ZERO)
 	model.global_transform = pose
+	# Only the house is drawn by the creator preview (T-214); a piece placed in
+	# another building joins the city layer, as `_assign_city_layer` did at load.
+	if holder != _furnished_by_building[&"house"]:
+		_set_city_layer(model)
+	_disable_shadows(model)
 	if product in SCREEN_PRODUCTS:
 		set_screen_mounted(model, wall_mounted)
 	if product == &"ducha":
@@ -2279,7 +2957,33 @@ func mount_furniture(product: StringName, pose: Transform3D, wall_mounted := fal
 			wardrobe.set_meta(&"wardrobe_model", model)
 		elif product in [&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower"]:
 			_target(model, _bounds(model), &"computer", "Usar computador", Vector3(0.22, 0.20, 0.22))
+			StaticMeshBatcher.opt_out_named(model, COMPUTER_LOOKED_UP_MESHES)
+	_batch_placed_furniture.call_deferred(model)
+	# After the collider exists: dropping the graphs earlier lets a request in between
+	# cache the old floor for good. The physics server only sees a new body on its next
+	# step, so the graphs are dropped once more then.
+	invalidate_office_navigation()
+	if is_inside_tree() and not get_tree().physics_frame.is_connected(invalidate_office_navigation):
+		get_tree().physics_frame.connect(invalidate_office_navigation, CONNECT_ONE_SHOT)
 	return model
+
+
+## Runs deferred, so the furniture may already be stored or replaced and freed. The
+## argument stays a Variant: a typed Node3D parameter rejects a freed object before
+## the validity check below can run.
+func _batch_placed_furniture(model: Variant) -> void:
+	if not is_instance_valid(model):
+		return
+	var furniture := model as Node3D
+	if furniture == null or not furniture.is_inside_tree() or furniture.is_queued_for_deletion():
+		return
+	_disable_shadows(furniture)
+	StaticMeshBatcher.batch(furniture, {
+		"cell_size": FURNITURE_BATCH_CELL_SIZE,
+		"shadow_cell_size": StaticMeshBatcher.DEFAULT_SHADOW_CELL_SIZE,
+		"ignore_hidden_ancestors": true,
+		"excluded_names": [&"LeftHinge", &"RightHinge"],
+	})
 
 
 func _add_seats(model: Node3D, product: StringName, showroom := false) -> void:
@@ -2464,6 +3168,10 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 		task_light.position = at + Vector3(-0.40, 2.65, -0.20)
 		task_light.omni_range = 3.2
 		task_light.light_energy = 0.65
+		task_light.shadow_enabled = false
+		task_light.distance_fade_enabled = true
+		task_light.distance_fade_begin = 10.0
+		task_light.distance_fade_length = 5.0
 		interior.add_child(task_light)
 	else:
 		# Seat the register on the glass lid, not on the taller frame rail that
@@ -2478,11 +3186,12 @@ func _checkout(interior: Node3D, at: Vector3, shop_id: StringName) -> void:
 	if is_d2:
 		_separate_register_parts(counter)
 	# The playtest map rebuilds the shops from the authored GLB, so the original
-	# door target is gone. The counter now opens the catalog and the sell panel.
+	# door target is gone. Purchases are physical (the product displays); the counter
+	# only opens the sell panel.
 	var shop_name := "Ntronix" if shop_id == &"shop_ntronix" else "D2"
-	var target := _target(counter, _bounds(counter), shop_id, "Comprar en %s" % shop_name, Vector3.ZERO)
+	var target := _target(counter, _bounds(counter), shop_id, "Vender en %s" % shop_name, Vector3.ZERO)
 	target.interaction_kind = &"shop"
-	_shop_clerk(interior, counter, shop_id)
+	await _shop_clerk(interior, counter, shop_id)
 
 
 ## The cash register GLB authors some parts on the exact plane of a neighbour
@@ -2532,8 +3241,10 @@ func _shop_clerk(interior: Node3D, counter: Node3D, shop_id: StringName) -> void
 	clerk.position = counter.position + (offset if is_d2 else counter.basis * offset)
 	clerk.rotation.y = counter.rotation.y
 	interior.add_child(clerk)
-	clerk.build(look)
+	var _trace_dress := StartupTrace.mark()
+	await clerk.build_paced(look)
 	clerk.wear_uniform(SHOP_UNIFORMS[shop_id][sex])
+	StartupTrace.accumulate("avatar_dressing", _trace_dress)
 	clerk.play_loop(&"Reposo")
 
 
@@ -2549,9 +3260,12 @@ func _sample_box(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> Me
 
 func _materialize(mesh: MeshInstance3D, geometry: Mesh, color: Color) -> void:
 	mesh.mesh = geometry
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.71
+	var material: StandardMaterial3D = _materialize_materials.get(color)
+	if material == null:
+		material = StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.71
+		_materialize_materials[color] = material
 	mesh.material_override = material
 
 
@@ -2601,10 +3315,13 @@ func _model(parent: Node3D, model: String, at: Vector3, width: float = 0.0, angl
 
 func _bounds(node: Node3D) -> AABB:
 	var box := AABB()
+	var first := true
 	var inverse := node.global_transform.affine_inverse()
 	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 		var piece := inverse * mesh.global_transform * mesh.get_aabb()
-		box = box.merge(piece) if box.has_volume() else piece
+		# A flat mesh has no volume but is still part of the footprint.
+		box = piece if first else box.merge(piece)
+		first = false
 	return box
 
 

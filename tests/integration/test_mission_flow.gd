@@ -40,7 +40,7 @@ func _run() -> void:
 	ui.get_node("IntroCinematic").cinematic_finished.emit(&"intro_resignation")
 	await process_frame
 	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "M01 follows S01")
-	_check(tracker.get_task_rows().size() == 5, "M01 shows five tasks")
+	_check(tracker.get_task_rows().size() == 6, "M01 shows six tasks, the last one the inventory")
 	_check(tracker.get_child(0).visible, "the tracker is visible in the world")
 	_check(manager.get_current_mission().id == &"m01_first_steps", "the manager starts at M01")
 	_check(tracker.find_children("*", "PanelContainer", true, false).is_empty(), "the tracker has no panel")
@@ -52,10 +52,12 @@ func _run() -> void:
 	if table_units.size() == 1 and chair_units.size() >= 2:
 		flow._confirm_furniture(table_units[0], Transform3D(Basis.IDENTITY,
 			house.to_global(Vector3(0.0, 0.115, 1.35))))
+		# Chairs count only when they look at the table (X-D3). The model front is +Z,
+		# and the house is turned half a circle, so they sit at larger house-local Z.
 		flow._confirm_furniture(chair_units[0], Transform3D(Basis.IDENTITY,
-			house.to_global(Vector3(-1.3, 0.115, 1.35))))
+			house.to_global(Vector3(-0.7, 0.115, 2.4))))
 		flow._confirm_furniture(chair_units[1], Transform3D(Basis.IDENTITY,
-			house.to_global(Vector3(1.3, 0.115, 1.35))))
+			house.to_global(Vector3(0.7, 0.115, 2.4))))
 	_check(flow._meeting_pair_ready(), "the test fixture provides the meeting table and seats")
 
 	var run_row: MissionTaskRow = tracker.get_task_row(&"run")
@@ -87,15 +89,46 @@ func _run() -> void:
 	manager.report(&"event:jump", 1.0)
 	manager.report(&"event:interact", 1.0)
 	await create_timer(1.4).timeout
+	var inventory_row: MissionTaskRow = tracker.get_task_row(&"inventory")
+	_check(inventory_row != null and inventory_row.get_key_glyphs() == PackedStringArray(["Tab"]),
+		"the inventory step shows the inventory keycap")
+	_check(manager.get_current_mission().id == &"m01_first_steps" and manager.get_task_current(&"inventory") == 0.0,
+		"M01 waits for the inventory; time alone never completes it")
+	var inventory_briefing := tracker.get_parent().get_node_or_null(^"MissionBriefing") as Control
+	_check(inventory_briefing != null and flow._view == flow.View.MISSION_BRIEFING,
+		"the inventory step opens its briefing")
+	if inventory_briefing != null:
+		await process_frame
+		_check(inventory_briefing._heading.text == "Tu inventario", "the briefing starts with the inventory")
+		inventory_briefing._next.pressed.emit()
+		await process_frame
+		var quick := flow.hud.get_node(^"QuickAccess") as Control
+		_check(inventory_briefing._heading.text == "Acceso rápido" and inventory_briefing._spot.has_point(
+			(quick.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, quick.size)).get_center()),
+			"the second step highlights the quick access bar")
+		inventory_briefing._next.pressed.emit()
+	await create_timer(0.45).timeout
+	_check(flow._view == flow.View.WORLD and manager.get_task_current(&"inventory") == 0.0,
+		"reading the briefing does not complete the inventory step")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	_check(flow._view == flow.View.INVENTORY
+		and manager.get_task_progress(&"m01_first_steps", &"inventory") >= 1.0,
+		"opening the inventory with its key completes the M01 inventory step")
+	_press_action(&"inventory")
+	await process_frame
+	await process_frame
+	await create_timer(1.4).timeout
 	_check(manager.get_current_mission().id == &"m02_phone_unemployment", "M01 advances to M02 after its hold")
-	_check(tracker.get_title_text() == "El teléfono del desempleo", "M02 appears in the tracker")
+	_check(tracker.get_title_text() == "El celular del desempleo", "M02 appears in the tracker")
 	_check(tracker.get_model_preview().visible, "M02 shows its phone model")
 	var preview: MissionModelPreview = tracker.get_model_preview()
 	_check(preview.get_viewport_node() != null and preview.get_viewport_node().transparent_bg,
 		"the mission model has a transparent background")
 	var spin: float = preview.get_spin().rotation.y
 	await create_timer(0.2).timeout
-	_check(preview.get_spin().rotation.y > spin, "the mission model turns on Y")
+	_check(is_equal_approx(preview.get_spin().rotation.y, spin), "the mission model stays still (rendered once, A22-008)")
 	tracker.layout_for_size(Vector2.ZERO)
 
 	_press_action(&"open_phone")
@@ -124,7 +157,15 @@ func _run() -> void:
 	phone.request_close()
 	await process_frame
 	await process_frame
-	await create_timer(0.4).timeout
+	var hit_briefing := tracker.get_parent().get_node_or_null(^"MissionBriefing") as Control
+	_check(hit_briefing != null and flow._view == flow.View.MISSION_BRIEFING and hit_briefing._heading.text == "Vibecodear",
+		"back in the world, the minigame briefing comes before sitting at the computer")
+	if hit_briefing != null:
+		hit_briefing._next.pressed.emit()
+		await process_frame
+		hit_briefing._next.pressed.emit()
+	await create_timer(0.45).timeout
+	_check(manager.get_task_current(&"hit") == 0.0, "reading the minigame briefing adds no hit")
 	var tracker_root := tracker.get_child(0) as Control
 	var rect_after_phone: Rect2 = tracker.get_layout_rect()
 	var viewport_width_after_phone := tracker_root.size.x
@@ -148,6 +189,20 @@ func _run() -> void:
 		])
 	_check(tracker.get_title_text() == "Un dashboard que nadie pidió", "the first dashboard appears after the phone tutorial")
 	_check(tracker.get_task_rows().size() == 4, "the dashboard mission shows its four tasks")
+	var objective: ObjectiveMarkerDriver = flow.get_objective_driver()
+	_check(objective.get_anchor_id() == &"computer", "the first dashboard points the marker at the home computer")
+	_check(manager.pending_briefing() == null, "a read briefing does not come back")
+	if flow._view != flow.View.WORLD:
+		flow._set_view(flow.View.WORLD)
+	await process_frame
+	await process_frame
+	var objective_marker: Control = app.presentation_mount.get_node("ObjectiveMarker")
+	_check(objective_marker.is_showing(), "the world view shows the objective marker")
+	flow._set_view(flow.View.INVENTORY)
+	await process_frame
+	_check(not objective_marker.is_showing(), "another view hides the objective marker")
+	flow._set_view(flow.View.WORLD)
+	await process_frame
 	var laptop_model: Resource = tracker.get_model_preview().get_model()
 	_check(laptop_model is PackedScene and laptop_model.resource_path.ends_with("laptop.glb"),
 		"the dashboard mission spins the real laptop model")
@@ -156,13 +211,15 @@ func _run() -> void:
 	flow.contracts.add_work(intro_id, flow.contracts.get_work_required(intro_id))
 	flow._deliver_contract(intro_id)
 	_check(flow.contracts.get_status(intro_id) == ContractsState.STATUS_DELIVERED
-		and flow.economy.get_balance() == EconomyState.STARTING_BALANCE + 120,
-		"the first low-quality project pays 120, enough for Speedmin after the initial debt")
+		and flow.economy.get_balance() == EconomyState.STARTING_BALANCE + ContractsState.INTRO_MIN_PAYOUT
+		and flow.economy.get_balance() == flow.consumables.get_price(&"speedmin"),
+		"the first low-quality project pays the floor, exactly one Speedmin after the initial debt")
 	_check(flow._purchase_item(&"d2", &"papas") == &"tutorial_locked"
-		and flow.economy.get_balance() == 40, "the tutorial protects the Speedmin budget even when papas are affordable")
+		and flow.economy.get_balance() == flow.consumables.get_price(&"speedmin"),
+		"the tutorial protects the Speedmin budget even when papas are affordable")
 	flow.economy.charge_obligation(20, &"simulate_legacy_intro_payout")
 	flow._restore_tutorial_speedmin_budget()
-	_check(flow.economy.get_balance() == 40, "a loaded run paid the old amount can still afford a Speedmin")
+	_check(flow.economy.get_balance() == flow.consumables.get_price(&"speedmin"), "a loaded run paid the old amount can still afford a Speedmin")
 
 	await _check_speedmin_in_any_slot(flow, manager, tracker)
 

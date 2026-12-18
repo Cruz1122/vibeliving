@@ -10,10 +10,16 @@ const TimingBarScript = preload("res://game/presentation/computer/scripts/timing
 const ToolIconScript = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 const SCREEN := Vector2(1600, 1000)
 const LEVEL_NAMES: PackedStringArray = ["I", "II", "III", "IV"]
+## Smallest visible step of the mean gradient saturation between escalating tiers (T-534).
+const MIN_SATURATION_STEP := 0.04
+## Purple stops of III stay soft; IV may be vivid, but never a rainbow (hue band checked as well).
+const SOFT_SATURATION_LIMIT := 0.5
+const VIVID_SATURATION_LIMIT := 0.7
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const PillBarShader: Shader = preload("res://game/presentation/hud/assets/shaders/pill_bar.gdshader")
 
 var _failures: int = 0
+var _crossings: Array[int] = []
 
 
 func _initialize() -> void:
@@ -22,6 +28,8 @@ func _initialize() -> void:
 	await _test_delta_partitions()
 	await _test_attempt_key()
 	await _test_multiple_attempts_per_crossing()
+	await _test_attempt_carries_the_crossing_index()
+	await _test_enter_hand()
 	await _test_session_gates()
 	await _test_block_0400()
 	await _test_proposed_parameters()
@@ -32,6 +40,7 @@ func _initialize() -> void:
 	await _test_feedback()
 	await _test_reduce_motion()
 	await _test_close()
+	await _test_contract_change_resets_values()
 	await _test_tool_level()
 	await _test_tool_styles_palette()
 	await _test_zone_flat_green()
@@ -47,6 +56,8 @@ func _initialize() -> void:
 	await _test_playground_zone_rule()
 	await _test_playground_elucubration()
 	await _test_decoy_zone()
+	await _test_idempotent_setters()
+	await _test_project_choice()
 	if _failures == 0:
 		print("PASS test_computer_screen")
 	quit(1 if _failures > 0 else 0)
@@ -189,6 +200,30 @@ func _test_attempt_key() -> void:
 	outside.free()
 
 
+## T-401: the screen passes the timing-bar crossing with the indicator position
+## so the session can gate repeats while the elucubración buff is active.
+func _test_attempt_carries_the_crossing_index() -> void:
+	var screen: Control = await _session()
+	var bar: Control = screen.get_node("%TimingBar")
+	_crossings.clear()
+	var attempts: Array[float] = _record(screen)
+	_press(KEY_ENTER)
+	bar.advance(2.5)
+	_press(KEY_ENTER)
+	bar.advance(2.0)
+	_press(KEY_ENTER)
+	_check(attempts.size() == 3 and _crossings == [0, 1, 2], "each press reports the crossing it happened in, got %s" % [_crossings])
+
+	_press(KEY_ENTER)
+	_check(screen.get_feedback() == &"pending" and bar.get_mark_state() == &"pending", "an unanswered press shows the pending mark")
+	screen.discard_pending_attempt()
+	_check(screen.get_feedback() == &"" and bar.get_mark_state() == &"", "discarding the pending press clears the feedback and the mark")
+	screen.show_attempt_result(true)
+	screen.discard_pending_attempt()
+	_check(screen.get_feedback() == &"hit", "discarding with no pending press keeps the last result")
+	screen.free()
+
+
 func _test_multiple_attempts_per_crossing() -> void:
 	# Held for 10 s: the key repeats as echo on every frame. Echo is not a press.
 	var screen: Control = await _session()
@@ -229,6 +264,36 @@ func _test_multiple_attempts_per_crossing() -> void:
 	screen.show()
 	_press(KEY_ENTER)
 	_check(attempts.size() == 7, "replayed state still accepts the attempt, got %d" % attempts.size())
+	screen.free()
+
+
+## ART-002 / T-545: a hand presses the ENTER key whenever an attempt fires.
+func _test_enter_hand() -> void:
+	var screen: Control = await _session()
+	var hand: Control = screen.get_node("%EnterHand")
+	_check(hand.is_visible_in_tree(), "the hand shows next to ENTER while the session runs")
+	_check(hand.get_parent().get_parent() == screen.get_node("%EnterKey").get_parent(), "the hand sits in the same row as ENTER")
+	_check(not screen.is_hand_pressing() and screen.get_hand_press_count() == 0, "the hand rests before the first attempt")
+	_press(KEY_ENTER)
+	_check(screen.get_hand_press_count() == 1 and screen.is_hand_pressing(), "an attempt starts the press animation")
+	await create_timer(0.5).timeout
+	_check(not screen.is_hand_pressing(), "the press animation ends")
+	_check(is_zero_approx(hand.position.y) and is_zero_approx(hand.position.x), "the hand returns to rest")
+	_press(KEY_ENTER, true)
+	_check(screen.get_hand_press_count() == 1, "key repeat does not press the hand")
+	_press(KEY_ENTER)
+	_press(KEY_ENTER)
+	_check(screen.get_hand_press_count() == 3, "every press restarts the animation")
+	screen.set_session_active(false)
+	_check(not hand.is_visible_in_tree(), "the hand hides with the ENTER key when no session runs")
+	screen.free()
+
+	screen = await _session()
+	screen.reduce_motion = true
+	_press(KEY_ENTER)
+	_check(screen.get_hand_press_count() == 1 and not screen.is_hand_pressing(), "reduce motion counts the press with no animation")
+	hand = screen.get_node("%EnterHand")
+	_check(is_zero_approx(hand.position.y) and is_zero_approx(hand.position.x), "reduce motion leaves the hand still")
 	screen.free()
 
 
@@ -280,7 +345,7 @@ func _test_session_gates() -> void:
 
 	# The consumer may close the session inside the signal (the hit that completes the work).
 	screen = await _session()
-	screen.attempt_requested.connect(func(_p: float) -> void:
+	screen.attempt_requested.connect(func(_p: float, _c: int) -> void:
 		screen.show_attempt_result(true)
 		screen.set_session_active(false))
 	_press(KEY_ENTER)
@@ -511,8 +576,12 @@ func _test_close() -> void:
 	var screen: Control = await _session()
 	var counter: Array[int] = [0]
 	screen.computer_close_requested.connect(func() -> void: counter[0] += 1)
+	# The key that opened the screen is still down in the frame it appears: ignore it.
 	_press(KEY_E)
-	_check(counter[0] == 1, "E leaves")
+	_check(counter[0] == 0, "E in the show frame does not leave")
+	await process_frame
+	_press(KEY_E)
+	_check(counter[0] == 1, "E leaves from the next frame")
 	await process_frame
 	await process_frame
 	_click(MOUSE_BUTTON_RIGHT)
@@ -532,6 +601,29 @@ func _test_close() -> void:
 	_click(MOUSE_BUTTON_RIGHT)
 	_check(counter[0] == 3, "hidden: no intents")
 	_check(screen.get_node("%CloseButton").focus_mode == Control.FOCUS_NONE, "no button can swallow Enter")
+	screen.free()
+
+
+func _test_contract_change_resets_values() -> void:
+	var screen: Control = await _session()
+	screen.set_progress(0.6)
+	screen.set_quality(0.7)
+	screen.set_contract(&"c1", "CLIENTE", "Portal", "hoy")
+	_check(is_equal_approx(screen.get_progress(), 0.6) and is_equal_approx(screen.get_quality(), 0.7),
+		"the same contract keeps its progress and quality")
+	screen.set_contract(&"c2", "OTRO", "App", "mañana")
+	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.get_quality() == -1.0,
+		"another contract starts without the old progress and quality")
+	_check(screen.get_node("%ProgressValue").text == "0%", "the progress label follows")
+	_check(screen.get_node("%ContractLabel").text == "OTRO — App — Entrega: mañana", "the header shows the new contract")
+	screen.set_progress(0.4)
+	screen.set_quality(0.5)
+	screen.clear_contract()
+	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.get_quality() == -1.0,
+		"clearing the contract drops progress and quality")
+	screen.set_contract(&"c1", "CLIENTE", "Portal", "hoy")
+	_check(is_equal_approx(screen.get_progress(), 0.0) and screen.get_quality() == -1.0,
+		"a contract set after a clear does not inherit values")
 	screen.free()
 
 
@@ -616,9 +708,22 @@ func _test_tool_styles_palette() -> void:
 	_check(backgrounds[1].size() == 1 and _luminance(backgrounds[1][0]) < 0.03, "II is dark and plain (GDD table 10)")
 	_check(backgrounds[2].size() >= 2 and backgrounds[3].size() >= 2, "III and IV have a gradient (GDD table 10)")
 	_check(_spread(backgrounds[3]) > _spread(backgrounds[2]), "the gradient of IV is more intense than the one of III")
+	# T-534 (VIB-020, GDD-D2): the decorative surfaces escalate I < III < IV in saturation by a
+	# visible margin, while the timing bar and the card text stay identical at every level.
+	var saturation_i := _saturation(backgrounds[0])
+	var saturation_iii := _saturation(backgrounds[2])
+	var saturation_iv := _saturation(backgrounds[3])
+	_check(saturation_i + MIN_SATURATION_STEP <= saturation_iii,
+		"decorative saturation rises from I (%.2f) to III (%.2f)" % [saturation_i, saturation_iii])
+	_check(saturation_iii + MIN_SATURATION_STEP <= saturation_iv,
+		"decorative saturation rises from III (%.2f) to IV (%.2f)" % [saturation_iii, saturation_iv])
 	for level in [2, 3]:
+		_check(ToolStyles.LEVELS[level]["dashboard"] == ToolStyles.LEVELS[1]["dashboard"],
+			"%s: card and text colors keep the sober palette of II" % LEVEL_NAMES[level])
+	for level in [2, 3]:
+		var saturation_limit := SOFT_SATURATION_LIMIT if level == 2 else VIVID_SATURATION_LIMIT
 		for stop: Color in backgrounds[level]:
-			_check(stop.h > 0.68 and stop.h < 0.80 and stop.s < 0.5, "%s: gradient stop %s is a soft purple (h %.2f s %.2f), no rainbow" % [LEVEL_NAMES[level], stop, stop.h, stop.s])
+			_check(stop.h > 0.68 and stop.h < 0.80 and stop.s < saturation_limit, "%s: gradient stop %s is a purple (h %.2f s %.2f), no rainbow" % [LEVEL_NAMES[level], stop, stop.h, stop.s])
 	_check(ToolStyles.LEVELS[1]["mono"] and not ToolStyles.LEVELS[0]["mono"] and not ToolStyles.LEVELS[2]["mono"] and not ToolStyles.LEVELS[3]["mono"], "only II uses the terminal font")
 	_check(ToolStyles.LEVELS[3]["look"]["sparkles"] and not ToolStyles.LEVELS[2]["look"]["sparkles"], "only IV looks over-generated")
 	var badges: Array[bool] = []
@@ -905,7 +1010,7 @@ func _test_playground_ten_attempts() -> void:
 	var positions: Array[float] = []
 	var results: Array[bool] = []
 	var cues: Array[StringName] = []
-	screen.attempt_requested.connect(func(p: float) -> void: positions.append(p))
+	screen.attempt_requested.connect(func(p: float, _c: int) -> void: positions.append(p))
 	stub.attempt_resolved.connect(func(hit: bool, _work: float) -> void: results.append(hit))
 	screen.feedback_cue_requested.connect(func(cue: StringName) -> void: cues.append(cue))
 	bar.set_zone(0.2, 0.5)
@@ -1286,6 +1391,145 @@ func _test_decoy_zone() -> void:
 	screen.free()
 
 
+## T-227: unchanged set_elucubration_active / set_tool_level calls are no-ops and
+## gradient background textures are cached per tool level.
+func _test_idempotent_setters() -> void:
+	var screen: Control = await _session()
+	screen.size = SCREEN
+	await process_frame
+	_check(
+		screen._progress_look_tween == null or not screen._progress_look_tween.is_running(),
+		"ready with default elucubration=false runs no progress-look tween",
+	)
+	screen.set_elucubration_active(false)
+	_check(
+		screen._progress_look_tween == null or not screen._progress_look_tween.is_running(),
+		"repeating elucubration=false creates no tween",
+	)
+	screen.set_elucubration_active(true)
+	var first_tween: Tween = screen._progress_look_tween
+	_check(first_tween != null and first_tween.is_running(), "enabling elucubration starts a tween")
+	screen.set_elucubration_active(true)
+	_check(screen._progress_look_tween == first_tween, "repeating elucubration=true does not restart the tween")
+	await _transform_settled()
+	screen.set_elucubration_active(true)
+	_check(
+		screen._progress_look_tween == null or not screen._progress_look_tween.is_running(),
+		"repeating elucubration=true after settle starts no new tween",
+	)
+
+	var dock: Control = screen.get_node("%Dock")
+	var app: Control = screen.get_node("%ControlTowerApp")
+	screen.set_tool_level(2)
+	var dock_box: StyleBox = dock.get_theme_stylebox(&"panel")
+	var app_box: StyleBox = app.get_theme_stylebox(&"panel")
+	var grad_tex: Texture2D = (app_box as StyleBoxTexture).texture
+	screen.set_tool_level(2)
+	_check(dock.get_theme_stylebox(&"panel") == dock_box, "repeating set_tool_level(2) keeps the dock stylebox")
+	_check(app.get_theme_stylebox(&"panel") == app_box, "repeating set_tool_level(2) keeps the dashboard stylebox")
+	screen.set_tool_level(3)
+	screen.set_tool_level(2)
+	var reused_tex: Texture2D = (app.get_theme_stylebox(&"panel") as StyleBoxTexture).texture
+	_check(reused_tex == grad_tex, "switching away and back to level 2 reuses the cached gradient texture")
+	screen.free()
+
+
+## T-524 (VIB-001): when more than one workable project exists, the screen lists
+## them and emits project_selected without mutating state by itself.
+func _test_project_choice() -> void:
+	var early: Control = _make()
+	var choices: Array[Dictionary] = [
+		{"id": &"p1", "client": "Chispazo", "title": "Portal ventas", "deadline": "Día 4", "progress": 0.25, "late": false},
+		{"id": &"p2", "client": "Ntronix", "title": "Panel stock", "deadline": "Día 2", "progress": 0.6, "late": true},
+	]
+	early.set_project_choices(choices)
+	root.add_child(early)
+	await process_frame
+	_check(early.is_project_picker_visible(), "two projects set before ready show the picker")
+	_check(early.get_project_choices().size() == 2, "both project choices are retained before ready")
+	early.free()
+
+	var screen: Control = _make()
+	root.add_child(screen)
+	await process_frame
+	screen.size = SCREEN
+	_check(not screen.is_project_picker_visible(), "empty project list hides the picker")
+	screen.set_project_choices([choices[0]])
+	_check(not screen.is_project_picker_visible(), "a single project hides the picker")
+
+	screen.set_project_choices(choices)
+	await process_frame
+	_check(screen.is_project_picker_visible(), "two projects show the picker")
+	var list: Node = screen.get_node("%ProjectList")
+	var buttons: Array[Button] = []
+	for child: Node in list.get_children():
+		if child is Button:
+			buttons.append(child as Button)
+	_check(buttons.size() == 2, "picker renders one button per project, got %d" % buttons.size())
+	if buttons.size() == 2:
+		_check(buttons[0].text.contains("Chispazo") and buttons[0].text.contains("Portal ventas"), "first button names the first project")
+		_check(buttons[1].text.contains("Ntronix") and buttons[1].text.contains("Panel stock") and buttons[1].text.contains("Atrasado"), "second button names the late project")
+		# T-524 review: the first version used FOCUS_NONE, which left keyboard and gamepad players stuck.
+		_check(buttons[0].focus_mode == Control.FOCUS_ALL and buttons[1].focus_mode == Control.FOCUS_ALL, "picker buttons are focusable")
+		_check(buttons[0].has_focus(), "the first picker row holds the focus when the picker shows")
+		var action_pick: Array[StringName] = []
+		screen.project_selected.connect(func(id: StringName) -> void: action_pick.append(id))
+		_press_action(&"ui_down")
+		await process_frame
+		_check(buttons[1].has_focus(), "ui_down moves the focus to the next row")
+		_press_action(&"ui_accept")
+		await process_frame
+		_check(action_pick == [&"p2"], "ui_accept on the focused row emits its id, got %s" % [action_pick])
+		screen.set_project_choices(choices)
+		await process_frame
+		var same_buttons: Array[Button] = []
+		for child: Node in list.get_children():
+			if child is Button:
+				same_buttons.append(child as Button)
+		_check(same_buttons == buttons, "an unchanged project list keeps its rows (no churn on clock ticks)")
+		var changed: Array[Dictionary] = [choices[0].duplicate(), choices[1].duplicate()]
+		changed[0]["progress"] = 0.5
+		screen.set_project_choices(changed)
+		await process_frame
+		var refreshed: Array[Button] = []
+		for child: Node in list.get_children():
+			if child is Button:
+				refreshed.append(child as Button)
+		_check(refreshed.size() == 2 and refreshed[1].has_focus(), "a refreshed list keeps the focused project focused")
+	var off: Array = _off_palette(screen.get_node("%Monitor"))
+	_check(off.is_empty(), "picker uses only palette colors, off: %s" % [off])
+	var monitor_rect: Rect2 = screen.get_node("%Monitor").get_global_rect()
+	_check(monitor_rect.grow(0.5).encloses(screen.get_node("%ProjectPicker").get_global_rect()), "picker sits inside the monitor")
+
+	var picked: Array[StringName] = []
+	screen.project_selected.connect(func(id: StringName) -> void: picked.append(id))
+	buttons.clear()
+	for child: Node in list.get_children():
+		if child is Button:
+			buttons.append(child as Button)
+	if buttons.size() == 2:
+		buttons[1].pressed.emit()
+	_check(picked == [&"p2"], "clicking the second project emits its id, got %s" % [picked])
+	_check(screen.get_contract_id() == &"" and not screen.is_session_running(), "picking is an intent: screen changes no contract or session")
+
+	screen.set_contract(&"p2", "Ntronix", "Panel stock", "Día 2")
+	screen.set_zone(0.2)
+	screen.set_session_active(true)
+	_check(not screen.is_project_picker_visible(), "setting the chosen contract hides the picker")
+	_check(screen.is_session_running() and screen.get_contract_id() == &"p2", "session runs on the selected project")
+	screen.clear_contract()
+	_check(screen.get_project_choices().is_empty() and not screen.is_project_picker_visible(), "clearing the contract clears stale choices")
+	screen.free()
+
+
+func _press_action(action: StringName) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = pressed
+		root.push_input(event)
+
+
 func _session() -> Control:
 	var screen: Control = _make()
 	root.add_child(screen)
@@ -1302,7 +1546,9 @@ func _session() -> Control:
 
 func _record(screen: Control) -> Array[float]:
 	var attempts: Array[float] = []
-	screen.attempt_requested.connect(func(p: float) -> void: attempts.append(p))
+	screen.attempt_requested.connect(func(p: float, c: int) -> void:
+		attempts.append(p)
+		_crossings.append(c))
 	return attempts
 
 

@@ -8,6 +8,7 @@ extends SceneTree
 ##   godot --headless --path . -s res://tests/integration/test_r2_gameplay_integration.gd
 
 const MAIN := preload("res://game/app/app_root.tscn")
+const SLEEP_FADE_WAIT_SECONDS := 12.0
 
 var _failures: int = 0
 var _save_path: String = "user://r2_gameplay_integration_%d_%d.save" % [OS.get_process_id(), Time.get_ticks_usec()]
@@ -37,10 +38,10 @@ func _run() -> void:
 	await _interact(app, &"door_startup")
 	_check(flow.progression.get_stage() == CompanyProgression.STAGE_STARTUP, "Startup unlocks via door interaction")
 
-	# Sleep once to unlock El Aserrador (unlock_day = 1) and roll day 2 Startup offers.
+	# Sleep once to roll day 2 Startup offers; El Aserrador stays locked until S04 (T-543).
 	await _interact(app, &"bed")
 	await process_frame
-	_check(flow.aserrador_rules.is_aserrador_unlocked(), "sleeping on day 1 unlocks El Aserrador rules")
+	_check(not flow.aserrador_rules.is_aserrador_unlocked(), "sleeping on day 1 without S04 keeps El Aserrador rules locked")
 
 	await _test_unexpected_events_and_continue(app)
 
@@ -143,11 +144,15 @@ func _test_consumables_and_continue(app: AppRoot) -> void:
 
 	# Buy Speedmin from real D2 shop, drink via HUD quick slot + viewmodel, verify multiplier & Continue.
 	await _interact(app, &"shop_d2")
-	var shop: Control = ui.get_node("ShopCatalog")
-	_check(shop.visible, "D2 opens shop catalog")
-	shop.purchase_requested.emit(&"speedmin")
-	shop.purchase_requested.emit(&"speedmin")
+	var shop: Control = ui.get_node("SellPanel")
+	_check(shop.visible, "the D2 counter opens the sell panel")
+	flow._purchase_item(&"d2", &"speedmin")
+	flow._purchase_item(&"d2", &"speedmin")
 	shop.close_requested.emit()
+	# New games start with an empty hotbar, so the slot the test presses gets its item first.
+	_check(hud.get_quick_slot_ids() == [&"phone", &"vaper", &"papas", &"speedmin"], "the quick slots keep their order")
+	flow._assign_quick_item(3, &"speedmin")
+	flow._refresh_quick_inventory()
 	_check(flow._inventory.count_owned(&"speedmin") == 2, "D2 purchase adds 2 Speedmin to ShopInventory")
 	_check(flow.consumables.get_count(&"speedmin") == 2, "D2 purchase adds 2 Speedmin to ConsumablesInventory")
 	_check(hud.get_quick_slot_count(&"speedmin") == 2, "HUD quick slot shows 2 Speedmin")
@@ -173,9 +178,10 @@ func _test_consumables_and_continue(app: AppRoot) -> void:
 	_check(flow.consumables.get_count(&"speedmin") == 1, "drinking consumes 1 Speedmin from ConsumablesInventory")
 	_check(hud.get_quick_slot_count(&"speedmin") == 1, "HUD quick slot drops to 1 Speedmin after throw")
 
-	# Save via sleep and Continue with Speedmin active, then advance 2h for natural stress crash.
-	await _interact(app, &"bed")
-	await process_frame
+	# Save mid-day and Continue with Speedmin active, then advance 2h for natural stress crash.
+	# A night ages the effect since T-130 (A09-004; test_sleep_flow pins that), so the save
+	# that has to carry an active effect is written without sleeping.
+	_check(flow.session.save_service.save_now() == OK, "the run saves mid-day with Speedmin active")
 	app.free()
 
 	app = _open_game()
@@ -201,11 +207,7 @@ func _test_daily_meetings_startup_and_enterprise(app: AppRoot) -> void:
 	var phone: Control = ui.get_node("Phone")
 
 	# Ensure we have at least 2 active non-intro contracts in Startup.
-	var offers: Array[Dictionary] = phone.get_contract_offers()
-	for offer: Dictionary in offers:
-		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= 2:
-			break
-		phone.contract_accept_requested.emit(offer["id"])
+	_open_projects(flow, phone, 2)
 	var active_ids: Array[StringName] = flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	_check(active_ids.size() >= 2, "Startup run has at least 2 active projects for daily meetings")
 
@@ -264,22 +266,30 @@ func _test_daily_meetings_startup_and_enterprise(app: AppRoot) -> void:
 		_check(flow.daily_meetings.get_meeting(target_id).get_state() == DailyMeetings.STATE_DELEGATED, "Enterprise daily meeting delegates cleanly")
 
 
+## Opens offers as projects through the staff-automation path (ContractsState.accept).
+## The player path now waits for the acquisition meeting and its furniture setup, which
+## test_narrative_scene_triggers and test_freelancer_run cover; these scenarios only need
+## active projects.
+func _open_projects(flow: Node, phone: Control, wanted: int) -> void:
+	for offer: Dictionary in phone.get_contract_offers():
+		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= wanted:
+			return
+		flow.contracts.accept(offer["id"], flow.session.clock.get_day())
+
+
 func _test_scope_changes_and_continue(app: AppRoot) -> void:
 	var flow := app.get_node("SessionFlow")
 	var ui := app.presentation_mount
 	var phone: Control = ui.get_node("Phone")
 
 	# Ensure at least 3 active contracts inside [30%, 80%] progress so ScopeChanges rolls 3 requests.
-	while flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() < 3:
-		var offers: Array[Dictionary] = phone.get_contract_offers()
-		if not offers.is_empty():
-			for offer: Dictionary in offers:
-				phone.contract_accept_requested.emit(offer["id"])
-				if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= 3:
-					break
-		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() < 3:
-			await _interact(app, &"bed")
-			await process_frame
+	# Bounded: a day that rolls no offers must fail the check below instead of hanging the run.
+	for _day: int in 5:
+		_open_projects(flow, phone, 3)
+		if flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE).size() >= 3:
+			break
+		await _interact(app, &"bed")
+		await process_frame
 
 	var active_ids: Array[StringName] = flow.contracts.get_ids_with_status(ContractsState.STATUS_ACTIVE)
 	_check(active_ids.size() >= 3, "have 3 active contracts for accept/reject/negotiate scope tests")
@@ -293,6 +303,10 @@ func _test_scope_changes_and_continue(app: AppRoot) -> void:
 	# Disable policies briefly so Enterprise day change does not auto-alter offers prematurely.
 	for policy_id: StringName in EnterprisePolicies.POLICY_IDS:
 		flow.policies.set_policy(policy_id, int(flow.policies.get_policy(policy_id)["value"]), false)
+
+	# Unlock El Aserrador via S04 milestone so day change rolls scope changes (T-543).
+	flow._milestones.mark_scene(&"S04")
+	flow.aserrador_rules.unlock_from_cinematic()
 
 	await _interact(app, &"bed")
 	await process_frame
@@ -376,11 +390,19 @@ func _test_scope_restore_and_enterprise_policies(app: AppRoot) -> void:
 	# and confirm EnterprisePolicies.run_day runs automatically on day change.
 	phone.policy_value_requested.emit(EnterprisePolicies.POLICY_MIN_PROFIT, 0)
 	flow.policies._error_roll = func(_chance: float) -> bool: return false
+	# The morning board stays quiet while an offer is waiting, so clear the ones the badge
+	# checks above left open; the day change then rolls fresh offers for the policies.
+	for offer: Dictionary in phone.get_contract_offers():
+		phone.contract_reject_requested.emit(offer["id"])
 	await _interact(app, &"bed")
 	await process_frame
 
-	var decisions: Array[Dictionary] = flow.policies.get_last_decisions()
-	_check(not decisions.is_empty(), "day change executes EnterprisePolicies.run_day on rolled offers")
+	var day_decisions: Array[Dictionary] = flow.policies.get_last_decisions()
+	_check(not day_decisions.is_empty(), "day change executes EnterprisePolicies.run_day on rolled offers")
+	# The 08:00 board ran while staff was still off-shift, so it reserved no one.
+	# Advance to the 09:00 shift start and re-evaluate the still-open offers.
+	flow.session.clock.advance(GameClock.REAL_SECONDS_PER_GAME_HOUR)
+	var decisions: Array[Dictionary] = flow.policies.run_day(flow.session.clock.get_day())
 	var any_accepted := false
 	for decision: Dictionary in decisions:
 		if bool(decision.get("accepted", false)) and decision.get("assigned_to", &"") != &"":
@@ -391,6 +413,7 @@ func _test_scope_restore_and_enterprise_policies(app: AppRoot) -> void:
 
 func _hire_enterprise_roles(app: AppRoot) -> void:
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var needed_roles: Array[StringName] = [
 		CompanyState.ROLE_COORDINATION,
 		CompanyState.ROLE_ACQUISITION,
@@ -400,6 +423,9 @@ func _hire_enterprise_roles(app: AppRoot) -> void:
 	for i: int in range(4):
 		var station_id := StringName("r2_station_%d" % i)
 		flow.company.add_station(station_id, &"startup_1")
+		# PR #355: only a developer at a level I+ station is eligible for policies.
+		# Register the desk in the billing map so the developer seat can buy a tool.
+		flow._office_billing.register_station(station_id, i)
 
 	var day_guard: int = 0
 	while not needed_roles.is_empty() and day_guard < 10:
@@ -414,6 +440,8 @@ func _hire_enterprise_roles(app: AppRoot) -> void:
 			var emp_id: StringName = flow.company.hire(candidate["id"], free_station)
 			if emp_id != &"":
 				needed_roles.erase(role)
+				if role == CompanyState.ROLE_DEVELOPMENT:
+					flow.company.change_tool(free_station, 1)
 		if not needed_roles.is_empty():
 			await _interact(app, &"bed")
 			await process_frame
@@ -479,6 +507,10 @@ func _press_action(action: StringName) -> void:
 
 func _interact(app: AppRoot, id: StringName) -> void:
 	var player := app.world_mount.get_node("FpsController") as FpsController
+	# T-130 (A01-011): the bed ignores a new sleep while the previous fade runs, so a
+	# scripted night waits for the fade like a player would.
+	if id == &"bed":
+		await _wait_for_sleep_fade(app)
 	# The lying animation freezes look and interaction until the fade wakes the player.
 	# The domain transition is already done, so the test wakes the player early.
 	if player.is_lying():
@@ -494,6 +526,15 @@ func _interact(app: AppRoot, id: StringName) -> void:
 		await _aim_and_interact(player, point, id)
 		return
 	_check(false, "world exposes interaction %s" % id)
+
+
+func _wait_for_sleep_fade(app: AppRoot) -> void:
+	var flow := app.get_node("SessionFlow")
+	var waited := 0.0
+	while flow._fade_running and waited < SLEEP_FADE_WAIT_SECONDS:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(not flow._fade_running, "the previous sleep fade ends before the bed is used again")
 
 
 func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) -> void:
@@ -516,7 +557,6 @@ func _stop_audio(app: AppRoot) -> void:
 	var flow := app.get_node_or_null("SessionFlow")
 	if flow == null or flow._audio == null:
 		return
-	flow._audio.stop_voices()
 	for player_node: Node in flow._audio.find_children("*", "AudioStreamPlayer", true, false):
 		(player_node as AudioStreamPlayer).stop()
 	for player_3d: Node in flow._audio.find_children("*", "AudioStreamPlayer3D", true, false):

@@ -89,6 +89,7 @@ const STILL_SPLIT_GAP := 4.0
 var _progress: float = 0.0
 var _woods: int = 0
 var _goal: int = 5 # PROVISIONAL (R5-09: meta por defecto)
+var _wood_counter_visible: bool = true
 var _initial_advantage: float = 0.0 # PROVISIONAL (R5-09): lo calcula R2; la vista solo lo guarda
 var _opponent_rhythm: float = 0.0 # PROVISIONAL (R5-09): maderas/s del oponente; la vista solo lo guarda
 var _pixel_scale: int = 1
@@ -187,6 +188,16 @@ func set_woods(current: int, goal: int = 0) -> void:
 		_goal = goal
 	_woods = clampi(current, 0, 999)
 	_refresh()
+
+
+## Shows or hides the right-hand wood counter panel (hidden when no meeting is active).
+func set_wood_counter_visible(visible_flag: bool) -> void:
+	_wood_counter_visible = visible_flag
+	_refresh()
+
+
+func is_wood_counter_visible() -> bool:
+	return _wood_counter_visible
 
 
 ## Texto verde del panel izquierdo: «Minijuego: <title>». Por defecto «Aserrar maderas» (mock).
@@ -373,6 +384,8 @@ func _refresh() -> void:
 		return
 	_bar.value = _progress * 100.0
 	_wood_label.text = "Maderas: %d/%d" % [_woods, _goal]
+	_right_panel.visible = _wood_counter_visible
+	_right_outline.visible = _wood_counter_visible
 	var logs := _loose_logs.get_children()
 	for i in logs.size():
 		(logs[i] as CanvasItem).visible = i < mini(_woods, logs.size())

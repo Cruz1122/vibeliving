@@ -12,6 +12,12 @@ from its process loop.
 
 ## Hourly rates (OQ-26)
 
+The rates live in `WellbeingRatesData` (`game/content/balance/wellbeing_rates.tres`, ECO-018).
+`WellbeingCycle.new(vitals, rates)` takes them by injection (`SessionContent.wellbeing_rates()`);
+without `rates` the schema defaults, which equal the shipped values, apply. Editing the
+`.tres` changes the rates with no code edit. `get_buff_duration_seconds()` exposes the
+injected buff length.
+
 All values are normalized from the 0-100 scale that the GDD uses.
 
 | Bar | Awake hour | Additional |
@@ -59,7 +65,7 @@ bars, buff and psychosis.
 | Psychosis | | as above, plus a decoy zone | | `-2`, replaces the sleep `-1` |
 | Buff | `x2.0` | whole bar (floor `1.0`), stress and sleep rows ignored, no decoy | `x1.3` (slower) | `+3` |
 
-The zone floor is `0.08`, or `1.0` (the whole bar) during the buff, and the zone never exceeds
+The zone floor is `0.05` (BAL-D2; the ramp holds its own 12 % floor before these rows apply), or `1.0` (the whole bar) during the buff, and the zone never exceeds
 the bar. A phrase never lasts less than `3` seconds: `apply_phrase_seconds()`
 floors the total of the base, the communication bonus and the state delta.
 
@@ -94,7 +100,6 @@ floors the total of the base, the communication bonus and the state delta.
 | `get_consecutive_uses(source) -> int` | `int` | Uses recorded for a dopamine source since the last sleep. |
 | `is_psychotic() -> bool` | `bool` | Sleep and stress both at or above `0.90`, read live. |
 | `refresh_psychosis() -> void` | — | Emits a missed psychosis edge; bar changes call it already. |
-| `scrolltok_tick(delta) -> float` | `float` | Legacy entry point used by the current `SessionFlow`; the leisure module owns the new session API. |
 
 ## Signals
 

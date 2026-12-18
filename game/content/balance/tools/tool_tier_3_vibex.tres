@@ -9,6 +9,7 @@ tier = 3
 display_name = "Vibex"
 price_per_5_days = 300
 work_factor = 2.5
+zone_factor = 1.2
 min_stage = &"startup"
 is_contingency = false
 is_provisional = false

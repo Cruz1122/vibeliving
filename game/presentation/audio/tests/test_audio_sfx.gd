@@ -12,7 +12,7 @@ const WavInfo = preload("res://game/presentation/audio/tests/wav_info.gd")
 ## Cues the issue names (AUD-003, ART-005, ART-008, #25).
 const REQUIRED_CUES: Array[StringName] = [
 	&"hit", &"miss", &"purchase", &"notification", &"ui_click", &"ui_error",
-	&"step", &"use_object", &"sit", &"button_press",
+	&"step", &"use_object", &"sit", &"stand", &"button_press",
 	&"saw_cut", &"saw_jam", &"saw_victory", &"saw_defeat",
 	&"message_sent", &"message_received", &"linkedout_notification",
 ]
@@ -52,6 +52,8 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	await _test_buses_and_volumes()
+	await _test_positional_cues_reuse_a_pool()
+	await _test_positional_steal_takes_the_oldest()
 	await _test_every_cue_has_a_sound()
 	_test_distinct_sounds()
 	_test_phone_app_cues()
@@ -98,6 +100,48 @@ func _test_buses_and_volumes() -> void:
 	_check(not director.set_channel_volume(&"music", NAN), "NaN refused")
 	_check(absf(director.get_channel_volume(&"music") - 1.0) < 0.001, "NaN left music as it was")
 	director.apply_volumes({&"master": 1.0, &"sfx": 1.0, &"crews": 1.0})
+	director.queue_free()
+	await process_frame
+
+
+## T-229 (A17-005): positioned cues reuse a small pool of players instead of a node per cue.
+func _test_positional_cues_reuse_a_pool() -> void:
+	var director := _make_director()
+	await process_frame
+	for i in 50:
+		_check(director.play_cue(&"door", Vector3(float(i), 0.0, 0.0)), "positioned cue %d plays" % i)
+	var spatial: Array[Node] = director.find_children("*", "AudioStreamPlayer3D", false, false)
+	_check(spatial.size() <= director.POSITIONAL_POOL_SIZE, "50 positioned cues use at most %d players (%d)" % [director.POSITIONAL_POOL_SIZE, spatial.size()])
+	_check(director.get_positional_pool_size() == spatial.size(), "the pool is the set of players")
+	_check(director.get_play_count(&"door") == 50, "every cue is counted")
+	var last: AudioStreamPlayer3D = spatial[0]
+	_check(last.bus == director.get_cue_bus(&"door") and last.stream != null, "a pooled player carries the cue bus and stream")
+	director.queue_free()
+	await process_frame
+
+
+## Review fix (T-229): with the pool full, the steal takes the cue that started first. A
+## cue that has just started (here: the one that took a freed player) must survive it.
+func _test_positional_steal_takes_the_oldest() -> void:
+	var director := _make_director()
+	await process_frame
+	var size: int = director.POSITIONAL_POOL_SIZE
+	for i in size:
+		director.play_cue(&"door", Vector3(float(i), 0.0, 0.0))
+	var pool: Array[Node] = director.find_children("*", "AudioStreamPlayer3D", false, false)
+	_check(pool.size() == size, "the pool is full (%d of %d)" % [pool.size(), size])
+	var freed: AudioStreamPlayer3D = pool[0]
+	freed.stop()
+	director.play_cue(&"door", Vector3(100.0, 0.0, 0.0))
+	_check(freed.playing and freed.global_position.x == 100.0, "the new cue took the freed player")
+	director.play_cue(&"door", Vector3(200.0, 0.0, 0.0))
+	_check(freed.playing and freed.global_position.x == 100.0, "a steal never cuts the cue that just started")
+	var stolen: AudioStreamPlayer3D = null
+	for player: AudioStreamPlayer3D in pool:
+		if player.global_position.x == 200.0:
+			stolen = player
+	_check(stolen != null and stolen != freed, "the steal reused one of the older players")
+	_check(stolen == pool[1], "the oldest running cue (second started, the first one was freed) is the one stolen")
 	director.queue_free()
 	await process_frame
 
@@ -202,15 +246,22 @@ func _test_no_sound_without_action() -> void:
 	_check(director.get_play_count(&"step") == 0, "half a step is silent")
 	director.notify_walked(director.step_distance * 0.6)
 	_check(director.get_play_count(&"step") == 1, "a full step sounds once")
-	director.notify_walked(director.step_distance * 3.0)
-	_check(director.get_play_count(&"step") == 4, "three more steps")
+	director.notify_walked(director.step_distance * 2.0)
+	_check(director.get_play_count(&"step") == 3, "two more steps")
+	# T-332 (A17-004): a long delta is a hitch or a teleport, so it plays at most two steps and
+	# does not leave a debt of steps for the next call.
+	director.notify_walked(director.step_distance * 4.0)
+	_check(director.get_play_count(&"step") == 5, "a 4-step delta plays two steps, not four (%d)" % director.get_play_count(&"step"))
+	director.notify_walked(director.step_distance * 0.1)
+	_check(director.get_play_count(&"step") == 5, "the dropped steps are not paid back later")
 	director.reset_steps()
 	director.notify_walked(director.step_distance * 0.9)
-	_check(director.get_play_count(&"step") == 4, "reset_steps drops the partial step")
+	_check(director.get_play_count(&"step") == 5, "reset_steps drops the partial step")
 
 	_check(not director.play_interaction(&"inspect"), "a kind without sound is silent")
 	_check(director.play_interaction(&"portal") and director.get_last_cue() == &"door", "a portal sounds like a door")
 	_check(director.play_interaction(&"workstation") and director.get_last_cue() == &"sit", "workstation sits")
+	_check(director.play_interaction(&"stand") and director.get_last_cue() == &"stand", "stand plays stand")
 	_check(director.play_interaction(&"consumable") and director.get_last_cue() == &"use_object", "consumable uses")
 	director.play_purchase_result(true)
 	_check(director.get_last_cue() == &"purchase", "accepted purchase rings")
@@ -248,7 +299,7 @@ func _test_bindings() -> void:
 	_check(director.get_play_count(&"hit") == 1, "computer hit -> hit (once, even bound twice)")
 	computer.feedback_cue_requested.emit(&"miss")
 	_check(director.get_play_count(&"miss") == 1, "computer miss -> miss")
-	computer.attempt_requested.emit(0.5)
+	computer.attempt_requested.emit(0.5, VibecodingSession.NO_CROSSING)
 	_check(director.get_play_count(&"button_press") == 1, "attempt -> button")
 
 	sawing.word_resolved.emit(&"m1", 0, true)
@@ -265,8 +316,10 @@ func _test_bindings() -> void:
 
 	avatar.interaction_triggered.emit(&"desk", &"workstation", avatar)
 	_check(director.get_play_count(&"sit") == 1, "avatar sits")
+	avatar.interaction_triggered.emit(&"stand", &"stand", avatar)
+	_check(director.get_play_count(&"stand") == 1, "avatar stands")
 	avatar.interaction_triggered.emit(&"poster", &"inspect", avatar)
-	_check(director.get_last_cue() == &"sit", "a kind without sound stays silent")
+	_check(director.get_last_cue() == &"stand", "a kind without sound stays silent")
 
 	b1.pressed.emit()
 	b2.pressed.emit()

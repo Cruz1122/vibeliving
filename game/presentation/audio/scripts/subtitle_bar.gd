@@ -13,6 +13,10 @@ const FontSizes = preload("res://game/presentation/theme/scripts/font_sizes.gd")
 ## Text size. GDD p. 41: readable subtitles. # PROVISIONAL (R5: minimum text size)
 @export var font_size: int = 30
 
+## Smallest text the scale may leave, so a small HUD scale never makes subtitles hard to read.
+const MIN_FONT_SIZE: int = 24
+
+var _ui_scale: float = 1.0
 var _panel: PanelContainer
 var _speaker: Label
 var _text: Label
@@ -54,12 +58,12 @@ func _ready() -> void:
 	_speaker.name = "Speaker"
 	_speaker.theme_type_variation = &"BoldLabel"
 	_speaker.add_theme_color_override("font_color", Palette.BRAND_YELLOW)
-	_speaker.add_theme_font_size_override("font_size", FontSizes.bold(font_size - 4))  # bold Fredoka (#178)
+	_speaker.add_theme_font_size_override("font_size", FontSizes.bold(_scaled_font() - 4))  # bold Fredoka (#178)
 	lines.add_child(_speaker)
 	_text = Label.new()
 	_text.name = "Text"
 	_text.add_theme_color_override("font_color", Palette.TEXT)
-	_text.add_theme_font_size_override("font_size", font_size)
+	_text.add_theme_font_size_override("font_size", _scaled_font())
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lines.add_child(_text)
 	_panel.visible = false
@@ -74,10 +78,29 @@ func show_line(speaker: String, text: String, seconds: float) -> void:
 	_speaker.text = speaker
 	_text.text = text
 	var font: Font = _text.get_theme_font(&"font")
-	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _scaled_font()).x
 	_text.custom_minimum_size.x = minf(width + 2.0, max_width)
 	_panel.visible = true
 	_left = maxf(seconds, 0.0) + hold_seconds
+
+
+## Scales the text with the HUD scale option (never below MIN_FONT_SIZE). A line already
+## on screen keeps its old size until the next one.
+func set_ui_scale(ui_scale: float) -> void:
+	if is_nan(ui_scale):
+		return
+	_ui_scale = ui_scale
+	if is_node_ready():
+		_speaker.add_theme_font_size_override("font_size", FontSizes.bold(_scaled_font() - 4))
+		_text.add_theme_font_size_override("font_size", _scaled_font())
+
+
+func get_text_font_size() -> int:
+	return _scaled_font()
+
+
+func _scaled_font() -> int:
+	return maxi(roundi(font_size * _ui_scale), MIN_FONT_SIZE)
 
 
 func clear() -> void:

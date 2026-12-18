@@ -27,6 +27,8 @@ const MORPH_TIME := 0.22
 @export var reduce_motion: bool = false
 ## Navigation and secondary actions use the menu's purple palette.
 @export var secondary: bool = false
+## Destructive answer of a confirmation (coral glass, menu_style.gd DANGER_TINT).
+@export var danger: bool = false
 ## Ring menus (menu_ring.gd, concept B of 7/12): no box of its own; the ring draws the
 ## glass segment and hides the button, which keeps the focus and the clicks.
 @export var glass: bool = false
@@ -72,7 +74,7 @@ func _ready() -> void:
 	add_child(_shine, false, Node.INTERNAL_MODE_FRONT)
 	_shine.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_on_resized)
-	var boxes: Array[StyleBox] = MenuStyle.soften_button(self, secondary)
+	var boxes: Array[StyleBox] = MenuStyle.soften_button(self, secondary, danger)
 	# The theme's hover look would highlight a second button; selection = focus.
 	_normal_box = boxes[0]
 	_selected_box = boxes[1]
@@ -128,7 +130,7 @@ func is_shining() -> bool:
 
 
 func _on_mouse_entered() -> void:
-	if focus_mode != Control.FOCUS_NONE and not disabled and is_visible_in_tree():
+	if get_focus_mode_with_override() != Control.FOCUS_NONE and not disabled and is_visible_in_tree():
 		grab_focus()  # steal the selection from the keyboard-focused button
 
 

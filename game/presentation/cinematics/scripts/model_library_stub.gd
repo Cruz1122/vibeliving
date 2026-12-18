@@ -26,6 +26,8 @@ const PATHS: Dictionary[String, String] = {
 	"floor_lamp": "decor/floor_lamp.glb",
 	"coffee_table": "furniture/coffee_table.glb",
 	"phone_tier1": "products/phone_tier1.glb",
+	"single_bed": "furniture/single_bed.glb",
+	"token_guard_poster": "decor/token_guard_poster.glb",
 
 }
 

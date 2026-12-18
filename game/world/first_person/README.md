@@ -6,7 +6,7 @@ Con un celular equipado, **F** en la vista previa (en la partida, **E**) lo acer
 
 Mantén pulsado **E** en la partida (**F** en la vista previa) con SpeedMin o un vapeador para prolongar el gesto. Al soltar, el objeto baja. Una inhalación más larga produce una nube más grande al exhalar.
 
-Los sonidos de las papas, la lata, el vapeo, la caja y el mando se sintetizaron para el proyecto. En la partida, **E** usa las papas, SpeedMin o el vapeador comprado que tengas seleccionado en la barra rápida. Colocar una estación en una ranura de oficina reproduce la animación de la caja. Al comprar la Waste Station en Ntronix, aparece sobre el mueble de la casa. Acércate y pulsa **clic derecho** para tomar el mando y elegir un juego.
+Los sonidos de las papas, la lata, el vapeo, la caja y el mando se sintetizaron para el proyecto. En la partida, **E** usa las papas, SpeedMin o el vapeador comprado que tengas seleccionado en la barra rápida. Colocar una estación en una ranura de oficina reproduce la animación de la caja. Al comprar la Waste Station en Ntronix, aparece sobre el mueble de la casa. Acércate y pulsa **E** para tomar el mando y elegir un juego.
 
 La primera vez que usas las papas, la bolsa se deforma al tirar del sello y se abre al desprenderse la tira. La mano derecha recoge tres papas desde arriba y se las lleva a la boca. Si cambias de objeto y vuelves a las papas, la bolsa sigue abierta durante la sesión de prueba.
 
@@ -18,7 +18,7 @@ Al correr, `fps_controller.gd` interpola el FOV configurado hasta `1.10×` y vue
 
 El resplandor solar de [`../../presentation/hud/sun_glare.tscn`](../../presentation/hud/sun_glare.tscn) se dibuja en pantalla cuando la cámara mira al sol. Se apaga de inmediato con paredes, techos o interiores mediante un rayo físico, y su intensidad sigue el ángulo y la energía del sol del shader del cielo.
 
-Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
+Para el uso sostenido, llama a `use_equipped(true)` al presionar la acción y a `release_use()` al soltarla. `is_use_holding()` indica si de verdad hay una pose sostenida (solo Speedmin y vapeadores); el resto de los objetos termina su uso solo. Con el celular levantado, llama a `scroll_phone()` para avanzar el feed, a `scroll_phone(false)` para volver al video anterior y a `use_equipped()` para cerrarlo.
 
 Cada `.blend` incluye una cámara y las pistas `equip`, `idle` y `use`. En el Editor NLA, activa la pista correspondiente en ambas muñecas y en los elementos animados del objeto para previsualizarla. Los `.glb` contienen los mismos clips para Godot.
 

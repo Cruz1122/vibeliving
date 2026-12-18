@@ -5,21 +5,49 @@ extends SceneTree
 ## Freelancer/Enterprise daily comparison, and records the current behaviour.
 ## The written record is docs/qa/balance_abuse_log.md.
 ##
+## The vibecoding scenarios (Enter spam, Freelancer income, the player's desk in
+## the supervision comparison) drive the real AppRoot: the laptop is opened
+## through the world interaction, the timing bar advances in fixed physics-rate
+## steps, and Enter reaches the ComputerScreen as an `attempt` input action. The
+## zone, the ramp, the state modifiers and the miss penalties are the ones the
+## player gets. No scenario calls VibecodingSession.attempt() directly.
+##
 ## This is a characterization test: if the game closes one of the abuses, the
 ## corresponding check fails and the record must be updated with the new result.
 
 const SessionContentScript := preload("res://game/app/session/session_content.gd")
 const SessionFlowScript := preload("res://game/app/session/session_flow.gd")
-const TOOL_LEVEL_II := &"2"
+const MAIN := preload("res://game/app/app_root.tscn")
+const TOOL_LEVEL_I := &"1"
 const TOOL_LEVEL_IV := &"4"
-const ENTER_SPAM_ATTEMPTS := 120
+const FRAME_SECONDS := 1.0 / 60.0
+const ZONE_SEED := 20261207
+## Contract templates carry the client and the title the computer screen shows;
+## the generated id keeps the work, the price and the deadline of the scenario.
+const TEMPLATE_ID := "freelancer_01_pedidos_contradictorios"
+const INTRO_UNITS := 20.0
+## Blind Enter mashing: one press every 4 frames (15 presses a second).
+const MASH_PRESS_FRAMES := 4
+const MASH_SECONDS := 30.0
+const FROZEN_PRESSES := 120
+## One game day of vibecoding, 8 game hours of real bar time (30 s each).
+const FREELANCER_DAY_SECONDS := 8.0 * GameClock.REAL_SECONDS_PER_GAME_HOUR
 const FREELANCER_DAYS := 5
+const FREELANCER_PRICE_PER_UNIT := 1013.0 / 168.75
+## The aimed player presses inside the middle 60 % of the zone; every fourth
+## press is a deliberate miss, which gives the 75 % accuracy of the reference.
+const AIM_CENTRAL_SHARE := 0.6
+const AIM_PRESS_COOLDOWN_SECONDS := 0.25
+const AIM_MISS_EVERY := 4
 const ENTERPRISE_DAYS := 5
-const FREELANCER_HITS_PER_DAY := 90
 const ENTERPRISE_PRICE_PER_UNIT := 16.0
 const ENTERPRISE_STATIONS := 15
 
 var _failures := 0
+var _baseline_bars: Dictionary[StringName, float] = {}
+var _save_path := "user://balance_abuses_%d.save" % OS.get_process_id()
+var _aimed_hits_per_day := 0.0
+var _freelancer_net_per_day := 0.0
 
 
 func _initialize() -> void:
@@ -28,37 +56,65 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var content: RefCounted = SessionContentScript.new()
-	_test_enter_spam()
+	var app := await _boot_game()
+	await _test_enter_spam(app)
 	_test_showers(content)
 	_test_debt()
 	_test_mass_acceptance(content)
+	await _test_freelancer_income(app, content)
 	_test_supervision()
-	_test_freelancer_income(content)
 	_test_enterprise_income()
 	_test_no_work()
+	app.free()
+	await create_timer(0.5).timeout
+	for suffix: String in ["", ".bak", ".tmp", ".corrupt"]:
+		if FileAccess.file_exists(_save_path + suffix):
+			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:
 		print("PASS test_balance_abuses: five abuse attempts and the growth comparison recorded")
 	quit(0 if _failures == 0 else 1)
 
 
-## Abuse 1: every Enter press in one crossing adds work (VIB-008 expects one
-## valid attempt per crossing).
-func _test_enter_spam() -> void:
-	var economy := EconomyState.new(0)
-	var contracts := ContractsState.new()
-	_add_contract(contracts, &"abuse_enter_spam", 20.0, 200, 3)
-	contracts.accept(&"abuse_enter_spam", 1)
-	var attributes := ProtagonistAttributes.new()
-	var session := VibecodingSession.new(_freelancer_config(), null, attributes)
-	_check(session.start(&"abuse_enter_spam", &"abuse_station", contracts.create_view(&"abuse_enter_spam"), &"1", 1), "the spam session starts")
-	var presses := 0
-	while session.is_active() and presses < ENTER_SPAM_ATTEMPTS:
-		session.attempt(session.get_zone_center())
-		presses += 1
-	var work := contracts.get_work_done(&"abuse_enter_spam")
-	print("ABUSE enter_spam: %d presses in one crossing -> %.1f/20 work units, status=%s" % [presses, work, contracts.get_status(&"abuse_enter_spam")])
-	_check(presses == 20 and is_equal_approx(work, 20.0), "Enter spam currently finishes the 20-unit contract in one crossing")
-	_check(contracts.get_status(&"abuse_enter_spam") == ContractsState.STATUS_READY, "the spam contract becomes ready without waiting for a crossing")
+## Abuse 1: Enter pressed without aiming. Three real-input variants against the
+## 20-unit introduction contract and a long contract: a press train in one
+## crossing (the bar stands still), 15 presses a second over 30 s, and an aimed
+## player over the same 30 s for the comparison.
+func _test_enter_spam(app: AppRoot) -> void:
+	var flow: Node = app.get_node("SessionFlow")
+	var frozen := await _run_scenario(app, flow, "abuse_frozen", INTRO_UNITS, {
+		"mode": "mash", "interval": 1, "seconds": 0.0, "max_presses": FROZEN_PRESSES, "freeze_in_zone": true,
+	})
+	print("ABUSE enter_spam (frozen bar): %d presses in one crossing -> %d hits, %.1f/%.0f work units, ready=%s" % [
+		frozen["presses"], frozen["hits"], frozen["work"], INTRO_UNITS, frozen["ready"],
+	])
+	var mash := await _run_scenario(app, flow, "abuse_mash", 100000.0, {
+		"mode": "mash", "interval": MASH_PRESS_FRAMES, "seconds": MASH_SECONDS,
+	})
+	var aimed := await _run_scenario(app, flow, "abuse_aimed", 100000.0, {
+		"mode": "aim", "seconds": MASH_SECONDS,
+	})
+	var buffed := await _run_scenario(app, flow, "abuse_buff", 100000.0, {
+		"mode": "mash", "interval": MASH_PRESS_FRAMES, "seconds": MASH_SECONDS, "buff": true,
+	})
+	print("ABUSE enter_spam (15 Hz mash under the buff, %.0f s): %d presses over %d crossings -> %d hits, %.1f work, quality %+.1f, stress %+.2f" % [
+		MASH_SECONDS, buffed["presses"], buffed["crossings"], buffed["hits"], buffed["work"],
+		buffed["quality_delta"], buffed["stress_delta"],
+	])
+	print("ABUSE enter_spam (15 Hz mash, %.0f s): %d presses, %d hits (%.1f %%), %.1f work, quality %+.1f, stress %+.2f" % [
+		MASH_SECONDS, mash["presses"], mash["hits"], _percent(mash["hits"], mash["presses"]),
+		mash["work"], mash["quality_delta"], mash["stress_delta"],
+	])
+	print("ABUSE enter_spam (aimed, 75 %% accuracy, %.0f s): %d presses, %d hits (%.1f %%), %.1f work, quality %+.1f, stress %+.2f" % [
+		MASH_SECONDS, aimed["presses"], aimed["hits"], _percent(aimed["hits"], aimed["presses"]),
+		aimed["work"], aimed["quality_delta"], aimed["stress_delta"],
+	])
+	_check(frozen["presses"] > 0 and mash["presses"] > 0, "the real Enter input reaches the vibecoding session")
+	_check(frozen["hits"] <= 1, "a press train in one crossing hits at most once: the zone jumps away after every hit")
+	_check(not frozen["ready"], "pressing in one crossing does not finish the introduction contract")
+	_check(mash["quality_delta"] < 0.0 and mash["stress_delta"] > 0.0, "blind mashing pays for its misses in quality and stress")
+	_check(buffed["hits"] <= buffed["crossings"], "under the buff, mashing resolves at most one hit per crossing")
+	_check(buffed["hits"] > 0 and buffed["quality_delta"] >= 0.0 and buffed["stress_delta"] <= 0.0, "ignored buff presses cost no quality or stress")
+	_check(mash["quality_delta"] < aimed["quality_delta"] and mash["stress_delta"] > aimed["stress_delta"], "blind mashing costs more quality and stress than aiming")
 
 
 ## Abuse 2: the shower is sold, but the current build has no interaction that
@@ -129,6 +185,7 @@ func _test_mass_acceptance(content: RefCounted) -> void:
 
 ## Abuse 5: standing in the room observes every employee at once, so a large
 ## team gains more from the 1.1 factor than the player can earn at their own desk.
+## The desk figure uses the hits a day measured through the real input path.
 func _test_supervision() -> void:
 	var away := _enterprise_day(1, false)
 	var watched := _enterprise_day(1, true)
@@ -138,39 +195,40 @@ func _test_supervision() -> void:
 		float(away["work"]) / float(ENTERPRISE_DAYS), float(watched["work"]) / float(ENTERPRISE_DAYS), watched_gain, player_own,
 	])
 	_check(watched["work"] > away["work"], "observing the whole room raises team work")
-	_check(watched_gain > player_own, "with 15 stations in one room, supervising pays more than the player's own desk at the current equipment model")
+	# At the real sweep floor an aimed player lands ~370 hits a day, so the desk
+	# out-earns the supervision gain; the 1.3 % edge of the old 90-hit model is gone.
+	_check(watched_gain < player_own, "with the hits a day measured through real input, the player's own desk out-earns supervising 15 stations")
 
 
-## Freelancer reference: 75 % accuracy, 8 game hours, tool II and a desktop
-## computer. 120 attempts a day, 90 hits of 1.875 work units.
-func _test_freelancer_income(content: RefCounted) -> void:
+## Freelancer reference through the real input path: the starting laptop and
+## tool, an aimed player at 75 % accuracy, and 8 game hours (240 s) of bar time
+## a day. Every day opens a fresh contract, so the ramp restarts like it does
+## in a run that finishes a contract a day.
+func _test_freelancer_income(app: AppRoot, content: RefCounted) -> void:
+	var flow: Node = app.get_node("SessionFlow")
 	var config: Dictionary = content.vibecoding_config()
-	config["team_factors"] = {1: 1.25}
-	var economy := EconomyState.new(0)
-	var contracts := ContractsState.new()
-	var attributes := ProtagonistAttributes.new()
-	var attributes_work := 0.0
+	var hits_total := 0
+	var work_total := 0.0
+	var hit_rates: Array[float] = []
 	for day: int in range(1, FREELANCER_DAYS + 1):
-		var contract_id := StringName("sim_freelancer_%d" % day)
-		_add_contract(contracts, contract_id, 168.75, 1013, 2)
-		contracts.accept(contract_id, day)
-		var session := VibecodingSession.new(config, null, attributes)
-		_check(session.start(contract_id, &"sim_freelancer_station", contracts.create_view(contract_id), TOOL_LEVEL_II, 1), "the Freelancer session starts")
-		for attempt: int in range(ENTER_SPAM_ATTEMPTS):
-			if not session.is_active():
-				break
-			session.attempt(session.get_zone_center() if attempt % 4 != 3 else _outside_zone(session))
-		attributes_work = contracts.get_work_done(contract_id)
-		_check(is_equal_approx(attributes_work, 168.75), "a Freelancer day produces 168.75 work units")
-		_check(contracts.deliver(contract_id, economy), "the Freelancer contract pays on time")
-	var gross := economy.get_balance()
-	economy.try_purchase(150, &"sim_freelancer_tool_renewal")
-	var net := economy.get_balance()
-	print("FREELANCER: work/day=%.2f, gross/day=%.2f, tool renewal=150/5 days, net/day=%.2f" % [
-		attributes_work, float(gross) / float(FREELANCER_DAYS), float(net) / float(FREELANCER_DAYS),
+		var result := await _run_scenario(app, flow, "sim_freelancer_%d" % day, 100000.0, {
+			"mode": "aim", "seconds": FREELANCER_DAY_SECONDS,
+		})
+		hits_total += int(result["hits"])
+		work_total += float(result["work"])
+		hit_rates.append(_percent(result["hits"], result["presses"]))
+	var hits_per_day := float(hits_total) / float(FREELANCER_DAYS)
+	var work_per_day := work_total / float(FREELANCER_DAYS)
+	var gross_per_day := work_per_day * FREELANCER_PRICE_PER_UNIT
+	var net_per_day := gross_per_day - 150.0 / float(FREELANCER_DAYS)
+	_aimed_hits_per_day = hits_per_day
+	print("FREELANCER: hits/day=%.1f, work/day=%.2f, gross/day=%.0f, tool renewal=150/5 days, net/day=%.0f, accuracy=%.1f %%, hit work=%.2f" % [
+		hits_per_day, work_per_day, gross_per_day, net_per_day, hit_rates[0], float(config["hit_work_units"]),
 	])
-	_check(gross == 5065, "five Freelancer days pay 5,065 lucas at the data-driven 1.875 work per hit")
-	_check(net < gross, "the tool renewal is a real cost")
+	_check(hits_per_day > 0.0, "an aimed player lands hits through the real input path")
+	_check(is_equal_approx(work_per_day, hits_per_day * float(config["hit_work_units"]) * float(config["tool_factors"][TOOL_LEVEL_I]) * float(config["team_factors"][1])), "the work per day is hits times the data-driven work per hit")
+	_check(net_per_day < gross_per_day, "the tool renewal is a real cost")
+	_freelancer_net_per_day = net_per_day
 
 
 func _test_enterprise_income() -> void:
@@ -183,7 +241,7 @@ func _test_enterprise_income() -> void:
 		float(away["renewals"]) / float(ENTERPRISE_DAYS), net_per_day,
 	])
 	_check(away["work"] > 0.0, "the automated team produces work without the player")
-	_check(net_per_day > 1012.0, "automated Enterprise out-earns the Freelancer reference")
+	_check(net_per_day > _freelancer_net_per_day, "automated Enterprise out-earns the Freelancer reference")
 	_check(away["payroll"] == 22500 and away["renewals"] == 15000, "five days charge 22,500 payroll and 15,000 renewals once")
 
 
@@ -280,7 +338,7 @@ func _freelancer_config() -> Dictionary:
 
 func _player_work_per_day(tool_level: StringName, equipment: float) -> float:
 	var config := _freelancer_config()
-	return float(FREELANCER_HITS_PER_DAY) * float(config["hit_work_units"]) * float(config["tool_factors"][tool_level]) * equipment
+	return _aimed_hits_per_day * float(config["hit_work_units"]) * float(config["tool_factors"][tool_level]) * equipment
 
 
 func _add_contract(contracts: ContractsState, id: StringName, work: float, price: int, deadline: int) -> void:
@@ -293,10 +351,175 @@ func _add_contract(contracts: ContractsState, id: StringName, work: float, price
 	})
 
 
-## The end of the bar farther from the zone: a sure miss now that the zone
-## moves after every hit (19_state_modifiers.md, section 4).
-func _outside_zone(session: VibecodingSession) -> float:
-	return 1.0 if session.get_zone_center() < 0.5 else 0.0
+## Boots a new game through the title, the character creator and the intro, like
+## a player does, and returns the app with the world ready.
+func _boot_game() -> AppRoot:
+	var app := MAIN.instantiate() as AppRoot
+	app.save_path = _save_path
+	root.add_child(app)
+	var flow: Node = app.get_node("SessionFlow")
+	var ui := app.presentation_mount
+	var title: Control = ui.get_node("TitleMenu")
+	title.new_game_requested.emit()
+	title.exit_transition_finished.emit()
+	(ui.get_node("CharacterCreator") as Control).confirm()
+	var intro: Control = ui.get_node("IntroCinematic")
+	for beat: int in range(intro.get_beat_count() + 1):
+		intro.skip_beat()
+	await process_frame
+	# No random event may interrupt a scenario.
+	flow.events.from_save({"last_day": 999, "active": []})
+	# Every scenario starts from the vitals of a fresh run, not from the last one.
+	for bar_id: StringName in AppRoot.CANONICAL_BARS:
+		_baseline_bars[bar_id] = app.get_player_vitals().get_bar_value(bar_id)
+	return app
+
+
+## Runs one vibecoding scenario on a fresh contract of [param work] units:
+## opens the laptop through the world, plays the bar in 1/60 s steps and sends
+## Enter as the `attempt` input action. Returns presses, hits, work and the
+## quality and stress movement. [param plan] keys: mode ("aim" or "mash"),
+## seconds, interval (frames between mash presses), max_presses, freeze_in_zone,
+## buff (start the elucubración buff first).
+func _run_scenario(app: AppRoot, flow: Node, key: String, work: float, plan: Dictionary) -> Dictionary:
+	var contract_id := StringName("sim:%s:d1:%s" % [TEMPLATE_ID, key])
+	var data: ContractData = flow._content.get_contract(contract_id)
+	flow.contracts.add_offer({
+		"id": contract_id,
+		"client_id": data.client_id,
+		"work_required": work,
+		"agreed_price": int(work * FREELANCER_PRICE_PER_UNIT),
+		"deadline_days": 30,
+	})
+	flow.contracts.accept(contract_id, 1)
+	for bar_id: StringName in _baseline_bars:
+		app.get_player_vitals().set_bar_value(bar_id, _baseline_bars[bar_id])
+	var quality_before: float = flow.contracts.get_quality(contract_id)
+	var stress_before: float = app.get_player_vitals().get_bar_value(&"stress")
+	# The zone placement is the only random input; a fixed seed makes the run repeat.
+	flow._vibecoding._rng.seed = ZONE_SEED
+	await _interact(app, &"computer")
+	var computer: Control = app.presentation_mount.get_node("ComputerScreen")
+	_check(computer.is_session_running(), "%s: the laptop starts a vibecoding session" % key)
+	if plan.get("buff", false):
+		# The shower forces the elucubración buff; the bar stays valid everywhere.
+		_check(flow._wellbeing.shower(), "%s: the shower starts the elucubración buff" % key)
+	var bar: Control = computer.get_node("%TimingBar")
+	var cues: Dictionary = {"hit": 0, "miss": 0}
+	var on_cue := func(cue: StringName) -> void:
+		if cues.has(String(cue)):
+			cues[String(cue)] += 1
+	computer.feedback_cue_requested.connect(on_cue)
+	var presses := 0
+	var elapsed := 0.0
+	var frames := 0
+	var last_press := -INF
+	var max_presses: int = plan.get("max_presses", 1 << 30)
+	var seconds: float = plan["seconds"]
+	if plan.get("freeze_in_zone", false):
+		# Walk the bar into the zone, then stop advancing it: every press lands at
+		# the same indicator position, in the same crossing.
+		while computer.is_session_running() and not _in_zone(computer, bar, 1.0) and elapsed < 10.0:
+			bar.advance(FRAME_SECONDS)
+			elapsed += FRAME_SECONDS
+		elapsed = 0.0
+	while computer.is_session_running() and presses < max_presses:
+		if not plan.get("freeze_in_zone", false):
+			if elapsed >= seconds:
+				break
+			bar.advance(FRAME_SECONDS)
+			elapsed += FRAME_SECONDS
+		frames += 1
+		var press := false
+		if plan["mode"] == "mash":
+			press = frames % int(plan["interval"]) == 0
+		else:
+			press = _aimed_press_due(computer, bar, presses, elapsed - last_press)
+		if press:
+			_press_attempt()
+			presses += 1
+			last_press = elapsed
+	computer.feedback_cue_requested.disconnect(on_cue)
+	var result := {
+		"presses": presses,
+		"hits": cues["hit"],
+		"misses": cues["miss"],
+		"work": flow.contracts.get_work_done(contract_id),
+		"quality_delta": flow.contracts.get_quality(contract_id) - quality_before,
+		"stress_delta": app.get_player_vitals().get_bar_value(&"stress") - stress_before,
+		"ready": flow.contracts.get_status(contract_id) == ContractsState.STATUS_READY,
+		"seconds": elapsed,
+		"crossings": bar.get_crossing_index() + 1,
+	}
+	flow._wellbeing.advance_real_time(GameClock.REAL_SECONDS_PER_DAY)
+	computer.computer_close_requested.emit()
+	flow.contracts.cancel(contract_id)
+	return result
+
+
+## The aimed player waits until the indicator is inside the central share of the
+## zone; every AIM_MISS_EVERY-th press goes to the far side of the bar instead.
+func _aimed_press_due(computer: Control, bar: Control, presses: int, since_last: float) -> bool:
+	if since_last < AIM_PRESS_COOLDOWN_SECONDS:
+		return false
+	var zone: Vector2 = computer.get_zone()
+	var position: float = bar.get_indicator_position()
+	if (presses + 1) % AIM_MISS_EVERY == 0:
+		return absf(position - (zone.x + zone.y) * 0.5) > (zone.y - zone.x)
+	return _in_zone(computer, bar, AIM_CENTRAL_SHARE)
+
+
+func _in_zone(computer: Control, bar: Control, share: float) -> bool:
+	var zone: Vector2 = computer.get_zone()
+	var half := (zone.y - zone.x) * 0.5 * share
+	return absf(bar.get_indicator_position() - (zone.x + zone.y) * 0.5) <= half
+
+
+## Enter as the player presses it: the `attempt` action reaches the screen
+## through the viewport, so the screen's own input handling decides.
+func _press_attempt() -> void:
+	var event := InputEventAction.new()
+	event.action = &"attempt"
+	event.pressed = true
+	root.push_input(event)
+
+
+func _interact(app: AppRoot, id: StringName) -> void:
+	var player := app.world_mount.get_node("FpsController") as FpsController
+	if player.is_lying():
+		player.wake_up()
+	for target: Node3D in get_nodes_in_group(&"world_interaction_target"):
+		if target.get_meta(&"interactable_id") != id:
+			continue
+		var point := target.global_position
+		for child: Node in target.get_children():
+			if child is CollisionShape3D:
+				point = child.global_position
+				break
+		await _aim_and_interact(player, point, id)
+		return
+	_check(false, "world exposes interaction %s" % id)
+
+
+func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) -> void:
+	var head: Node3D = player.get_node("Head")
+	var ray: RayCast3D = head.get_node("Camera3D/InteractionRay")
+	# Try each side because some objects sit against a wall.
+	for direction: Vector3 in [Vector3.BACK, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD]:
+		player.global_position = Vector3(point.x, 0.05, point.z) + direction * 1.45
+		player.velocity = Vector3.ZERO
+		player.rotation.y = 0.0
+		head.look_at(point)
+		await physics_frame
+		await physics_frame
+		var hit := WorldInteractable.find_for_collider(ray.get_collider())
+		if hit != null and hit.interactable_id == id and player.try_interact():
+			return
+	_check(false, "FPS ray activates %s" % id)
+
+
+func _percent(part: int, whole: int) -> float:
+	return 100.0 * float(part) / float(maxi(whole, 1))
 
 
 func _check(condition: bool, message: String) -> void:

@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Chips under the clock, one per unexpected event still going on (#189): icon and
+## Chips under the bars, one per unexpected event still going on (#189): icon and
 ## "<title> · en curso" (plus the domain's detail). Text, not only color. Display only.
 ## Internal to hud.tscn; the HUD root is the only public API
 ## (docs/contracts/presentation_hud.md).

@@ -21,7 +21,12 @@ signal line_spoken(speaker: String, text: String, seconds: float)
 signal subtitle_requested(speaker: String, text: String, seconds: float)
 
 const SILENT_DB := -60.0
-
+## Footsteps one walk notification may play. A bigger delta is a teleport or a hitch, not
+## a run of steps, so the rest of the distance is dropped.
+const MAX_STEPS_PER_NOTIFICATION := 2
+## Positioned cues share this many players; a new cue past it takes the oldest one.
+const POSITIONAL_POOL_SIZE := 8
+const POSITIONAL_MAX_DISTANCE := 14.0
 ## Metres walked per footstep. # PROVISIONAL (R5: step length; R1 sends the distance)
 @export var step_distance: float = 0.75
 ## Voices a cue can play at once. # PROVISIONAL (R5: mix)
@@ -38,8 +43,9 @@ const SILENT_DB := -60.0
 ## Working employees from which a second keyboard layer joins. # PROVISIONAL (R5)
 @export var second_keys_layer_from: int = 4
 ## Keyboard layers with one employee and at full density, in dB over their catalog gain.
+## One employee already types 6 dB above the quiet room tone (A17-008).
 ## # PROVISIONAL (R5: office mix)
-@export var keys_quiet_db: float = -18.0
+@export var keys_quiet_db: float = -2.0
 @export var keys_full_db: float = 0.0
 ## Computer fans with an empty and a full office, in dB over their catalog gain.
 @export var fans_quiet_db: float = -4.0
@@ -64,17 +70,31 @@ var _phone_level: int = 1
 var _loop_players: Dictionary[StringName, AudioStreamPlayer] = {}
 var _layers: Dictionary[StringName, float] = {}   # ambience layer -> target dB
 var _music: StringName = &""                       # music the place / stage asks for
+var _night: bool = false                           # 18:00-5:59: places use music_night
+var _clock: Object                                 # anything with get_hour() (GameClock)
+var _clock_wait: float = 0.0
 var _fades: Dictionary[AudioStreamPlayer, Tween] = {}
 var _stopify: AudioStreamPlayer
 var _song: int = -1
 var _song_playing: bool = false
+var _cinematic: bool = false                       # an animation covers the game
+var _story_music: StringName = &""                 # music of the subtitle on screen
 
+var _positional_pool: Array[AudioStreamPlayer3D] = []
+## Start order of each positional player: the steal takes the lowest, so a new cue is
+## never the one that gets cut.
+var _positional_started: Dictionary[AudioStreamPlayer3D, int] = {}
+var _positional_serial: int = 0
 var _subtitles_enabled: bool = true
 var _sawing: WeakRef
 var _saw_key: String = ""
 
 
 func _exit_tree() -> void:
+	for tween: Tween in _fades.values():
+		if is_instance_valid(tween):
+			tween.kill()
+	_fades.clear()
 	# Release playbacks before the AudioServer tears down; an active playback can
 	# outlive the scene and the headless validator reports its stream as leaked.
 	for list: Array in _players.values():
@@ -82,6 +102,9 @@ func _exit_tree() -> void:
 	for player: AudioStreamPlayer in _loop_players.values():
 		_release_player(player)
 	_release_player(_stopify)
+	for player: AudioStreamPlayer3D in find_children("*", "AudioStreamPlayer3D", true, false):
+		player.stop()
+		player.stream = null
 
 
 func _release_players(list: Array) -> void:
@@ -127,15 +150,16 @@ func _enter_tree() -> void:
 		_refresh_soundscape.call_deferred()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_poll_sawing()
+	_poll_clock(delta)
 
 
 # ---------------------------------------------------------------- lines and subtitles
 
 ## [param speaker] says [param text]: line_spoken and, if subtitles are on and
-## [param show_subtitle], subtitle_requested. No sound (the characters have no voices).
-## Returns the seconds the line lasts (longer text, longer line).
+## [param show_subtitle], subtitle_requested. It makes no sound: the characters have no
+## voice. Returns the seconds the line lasts (longer text, longer line).
 func speak(speaker: String, text: String, show_subtitle: bool = true) -> float:
 	if speaker.strip_edges().is_empty():
 		push_warning("AudioDirector: a line without speaker is ignored.")
@@ -160,11 +184,6 @@ func is_subtitles_enabled() -> bool:
 	return _subtitles_enabled
 
 
-## Kept for R1 (cinematics call it): there is nothing to silence any more.
-func stop_voices() -> void:
-	pass
-
-
 ## El Aserrador has no "line started" signal: watch its read-only state (bound by
 ## bind_sawing). A new line, the answer and the reaction are reported with line_spoken;
 ## the screen shows its own subtitles.
@@ -183,8 +202,14 @@ func _poll_sawing() -> void:
 	if phase == "speak":
 		speak(speaker, str(node.call(&"get_subtitle_text")) if node.has_method(&"get_subtitle_text") else "", false)
 	elif phase == "feedback":
-		var answer: bool = speaker == AudioCatalog.PLAYER_SPEAKER and node.has_method(&"get_reaction_text")
-		speak(speaker, str(node.call(&"get_reaction_text")) if answer else "", false)
+		var text: String = ""
+		if speaker == AudioCatalog.PLAYER_SPEAKER and node.has_method(&"get_reaction_text"):
+			text = str(node.call(&"get_reaction_text"))
+		elif node.has_method(&"get_interlocutor_reaction_text"):
+			text = str(node.call(&"get_interlocutor_reaction_text"))
+		elif node.has_method(&"get_subtitle_text"):
+			text = str(node.call(&"get_subtitle_text"))
+		speak(speaker, text, false)
 
 
 # ---------------------------------------------------------------- sound effects
@@ -204,14 +229,11 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	_next_variant[cue] = (index + 1) % list.size()
 	var player := list[index] as AudioStreamPlayer
 	if world_position is Vector3:
-		var spatial := AudioStreamPlayer3D.new()
+		var spatial: AudioStreamPlayer3D = _next_positional_player()
 		spatial.stream = player.stream
 		spatial.bus = player.bus
 		spatial.volume_db = player.volume_db
-		spatial.max_distance = 14.0
-		add_child(spatial)
 		spatial.global_position = world_position
-		spatial.finished.connect(spatial.queue_free)
 		spatial.play()
 	else:
 		player.play()
@@ -219,6 +241,38 @@ func play_cue(cue: StringName, world_position: Variant = null) -> bool:
 	_last_cue = cue
 	cue_played.emit(cue)
 	return true
+
+
+## A free player from the positional pool, or the oldest one when all are busy. The pool
+## grows up to POSITIONAL_POOL_SIZE and is then reused, so a burst of positioned cues
+## never allocates a node per cue (A17-005).
+func _next_positional_player() -> AudioStreamPlayer3D:
+	for player: AudioStreamPlayer3D in _positional_pool:
+		if not player.playing:
+			return _mark_positional_start(player)
+	if _positional_pool.size() < POSITIONAL_POOL_SIZE:
+		var created := AudioStreamPlayer3D.new()
+		created.name = "Positional_%d" % (_positional_pool.size() + 1)
+		created.max_distance = POSITIONAL_MAX_DISTANCE
+		add_child(created)
+		_positional_pool.append(created)
+		return _mark_positional_start(created)
+	var oldest: AudioStreamPlayer3D = _positional_pool[0]
+	for player: AudioStreamPlayer3D in _positional_pool:
+		if _positional_started.get(player, 0) < _positional_started.get(oldest, 0):
+			oldest = player
+	return _mark_positional_start(oldest)
+
+
+func _mark_positional_start(player: AudioStreamPlayer3D) -> AudioStreamPlayer3D:
+	_positional_serial += 1
+	_positional_started[player] = _positional_serial
+	return player
+
+
+## Players in the positional pool (tests).
+func get_positional_pool_size() -> int:
+	return _positional_pool.size()
 
 
 func has_cue(cue: StringName) -> bool:
@@ -266,9 +320,13 @@ func notify_walked(distance: float) -> void:
 	if is_nan(distance) or distance <= 0.0 or step_distance <= 0.0:
 		return
 	_walked += distance
-	while _walked >= step_distance:
+	var steps: int = 0
+	while _walked >= step_distance and steps < MAX_STEPS_PER_NOTIFICATION:
 		_walked -= step_distance
 		play_cue(&"step")
+		steps += 1
+	if _walked >= step_distance:
+		_walked = fmod(_walked, step_distance)   # a hitch or a teleport is not a run of steps
 
 
 ## Forgets the partial step (after a teleport, a door or sitting down).
@@ -309,6 +367,49 @@ func set_place(place_id: StringName) -> bool:
 	return true
 
 
+## Seconds between two reads of the followed clock (follow_clock).
+const CLOCK_POLL_SECONDS := 1.0
+
+
+## True from 18:00 to 5:59, the hours the places play their night music.
+static func is_night_hour(hour: int) -> bool:
+	return hour >= 18 or hour < 6
+
+
+## Hour of the game (0-23): home and street switch between their day and night music.
+## Returns true when that changed the time of day.
+func set_time_of_day(hour: int) -> bool:
+	var night := is_night_hour(hour)
+	if night == _night:
+		return false
+	_night = night
+	_refresh_soundscape()
+	return true
+
+
+## Reads the hour from [param clock] (anything with get_hour(), the GameClock) every
+## CLOCK_POLL_SECONDS. Dormir moves the clock to the morning without hour_changed, so
+## the director keeps up with it by itself. null stops following.
+func follow_clock(clock: Object) -> void:
+	_clock = clock
+	_clock_wait = 0.0
+	if clock != null and clock.has_method(&"get_hour"):
+		set_time_of_day(int(clock.call(&"get_hour")))
+
+
+func _poll_clock(delta: float) -> void:
+	if _clock == null:
+		return
+	if not is_instance_valid(_clock):
+		_clock = null
+		return
+	_clock_wait -= delta
+	if _clock_wait > 0.0:
+		return
+	_clock_wait = CLOCK_POLL_SECONDS
+	set_time_of_day(int(_clock.call(&"get_hour")))
+
+
 ## Stage of the run: freelancer, startup, enterprise, or ending for the final sequence.
 func set_stage(stage_id: StringName) -> bool:
 	if not AudioCatalog.STAGES.has(stage_id):
@@ -324,6 +425,34 @@ func set_stage(stage_id: StringName) -> bool:
 func set_working_employees(count: int) -> void:
 	_employees = maxi(count, 0)
 	_refresh_soundscape()
+
+
+## An animation covers the game: the ambience and the music of the place, and the phone's
+## song, wait until it ends. Only the ending has a soundscape of its own.
+func set_cinematic(active: bool) -> void:
+	if _cinematic == active:
+		return
+	_cinematic = active
+	_story_music = &""
+	if _song_playing:
+		_stopify.stream_paused = active
+	_refresh_soundscape()
+
+
+## Music for subtitle [param beat] of the animation [param cinematic_id]
+## (AudioCatalog.STORY_BEATS). Subtitles past the list keep the last one. Call it after
+## set_cinematic(true). Returns false, and the animation stays silent, without an entry.
+func play_story_beat(cinematic_id: StringName, beat: int) -> bool:
+	if not _cinematic or beat < 0 or not AudioCatalog.STORY_BEATS.has(cinematic_id):
+		return false
+	var loops: Array = AudioCatalog.STORY_BEATS[cinematic_id]
+	for id: StringName in loops:
+		_loop_player(id)  # all of them at the start, so no later scene waits for a file
+	var wanted: StringName = loops[mini(beat, loops.size() - 1)]
+	if wanted != _story_music:
+		_story_music = wanted
+		_refresh_soundscape()
+	return true
 
 
 func get_place() -> StringName:
@@ -396,6 +525,8 @@ func play_stopify(track_index: int) -> bool:
 	if track_index < 0 or track_index >= get_stopify_titles().size():
 		push_warning("AudioDirector: Stopify track %d is not available." % track_index)
 		return false
+	if track_index == _song and _song_playing and not _stopify.stream_paused:
+		return true   # already playing it: keep the position instead of restarting
 	if track_index == _song and _stopify.stream_paused:
 		_stopify.stream_paused = false
 	else:
@@ -449,12 +580,17 @@ func _refresh_soundscape() -> void:
 		for id: StringName in ending["ambience"]:
 			layers[id] = _gain(id)
 		music = ending["music"]
+	elif _cinematic:
+		music = _story_music
 	elif AudioCatalog.PLACES.has(_place):
 		var place: Dictionary = AudioCatalog.PLACES[_place]
 		var stage: Dictionary = AudioCatalog.STAGES[_stage]
 		for id: StringName in place["ambience"]:
 			layers[id] = _gain(id)
-		music = stage.get("office_music", &"") if _place == &"office" else place["music"]
+		if _place == &"office":
+			music = stage.get("office_music", &"")
+		else:
+			music = place.get("music_night", place["music"]) if _night else place["music"]
 		if place["office"]:
 			for id: StringName in stage.get("office_ambience", []):
 				layers[id] = _gain(id)
@@ -476,12 +612,16 @@ func _refresh_soundscape() -> void:
 
 
 func _apply_music() -> void:
+	var position: float = 0.0  # where the loop that leaves is: the story goes on from there
+	for player: AudioStreamPlayer in _loop_players.values():
+		if _cinematic and player.playing and String(player.name).begins_with("sto_"):
+			position = maxf(position, player.get_playback_position())
 	for id: StringName in AudioCatalog.LOOPS:
 		if AudioCatalog.LOOPS[id]["bus"] != &"Music":
 			continue
-		var wanted: bool = id == _music and not _song_playing
+		var wanted: bool = id == _music and (_cinematic or not _song_playing)
 		if wanted:
-			_fade(_loop_player(id), _gain(id), true)
+			_fade(_loop_player(id), _gain(id), true, position)
 		elif _loop_players.has(id) and _loop_players[id].playing:
 			_fade(_loop_players[id], SILENT_DB, false)
 
@@ -510,15 +650,15 @@ func _loop_player(loop_id: StringName) -> AudioStreamPlayer:
 ## while it frees the scene (a room's body_exited fires after this node left the
 ## tree), and play() there logs "Playback can only happen when a node is inside the
 ## scene tree". The state is kept; _enter_tree resumes the loops if it comes back.
-func _play(player: AudioStreamPlayer) -> bool:
+func _play(player: AudioStreamPlayer, from: float = 0.0) -> bool:
 	if not is_instance_valid(player) or not player.is_inside_tree():
 		return false
-	player.play()
+	player.play(from)
 	return true
 
 
 ## Fades [param player] to [param target_db]; keep = false fades out and stops it.
-func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
+func _fade(player: AudioStreamPlayer, target_db: float, keep: bool, from: float = 0.0) -> void:
 	if player == null:
 		return
 	if _fades.has(player):
@@ -527,17 +667,27 @@ func _fade(player: AudioStreamPlayer, target_db: float, keep: bool) -> void:
 	var instant: bool = fade_seconds <= 0.0 or not is_inside_tree()
 	if keep and not player.playing:
 		player.volume_db = target_db if instant else SILENT_DB
-		_play(player)
+		_play(player, from)
 	if instant:
 		player.volume_db = target_db if keep else SILENT_DB
 		if not keep:
 			player.stop()
 		return
 	var tween: Tween = player.create_tween()
-	tween.tween_property(player, "volume_db", target_db if keep else SILENT_DB, fade_seconds)
+	var fade := tween.tween_property(player, "volume_db", target_db if keep else SILENT_DB, fade_seconds)
+	if _cinematic:
+		# In dB a straight line leaves a hole halfway: here one rises first and the other falls late.
+		fade.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if keep else Tween.EASE_IN)
 	if not keep:
 		tween.tween_callback(player.stop)
 	_fades[player] = tween
+	# A finished fade drops its entry. A newer fade kills this tween first, so `finished` never
+	# fires for a replaced one and cannot erase the newer entry.
+	tween.finished.connect(_drop_fade.bind(player), CONNECT_ONE_SHOT)
+
+
+func _drop_fade(player: AudioStreamPlayer) -> void:
+	_fades.erase(player)
 
 
 # ---------------------------------------------------------------- volumes (stub of #153)
@@ -620,7 +770,7 @@ func _on_computer_cue(cue: StringName) -> void:
 	play_cue(cue)
 
 
-func _on_attempt(_indicator_position: float) -> void:
+func _on_attempt(_indicator_position: float, _crossing_index: int = 0) -> void:
 	play_cue(&"button_press")
 
 

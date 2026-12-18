@@ -111,6 +111,11 @@ func advance_day(day: int) -> void:
 	ending_triggered.emit()
 
 
+## Day the company first reached Enterprise, or NO_DAY before that.
+func get_enterprise_day() -> int:
+	return _enterprise_day
+
+
 ## True once the ending fired in this save. The app passes it to
 ## `SaveService.finished_source` once the credits end.
 func is_ending_triggered() -> bool:

@@ -99,6 +99,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: Tabla 22, §3.3.6, §4.7, Tabla 26, A06
 - Description: D2 is a food shop that is open from the start. It sells papas, Speedmin, and other foods. It reads as a recognizable food shop with products of fictional brands. It is also the setting of the epilogue.
 - Acceptance: The player buys each of the three consumables at D2 on day 1, subject to the balance rule.
+- Amendment (GDD-D2 "Shop lock", T-529): while the tutorial mission `m03_basic_consumerism` is open, D2 sells only Speedmin. Every other display stays closed and shows the sign "Disponible al terminar el tutorial" on its label and prompt; a refused purchase shows the same text, never "Producto no disponible". The shops open fully when the mission ends. The same lock applies to Ntronix and the tienda de barrio.
 
 ### WLD-014 Ntronix
 
@@ -115,6 +116,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Description: The tienda de barrio is a complementary shop that is open from the start. The GDD leaves its concrete function to the available catalog.
 - Acceptance: The team records a function and a catalog for the shop, or records that it is decorative.
 - Resolution [OQ-42](16_resolved_questions.md#oq-42-neighborhood-shop): The tienda de barrio sells papas only, at the D2 price.
+- Amendment (2026-12-14, owner decision): the papas street stand added for GDD-D4 (#413) was removed in 1.1.0. It read as a placeholder dropped on the lawn. Papas stay on sale at D2 only, as in 1.0.0, and the tienda de barrio is not in the map until it has a real model and a place.
 
 ### WLD-016 Parking lot
 
@@ -136,7 +138,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: §2.2, Tabla 8, Tabla 22, Tabla 26, Tabla 28, Tabla 29
 - Description: Each asset has an availability by stage. The stage purchase unlocks better product categories. The GDD does not list which products belong to each stage.
 - Acceptance: The data files give each product a minimum stage, and a product above the current stage cannot be bought.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 35 lucas for papas to 9,000 for the best computer.
 - Resolution [OQ-43](16_resolved_questions.md#oq-43-ntronix-catalog-by-stage): Ntronix adds the workstation and the meeting table at Startup and the best computer at Enterprise.
 
 ## Assets and placement
@@ -147,7 +149,7 @@ This file lists the requirements for the street, the interiors, the shops, and t
 - Source: §2.1, Tabla 8
 - Description: The assets are laptops, computers, desks, furniture, the shower, the WasteStation, the phone, and the vaper. Each asset has an owner, a price, a level, a location, a benefit, and an availability by stage.
 - Acceptance: Each asset in data has the six properties.
-- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 15 lucas for papas to 9,000 for the best computer.
+- Resolution [OQ-05](16_resolved_questions.md#oq-05-prices): Prices are fixed in 18_balance_baseline.md, from 35 lucas for papas to 9,000 for the best computer.
 
 ### WLD-020 Furniture placement
 

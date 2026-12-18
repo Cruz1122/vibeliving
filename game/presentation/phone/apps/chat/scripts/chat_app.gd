@@ -12,8 +12,8 @@ extends Control
 ##   clients), Chats (threads grouped by client, with the client's projects nested
 ##   under it) and Solicitudes de mensajes (clients who wrote first).
 ##   Comments of 2/12 (R5): the organization stays; the look follows the shared palette
-##   (brand purple, one action green, thin borders, no yellow focus); Redactar and
-##   Solicitudes leave out clients you already talk to; there is no "Contratos" item in
+##   (brand purple, one action green, thin borders, no yellow focus); Solicitudes
+##   leaves out clients you already talk to (Redactar lists every OQ-08 contact); there is no "Contratos" item in
 ##   Chats and no visible waiting state ("Enviando…"); an unread chat shows only its
 ##   counter and the last line, so the list says what arrived; answers can arrive at any moment.
 ## Opening a conversation reports its unread messages; nothing is marked read here.
@@ -22,8 +22,8 @@ extends Control
 ## on the one that does (Chateo until R5 decides in #144). The team view (#138) is
 ## hosted the same way, through [method set_team] (Crews, OQ-14), and so are the daily
 ## meetings (#203), through [method set_meetings].
-## #189: change requests arrive as cards in the client's Crews conversation
-## ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
+## #189: change requests arrive as cards in the client's conversation of the app the
+## phone routes them to (Mensajes, UX-D1 B) ([method set_change_requests]); Crews shows the aggregated reputation as a pinned
 ## line ([method set_reputation]); a client's answer after a delivery names the lateness
 ## and the quality under its text (the message's `delivery_note`).
 
@@ -38,6 +38,8 @@ signal reply_requested(message_id: StringName, option_index: int)
 ## The player pressed "Entregar" on a ready project, or confirmed "Cancelar" (#135).
 signal delivery_requested(contract_id: StringName)
 signal cancel_requested(contract_id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done.
+signal recovery_requested(contract_id: StringName)
 ## Team view intents (#138), forwarded as they come from the view.
 signal hire_requested(candidate_id: StringName)
 signal assign_requested(employee_id: StringName, project_id: StringName)
@@ -150,6 +152,12 @@ var _team_view: Control = null   # only in the app that hosts the team view
 var _has_team: bool = false
 var _team_open: bool = false
 var _team_state: Dictionary = {}
+## A hidden phone keeps only the latest team state and rebuilds once when shown (A16-002).
+## A visible one rebuilds at once: the phone's setters are synchronous by contract.
+var _team_queued := false
+var _team_stale := false
+## Times the team view was rebuilt; the tests count the coalescing with it.
+var _team_view_updates := 0
 var _team_summary: Label = null
 var _meetings_view: Control = null   # only in the app that hosts the daily meetings
 var _has_meetings: bool = false
@@ -326,11 +334,35 @@ func set_team(state: Dictionary) -> void:
 	if first:
 		_build_team_view()
 		_rebuild()   # adds the way in to the list
-	_team_view.set_team(state)
+		_apply_team()
+		return
+	_queue_team()
+
+
+func _queue_team() -> void:
+	if is_visible_in_tree():
+		_apply_team()
+	else:
+		_team_stale = true
+
+
+func _apply_team() -> void:
+	_team_queued = false
+	_team_stale = false
+	if _team_view == null:
+		return
+	_team_view_updates += 1
+	_team_view.set_team(_team_state)
 	if _team_summary != null:
-		_team_summary.text = TeamView.summary_text(state)
+		_team_summary.text = TeamView.summary_text(_team_state)
 	if _team_open:
-		_subtitle.text = TeamView.summary_text(state)
+		_subtitle.text = TeamView.summary_text(_team_state)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and _team_stale and is_visible_in_tree() and not _team_queued:
+		_team_queued = true
+		_apply_team.call_deferred()
 
 
 ## Opens the team view (does nothing if this app does not host it).
@@ -520,12 +552,16 @@ func get_conversation_row(sender: String) -> Button:
 func get_conversations() -> Array[Dictionary]:
 	var by_sender: Dictionary[String, Dictionary] = {}
 	var project_clients: Dictionary = _project_clients()
+	var day_seq: Dictionary[String, int] = {}   # sender -> seq of the message that gave last_day
 	for item in _items():
 		var sender: String = item["sender"]
 		if not by_sender.has(sender):
 			by_sender[sender] = {"sender": sender, "last_body": "", "unread": 0, "count": 0, "offers": 0, "last_seq": -1,
-				"request": false, "mine": false, "changes": 0}
+				"last_day": -1, "request": false, "mine": false, "changes": 0}
 		var entry: Dictionary = by_sender[sender]
+		if item["day"] >= 0 and item["seq"] > day_seq.get(sender, -1):
+			day_seq[sender] = item["seq"]
+			entry["last_day"] = item["day"]
 		if item["seq"] > entry["last_seq"]:
 			entry["last_seq"] = item["seq"]
 			entry["last_body"] = item["preview"]
@@ -575,13 +611,13 @@ func _items() -> Array[Dictionary]:
 	for message in _messages:
 		var mine: bool = message.get("from_player", false)
 		items.append({"kind": &"message", "sender": message["sender"], "seq": message["seq"], "preview": ("Tú: " if mine else "") + _one_line(message["body"]),
-			"unread": message["unread"], "data": message})
+			"unread": message["unread"], "day": int(message.get("day", -1)), "data": message})
 	for offer in _offers:
 		items.append({"kind": &"offer", "sender": offer["client"], "seq": offer["seq"], "preview": "Oferta: " + _one_line(offer["summary"]),
-			"pending": offer.get("pending", false), "data": offer})
+			"pending": offer.get("pending", false), "day": -1, "data": offer})
 	for change in _changes:
 		items.append({"kind": &"change", "sender": change["client"], "seq": change["seq"], "preview": "Cambio de alcance: " + _one_line(change["body"]),
-			"pending": change["state"] != &"pending" or change["pending"] != &"", "data": change})
+			"pending": change["state"] != &"pending" or change["pending"] != &"", "day": -1, "data": change})
 	return items
 
 
@@ -1066,6 +1102,7 @@ func _build_composer() -> void:
 # --- View: content --------------------------------------------------------------------
 
 func _rebuild() -> void:
+	var kept_focus: Array = _remember_focus()
 	var in_chat: bool = not _open_sender.is_empty() and _has_sender(_open_sender)
 	if not in_chat:
 		_open_sender = ""
@@ -1139,6 +1176,52 @@ func _rebuild() -> void:
 	if mode == &"chateo" and in_chat and chat_key != _chat_key:
 		_scroll_chat_to_end.call_deferred()
 	_chat_key = chat_key
+	_restore_focus(kept_focus)
+
+
+## The focused control under a rebuilt container, as [container, path]; [] if focus is
+## elsewhere. Rebuilding frees every row, so without this the player would lose the
+## keyboard or gamepad position on each new message or clock tick (A16-003).
+func _remember_focus() -> Array:
+	var viewport: Viewport = get_viewport()
+	var focused: Control = viewport.gui_get_focus_owner() if viewport != null else null
+	if focused == null:
+		return []
+	for container: Control in [_list, _chat, _reply_buttons]:
+		if container.is_ancestor_of(focused):
+			return [container, _focus_path(focused, container)]
+	return []
+
+
+func _restore_focus(kept: Array) -> void:
+	if kept.is_empty():
+		return
+	var target: Control = _find_by_focus_path(kept[0], kept[0], kept[1])
+	if target != null and target.is_visible_in_tree():
+		target.grab_focus()
+
+
+## Stable address of a control inside [param container]: names, with `focus_key` meta
+## replacing names that change on each rebuild and the child index for engine-made ones.
+func _focus_path(control: Node, container: Node) -> String:
+	var parts := PackedStringArray()
+	var node: Node = control
+	while node != null and node != container:
+		var key: String = str(node.get_meta(&"focus_key", node.name))
+		parts.append("#%d" % node.get_index() if key.begins_with("@") else key)
+		node = node.get_parent()
+	parts.reverse()
+	return "/".join(parts)
+
+
+func _find_by_focus_path(node: Node, container: Node, path: String) -> Control:
+	for child in node.get_children():
+		if child is Control and (child as Control).focus_mode != Control.FOCUS_NONE and _focus_path(child, container) == path:
+			return child
+		var found: Control = _find_by_focus_path(child, container, path)
+		if found != null:
+			return found
+	return null
 
 
 func _scroll_chat_to_end() -> void:
@@ -1180,6 +1263,7 @@ func _build_contracts_view() -> void:
 	_contracts_view.reject_requested.connect(func(id: StringName) -> void: offer_reject_requested.emit(id))
 	_contracts_view.delivery_requested.connect(func(id: StringName) -> void: delivery_requested.emit(id))
 	_contracts_view.cancel_requested.connect(func(id: StringName) -> void: cancel_requested.emit(id))
+	_contracts_view.recovery_requested.connect(func(id: StringName) -> void: recovery_requested.emit(id))
 
 
 ## The team view, hosted like the contracts view (#138).
@@ -1455,6 +1539,7 @@ func _client_groups() -> Array[Dictionary]:
 func _client_group(conversation: Dictionary) -> VBoxContainer:
 	var group := VBoxContainer.new()
 	group.name = "Client%d" % _rows.size()
+	group.set_meta(&"focus_key", "Client_%s" % conversation["sender"])
 	group.add_theme_constant_override(&"separation", 0)
 	var row: Button = _conversation_row(conversation)
 	group.add_child(row)
@@ -1518,7 +1603,7 @@ func _project_row(project: Dictionary) -> Button:
 	meta.add_theme_constant_override(&"v_separation", UiTokens.SPACE_1)
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texts.add_child(meta)
-	var deadline := _label("Entrega: %s" % project["deadline"], UiTokens.CAPTION, _t["muted"], false)
+	var deadline := _label(ContractCard.date_text(project["state"], project["deadline"]), UiTokens.CAPTION, _t["muted"], false)
 	deadline.name = "Deadline"
 	deadline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meta.add_child(deadline)
@@ -1552,10 +1637,9 @@ func _open_project(project_id: StringName, client: String) -> void:
 	_contracts_view.show_card(ContractCard.CONTRACT, project_id)
 
 
-## Redactar: the clients the domain listed that you have no conversation with yet, new
-## or old, with the relationship in text and "Enviar" (a placeholder offer of services;
-## the domain decides the answer). Clients you already talk to are reached from their
-## chat (comment of 2/12).
+## Redactar: the clients the domain listed (OQ-08 contacts, who always worked with you
+## before), with the relationship in text and "Enviar" (a placeholder offer of services;
+## the domain decides the answer). The same client is also reached from its chat.
 func _build_compose() -> void:
 	_list.add_child(_note("Escríbele a un cliente y ofrécele tus servicios. Él decide si le interesa."))
 	var clients: Array = get_compose_clients()
@@ -1569,12 +1653,10 @@ func _build_compose() -> void:
 		_list.add_child(_compose_row(client))
 
 
-## Clients listed in Redactar: those with no messages, offers or projects with you.
+## Clients listed in Redactar: every client the domain listed (GDD-D8 supersedes the
+## comment of 2/12 that left out clients with a conversation: a contact always has one).
 func get_compose_clients() -> Array:
-	var known: Dictionary = _project_clients()
-	for item in _items():
-		known[item["sender"]] = true
-	return _clients.filter(func(client: Dictionary) -> bool: return not known.has(client["name"]))
+	return _clients.duplicate()
 
 
 func _compose_row(client: Dictionary) -> PanelContainer:
@@ -1650,13 +1732,12 @@ func _build_chat() -> void:
 		if item["sender"] == _open_sender:
 			items.append(item)
 	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["seq"] < b["seq"])
-	var day := PanelContainer.new()   # "Hoy" pill
-	day.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	day.add_theme_stylebox_override(&"panel", _box(Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_4))
-	day.add_child(_label("Hoy", UiTokens.CAPTION, _t["muted"], true))
-	_chat.add_child(day)
 	var first_bubble: bool = true
+	var shown_day: int = -1
 	for item in items:
+		if item["day"] >= 0 and item["day"] != shown_day:   # one separator per game day
+			shown_day = item["day"]
+			_chat.add_child(_day_pill(shown_day))
 		if item["kind"] == &"offer":
 			_chat.add_child(_offer_card(item["data"]))
 			first_bubble = true
@@ -1672,6 +1753,25 @@ func _build_chat() -> void:
 			_chat.add_child(_bubble(item["data"], first_bubble))
 			first_bubble = false
 	# Mensajes shows no waiting state: the answer simply arrives later (comment of 2/12).
+
+
+## Separator between the days of a thread.
+func _day_pill(day: int) -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.name = "DayPill%d" % day
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.add_theme_stylebox_override(&"panel", _box(Color(0, 0, 0, 0.06) if mode == &"crews" else Color(1, 1, 1, 0.12), 0, Palette.OUTLINE, UiTokens.RADIUS_M, UiTokens.SPACE_1, UiTokens.SPACE_4))
+	pill.add_child(_label(day_label(day), UiTokens.CAPTION, _t["muted"], true))
+	return pill
+
+
+## "Día 3" for a game day; empty when the day is unknown (nothing is made up).
+static func day_label(day: int) -> String:
+	return "Día %d" % day if day >= 0 else ""
+
+
+func _message_day_text(message: Dictionary) -> String:
+	return day_label(int(message.get("day", -1)))
 
 
 ## Crews: a message as a corporate post (author, text, "+1", "Visto por n").
@@ -1697,7 +1797,7 @@ func _post(message: Dictionary) -> PanelContainer:
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(who)
-	top.add_child(_label("hace un momento", UiTokens.CAPTION, _t["muted"], false))
+	top.add_child(_label(_message_day_text(message), UiTokens.CAPTION, _t["muted"], false))
 	var text := _label(message["body"], UiTokens.BODY, _t["text"], false)
 	text.name = "Bubble_%s" % message["id"]
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1724,7 +1824,7 @@ func _out_bubble(message: Dictionary) -> HBoxContainer:
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	line.add_child(stack)
-	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, true, true)
+	var bubble := _chat_bubble(message, OUT_BUBBLE, Palette.TEXT, _message_day_text(message), Palette.TEXT_MUTED, true, true)
 	stack.add_child(bubble)
 	var reactions := HBoxContainer.new()
 	reactions.alignment = BoxContainer.ALIGNMENT_END
@@ -1745,7 +1845,7 @@ func _bubble(message: Dictionary, first: bool) -> HBoxContainer:
 	var left_gap := Control.new()   # room for the tail
 	left_gap.custom_minimum_size = Vector2(14, 0)
 	line.add_child(left_gap)
-	line.add_child(_chat_bubble(message, IN_BUBBLE, Palette.TEXT, "ahora", Palette.TEXT_MUTED, first, false))
+	line.add_child(_chat_bubble(message, IN_BUBBLE, Palette.TEXT, _message_day_text(message), Palette.TEXT_MUTED, first, false))
 	var right_gap := Control.new()   # incoming bubbles never reach the right edge
 	right_gap.custom_minimum_size = Vector2(56, 0)
 	line.add_child(right_gap)
@@ -1905,6 +2005,7 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	var crews: bool = mode == &"crews"
 	var row := Button.new()
 	row.name = "Chat%d" % _rows.size()
+	row.set_meta(&"focus_key", "Chat_%s" % sender)   # the index shifts when the order changes
 	_rows[sender] = row
 	row.set_meta(&"anim_key", "chat:%s:%d:%d" % [sender, conversation["count"], conversation["offers"]])
 	row.custom_minimum_size = Vector2(0, 84 if crews else 92)
@@ -1960,8 +2061,9 @@ func _conversation_row(conversation: Dictionary) -> Button:
 	side.add_theme_constant_override(&"separation", UiTokens.SPACE_1)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(side)
-	if not crews:
-		var time := _label("ahora", UiTokens.CAPTION, Palette.BUTTON if unread > 0 else _t["muted"], unread > 0)
+	if not crews and conversation.get("last_day", -1) >= 0:   # no known day, no time label
+		var time := _label(day_label(conversation["last_day"]), UiTokens.CAPTION, Palette.BUTTON if unread > 0 else _t["muted"], unread > 0)
+		time.name = "Time"
 		time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		side.add_child(time)
 	var marks := HBoxContainer.new()

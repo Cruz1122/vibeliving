@@ -2,8 +2,10 @@ class_name VibecodingSession
 extends RefCounted
 ## Domain rules for one vibecoding session (#117).
 ##
-## A session accepts every attempt, with no limit per sweep of the timing bar. A
-## hit adds work to the contract and ramps the minigame: the bar sweeps faster
+## A session accepts every attempt, with no limit per sweep of the timing bar,
+## except while the elucubración buff makes the whole bar valid: then one attempt
+## per crossing resolves and the rest are ignored (BAL-D1), so mashing Enter
+## cannot turn a free zone into free work. A hit adds work to the contract and ramps the minigame: the bar sweeps faster
 ## and the target zone narrows. A miss only resets the streak and applies the
 ## quality and stress penalties; it keeps the ramp. The ramp lasts the session
 ## and the contract: leaving and returning to the same contract keeps it, and only
@@ -20,8 +22,8 @@ extends RefCounted
 ## dopamine, buff, psychosis) arrive as one StateModifiers snapshot through
 ## set_state_modifiers(); its numbers live in StateModifiers only.
 
-## Emitted for every resolved attempt. A rejected attempt (invalid position or
-## inactive session) emits nothing.
+## Emitted for every resolved attempt. A rejected attempt (invalid position,
+## inactive session, or a repeat in a buffed crossing) emits nothing.
 signal attempt_resolved(hit: bool, work_added: float)
 
 ## Emitted once when the session stops, with the documented reason.
@@ -35,7 +37,7 @@ const REASON_LEFT: StringName = &"left"
 
 const BAR_MIN: float = 0.0
 const BAR_MAX: float = 1.0
-## Legacy sentinel of attempt(). Kept so older callers compile; it gates nothing.
+## Crossing index of a caller that does not track the sweep; it is never gated.
 const NO_CROSSING: int = -1
 
 const BAR_CENTER: float = 0.5
@@ -58,6 +60,8 @@ var _contract: Object = null
 var _contract_id: StringName = &""
 var _station_id: StringName = &""
 var _tool_factor: float = 1.0
+## Zone width multiplier of the selected tool (VIB-019); 1.0 without zone_factors.
+var _tool_zone_factor: float = 1.0
 var _team_factor: float = 1.0
 var _modifiers: StateModifiers = StateModifiers.new()
 var _rng: RandomNumberGenerator
@@ -66,6 +70,8 @@ var _zone_center: float = BAR_CENTER
 ## Psychosis decoy center, NAN while there is no decoy.
 var _decoy_center: float = NAN
 var _streak: int = 0
+## Crossing of the last attempt resolved under the buff, NO_CROSSING otherwise.
+var _buff_crossing: int = NO_CROSSING
 ## Current working width after the ramp, before the state modifiers.
 var _zone_ratio: float = 0.0
 ## Seconds one sweep of the bar takes now; a hit shortens it.
@@ -116,12 +122,14 @@ func get_station_id() -> StringName:
 	return _station_id
 
 
-## Current effective zone width as a ratio of the bar: the ramp with the state
-## modifiers and their floor applied, never wider than the bar.
+## Current effective zone width as a ratio of the bar: the ramp (already held at
+## `min_zone_ratio`) times the tool's `zone_factors` entry, then the state modifiers, never below the modifiers' own
+## floor nor wider than the bar. The wellbeing penalty comes after the ramp
+## floor, so stress and sleep still narrow a zone the ramp has spent.
 func get_effective_zone_ratio() -> float:
 	if not _is_configured:
 		return BAR_MIN
-	return maxf(_modifiers.apply_zone(_zone_ratio), float(_config["min_zone_ratio"]))
+	return _modifiers.apply_zone(_zone_ratio * _tool_zone_factor)
 
 
 ## Seconds the indicator takes to cross the bar once: the ramp of this session
@@ -160,6 +168,8 @@ func set_state_modifiers(modifiers: StateModifiers) -> bool:
 	if modifiers == null:
 		push_warning("%s: state modifiers cannot be null" % WARNING_PREFIX)
 		return false
+	if modifiers.ignores_zone_penalties and not _modifiers.ignores_zone_penalties:
+		_buff_crossing = NO_CROSSING
 	_modifiers = modifiers
 	if modifiers.ignores_zone_penalties:
 		# The buff fills the bar from the middle and ends there (spec 19, section 4).
@@ -221,8 +231,10 @@ func start(
 	_contract_id = contract_id
 	_station_id = station_id
 	_tool_factor = float(_config["tool_factors"][tool_level])
+	_tool_zone_factor = float(_config.get("zone_factors", {}).get(tool_level, 1.0))
 	_team_factor = float(_config["team_factors"][team_level])
 	_streak = 0
+	_buff_crossing = NO_CROSSING
 	if _ramp_contract_id != contract_id:
 		_reset_ramp()
 		_ramp_contract_id = contract_id
@@ -235,15 +247,22 @@ func start(
 ## Resolves one attempt at [param position] (0.0-1.0 along the bar).
 ##
 ## Every call resolves while the session is active: Enter can be spammed, with no
-## one-attempt-per-sweep limit. [param crossing_index] is kept for compatibility
-## with older callers and ignored; it no longer gates the attempt.
-func attempt(position: float, _crossing_index: int = NO_CROSSING) -> bool:
+## one-attempt-per-sweep limit. The exception is the elucubración buff: while it
+## is active, [param crossing_index] (the timing-bar crossing the press happened
+## in) lets one attempt per crossing resolve; later ones return false and change
+## no work, quality, stress or streak. A caller that passes NO_CROSSING is never
+## gated.
+func attempt(position: float, crossing_index: int = NO_CROSSING) -> bool:
 	if not _is_active:
 		push_warning("%s: no active session" % WARNING_PREFIX)
 		return false
 	if position < BAR_MIN or position > BAR_MAX:
 		push_warning("%s: indicator position must be within [0, 1], got %s" % [WARNING_PREFIX, position])
 		return false
+	if _modifiers.ignores_zone_penalties and crossing_index != NO_CROSSING:
+		if crossing_index == _buff_crossing:
+			return false
+		_buff_crossing = crossing_index
 
 	var bounds: Vector2 = get_zone_bounds()
 	var hit: bool = position >= bounds.x and position <= bounds.y
@@ -315,8 +334,11 @@ func _reset_ramp() -> void:
 
 
 ## One hit: the bar sweeps faster and the zone narrows, both clamped by the
-## injected floors. The ramp is session state, never presentation state.
+## injected floors. The ramp is session state, never presentation state. A contract
+## listed in `flat_contract_ids` (the introduction) never ramps.
 func _ramp_up() -> void:
+	if _config.get("flat_contract_ids", []).has(_contract_id):
+		return
 	_crossing_seconds = maxf(
 		float(_config["min_crossing_seconds"]),
 		_crossing_seconds * float(_config["speed_factor"])
@@ -436,6 +458,17 @@ func _validate_config() -> bool:
 		return false
 	if not (_config["team_factors"] is Dictionary) or _config["team_factors"].is_empty():
 		push_warning("%s: team_factors must be a non-empty dictionary" % WARNING_PREFIX)
+		return false
+	if _config.has("zone_factors"):
+		if not (_config["zone_factors"] is Dictionary):
+			push_warning("%s: zone_factors must be a dictionary" % WARNING_PREFIX)
+			return false
+		for factor: Variant in _config["zone_factors"].values():
+			if float(factor) <= 0.0:
+				push_warning("%s: every zone factor must be positive" % WARNING_PREFIX)
+				return false
+	if _config.has("flat_contract_ids") and not (_config["flat_contract_ids"] is Array):
+		push_warning("%s: flat_contract_ids must be an array" % WARNING_PREFIX)
 		return false
 	if _config.has("zone_jump_distance") \
 			and (float(_config["zone_jump_distance"]) < 0.0 or float(_config["zone_jump_distance"]) >= 1.0):

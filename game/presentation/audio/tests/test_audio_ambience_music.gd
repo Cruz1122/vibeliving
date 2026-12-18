@@ -25,7 +25,9 @@ func _initialize() -> void:
 	await _test_places()
 	await _test_office_density()
 	await _test_stages()
+	await _test_day_and_night()
 	await _test_stopify()
+	await _test_cinematic()
 	await _test_fades()
 	await _test_out_of_tree()
 	await _test_playground()
@@ -84,7 +86,8 @@ func _test_places() -> void:
 	_check(director.get_active_layers().is_empty() and director.get_current_music() == &"", "silent before a place")
 	_check(director.set_place(&"street"), "street accepted")
 	_check(director.get_active_layers() == [&"amb_street"], "street: its loop")
-	_check(director.get_current_music() == &"", "street: no music")
+	_check(director.get_current_music() == &"mus_street_day", "street: its daytime music")
+	_check(director.get_loop_player(&"mus_street_day").bus == &"Music", "zone music on the Music bus (the Música slider)")
 	_check(director.get_loop_player(&"amb_street").bus == &"Ambience", "ambience on the Ambience bus")
 	director.set_stage(&"startup")
 	director.set_place(&"office")
@@ -127,6 +130,12 @@ func _test_office_density() -> void:
 		previous_keys = keys
 		previous_fan = fan
 		previous_count = director.get_active_layers().size()
+	# T-422 (A17-008): one typing employee is already clearly above the quiet room tone.
+	director.set_working_employees(1)
+	var room_floor: float = director.get_layer_db(&"amb_office")
+	var one_employee: float = director.get_layer_db(&"amb_office_active")
+	_check(one_employee >= room_floor + 6.0, "one employee types at least 6 dB over the quiet room (%.1f vs %.1f dB)" % [one_employee, room_floor])
+	director.set_working_employees(12)
 	_check(director.get_active_layers().has(&"amb_keys_b"), "second keyboard layer at full office")
 	director.set_working_employees(2)
 	_check(not director.get_active_layers().has(&"amb_keys_b"), "second layer leaves with fewer people")
@@ -144,7 +153,7 @@ func _test_stages() -> void:
 	await process_frame
 	director.set_place(&"office")
 	director.set_stage(&"freelancer")
-	_check(director.get_current_music() == &"", "freelancer office: no music")
+	_check(director.get_current_music() == &"mus_freelancer", "freelancer office: its focus beat")
 	director.set_stage(&"startup")
 	_check(director.get_current_music() == &"mus_startup", "startup office: lo-fi")
 	director.set_stage(&"enterprise")
@@ -168,6 +177,52 @@ func _test_stages() -> void:
 	_check(AudioCatalog.LOOPS[&"mus_ending"]["file"] != AudioCatalog.LOOPS[&"mus_enterprise"]["file"], "closing music is its own")
 	director.queue_free()
 	await process_frame
+
+
+## Home and street change their music with the real day: 6:00-17:59 day, 18:00-5:59
+## night. Dormir emits no hour_changed, so the director also follows the clock itself.
+func _test_day_and_night() -> void:
+	var director := _make_director()
+	await process_frame
+	for hour in [0, 5, 18, 23]:
+		_check(director.is_night_hour(hour), "%d:00 is night" % hour)
+	for hour in [6, 12, 17]:
+		_check(not director.is_night_hour(hour), "%d:00 is day" % hour)
+	director.set_place(&"home")
+	director.set_time_of_day(10)
+	_check(director.get_current_music() == &"mus_home_day", "home by day plays its day music")
+	director.set_time_of_day(18)
+	_check(director.get_current_music() == &"mus_home_night", "at 18:00 home switches to its night music")
+	director.set_place(&"street")
+	_check(director.get_current_music() == &"mus_street_night", "the street at night plays its night music")
+	director.set_place(&"parking")
+	_check(director.get_current_music() == &"mus_street_night", "the parking shares the street music")
+	director.set_place(&"d2")
+	_check(director.get_current_music() == &"mus_d2", "shops keep their jingle at night")
+	director.set_place(&"office")
+	director.set_stage(&"freelancer")
+	_check(director.get_current_music() == &"mus_freelancer", "the freelancer office keeps its beat at night")
+	for id: StringName in [&"mus_home_day", &"mus_home_night", &"mus_street_day", &"mus_street_night", &"mus_freelancer"]:
+		_check(AudioCatalog.LOOPS[id]["bus"] == &"Music" and ResourceLoader.exists(AudioCatalog.ASSETS_DIR + AudioCatalog.LOOPS[id]["file"]), "%s ships on the Music bus" % id)
+
+	var clock := FakeClock.new()
+	clock.hour = 23
+	director.set_place(&"home")
+	director.follow_clock(clock)
+	await create_timer(director.CLOCK_POLL_SECONDS + 0.2).timeout
+	_check(director.get_current_music() == &"mus_home_night", "the director reads the hour from the clock")
+	clock.hour = 7  # Dormir jumps to the morning without hour_changed.
+	await create_timer(director.CLOCK_POLL_SECONDS + 0.2).timeout
+	_check(director.get_current_music() == &"mus_home_day", "after sleeping the morning music comes back by itself")
+	director.queue_free()
+	await process_frame
+
+
+class FakeClock extends RefCounted:
+	var hour: int = 0
+
+	func get_hour() -> int:
+		return hour
 
 
 func _test_stopify() -> void:
@@ -197,12 +252,66 @@ func _test_stopify() -> void:
 	_check(player.stream_paused, "song paused, not lost")
 	director.play_stopify(2)
 	_check(not player.stream_paused and director.get_stopify_state()["playing"], "same song resumes")
+	# T-332 (A17-007): choosing the song that is already playing keeps it going.
+	var stream_before: AudioStream = player.stream
+	var states_before: int = _states.size()
+	_check(director.play_stopify(2), "choosing the playing song succeeds")
+	_check(player.stream == stream_before and player.playing and _states.size() == states_before,
+		"the song already playing keeps its stream and position (no reload, no new state)")
 	director.set_phone_level(3)
 	director.play_stopify(6)
 	director.set_phone_level(1)
 	_check(director.get_stopify_state()["track"] == -1 and _states.back() == [-1, false], "a lower phone stops an extra song")
 	director.queue_free()
 	phone.queue_free()
+	await process_frame
+
+
+## An animation only has its own music: the place and the phone's song wait, and come back after it.
+## The ending keeps the sound made for it.
+func _test_cinematic() -> void:
+	var director: Node = DirectorScene.instantiate()
+	director.fade_seconds = 0.0
+	root.add_child(director)
+	await process_frame
+	director.set_place(&"home")
+	var layers: Array = director.get_active_layers()
+	var music: StringName = director.get_current_music()
+	director.play_stopify(0)
+	var song: AudioStreamPlayer = director.get_node("Stopify")
+	director.set_cinematic(true)
+	director.set_place(&"street")  # the session keeps telling where the player is
+	_check(director.get_active_layers().is_empty(), "animation: no ambience")
+	_check(song.stream_paused, "animation: the phone's song waits")
+	for player: AudioStreamPlayer in director.find_children("*", "AudioStreamPlayer", true, false):
+		_check(player == song or not player.playing, "animation: %s is silent" % player.name)
+	await _check_story_music(director)
+	director.set_place(&"home")
+	director.set_cinematic(false)
+	_check(director.get_active_layers() == layers and not song.stream_paused, "after it the place and the song come back")
+	director.stop_stopify()
+	_check(director.get_current_music() == music and director.get_loop_player(music).playing, "and so does the music")
+	director.play_stopify(0)
+	director.set_cinematic(true)
+	director.set_stage(&"ending")
+	_check(director.get_active_layers() == ([&"amb_ending"] as Array[StringName]) and director.get_loop_player(&"mus_ending").playing, "the ending keeps its own sound, even with a song on the phone")
+	director.queue_free()
+	await process_frame
+
+
+## Each subtitle has the loop of its feeling, one at a time, and the next goes on where it was.
+func _check_story_music(director: Node) -> void:
+	_check(not director.play_story_beat(&"unknown", 0), "an animation without music stays silent")
+	for id: StringName in AudioCatalog.STORY_BEATS:
+		var loops: Array = AudioCatalog.STORY_BEATS[id]
+		for beat in loops.size():
+			_check(director.play_story_beat(id, beat), "%s: music at %d" % [id, beat])
+			_check(director.get_current_music() == loops[beat] and director.get_loop_player(loops[beat]).playing, "%s: %s plays at %d" % [id, loops[beat], beat])
+			var sounding := 0
+			for loop: StringName in AudioCatalog.LOOPS:
+				if director.get_loop_player(loop) != null and director.get_loop_player(loop).playing:
+					sounding += 1
+			_check(sounding == 1, "%s: one loop at a time at %d (%d)" % [id, beat, sounding])
 	await process_frame
 
 
@@ -219,6 +328,7 @@ func _test_fades() -> void:
 	director.set_place(&"office")
 	await create_timer(0.4).timeout
 	_check(not street.playing, "the street loop stops after fading out")
+	_check(director._fades.is_empty(), "finished fades are dropped (got %d left)" % director._fades.size())
 	director.queue_free()
 	await process_frame
 

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	await _test_ready_continue()
 	await _test_ready_new_game()
 	await _test_finished()
+	await _test_quit_confirmation()
 	await _test_damaged(&"CORRUPT")
 	await _test_damaged(&"INCOMPATIBLE")
 	await _test_failed_load()
@@ -70,6 +71,17 @@ func _test_ready_continue() -> void:
 	_check(title.get_node("%NewGameButton").is_visible_in_tree(), "READY also shows Nueva partida")
 	_check(button.has_focus(), "READY focuses Cargar partida")
 	_check(not title.get_node("%Notice").visible, "READY shows no notice")
+	var slot: Button = title.get_node("Center/Stack/SlotPicker/Slots/Slot1")
+	_check(not title.is_slot_picker_open() and not slot.is_visible_in_tree(), "the save spaces stay hidden until Cargar partida")
+	_push_key(KEY_ENTER)
+	await process_frame
+	_check(title.is_slot_picker_open() and slot.has_focus() and _events.is_empty(),
+		"Cargar partida opens the save spaces and selects the saved one, loading nothing yet")
+	_push_key(KEY_ESCAPE)
+	await process_frame
+	_check(not title.is_slot_picker_open() and button.has_focus(), "Esc closes the save spaces back on Cargar partida")
+	button.pressed.emit()
+	await process_frame
 	_push_key(KEY_ENTER)
 	_push_key(KEY_ENTER, true)
 	_push_key(KEY_ENTER)
@@ -88,9 +100,11 @@ func _test_ready_continue() -> void:
 	title.reset_title()
 	await process_frame
 	await process_frame
-	_check(button.has_focus(), "reset_title focuses Cargar partida again")
+	_check(button.has_focus() and not title.is_slot_picker_open(), "reset_title focuses Cargar partida again")
 	_events.clear()
-	_click(button.get_global_rect().get_center(), true)
+	button.pressed.emit()
+	await process_frame
+	_click(slot.get_global_rect().get_center(), true)
 	await process_frame
 	_check(_events == ["continue"], "a double click emits continue_requested once")
 	title.free()
@@ -103,10 +117,18 @@ func _test_ready_new_game() -> void:
 	new_game.pressed.emit()
 	_check(title.is_confirm_open() and _events.is_empty(), "READY: Nueva partida asks before replacing the save")
 	_check(confirm.get_node("%CancelButton").has_focus(), "the confirmation focuses Cancelar (the safe answer)")
+	await process_frame
+	_check(confirm.get_node("%CancelButton").has_focus(), "Cancelar keeps the focus once the panel is laid out")
+	_check(confirm.get_node("%Message").text == "Ya tienes una partida guardada." and confirm.get_node("%Detail").text.begins_with("Si empiezas una nueva"), "the fact is the bold line and the consequence the calmer one under it")
+	_check(confirm.get_node("%AcceptButton").danger, "Empezar de nuevo is the coral (destructive) answer")
+	_check(confirm.get_node("%CancelButton").secondary, "Cancelar is the glass button of the options (Volver)")
+	_check(confirm.get_node("%Panel").self_modulate.a == 0.0, "the question floats on the glass like the options, with no dark block")
+	_check(not title.get_node("Center").visible, "the title logo and entries hide behind the question, like under the options")
 	_check(title.get_node("%ContinueButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "the entries behind cannot take the focus")
 	confirm.get_node("%CancelButton").pressed.emit()
 	await process_frame
 	_check(not title.is_confirm_open() and _events.is_empty() and new_game.has_focus(), "Cancelar goes back to the entries without emitting")
+	_check(title.get_node("Center").visible, "cancelling brings the title back")
 	new_game.pressed.emit()
 	_push_action(&"ui_cancel")
 	await process_frame
@@ -134,6 +156,39 @@ func _test_ready_new_game() -> void:
 		_push_key(KEY_ENTER)
 	_check(_events == ["new"], "accepting emits new_game_requested once")
 	_check(not title.is_confirm_open() and title.is_exiting(), "accepting closes the confirmation and starts the exit")
+	title.free()
+
+
+## Salir on the title asks first, like the pause does: a stray click or Enter must not
+## close the game.
+func _test_quit_confirmation() -> void:
+	var title: Control = await _spawn_title(&"READY")
+	var quits: Array[int] = [0]
+	title.quit_requested.connect(func() -> void: quits[0] += 1)
+	var quit_button: Button = title.get_node("%QuitButton")
+	var confirm: Control = title.get_node("%Confirm")
+	quit_button.pressed.emit()
+	_check(title.is_confirm_open() and quits[0] == 0, "Salir asks before closing the game")
+	_check(confirm.get_node("%CancelButton").has_focus(), "the quit question focuses Cancelar")
+	_check(confirm.get_node("%AcceptButton").text == "Salir" and confirm.get_text().contains("cerrar"), "the quit question says the game closes")
+	confirm.get_node("%CancelButton").pressed.emit()
+	await process_frame
+	_check(not title.is_confirm_open() and quits[0] == 0 and quit_button.has_focus(), "Cancelar goes back to Salir without closing")
+	quit_button.pressed.emit()
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_confirm_open() and quits[0] == 0, "ui_cancel closes the quit question")
+	quit_button.pressed.emit()
+	confirm.get_node("%AcceptButton").pressed.emit()
+	_check(quits[0] == 1 and _events.is_empty(), "accepting emits quit_requested once and starts no game")
+	title.free()
+	# The new-game question still starts a game after a quit question was cancelled.
+	title = await _spawn_title(&"READY")
+	title.get_node("%QuitButton").pressed.emit()
+	title.get_node("%Confirm").get_node("%CancelButton").pressed.emit()
+	title.get_node("%NewGameButton").pressed.emit()
+	title.get_node("%Confirm").get_node("%AcceptButton").pressed.emit()
+	_check(_events == ["new"], "after cancelling Salir, Nueva partida still asks and starts a game")
 	title.free()
 
 
@@ -172,6 +227,7 @@ func _test_failed_load() -> void:
 		title.set_save_status(&"CORRUPT")
 		title.reset_title())
 	title.get_node("%ContinueButton").pressed.emit()
+	(title.get_node("Center/Stack/SlotPicker/Slots/Slot1") as Button).pressed.emit()
 	await create_timer(title.exit_duration + 0.4).timeout
 	_check(_events == ["continue"], "a load that fails inside the signal plays no exit transition")
 	_check(not title.is_exiting() and title.get_node("%Notice").is_visible_in_tree(), "the menu stays and warns")

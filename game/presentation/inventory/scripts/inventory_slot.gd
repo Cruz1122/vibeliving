@@ -1,8 +1,8 @@
 extends Button
 ## One slot of the inventory grid, in the look of the HUD quick access and balance: a
 ## glass hexagon (hud_quick_shape.gd, the same drawing code) tinted with the colour of
-## the item (hud_item_tint.gd), the item inside as a small turning 3D model (or its drawn
-## icon), and the units as the HUD count chip on the lower right edge ("×4") when there
+## the item (hud_item_tint.gd), the item inside as a small turning 3D model (an item
+## without one shows its name as the tooltip, never a 2D icon or letter), and the units as the HUD count chip on the lower right edge ("×4") when there
 ## is more than one. An empty slot keeps a faint neutral glass. The selected slot grows
 ## to SELECTED_SCALE and its rim and glass get stronger, like the HUD selection; keyboard
 ## and gamepad focus use the theme's single ring. Items can be dragged to the hotbar.
@@ -33,11 +33,13 @@ const EMPTY_ALPHA: float = 0.4
 ## The count chip sits on the circle around the figure, lower right, like the HUD.
 const COUNT_DIRECTION := Vector2(1.0, 1.0)
 const BADGE_RADIUS: float = 0.86
-const OUTLINE_SIZE: int = 6
 ## Drag payload key, shared with the hotbar slots.
 const DRAG_KEY: String = "inventory_item"
 
 var _item: Dictionary = {}
+## True between _get_drag_data and the engine starting the drag. Godot only accepts a drag
+## preview once the drag is active, which is after _get_drag_data has returned.
+var _drag_pending: bool = false
 var _selected: bool = false
 var _shape: QuickShape
 var _ring: Control
@@ -48,8 +50,6 @@ var _pop_factor: float = 1.0
 var _pop_tween: Tween
 var _grow_tween: Tween = null
 var _preview: ItemPreview
-var _icon: Control
-var _letter: Label
 var _count: Label
 
 
@@ -66,20 +66,6 @@ func _init() -> void:
 	_preview = ItemPreview.new()
 	_preview.name = "Preview"
 	_shape.add_child(_preview)
-	_icon = HudIcon.new()
-	_icon.name = "Icon"
-	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shape.add_child(_icon)
-	_letter = Label.new()
-	_letter.name = "Letter"
-	_letter.theme_type_variation = &"BoldLabel"
-	_letter.add_theme_font_size_override(&"font_size", UiTokens.TITLE)
-	_letter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_letter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_letter.add_theme_color_override(&"font_outline_color", Palette.TRACK)
-	_letter.add_theme_constant_override(&"outline_size", OUTLINE_SIZE)
-	_letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shape.add_child(_letter)
 	_count = Label.new()
 	_count.name = "Count"
 	_count.theme_type_variation = &"BoldLabel"
@@ -200,11 +186,18 @@ func set_reduce_motion(on: bool) -> void:
 	_shape.reduce_motion = on
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN and _drag_pending:
+		_drag_pending = false
+		set_drag_preview(_make_drag_ghost())
+	elif what == NOTIFICATION_DRAG_END:
+		_drag_pending = false
+
+
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	if is_empty():
 		return null
-	if get_viewport() != null and get_viewport().gui_is_dragging():
-		set_drag_preview(_make_drag_ghost())
+	_drag_pending = true
 	drag_started.emit(get_item_id())
 	return {DRAG_KEY: get_item_id()}
 
@@ -229,18 +222,15 @@ func _refresh() -> void:
 	var empty: bool = is_empty()
 	var model: Resource = _item.get("model", null)
 	var icon_kind: int = _item.get("icon_kind", -1)
-	_preview.set_model(model, icon_kind == HudIcon.Kind.PAPAS)
+	var stand_flat: bool = bool(_item.get("stand_flat", false)) or icon_kind == HudIcon.Kind.PAPAS
+	_preview.set_model(model, stand_flat)
 	_preview.visible = _preview.has_model()
-	_icon.visible = not empty and not _preview.has_model() and icon_kind >= 0
-	if _icon.visible:
-		_icon.kind = icon_kind
-	_letter.visible = not empty and not _preview.has_model() and icon_kind < 0
-	_letter.text = String(_item.get("display_name", "?")).left(1).to_upper()
 	var amount: int = _item.get("count", 0)
 	_count.text = "×%d" % amount if amount > 1 else ""
 	_count.visible = not _count.text.is_empty()
 	focus_mode = Control.FOCUS_ALL
-	tooltip_text = ""
+	# The only name an item without a 3D model has in the grid (no 2D icon or letter).
+	tooltip_text = "" if empty else String(_item.get("display_name", ""))
 	_shape.tint = ItemTint.NEUTRAL if empty else ItemTint.resolve(_item.get("color", Color(0, 0, 0, 0)), model, icon_kind)
 	_shape.selected = _selected or (is_hovered() and not empty)
 	_shape.modulate.a = EMPTY_ALPHA if empty else 1.0
@@ -254,9 +244,8 @@ func _layout() -> void:
 	_shape.pivot_offset = _shape.size * 0.5
 	_shape.scale = Vector2.ONE * _grow * _pop_factor
 	var content: Rect2 = _shape.get_content_rect()
-	for node: Control in [_preview, _icon, _letter]:
-		node.position = content.position
-		node.size = content.size
+	_preview.position = content.position
+	_preview.size = content.size
 	var count_size: Vector2 = _count.get_combined_minimum_size()
 	count_size.x = maxf(count_size.x, count_size.y)
 	_count.size = count_size

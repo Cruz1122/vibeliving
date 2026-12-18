@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_employee")
 archetype_id = &"junior_entusiasta"
-display_name = "Junior Entusiasta"
+display_name = "Junior entusiasta"
 level = &"junior"
 speech_style = "Energético y optimista; llama increíble oportunidad a cualquier tablero repetitivo, celebra cada prompt en Crews y pregunta si ya somos unicornio."
 behavior_note = "Arranca el turno con mucho impulso y disciplina moderada, pero se distrae rápido con ScrollTok cuando el jefe sale de la sala; al escucharlo entrar se sobreactúa frente al monitor."

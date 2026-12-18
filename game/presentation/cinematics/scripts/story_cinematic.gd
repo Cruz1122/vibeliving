@@ -28,6 +28,7 @@ signal cinematic_finished(cinematic_id: StringName)
 signal unlock_requested(feature_id: StringName)
 
 const EndingSequence := preload("res://game/presentation/cinematics/scripts/ending_sequence.gd")
+const HoldSkipHint := preload("res://game/presentation/cinematics/scripts/hold_skip_hint.gd")
 
 enum State { IDLE, PLAYING, FINISHING }
 
@@ -58,7 +59,7 @@ enum State { IDLE, PLAYING, FINISHING }
 @export var fit_to_script_duration: bool = true
 
 @export_group("Advance")
-## Enter / Space (ui_confirm, ui_accept) jump to the next subtitle. The GDD does
+## Enter, Space, Esc and a left click jump to the next subtitle. The GDD does
 ## not say whether the story cinematics can be advanced.
 ## # PROVISIONAL (R5: ¿se pueden adelantar las cinemáticas?)
 @export var allow_advance: bool = true:
@@ -69,7 +70,7 @@ enum State { IDLE, PLAYING, FINISHING }
 ## A beat ignores a tap during its first seconds, so a key that was already
 ## held does not skip it. # PROVISIONAL (R5)
 @export var min_seconds_before_advance: float = 0.6
-## Holding Enter / Space this long skips the rest of the story at once
+## Holding the advance key this long skips the rest of the story at once
 ## (the intro, the tale, and any other id played here). The hint fills with a
 ## lighter color over the same time. 0 disables it.
 ## # PROVISIONAL (R5)
@@ -89,60 +90,30 @@ var _finish_elapsed: float = 0.0
 var _beat_fades: bool = true
 var _playing_id: StringName = &""
 var _already_played: bool = false
-var _advance_down: bool = false
-var _advance_held_for: float = 0.0
+var _protagonist_female := false
+var _hold := HoldSkipHint.new()
 
 @onready var _stage: Node3D = %StageWorld
 @onready var _subtitle_panel: Control = %SubtitlePanel
 @onready var _subtitle: Label = %Subtitle
 @onready var _advance_hint: Control = %AdvanceHint
-@onready var _hold_clip: Control = get_node_or_null("%HoldClip")
-@onready var _hold_wipe: Control = get_node_or_null("%HoldWipe")
-@onready var _hold_fill: Panel = get_node_or_null("%HoldFill") as Panel
-@onready var _advance_label: Label = get_node_or_null("%AdvanceHint/LabelMargin/Label") as Label
-@onready var _dark_clip: Control = get_node_or_null("%DarkClip")
-@onready var _dark_label: Label = get_node_or_null("%LabelDark") as Label
 @onready var _fade: ColorRect = %Fade
+@onready var _viewport: SubViewport = get_node_or_null("Stage/Viewport") as SubViewport
 
 
 func _ready() -> void:
 	visible = false
 	_advance_hint.visible = allow_advance
 	_stage.reduce_motion = reduce_motion
-	_apply_interface_palette()
-	_style_hold_fill()
-	_set_hold_fill(0.0)
-
-
-## The interface over the sets (subtitles, advance hint) takes its colors from the
-## shared palette at runtime, so a change of the theme reaches it without editing
-## the scene. The 3D sets keep their own colors.
-func _apply_interface_palette() -> void:
-	for panel: Control in [_subtitle_panel, _advance_hint]:
-		var box := panel.get_theme_stylebox(&"panel") as StyleBoxFlat
-		if box == null:
-			continue
-		box = box.duplicate() as StyleBoxFlat
-		box.bg_color = Color(EndingSequence.Palette.PANEL, box.bg_color.a)
-		box.border_color = EndingSequence.Palette.PANEL_BORDER
-		# The hold fill is a child of this panel. Padding here would shrink it
-		# into an inset bar; the label keeps its own margin.
-		if panel == _advance_hint:
-			box.content_margin_left = 0
-			box.content_margin_top = 0
-			box.content_margin_right = 0
-			box.content_margin_bottom = 0
-		panel.add_theme_stylebox_override(&"panel", box)
-	_subtitle.add_theme_color_override(&"font_color", EndingSequence.Palette.TEXT)
+	_hold.bind(self)
+	_hold.apply_palette(_subtitle_panel, _subtitle)
+	_hold.set_fill(0.0)
 
 
 ## Plays the cinematic with `script`: a CinematicScriptData resource (#194) or
 ## any Object / Dictionary with the same fields (id, subtitles,
 ## estimated_duration_seconds), read by name without the class. Returns false
 ## (and does nothing) if it is already playing or the script has no subtitles.
-var _protagonist_female := false
-
-
 func play_cinematic(script: Variant) -> bool:
 	if _state != State.IDLE:
 		push_warning("StoryCinematic: play_cinematic() ignored, it is already playing.")
@@ -177,8 +148,14 @@ func play_cinematic(script: Variant) -> bool:
 		var factor := (estimated - fade) / (natural - fade)
 		for beat in _beats:
 			beat["seconds"] = float(beat["seconds"]) * factor
+	if fit_to_script_duration:
+		# The fit may squeeze a long line below a readable pace: the floor wins. With the
+		# fit off the exported durations are used as set (the tests shrink them).
+		for beat in _beats:
+			beat["seconds"] = maxf(float(beat["seconds"]), EndingSequence.reading_seconds(String(beat["text"])))
 	visible = true
-	_release_advance()
+	_set_stage_rendering(true)
+	_hold.release()
 	_state = State.PLAYING
 	_fade.color.a = 1.0
 	_enter_beat(0)
@@ -255,8 +232,19 @@ func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 
 
-## Injects R3's 3D models (`id -> PackedScene`), like EndingSequence: a missing
-## id falls back to primitives. Ids: get_model_ids(). The view never loads
+## Antialiasing and 3D scale of the stage. A SubViewport does not inherit them from the
+## main view, so R1 passes the player's graphics options: [param msaa] is a Viewport.MSAA
+## level and [param render_scale] goes from 0.5 to 1.0.
+func set_render_quality(msaa: int, render_scale: float) -> void:
+	if _viewport == null:
+		return
+	_viewport.msaa_3d = clampi(msaa, Viewport.MSAA_DISABLED, Viewport.MSAA_8X) as Viewport.MSAA
+	_viewport.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+
+
+## Injects R3's 3D models (`id -> PackedScene`), like EndingSequence: missing
+## prop ids fall back to primitives, while people without a mannequin stay hidden
+## and are reported in get_absent_ids(). Ids: get_model_ids(). The view never loads
 ## models by itself (R1 injects game/world/'s; the playground, the stand-ins).
 func set_model_library(models: Dictionary) -> void:
 	_stage.set_model_library(models)
@@ -279,18 +267,32 @@ func get_model_ids() -> PackedStringArray:
 	return _stage.get_model_ids()
 
 
+## Ids of people in the active set whose mannequin was not injected.
+func get_absent_ids() -> PackedStringArray:
+	return _stage.get_absent_ids()
+
+
 func _input(event: InputEvent) -> void:
 	if _state == State.IDLE:
 		return
-	if allow_advance and _is_advance_key(event) and not event.is_echo():
+	if _hold.is_refocus_click(event):
+		get_viewport().set_input_as_handled()
+		return
+	if allow_advance and HoldSkipHint.is_advance_event(event) and not event.is_echo():
 		if event.is_pressed():
-			_advance_down = true
-			_advance_held_for = 0.0
+			_hold.press()
 			if _state == State.FINISHING or _beat_elapsed >= min_seconds_before_advance:
 				skip_beat()
 		else:
-			_release_advance()
+			_hold.release()
 	get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_playing():
+		_hold.set_focus_paused(self, true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_hold.set_focus_paused(self, false)
 
 
 func _process(delta: float) -> void:
@@ -337,76 +339,33 @@ func _finish() -> void:
 	if _state == State.IDLE:
 		return
 	_state = State.IDLE
-	_release_advance()
+	_hold.release()
 	_fade.color.a = 1.0
 	_stage.stop()
+	_set_stage_rendering(false)
 	_already_played = true
 	if unlocks_feature != &"":
 		unlock_requested.emit(unlocks_feature)
 	cinematic_finished.emit(_playing_id)
 
 
+## The 3D stage renders only while the cinematic plays: a finished one stays on a black
+## frame and must not keep updating its SubViewport (T-211, A13-008).
+func _set_stage_rendering(on: bool) -> void:
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE if on else SubViewport.UPDATE_DISABLED
+
+
 func _tick_hold_skip(delta: float) -> void:
-	if not _advance_down or _state == State.IDLE or not allow_advance:
+	if _state == State.IDLE or not allow_advance:
 		return
-	if hold_skip_seconds <= 0.0:
-		return
-	_advance_held_for += delta
-	_set_hold_fill(_advance_held_for / hold_skip_seconds)
-	if _advance_held_for >= hold_skip_seconds:
-		_release_advance()
+	if _hold.tick(delta, hold_skip_seconds):
 		_finish()
-
-
-func _release_advance() -> void:
-	_advance_down = false
-	_advance_held_for = 0.0
-	_set_hold_fill(0.0)
 
 
 ## Width of the lighter fill across the whole advance hint, 0 to 1.
 func get_hold_fill_ratio() -> float:
-	if _hold_clip == null or _hold_wipe == null or _hold_clip.size.x <= 1.0:
-		return 0.0
-	return clampf(_hold_wipe.size.x / _hold_clip.size.x, 0.0, 1.0)
-
-
-func _style_hold_fill() -> void:
-	var source := _advance_hint.get_theme_stylebox(&"panel") as StyleBoxFlat
-	if source == null or _hold_fill == null:
-		return
-	var box := StyleBoxFlat.new()
-	var radius := maxi(source.get_corner_radius(CORNER_TOP_LEFT) - source.border_width_left, 0)
-	box.set_corner_radius_all(radius)
-	box.bg_color = EndingSequence.Palette.TEXT_MUTED
-	_hold_fill.add_theme_stylebox_override(&"panel", box)
-	if _dark_label != null:
-		_dark_label.add_theme_color_override(&"font_color", Color(source.bg_color.r, source.bg_color.g, source.bg_color.b))
-
-
-func _set_hold_fill(ratio: float) -> void:
-	if _hold_clip == null or _hold_wipe == null or _hold_fill == null:
-		return
-	var full := _hold_clip.size
-	var width := full.x * clampf(ratio, 0.0, 1.0)
-	_hold_wipe.position = Vector2.ZERO
-	_hold_wipe.size = Vector2(width, full.y)
-	_hold_fill.position = Vector2.ZERO
-	_hold_fill.size = full
-	_hold_wipe.visible = width >= 1.0
-	_sync_covered_text(width)
-
-
-func _sync_covered_text(fill_width: float) -> void:
-	if _dark_clip == null or _dark_label == null or _advance_label == null or _hold_clip == null:
-		return
-	_dark_label.text = _advance_label.text
-	_dark_label.position = Vector2.ZERO
-	_dark_label.size = _advance_label.size
-	var text_origin := _advance_label.global_position.x - _hold_clip.global_position.x
-	var covered := clampf(fill_width - text_origin, 0.0, _advance_label.size.x)
-	_dark_clip.position = Vector2.ZERO
-	_dark_clip.size = Vector2(covered, _advance_label.size.y)
+	return _hold.get_fill_ratio()
 
 
 ## [set, shot] of subtitle `index` out of `count` (the last one takes the last shot).
@@ -415,10 +374,3 @@ func _shot_for(index: int, count: int) -> Array:
 	var entry := beat_shots[n - 1] if index == count - 1 or n == 1 else beat_shots[mini(index, n - 2)]
 	var parts := entry.split(":")
 	return [StringName(parts[0].strip_edges()), int(parts[1]) if parts.size() > 1 else 0]
-
-
-func _is_advance_key(event: InputEvent) -> bool:
-	for action: StringName in [&"ui_confirm", &"ui_accept"]:
-		if InputMap.has_action(action) and event.is_action(action):
-			return true
-	return false

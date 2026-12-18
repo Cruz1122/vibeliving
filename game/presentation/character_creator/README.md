@@ -20,7 +20,7 @@ Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/character
 
 | Tipo | Firma | Cuándo |
 |---|---|---|
-| Señal | `look_confirmed(look: Dictionary)` | Botón icono «Empezar» (`▶`) en Fase 2 o `confirm()`. `look` tiene las claves de atuendo de las cinemáticas (`sex`, `top`, `bottom`, `hair`, `glasses`, `shoes`, `skin`, `face`, y opcionalmente `top_color`, `hair_color` y `name`). |
+| Señal | `look_confirmed(look: Dictionary)` | Botón icono «Empezar» (`▶`) en Fase 2 o `confirm()`; una segunda llamada en el mismo fotograma se ignora (Enter y clic juntos no confirman dos veces). `look` tiene las claves de atuendo de las cinemáticas (`sex`, `top`, `bottom`, `hair`, `glasses`, `shoes`, `skin`, `face`, y opcionalmente `top_color`, `hair_color` y `name`). |
 | Señal | `back_requested()` | Botón icono «Menú» (casa) o `ui_cancel` desde Fase 1 (en Fase 2, `←` y `ui_cancel` vuelven a Fase 1). |
 | Método | `set_model_library(models: Dictionary)` / `set_character_models(male, female)` | Inyección de los rigs (`rig_male`, `rig_female`). |
 | Método | `get_model_ids() -> PackedStringArray` | `["rig_male", "rig_female"]` (vacío con fábrica de avatar). |
@@ -34,6 +34,7 @@ Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/character
 - **Mismas proporciones entre fases:** la píldora superior (`300 × 48`), el bloque central (`208 × 72`) y los botones laterales conservan exactamente el mismo tamaño y posición al pasar de Fase 1 a Fase 2.
 - **Lenguaje visual del dinero (`hud_balance.gd` / `hud_quick_shape.gd`):** hexágonos de vidrio translúcido con brillo superior, borde iluminado y giro lento; la opción activa (sexo seleccionado o color central) se muestra en círculo iluminado.
 - **Píldora compartida:** `NameInput` (Fase 1) y `HairPill` (Fase 2) comparten exactamente el mismo contenedor de vidrio translúcido (`300 × 48`, radio `24 px`, borde `2 px`).
+- **Color de pelo al pasar por encima:** con el anillo de colores abierto, pasar el mouse por un color (o llegar con teclado o mando) lo pone al instante. Clic, Enter, Esc o un clic fuera solo cierran el anillo y dejan el último color. Mientras el anillo se abre no cambia nada. Los tonos de piel funcionan igual: pasar por un tono lo pone y el clic solo cierra la lista. El sexo se elige solo con clic, porque reinicia peinado, piel y ropa.
 - **Carrusel de 3 colores:** muestra únicamente `anterior` (hexágono `56 px`), `activo` (círculo `72 px`) y `siguiente` (hexágono `56 px`), rotando de forma cíclica por los 8 tonos (por clic o rueda del ratón; `Original` conserva la textura original del rig).
 - **Acciones solo icono:** icono de **casa** (Menú en Fase 1) / `←` (Volver en Fase 2), y `→` (Siguiente en Fase 1) / `▶` (Empezar en Fase 2), sin etiquetas de texto.
 - **Giro manual:** arrastrar con el ratón o usar el stick derecho en cualquiera de las dos fases; el giro automático espera `HAND_PAUSE` segundos tras girar a mano.

@@ -13,6 +13,8 @@ extends Container
 ## [member details] and [member icons] in the same order.
 
 const RingBand = preload("res://game/presentation/hud/scripts/hud_ring_band.gd")
+## Half the widest glow stroke of a lit segment (hud_ring_band.gd draws it 12 px wide).
+const GLOW_HALF_WIDTH: float = 6.0
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
 const MenuIcon = preload("res://game/presentation/menus/scripts/menu_icon.gd")
 
@@ -149,6 +151,13 @@ func get_band() -> Vector2:
 	return Vector2(maxf(radius.x - half, 0.0), radius.x + half)
 
 
+## How far a selected segment and its glow reach past [method get_band]'s outer edge.
+## The minimum size leaves the pop out, so whatever sits right outside the ring (a
+## hint under it) keeps this much room.
+func get_pop_reach() -> float:
+	return _thickness() * (RingBand.POP_SHIFT + RingBand.POP_GROW) + GLOW_HALF_WIDTH
+
+
 func _thickness() -> float:
 	return minf(shape_side, radius.x * MAX_BAND_SHARE)
 
@@ -202,7 +211,7 @@ func _snap() -> void:
 
 
 func _process(delta: float) -> void:
-	if reduce_motion or not is_visible_in_tree():
+	if reduce_motion:
 		return
 	var dt: float = minf(delta, 1.0 / 30.0)
 	var moving: bool = false
@@ -237,8 +246,14 @@ func _input(event: InputEvent) -> void:
 		return
 	var buttons := get_buttons()
 	var target: Button = buttons[RingBand.segment_at(aim, buttons.size(), deg_to_rad(start_angle))]
-	if not target.has_focus():
+	if not target.has_focus() and can_take_focus(target):
 		target.grab_focus()
+
+
+## True when [param button] can be selected now: a menu on top (a confirmation) turns
+## the focus off for the ring behind it while the ring stays visible.
+static func can_take_focus(button: Button) -> bool:
+	return button.get_focus_mode_with_override() != Control.FOCUS_NONE and not button.disabled and button.is_visible_in_tree()
 
 
 func _draw() -> void:
@@ -275,6 +290,10 @@ func _draw_icon(c: Vector2, r: float, col: Color, index: int) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_SORT_CHILDREN:
 		_layout()
+	elif what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		# A hidden control still gets _process every frame, and READY turns it back on:
+		# only run it while it can be seen.
+		set_process(is_visible_in_tree())
 
 
 func _get_minimum_size() -> Vector2:

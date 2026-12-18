@@ -17,6 +17,21 @@ const BLOCKED: Array[Rect2] = [
 	Rect2(-33.0, -35.0, 18.0, 9.6),
 ]
 
+## One look for every walker: the test checks movement, and each Avatar.build costs ~0.15 s.
+const LOOK := {"sex": "male", "top": 1, "bottom": 1, "hair": 1}
+
+## Each scenario advances walkers a fixed number of physics ticks of the shipped step
+## (1/60 s). Game time normally runs at real time, so 2650 ticks took ~45 s of waiting
+## on process frames (~145 fps against 60 Hz physics). The test runs TIME_SCALE times
+## faster: Godot's physics delta is time_scale / ticks_per_second, so scaling both keeps
+## every tick at 1/60 s while ticks arrive TIME_SCALE times faster.
+const TIME_SCALE := 8
+const SHIPPED_STEP := 1.0 / 60.0
+const ROAM_TICKS := 700
+const POST_TICKS := 600
+const WALL_TICKS := 600
+const REJOIN_TICKS := 250
+
 var _failures: Array[String] = []
 
 
@@ -25,6 +40,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var shipped_ticks := Engine.physics_ticks_per_second
+	Engine.physics_ticks_per_second = shipped_ticks * TIME_SCALE
+	Engine.time_scale = TIME_SCALE
 	var network := Network.new()
 	_assert(network.points.size() > 16, "the outdoor network has sidewalk and crossing points")
 	_assert_clear(network)
@@ -35,6 +53,11 @@ func _run() -> void:
 	await _assert_passes_post(network)
 	await _assert_turns_back(network)
 	await _assert_rejoins(network)
+	await _assert_keeps_two_waypoints(network)
+	await _assert_sleeps_far_from_the_player(network)
+	await _assert_head_look_checks_range_first(network)
+	Engine.physics_ticks_per_second = shipped_ticks
+	Engine.time_scale = 1.0
 	if _failures.is_empty():
 		print("OK: pedestrians follow outdoor paths and turn back at a wall.")
 		quit(0)
@@ -123,7 +146,7 @@ func _assert_roams(network: RefCounted) -> void:
 	root.add_child(walker)
 	var start := Vector2(26.0, -6.55)
 	walker.begin_network(
-		{"sex": "male", "top": 1, "bottom": 1, "hair": 1},
+		LOOK,
 		network,
 		&"pedestrian_2",
 		"Andrés Melo",
@@ -131,11 +154,14 @@ func _assert_roams(network: RefCounted) -> void:
 		start,
 	)
 	var origin := walker.global_position
-	for _frame in 1600:
-		await process_frame
+	await physics_frame
+	_assert(is_equal_approx(walker.get_physics_process_delta_time(), SHIPPED_STEP),
+		"a physics tick lasts the shipped 1/60 s (%.5f)" % walker.get_physics_process_delta_time())
+	await _ticks(ROAM_TICKS)
 	var travelled := walker.global_position - origin
 	travelled.y = 0.0
 	_assert(travelled.length() > 5.0, "the walker leaves the spot and follows the street (%.2f m)" % travelled.length())
+	_assert(not walker.is_asleep(), "without a camera the walker never sleeps")
 	walker.free()
 
 
@@ -145,7 +171,7 @@ func _assert_passes_post(network: RefCounted) -> void:
 	var walker: CharacterBody3D = Pedestrian.new()
 	root.add_child(walker)
 	walker.begin_network(
-		{"sex": "female", "top": 2, "bottom": 1, "hair": 2},
+		LOOK,
 		network,
 		&"pedestrian_1",
 		"Lucía Pardo",
@@ -164,8 +190,7 @@ func _assert_passes_post(network: RefCounted) -> void:
 	post.add_child(collision)
 	post.position = Vector3(22.0, 0.0, 6.55)
 	root.add_child(post)
-	for _frame in 1400:
-		await process_frame
+	await _ticks(POST_TICKS)
 	_assert(walker.global_position.x < 19.5, "the walker goes around the lamp and keeps going (x %.2f)" % walker.global_position.x)
 	walker.free()
 	post.free()
@@ -180,7 +205,7 @@ func _assert_passes_side_post(network: RefCounted) -> void:
 	var walker: CharacterBody3D = Pedestrian.new()
 	root.add_child(walker)
 	walker.begin_network(
-		{"sex": "male", "top": 4, "bottom": 3, "hair": 2},
+		LOOK,
 		network,
 		&"pedestrian_2",
 		"Andrés Melo",
@@ -200,8 +225,8 @@ func _assert_passes_side_post(network: RefCounted) -> void:
 	post.position = Vector3(22.0, 0.0, 6.15)
 	root.add_child(post)
 	var nearest := 99.0
-	for _frame in 1400:
-		await process_frame
+	for _tick in POST_TICKS:
+		await physics_frame
 		var gap := walker.global_position - post.position
 		gap.y = 0.0
 		nearest = minf(nearest, gap.length())
@@ -218,7 +243,7 @@ func _assert_turns_back(network: RefCounted) -> void:
 	root.add_child(walker)
 	var start := Vector2(26.0, -6.55)
 	walker.begin_network(
-		{"sex": "male", "top": 1, "bottom": 1, "hair": 1},
+		LOOK,
 		network,
 		&"pedestrian_2",
 		"Andrés Melo",
@@ -238,8 +263,8 @@ func _assert_turns_back(network: RefCounted) -> void:
 	root.add_child(wall)
 	var saw_wall := false
 	var came_back := false
-	for _frame in 1400:
-		await process_frame
+	for _tick in WALL_TICKS:
+		await physics_frame
 		if walker.global_position.x < 23.2:
 			saw_wall = true
 		if saw_wall and walker.global_position.x > 24.5:
@@ -256,7 +281,7 @@ func _assert_rejoins(network: RefCounted) -> void:
 	var walker: CharacterBody3D = Pedestrian.new()
 	root.add_child(walker)
 	walker.begin_network(
-		{"sex": "female", "top": 1, "bottom": 1, "hair": 1},
+		LOOK,
 		network,
 		&"pedestrian_1",
 		"Lucía Pardo",
@@ -266,11 +291,103 @@ func _assert_rejoins(network: RefCounted) -> void:
 	walker.global_position = Vector3(0.0, 0.2, 8.0)
 	var points: PackedVector3Array = network.points
 	var started := _nearest_gap(points, walker.global_position)
-	for _frame in 500:
-		await process_frame
+	await _ticks(REJOIN_TICKS)
 	var ended := _nearest_gap(points, walker.global_position)
 	_assert(ended < started - 0.8, "a walker off the path walks back to it (%.2f -> %.2f)" % [started, ended])
 	walker.free()
+
+
+## Walking the network for a long time never grows the waypoint list (A21-016).
+func _assert_keeps_two_waypoints(network: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var walker: CharacterBody3D = Pedestrian.new()
+	root.add_child(walker)
+	walker.begin_network(LOOK, network, &"pedestrian_3", "Nora Beltrán", rng, Vector2(-22.0, -6.55))
+	var arrivals := 0
+	var node: int = walker.get("_node")
+	var largest := 0
+	for _tick in 2400:
+		await physics_frame
+		var now: int = walker.get("_node")
+		if now != node:
+			arrivals += 1
+			node = now
+		largest = maxi(largest, (walker.get("_waypoints") as PackedVector3Array).size())
+	_assert(arrivals >= 4, "the walker reached several junctions (%d)" % arrivals)
+	_assert(largest <= 2, "the waypoint list keeps only the stretch being walked (largest %d)" % largest)
+	var waypoints: PackedVector3Array = walker.get("_waypoints")
+	_assert(int(walker.get("_cursor")) == waypoints.size() - 1, "the cursor points at the last waypoint")
+	walker.free()
+
+
+## A walker far from the camera, or with the player inside a building, does not simulate
+## (A21-007); it wakes when the player comes near or comes out.
+func _assert_sleeps_far_from_the_player(network: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var walker: CharacterBody3D = Pedestrian.new()
+	root.add_child(walker)
+	walker.begin_network(LOOK, network, &"pedestrian_2", "Andrés Melo", rng, Vector2(26.0, -6.55))
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.current = true
+	camera.global_position = walker.global_position + Vector3(8.0, 1.6, 0.0)
+	await _ticks(60)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "a walker near the camera is awake")
+	camera.global_position = walker.global_position + Vector3(120.0, 1.6, 0.0)
+	await _ticks(60)
+	_assert(walker.is_asleep(), "a walker far from the camera sleeps")
+	_assert(not walker.is_physics_processing(), "a sleeping walker has no physics processing")
+	_assert(walker.get_node("Avatar").process_mode == Node.PROCESS_MODE_DISABLED, "a sleeping walker stops its animation")
+	var asleep_at := walker.global_position
+	await _ticks(60)
+	_assert(walker.global_position.is_equal_approx(asleep_at), "a sleeping walker stays where it is")
+	camera.global_position = walker.global_position + Vector3(8.0, 1.6, 0.0)
+	await _ticks(60)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "the walker wakes when the camera comes back")
+	_assert(walker.get_node("Avatar").process_mode == Node.PROCESS_MODE_INHERIT, "the walker animates again")
+	var woke_at := walker.global_position
+	await _ticks(120)
+	_assert(not walker.global_position.is_equal_approx(woke_at), "the walker walks again after waking")
+	walker.set_player_indoors(true)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "a walker seen from inside a building keeps walking")
+	camera.global_position = walker.global_position + Vector3(35.0, 1.6, 0.0)
+	walker.set_player_indoors(false)
+	walker.set_player_indoors(true)
+	_assert(walker.is_asleep() and not walker.is_physics_processing(), "a walker out of view of a building sleeps while the player is inside")
+	walker.set_player_indoors(false)
+	_assert(not walker.is_asleep() and walker.is_physics_processing(), "a walker wakes when the player comes out")
+	walker.free()
+	camera.free()
+
+
+## Far from the player an NPC's head look returns before it looks up any bone (A21-017).
+func _assert_head_look_checks_range_first(network: RefCounted) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var walker: CharacterBody3D = Pedestrian.new()
+	root.add_child(walker)
+	walker.begin_network(LOOK, network, &"pedestrian_4", "Camilo Restrepo", rng, Vector2(-6.55, 22.0))
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.current = true
+	camera.global_position = walker.global_position + Vector3(20.0, 1.6, 0.0)
+	await _ticks(30)
+	var head_look := walker.find_child("HeadLook", true, false)
+	_assert(head_look != null, "the NPC has a head look")
+	if head_look != null:
+		_assert(int(head_look.get("_head")) < 0, "a far NPC does no bone lookup")
+		camera.global_position = walker.global_position + Vector3(1.5, 1.6, 0.0)
+		await _ticks(30)
+		_assert(int(head_look.get("_head")) >= 0, "a near NPC looks its head bone up once")
+	walker.free()
+	camera.free()
+
+
+func _ticks(count: int) -> void:
+	for _tick in count:
+		await physics_frame
 
 
 func _nearest_gap(points: PackedVector3Array, at: Vector3) -> float:

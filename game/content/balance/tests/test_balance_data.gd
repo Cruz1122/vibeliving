@@ -5,6 +5,10 @@ extends SceneTree
 ##   godot --headless --path . -s res://game/content/balance/tests/test_balance_data.gd
 
 const BALANCE_ROOT: String = "res://game/content/balance"
+const CONTRACTS_ROOT: String = "res://game/content/contracts"
+const CONTRACT_RULES_PATH: String = "res://game/content/balance/contract_rules.tres"
+const WELLBEING_RATES_PATH: String = "res://game/content/balance/wellbeing_rates.tres"
+const VIBECODING_CONFIG_PATH: String = "res://game/content/balance/vibecoding_config.tres"
 const EXIT_SUCCESS_CODE: int = 0
 const EXIT_FAILURE_CODE: int = 1
 
@@ -19,6 +23,9 @@ func _initialize() -> void:
 	var computers: Array[ComputerTierData] = []
 	var shop_items: Array[ShopItemData] = []
 	var employees: Array[EmployeeArchetypeData] = []
+	var vibecoding_config: VibecodingConfigData = null
+	var contract_rules: ContractRulesData = null
+	var wellbeing_rates: WellbeingRatesData = null
 
 	for res_path: String in all_paths:
 		var loaded: Resource = ResourceLoader.load(res_path)
@@ -42,6 +49,18 @@ func _initialize() -> void:
 			_check(loaded is EmployeeArchetypeData, "employees resource is EmployeeArchetypeData: %s" % res_path)
 			if loaded is EmployeeArchetypeData:
 				employees.append(loaded as EmployeeArchetypeData)
+		elif res_path == CONTRACT_RULES_PATH:
+			_check(loaded is ContractRulesData, "contract rules are ContractRulesData")
+			if loaded is ContractRulesData:
+				contract_rules = loaded as ContractRulesData
+		elif res_path == WELLBEING_RATES_PATH:
+			_check(loaded is WellbeingRatesData, "wellbeing rates are WellbeingRatesData")
+			if loaded is WellbeingRatesData:
+				wellbeing_rates = loaded as WellbeingRatesData
+		elif res_path == VIBECODING_CONFIG_PATH:
+			_check(loaded is VibecodingConfigData, "vibecoding config is VibecodingConfigData")
+			if loaded is VibecodingConfigData:
+				vibecoding_config = loaded as VibecodingConfigData
 		elif res_path.begins_with(BALANCE_ROOT + "/leisure/"):
 			continue  # Validated by game/content/balance/leisure/tests/test_leisure_consumption_data.gd (#191)
 		else:
@@ -51,6 +70,10 @@ func _initialize() -> void:
 	_test_computers(computers)
 	_test_shop_items(shop_items, computers)
 	_test_employees(employees)
+	_test_contract_expected_quality()
+	_test_vibecoding_config(vibecoding_config)
+	_test_contract_rules(contract_rules)
+	_test_wellbeing_rates(wellbeing_rates)
 
 	if _failures == 0:
 		print("PASS test_balance_data (%d resources validated)" % all_paths.size())
@@ -134,6 +157,18 @@ func _test_tools(tools: Array[ToolTierData]) -> void:
 
 	_check(actual_prices == expected_prices, "exact GDD tool prices are [80, 150, 300, 1000], got %s" % str(actual_prices))
 
+	# VIB-019: each higher tier has an equal or wider zone than the one below.
+	var previous_zone := 0.0
+	for tier_num: int in range(0, 5):
+		if not by_tier.has(tier_num):
+			continue
+		var zone_factor: float = (by_tier[tier_num] as ToolTierData).zone_factor
+		_check(zone_factor >= ToolTierData.MIN_ZONE_FACTOR and zone_factor <= ToolTierData.MAX_ZONE_FACTOR, "tool zone_factor is bounded: tier %d" % tier_num)
+		_check(zone_factor >= previous_zone, "tool zone_factor is monotonic (VIB-019): tier %d" % tier_num)
+		previous_zone = zone_factor
+	_check(is_equal_approx((by_tier[1] as ToolTierData).zone_factor, 1.0), "tier I keeps the base zone")
+	_check((by_tier[4] as ToolTierData).zone_factor > (by_tier[1] as ToolTierData).zone_factor, "tier IV has a wider zone than tier I")
+
 
 func _test_computers(computers: Array[ComputerTierData]) -> void:
 	_check(computers.size() == 4, "expected 4 computer tiers, got %d" % computers.size())
@@ -163,7 +198,7 @@ func _test_computers(computers: Array[ComputerTierData]) -> void:
 	var expected_names: Array[String] = [
 		"Portátil básico",
 		"Computador de escritorio",
-		"Workstation",
+		"Estación de trabajo",
 		"Torre de alto rendimiento",
 	]
 
@@ -222,8 +257,8 @@ func _test_shop_items(shop_items: Array[ShopItemData], computers: Array[Computer
 	_check(decoration_count >= 3, "at least 3 decoration items exist within 30..200")
 
 	var expected_prices: Dictionary = {
-		&"papas": 15,
-		&"speedmin": 40,
+		&"papas": 35,
+		&"speedmin": 70,
 		&"escritorio": 120,
 		&"silla": 40,
 		&"mesa_reuniones": 300,
@@ -293,6 +328,88 @@ func _test_employees(employees: Array[EmployeeArchetypeData]) -> void:
 		_check(expert.discipline < coord.discipline, "experto_parecer_productivo has lower discipline than coordinator")
 		_check(expert.scrolltok_dependency > junior.scrolltok_dependency, "experto_parecer_productivo has higher scrolltok_dependency")
 		_check(expert.scrolltok_dependency > coord.scrolltok_dependency, "experto_parecer_productivo has higher scrolltok_dependency than coordinator")
+
+
+## CON-001: every catalog contract states the quality its client expects, inside
+## [0, 100], and a harder contract never expects less than an easier one.
+func _test_contract_expected_quality() -> void:
+	var by_difficulty: Dictionary = {}
+	var checked: int = 0
+	for res_path: String in _collect_tres_paths(CONTRACTS_ROOT):
+		var loaded: Resource = ResourceLoader.load(res_path)
+		if not loaded is ContractData:
+			continue
+		var contract: ContractData = loaded
+		checked += 1
+		_check(contract.expected_quality >= 0.0 and contract.expected_quality <= 100.0,
+			"contract expected_quality is within [0, 100]: %s" % contract.id)
+		if not contract.is_intro:
+			var seen: Array = by_difficulty.get(contract.difficulty, [])
+			seen.append(contract.expected_quality)
+			by_difficulty[contract.difficulty] = seen
+	_check(checked > 0, "the contract catalog has resources to validate")
+	var previous_max: float = 0.0
+	var difficulties: Array = by_difficulty.keys()
+	difficulties.sort()
+	for difficulty: int in difficulties:
+		var values: Array = by_difficulty[difficulty]
+		_check(values.min() >= previous_max,
+			"expected_quality does not drop as difficulty rises (difficulty %d)" % difficulty)
+		previous_max = float(values.max())
+
+
+## ECO-018 / T-539: the vibecoding tunables are data. game/app/session/tests/test_vibecoding_config.gd
+## checks that SessionContent hands them to the session with no literal left in code.
+func _test_vibecoding_config(config: VibecodingConfigData) -> void:
+	_check(config != null, "vibecoding_config.tres exists in content/balance")
+	if config == null:
+		return
+	var expected: Dictionary = {
+		"zone_ratio": 0.20, "min_zone_ratio": 0.12, "base_crossing_seconds": 2.0,
+		"speed_factor": 0.88, "min_crossing_seconds": 0.9, "zone_shrink_factor": 0.95,
+		"hit_work_units": 1.0, "zone_jump_distance": 0.25, "miss_quality_delta": -0.5,
+		"miss_stress_delta": 0.02,
+	}
+	for key: String in expected:
+		_check(is_equal_approx(float(config.get(key)), float(expected[key])),
+			"vibecoding config %s keeps the shipped value %s" % [key, expected[key]])
+	_check(config.min_zone_ratio <= config.zone_ratio, "the zone floor is below the starting zone")
+	_check(config.min_crossing_seconds <= config.base_crossing_seconds, "the sweep floor is below the starting sweep")
+
+
+## ECO-018 / T-540: the shipped .tres equal the values the code used before the move.
+func _test_contract_rules(rules: ContractRulesData) -> void:
+	_check(rules != null, "contract_rules.tres exists in content/balance")
+	if rules == null:
+		return
+	_check_fields(rules, {
+		"starting_quality": 100.0, "default_quality_expected": 80.0, "quality_tolerance": 25.0,
+		"late_payout_ratio": 0.6, "poor_quality_payout_ratio": 0.5, "graded_payout_floor_ratio": 0.7,
+		"default_client_esteem": 50.0, "esteem_reward": 8.0, "esteem_minor_penalty": -3.0,
+		"esteem_major_penalty": -10.0, "esteem_late_penalty": -8.0, "esteem_cancel_penalty": -12.0,
+		"esteem_recovery_fail_penalty": -15.0, "esteem_decline_delta": 0.0,
+	}, "contract rules")
+	_check(rules.graded_payout_floor_ratio >= rules.poor_quality_payout_ratio, "the graded floor is not below the poor ratio")
+
+
+func _test_wellbeing_rates(rates: WellbeingRatesData) -> void:
+	_check(rates != null, "wellbeing_rates.tres exists in content/balance")
+	if rates == null:
+		return
+	_check_fields(rates, {
+		"start_dopamine": 50.0, "start_sleep": 0.0, "start_stress": 20.0, "start_rumination": 0.0,
+		"dopamine_awake_hour": -3.0, "dopamine_working_hour": -5.0, "sleep_awake_hour": 4.0,
+		"rumination_awake_hour": 3.0, "rumination_vibecoding_hour": 6.0, "stress_late_project_hour": 3.0,
+		"stress_leisure_hour": -4.0, "sleep_hour_loss": -10.0, "stress_sleep_drop": -30.0,
+		"shower_stress_delta": -5.0, "psychosis_sleep_threshold": 90.0, "psychosis_stress_threshold": 90.0,
+		"buff_duration_seconds": 30.0,
+	}, "wellbeing rates")
+
+
+func _check_fields(resource: Resource, expected: Dictionary, label: String) -> void:
+	for key: String in expected:
+		_check(is_equal_approx(float(resource.get(key)), float(expected[key])),
+			"%s %s keeps the shipped value %s, got %s" % [label, key, expected[key], resource.get(key)])
 
 
 func _check(condition: bool, label: String) -> void:

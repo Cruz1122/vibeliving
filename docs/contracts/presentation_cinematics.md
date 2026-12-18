@@ -1,6 +1,6 @@
 # Module contract: presentation_cinematics
 
-- Status: **proposed**
+- Status: **approved**
 - Implementation owner: **R4 (`@GuzGuz0208`): `game/presentation/cinematics/`**
 - Known consumers: **R1 (`@Cruz1122`) composition in `game/app/` (ending orchestration, return to the title menu, #113). Script data: R5 (`@altamayo02`) `EndingScriptData` / `ending_admiria_d2.tres` (#148, PR #211), always passed in by R1.**
 - Technical approval: **R1 (`@Cruz1122`) + R4 (`@GuzGuz0208`) + R5 (`@altamayo02`) for the script fields**
@@ -9,7 +9,7 @@
 
 ## Single responsibility
 
-`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. Every moment is an animated low-poly 3D set made with R3's models, injected with `set_model_library` (primitives where a model is missing; same style as the title-menu room), rendered in its own `SubViewport`; the texts are a 2D layer on top. It blocks input while it plays and reports when it starts and ends.
+`ending_sequence.tscn` **plays** the ending of the game from a script it receives: S10, a fictional newscast with the Admiria headline; S11, a montage with subtitles, from the stalled office to the protagonist working at D2; then the credits with the five team members and the fiction disclaimer. Every moment is an animated low-poly 3D set made with R3's models, injected with `set_model_library` (props fall back to primitives when missing; people are never drawn with primitives and require injected mannequins or an avatar factory), rendered in its own `SubViewport`; the texts are a 2D layer on top. It blocks input while it plays and reports when it starts and ends.
 
 **Out of scope:**
 - When the ending fires (day 14 after Enterprise), the completion flag in the save, and the return to the title menu (R1/R2, PRG-023).
@@ -55,9 +55,11 @@
 | `get_current_still() -> StringName` | Tests | Id of the 3D set of the current montage beat (`office_error`, `office_no_code`, `building_silent`, `d2_storefront`, `d2_register`); `&""` outside the montage. |
 | `get_total_duration() -> float` | Tests, R1 | Seconds of the current script, final fade included. |
 | `set_reduce_motion(enabled: bool) -> void` | R1 (from the options menu) | Still camera, no strong flicker, static ticker. |
-| `set_model_library(models: Dictionary) -> void` | R1 (composition), playground, tests | Injects R3's 3D models: `id -> PackedScene`. Ids: `protagonist`, `anchor`, `employee_m1`, `employee_m2`, `employee_f1`, `employee_f2`, `customer_f`, `d2`, `three_story_luxury_building`, `cash_register`, `stocked_shelf_d2`, `double_sided_gondola_shelf_d2`, `chest_cooler_d2`, `computer_desk`, `office_chair`, `monitor`, `laptop`, `potato_chips`, `speedmin`, `small_plant`, `tall_plant`, `desk_lamp`. Unknown ids and values that are not `PackedScene` are ignored; a missing id falls back to primitives. **R1 injects the real models of `game/world/`** (presentation cannot load that folder); the playground and tests inject the stand-ins of `game/presentation/_models/`. Call it before `play_ending`; built sets that are not on screen are rebuilt with the new models. Characters must have the 20-bone `Rig_Humano` and the `Reposo` / `Sentarse` clips. **Rigs (6/12):** with the ids `rig_male` and `rig_female` (R3's modular rigged characters, `game/world/characters/rigged/`), every person with an outfit in the cast is built on the rig of their sex and dressed (`top_N`, `bottom_N`, `hair_N`, `glasses_N`, `shoes_N`, masked `skin_*` parts, 5 skin tones); the per-person ids are then only a fallback. |
-| `set_protagonist_look(look: Dictionary) -> void` | R1 | The protagonist's outfit on the rig: `sex` (`"male"`/`"female"`), `top`, `bottom`, `hair`, `glasses`, `shoes`, `skin` (1-5), optional `hair_color` / `top_color` / `bottom_color`. Missing keys come from the default (male, hoodie `top 4`, jeans `bottom 1`, curly hair `hair 4`, glasses `glasses 1`, sneakers `shoes 1`, skin 3). Also on the intro and the tale. Call it before playing. |
+| `set_render_quality(msaa: int, render_scale: float) -> void` | R1 (from the graphics options), before playing | Antialiasing and 3D scale (0.5 to 1.0) of the stage's `SubViewport`, which does not inherit them from the main view. The stage itself renders at full resolution. |
+| `set_model_library(models: Dictionary) -> void` | R1 (composition), playground, tests | Injects R3's 3D models: `id -> PackedScene`. Ids: `protagonist`, `anchor`, `employee_m1`, `employee_m2`, `employee_f1`, `employee_f2`, `customer_f`, `d2`, `three_story_luxury_building`, `cash_register`, `stocked_shelf_d2`, `double_sided_gondola_shelf_d2`, `chest_cooler_d2`, `computer_desk`, `office_chair`, `monitor`, `laptop`, `potato_chips`, `speedmin`, `small_plant`, `tall_plant`, `desk_lamp`. Unknown ids and values that are not `PackedScene` are ignored. Missing prop/furniture ids fall back to Godot primitives; **people have no primitive fallback** — without an injected mannequin or avatar factory, the person is left as an empty hidden node and recorded in `get_absent_ids()`. **R1 injects the real models of `game/world/`** (presentation cannot load that folder); the playground and tests inject the stand-ins of `game/presentation/_models/` and `MannequinCast.scenes()`. Call it before `play_ending`; built sets that are not on screen are rebuilt with the new models. Characters must have the 20-bone `Rig_Humano` and the `Reposo` / `Sentarse` clips. **Rigs (6/12):** with the ids `rig_male` and `rig_female` (R3's modular rigged characters, `game/world/characters/rigged/`), every person with an outfit in the cast is built on the rig of their sex and dressed (`top_N`, `bottom_N`, `hair_N`, `glasses_N`, `shoes_N`, masked `skin_*` parts, 5 skin tones); the per-person ids are then only a fallback. |
+| `set_protagonist_look(look: Dictionary, avatar_factory: Script = null) -> void` | R1 | The protagonist's outfit on the rig: `sex` (`"male"`/`"female"`), `top`, `bottom`, `hair`, `glasses`, `shoes`, `skin` (1-5), optional `hair_color` / `top_color` / `bottom_color`. Optional `avatar_factory` supplies the mannequin avatar script used to build cast members. Missing keys come from the default (male, hoodie `top 4`, jeans `bottom 1`, curly hair `hair 4`, glasses `glasses 1`, sneakers `shoes 1`, skin 3). Also on the intro and the tale. Call it before playing. |
 | `get_model_ids() -> PackedStringArray` | R1, tests | The ids above. |
+| `get_absent_ids() -> PackedStringArray` | R1, tests | Ids of people in the active set whose mannequin was not injected (roots are hidden; empty when all cast members were built). Also available on the stage (`%StageWorld`). |
 
 ### Exports (all `# PROVISIONAL (R5)`)
 
@@ -75,7 +77,7 @@ A tap of Enter or Space still advances one ending beat, after `min_seconds_befor
 | `cinematic_started(cinematic_id: StringName)` | → R1 | First frame; input is consumed from now on. R1 disables the player controller. |
 | `beat_changed(beat_index: int)` | → R1 (optional) | Each new subtitle. |
 | `cinematic_finished(cinematic_id: StringName)` | → R1 | Last subtitle and final fade ended; the view stays black and stops consuming input. **R1 hides it, gives control in the house with −80 lucas (NAR-004) and records S01 as seen (#154: once per playthrough).** |
-| `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | R1, tests | Same meaning as in the ending, plus `set_protagonist_look(look)`. Model ids: `rig_male`, `rig_female`, `protagonist`, `former_boss`, `employee_m1`, `employee_m2`, `employee_f1`, `employee_f2`, `computer_desk`, `office_chair`, `monitor`, `laptop`, `desk_lamp`, `floor_lamp`, `small_plant`, `tall_plant`, `coffee_table`, `phone_tier1`. |
+| `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_render_quality(msaa, render_scale)`, `set_model_library(models)`, `get_model_ids()`, `get_absent_ids()` | R1, tests | Same meaning as in the ending, plus `set_protagonist_look(look, avatar_factory)`. Model ids: `rig_male`, `rig_female`, `protagonist`, `former_boss`, `employee_m1`, `employee_m2`, `employee_f1`, `employee_f2`, `computer_desk`, `office_chair`, `monitor`, `laptop`, `desk_lamp`, `floor_lamp`, `small_plant`, `tall_plant`, `coffee_table`, `phone_tier1`. |
 | `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Tests | Queries. |
 
 Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"intro_resignation"`, `beat_shots` (one `set:shot` per subtitle; the last subtitle always takes the last shot, the house), `line_seconds = 6.0`, `fade_seconds = 0.35`, `final_fade_seconds = 1.0`, `fit_to_script_duration = true` (60 s), `allow_advance = true`, `min_seconds_before_advance = 0.6`, `hold_skip_seconds = 1.0`, `reduce_motion`.
@@ -86,7 +88,7 @@ A tap of Enter or Space (`ui_accept` / `ui_confirm`) still advances one subtitle
 
 ## Tale cinematic (#184): `aserrador_cinematic.tscn`
 
-`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" by Jesús del Corral (NAR-007), in a short retelling: 15 subtitles given by the team (2026-12-06), one per beat, about 70 s (public domain; the user confirmed the permission for internal use on 2026-12-05). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles; the sets paint no words. **R5:** `aserrador_story_script.tres` still holds the former 10 original lines; it must take the 15 lines of `scripts/aserrador_script_stub.gd` (one per beat) and `estimated_duration_seconds = 70`.
+`aserrador_cinematic.tscn` plays S04, the tale "Que pase el aserrador" by Jesús del Corral (NAR-007), in a short retelling: 15 subtitles given by the team (2026-12-06), one per beat, about 70 s (public domain; the user confirmed the permission for internal use on 2026-12-05). Same script, stage technique, input lock, model injection and fallbacks as the intro; no particles; the sets paint no words. **R5:** `aserrador_story_script.tres` now holds the 15 subtitles (one per beat) and `estimated_duration_seconds = 70`.
 
 **Rights (#150, OQ-49 / REL-007).** The tale is treated as public domain with the user's confirmation (internal use); #150 / `docs/qa/rights_and_licenses_registry.md` §5 should record it before a public release.
 
@@ -99,7 +101,7 @@ New in `story_cinematic.gd` (the intro does not use them and is unchanged):
 | `play_once: bool` (export) | Scene | `true` in the tale: once seen, `play_cinematic` returns `false` (with a warning). |
 | `has_played() -> bool`, `set_already_played(value: bool)` | R1, tests | R1 restores the flag when loading a save (#154: the scene plays once per playthrough); `false` allows it again for a new game. |
 
-R1 wiring (not done yet in `game/app/session/session_flow.gd`, which only mounts the intro and the ending): when the player sleeps at the end of day 3, mount `aserrador_cinematic.tscn`, call `set_reduce_motion()`, `set_model_library(CinematicModels.build(get_model_ids()))`, `set_protagonist_look()` and `set_already_played(<saved flag>)`, connect `unlock_requested` (unlock and save El Aserrador, #154), `beat_changed` (optional voice, as the intro) and `cinematic_finished` (hide, free, back to the world), then `play_cinematic(preload("res://game/content/narrative/aserrador_story_script.tres"))`; if it returns `false` (already seen), continue as if it had finished.
+R1 wiring (done): `session_flow.gd` mounts `aserrador_cinematic.tscn` through `_play_story` (`session_flow.gd` `_play_story(RunMilestones.SCENE_ASERRADOR, ASERRADOR_SCRIPT, "AserradorCinematic", ...)`), which calls `set_reduce_motion()`, `set_model_library(CinematicModels.build(get_model_ids()))`, `set_protagonist_look()` and connects `unlock_requested` (unlock and save El Aserrador, #154), `beat_changed` (voice, as the intro) and `cinematic_finished` (hide, free, back to the world), then `play_cinematic(preload("res://game/content/narrative/aserrador_story_script.tres"))`; if it returns `false` (already seen), it continues as if it had finished.
 
 Exports (`# PROVISIONAL (R5)`): `cinematic_id = &"aserrador_story"`, `beat_shots` (15 shots over the sets `cauca_hacienda`, `war_camp`, `montana`, `rio_nus`, `mina_conde`, `conde_noche`, `monte_comino`, `aserradero`, `sopetran`, `indio_solo`), `line_seconds = 4.6`, the rest as in the intro (70 s). Model ids: `rig_male`, `rig_female`, `tale_newcomer` (Simón), `tale_owner` (the narrator), `tale_indio`, `tale_ferryman`, `tale_count`, `tale_lady`, `tale_child`, `tale_girl`, `tale_sawyer`, `tale_peon`; all are dressed on the rigs from `TALE_CAST` (the per-person stand-ins of `model_library_stub.gd` are only a fallback). Signals and methods unchanged.
 
@@ -118,7 +120,7 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 1. Each screen has a subtitle: the news line, the montage line or the disclaimer (NAR-003).
 2. **Input lock.** While `is_playing()`, `_input()` marks every event as handled, so neither the GUI below nor any `_unhandled_input()` (world, pause menu) receives keys, mouse or gamepad events. It **cannot** stop code that polls the `Input` singleton (`Input.is_action_pressed`, typical in FPS movement): R1 must disable the player controller between `ending_started` and `ending_finished`.
 3. The view never invents names: everything named comes from the script, except the fixed generic labels ("EN VIVO", "ÚLTIMA HORA", "Noticiero de la ciudad · noticia ficticia", "Créditos") and words painted in the 3D sets (fictional brands from the GDD: D2 via `epilogue_location`, SPEEDMIN; "Torre de control", "ERROR", "CERRADO", "TOTAL", "Abierto", "DESTITUIDO", "ADMIRIA", "BURBUJA DE LA IA", "SIN SERVICIO"). No real person or company appears (NAR-020); a test checks it.
-4. The 3D sets use only R3's injected models and Godot primitives (no external art), are built the first time they are shown and kept hidden afterwards; only the active one renders. The view never loads model files by itself. No particles (the floating dust belongs to the title screen).
+4. The 3D sets use only R3's injected models and Godot primitives for architecture and missing props (no external art); people are never drawn with primitives and require injected mannequins or an avatar factory (otherwise their roots stay hidden and their ids appear in `get_absent_ids()`). Sets are built the first time they are shown and kept hidden afterwards; only the active one renders. The view never loads model files by itself. No particles (the floating dust belongs to the title screen).
 5. No autoloads, no `/root/...` paths, no `res://game/<other_module>/` references.
 
 ## Allowed dependencies
@@ -130,7 +132,7 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 ## Lifecycle
 
 1. **Creation:** R1 instantiates `ending_sequence.tscn` (idle, hidden) and adds it last to `PresentationMount`.
-2. **Configuration / injection:** `set_model_library(models)` with R3's models (optional: without it the sets use primitives); exports can be overridden in the instance.
+2. **Configuration / injection:** `set_model_library(models)` with R3's models and/or `set_protagonist_look(look, avatar_factory)` (required for visible characters: missing props fall back to primitives, while missing mannequins leave hidden actors recorded in `get_absent_ids()`); exports can be overridden in the instance.
 3. **Use:** when the final interval ends, R1 calls `play_ending(ending_resource)` and disables the player controller.
 4. **Release:** on `ending_finished`, R1 hides or frees the scene and shows the title menu.
 5. **Reset:** `play_ending` can be called again after `ending_finished` (it rebuilds everything from the new script).
@@ -143,6 +145,7 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | `play_ending` while playing | `push_warning`, returns `false`, the current play continues. | Wait for `ending_finished`. |
 | Empty `montage_lines` | `push_warning`, the montage is skipped (news → credits). | R5 fills the montage. |
 | Credits entry without `handle` | Skipped silently. | R5 fixes the entry. |
+| Person built without an injected mannequin or avatar factory | Hidden empty actor root, id recorded in `get_absent_ids()`, single `push_warning` per missing id in non-headless runs (no `push_error`, no primitive person fallback). | Inject the avatar factory via `set_protagonist_look` or rig scenes via `set_model_library`. |
 
 ## Acceptance tests
 
@@ -151,15 +154,15 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 - [x] **Normal case:** a Dictionary and an Object script play news (3) → montage (5) → credits (1) in order, every beat with a subtitle, `ending_started` / `ending_finished` once each; the headline names the firing, its fictional cause and the collapse; the last montage beat is the protagonist at D2 with the location chip; five credits rows with handle, role and area; total ≈ `estimated_duration_seconds`.
 - [x] **Edge cases:** empty / null / blank-headline scripts rejected; second `play_ending` while playing refused; replay after the end; Enter/Space advance, echo ignored, `min_seconds_before_advance` and `allow_advance = false` respected; movement and pause keys never reach `_unhandled_input` while playing and reach it again after the end; no real names on screen; layout at 1920×1080, 2520×1080 and 1920×1200 (inside the screen, no overlaps, text ≥ 24 px).
 - [x] **Module can be reused without the main scene:** `ending_sequence.tscn` and `cinematics_playground.tscn` open alone.
-- [ ] **Compatible with current consumers:** pending R1 (#113) and the merge of #148 (PR #211).
+- [x] **Compatible with current consumers:** R1 wires the ending and returns to the title (#113); the script data of #148 (PR #211) is merged and passed in by R1.
 
 ## Review and consumer sign-off
 
 | Role | Stakeholder | Responsibility | Status |
 |---|---|---|---|
-| R1 (Tech Lead) | `@Cruz1122` | Technical approval; mounts the scene, locks the player controller, returns to the title (#113) | Pending PR review |
-| R5 (Design / QA) | `@altamayo02` | Script fields (#148), provisional durations, whether the ending can be advanced | Pending PR review |
-| R4 (UI) | `@GuzGuz0208` | Author and implementer (#139) | Proposed by author |
+| R1 (Tech Lead) | `@Cruz1122` | Technical approval; mounts the scene, locks the player controller, returns to the title (#113) | Merged |
+| R5 (Design / QA) | `@altamayo02` | Script fields (#148), provisional durations, whether the ending can be advanced | Merged (#148, PR #211) |
+| R4 (UI) | `@GuzGuz0208` | Author and implementer (#139) | Merged |
 
 ## Change history
 
@@ -176,3 +179,6 @@ Order per play: `ending_started` → `beat_changed` × N → `ending_finished`.
 | 2026-12-07 | Intro only: holding Enter or Space for `hold_skip_seconds` finishes the remaining subtitles at once. A tap still advances one subtitle. | Pending | Pending R1, R5 |
 | 2026-12-09 | The same hold skips every story id, including `aserrador_story`. The tale scene uses the intro's hold fill and hint. | Pending | Pending R1, R5 |
 | 2026-12-09 | The ending uses the same hold: the whole hint fills and the rest of the sequence finishes at once. | Pending | Pending R1, R5 |
+| 2026-12-13 | Clarify that people have no primitive fallback: missing mannequins leave hidden actor roots reported by `get_absent_ids()` (on stage and cinematic views) with a single non-headless `push_warning` instead of `push_error`. | Pending | Pending R1, R5 |
+| 2026-12-17 | Add `set_render_quality(msaa, render_scale)` to both views: their `SubViewport` renders at full resolution (it was half the width and height) with the player's antialiasing and 3D scale. Existing signatures unchanged. | #490 | Pending R1, R5 |
+| 2026-12-17 | Intro only: people change their face with the story (`intro_stage.gd` `FEELINGS`); the badge's cord and the former boss's tie are sewn onto the clothes. No signal or method changes. | #490 | Pending R1, R5 |

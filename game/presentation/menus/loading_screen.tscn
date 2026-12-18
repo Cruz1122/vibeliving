@@ -1,8 +1,7 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://game/presentation/menus/scripts/loading_screen.gd" id="1_script"]
 [ext_resource type="Theme" path="res://game/presentation/theme/vibeliving_theme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://game/presentation/menus/assets/vibeliving_logo.png" id="3_logo"]
 
 [node name="LoadingScreen" type="CanvasLayer"]
 layer = 50
@@ -37,17 +36,17 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Stack" type="VBoxContainer" parent="Root/Center"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 14
 
-[node name="Logo" type="TextureRect" parent="Root/Center/Stack"]
-custom_minimum_size = Vector2(560, 273)
+[node name="Stage" type="Label" parent="Root/Center/Stack"]
+unique_name_in_owner = true
 layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("3_logo")
-expand_mode = 1
-stretch_mode = 5
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 20
+horizontal_alignment = 1
 
 [node name="Status" type="Label" parent="Root/Center/Stack"]
 unique_name_in_owner = true
@@ -58,6 +57,6 @@ horizontal_alignment = 1
 
 [node name="Bar" type="ProgressBar" parent="Root/Center/Stack"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(560, 32)
+custom_minimum_size = Vector2(560, 28)
 layout_mode = 2
 mouse_filter = 2

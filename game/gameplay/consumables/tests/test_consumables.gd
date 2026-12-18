@@ -59,6 +59,7 @@ func _initialize() -> void:
 	_test_each_portion_applies_its_share()
 	_test_split_speedmin_crashes_once_in_total()
 	_test_open_unit_and_portion_reject_invalid_use()
+	_test_portion_is_refused_while_the_effect_is_full()
 
 	if _failures == 0:
 		print("PASS test_consumables")
@@ -96,8 +97,8 @@ func _vibecoding_config() -> Dictionary:
 
 
 func _test_prices_come_from_content() -> void:
-	_check(PAPAS.id == &"papas" and PAPAS.price == 15, "content defines papas at 15 lucas")
-	_check(SPEEDMIN.id == &"speedmin" and SPEEDMIN.price == 40, "content defines speedmin at 40 lucas")
+	_check(PAPAS.id == &"papas" and PAPAS.price == 35, "content defines papas at 35 lucas (Freelancer)")
+	_check(SPEEDMIN.id == &"speedmin" and SPEEDMIN.price == 70, "content defines speedmin at 70 lucas (Freelancer)")
 
 	var inventory: ConsumablesInventory = _new_inventory()
 	_check(inventory.get_price(&"papas") == PAPAS.price, "papas price is read from the injected content catalog")
@@ -441,6 +442,34 @@ func _test_open_unit_and_portion_reject_invalid_use() -> void:
 	_check(not inventory.open_unit(&"human"), "an unknown item cannot be opened")
 	_check(not inventory.use_portion(&"human"), "an unknown item has no portions")
 	_check(not inventory.is_effect_active(), "refused calls start nothing")
+
+
+## A09-005: eating again while the effect has its whole duration left wastes the portion.
+func _test_portion_is_refused_while_the_effect_is_full() -> void:
+	var inventory: ConsumablesInventory = _new_inventory()
+	var requests: Array[Dictionary] = []
+	var refusals: Array[StringName] = []
+	inventory.bar_deltas_requested.connect(func(deltas: Dictionary) -> void: requests.append(deltas))
+	inventory.portion_refused.connect(func(_id: StringName, reason: StringName) -> void: refusals.append(reason))
+	inventory.add(&"papas", 2)
+	var portions: int = inventory.get_portions(&"papas")
+	inventory.open_unit(&"papas")
+	for _bite: int in range(portions):
+		_check(inventory.use_portion(&"papas"), "the bites that fill the effect are accepted")
+	_check(inventory.is_effect_full(&"papas"), "the effect is full after the whole unit")
+	var remaining: float = inventory.get_remaining_game_hours()
+	var requests_before: int = requests.size()
+
+	_check(not inventory.use_portion(&"papas"), "a portion on a full effect is refused")
+	_check(refusals == [ConsumablesInventory.REFUSAL_EFFECT_FULL], "the refusal reports effect_full, got %s" % [refusals])
+	_check(requests.size() == requests_before, "the refused portion applies no bar deltas")
+	_check(is_equal_approx(inventory.get_remaining_game_hours(), remaining), "the refused portion keeps the duration")
+	_check(inventory.get_count(&"papas") == 1, "the refused portion keeps the inventory")
+
+	inventory.advance_game_hours(0.1)
+	_check(not inventory.is_effect_full(&"papas"), "the effect is no longer full once time passes")
+	_check(inventory.use_portion(&"papas"), "the portion is accepted again after the effect dropped")
+	_check(not inventory.is_effect_full(&"speedmin"), "another item is never full")
 
 
 static func _scaled(deltas: Dictionary, factor: float) -> Dictionary:

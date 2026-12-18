@@ -9,6 +9,7 @@ tier = 4
 display_name = "Pointer con Clawd"
 price_per_5_days = 1000
 work_factor = 5.0
+zone_factor = 1.3
 min_stage = &"enterprise"
 is_contingency = false
 is_provisional = false

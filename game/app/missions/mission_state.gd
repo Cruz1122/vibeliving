@@ -138,15 +138,32 @@ func evaluate(reader: Callable, now: float = 0.0, capture_future: bool = false) 
 	return changed
 
 
+## Seconds until a completed active mission can advance, or -1 while it still
+## has unfinished tasks. The manager uses this to schedule its next poll at the
+## visibility deadline instead of waiting for the next general poll interval.
+func completion_delay(now: float) -> float:
+	var mission := get_active_mission()
+	if mission == null or not _all_tasks_done(mission):
+		return -1.0
+	return maxf(0.0, MIN_VISIBLE_SECONDS - (now - _started_at))
+
+
 func _capture_tasks(mission: MissionData, reader: Callable, announce: bool) -> bool:
 	var changed := false
 	for task: MissionTaskData in mission.tasks:
+		# A non-latching task follows a live value, so recording it ahead of its
+		# mission would complete it from a state the player has already left.
+		if not task.latch and not announce:
+			continue
 		var key := task_key(mission.id, task.id)
 		var previous: float = float(_progress.get(key, 0.0))
 		if previous >= task.target - EPSILON:
 			continue
-		var value := minf(_value_of(task.fact, reader), task.target)
-		if value <= previous:
+		# Clamped at 0: a debt must not reach the save, whose restore rejects negatives.
+		var value := clampf(_value_of(task.fact, reader), 0.0, task.target)
+		if task.latch and value <= previous:
+			continue
+		if not task.latch and is_equal_approx(value, previous):
 			continue
 		_progress[key] = value
 		changed = true

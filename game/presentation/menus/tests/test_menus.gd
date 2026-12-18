@@ -7,15 +7,27 @@ const TITLE_PATH := "res://game/presentation/menus/title_menu.tscn"
 const PAUSE_PATH := "res://game/presentation/menus/pause_menu.tscn"
 const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/menus/menus_playground.tscn"
+## Same shape as credits_entries of an ending script; presentation tests never load content.
+const CREDITS_SAMPLE: Array[Dictionary] = [
+	{"role": "R1 — Líder técnico", "handle": "@sample_one", "area": "Arquitectura y motor"},
+	{"role": "R5 — Diseño", "handle": "@sample_two", "area": "Narrativa y pruebas"},
+]
+const WARNING_PATH := "res://game/presentation/menus/content_warning.tscn"
+const WARNING_PREFERENCES_PATH := "user://test_menus_content_warning.cfg"
 
 var _failures: int = 0
 
 
 func _initialize() -> void:
 	await _test_title()
+	await _test_title_credits()
+	await _test_content_warning()
 	await _test_options()
 	await _test_pause()
 	await _test_hidden_pause_keeps_title_focus()
+	await _test_acknowledged_warning_keeps_title_focus()
+	await _test_credits_scroll_with_keyboard()
+	await _test_credits_roll()
 	await _test_playground()
 	if _failures == 0:
 		print("test_menus: all checks passed")
@@ -33,7 +45,7 @@ func _test_title() -> void:
 	title.exit_transition_finished.connect(func() -> void: exits[0] += 1)
 
 	var button: Button = title.get_node("%StartButton")
-	_check(button.text == "Haz click para comenzar", "start button text matches the mockup")
+	_check(button.text == "Haz clic para comenzar", "start button text matches the mockup")
 	_check(button.has_focus(), "start button has keyboard focus")
 
 	var room: Node3D = title.get_node("%TitleRoom")
@@ -98,6 +110,99 @@ func _test_title() -> void:
 	title.free()
 
 
+## T-544 (AST-033): the title lists the contributors of the ending script and the third-party
+## attributions without leaving the title or starting a game.
+func _test_title_credits() -> void:
+	var entries: Array = CREDITS_SAMPLE
+	var title: Control = _spawn(TITLE_PATH)
+	await process_frame
+	var leaves: Array[int] = [0]
+	var asked: Array[int] = [0]
+	title.start_requested.connect(func() -> void: leaves[0] += 1)
+	title.new_game_requested.connect(func() -> void: leaves[0] += 1)
+	title.continue_requested.connect(func() -> void: leaves[0] += 1)
+	title.credits_requested.connect(func() -> void: asked[0] += 1)
+	title.set_save_status(&"NO_SAVE")
+	title.set_credits(entries)
+	await process_frame
+
+	var button: Button = title.get_node("%CreditsButton")
+	_check(button.visible and button.text == "Créditos", "the title menu offers a Créditos entry")
+	var credits: Control = title.get_node("%Credits")
+	_check(not credits.visible and not title.is_credits_open(), "the credits start closed")
+	button.pressed.emit()
+	await process_frame
+	_check(not title.get_node("Center").visible, "the credits roll over the 3D room alone, without the title logo and entries")
+	_check(asked[0] == 1 and title.is_credits_open() and not title.is_exiting(), "Créditos emits credits_requested and opens the panel without leaving the title")
+	_check(leaves[0] == 0, "opening the credits starts, loads or replaces nothing")
+	_check(credits.get_entry_count() == entries.size() and entries.size() > 0, "the panel lists every contributor it was given")
+	var texts: PackedStringArray = []
+	for label: Label in credits.find_children("*", "Label", true, false):
+		texts.append(label.text)
+	var shown := "\n".join(texts)
+	for entry: Dictionary in entries:
+		_check(shown.contains(str(entry["handle"])) and shown.contains(str(entry["role"])), "the credits show %s" % entry["handle"])
+	_check(credits.get_attribution_count() > 0 and shown.contains("Godot Engine"), "the credits list the third-party attributions")
+	for required: String in ["Fredoka", "Jersey 10", "SIL Open Font License 1.1", "Permission is hereby granted", "FreeType", "Freesound", "Kenney"]:
+		_check(shown.contains(required), "the attributions include %s" % required)
+	_check(credits.get_node("%Scroll").get_child(0) == credits.get_node("%List"), "the list scrolls inside the panel")
+
+	credits.get_node("%BackButton").pressed.emit()
+	await process_frame
+	_check(not title.is_credits_open() and title.get_node("%CreditsButton").has_focus(), "Saltar closes the credits and returns to the entry")
+	_check(title.get_node("Center").visible, "closing the credits brings the title back")
+	button.pressed.emit()
+	await process_frame
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(not title.is_credits_open(), "ui_cancel closes the credits")
+	_check(leaves[0] == 0 and asked[0] == 2, "closing the credits leaves the title untouched")
+	title.free()
+	await process_frame
+
+
+## T-532 (REL-006): the first launch shows a skippable card; once acknowledged (a preferences
+## flag, absent in v1.0 settings) it never shows again.
+func _test_content_warning() -> void:
+	DirAccess.remove_absolute(WARNING_PREFERENCES_PATH)
+	var first_launch := PlayerPreferences.new(WARNING_PREFERENCES_PATH)
+	_check(first_launch.read(&"content_warning_acknowledged") == false, "a fresh or v1.0 settings file has not acknowledged the warning")
+	var card: Control = _spawn(WARNING_PATH)
+	card.set_acknowledged(first_launch.read(&"content_warning_acknowledged"))
+	await process_frame
+	await process_frame
+	var answers: Array[int] = [0]
+	card.acknowledged.connect(func() -> void: answers[0] += 1)
+	_check(card.visible and card.is_pending(), "the first launch shows the content warning")
+	var text: String = card.get_node("%Message").text.to_lower()
+	_check(text.contains("vapeo") and text.contains("sátira") and text.contains("ficticio"), "the card names the fictional vaping and the satire")
+	_check(card.get_node("%AcceptButton").has_focus(), "the card selects its button for the keyboard")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(answers[0] == 1 and not card.visible and not card.is_pending(), "Enter skips the card and emits acknowledged once")
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(answers[0] == 1, "a second Enter does nothing")
+	first_launch.write(&"content_warning_acknowledged", true)
+	card.free()
+
+	var second_launch := PlayerPreferences.new(WARNING_PREFERENCES_PATH)
+	_check(second_launch.read(&"content_warning_acknowledged") == true, "the acknowledgement is stored in the preferences")
+	var again: Control = _spawn(WARNING_PATH)
+	again.set_acknowledged(second_launch.read(&"content_warning_acknowledged"))
+	await process_frame
+	_check(not again.visible and not again.is_pending(), "the acknowledged flag hides the card on the second launch")
+	again.free()
+
+	var other: Control = _spawn(WARNING_PATH)
+	await process_frame
+	other.get_node("%AcceptButton").pressed.emit()
+	_check(not other.visible, "the button skips the card")
+	other.free()
+	DirAccess.remove_absolute(WARNING_PREFERENCES_PATH)
+	await process_frame
+
+
 func _test_options() -> void:
 	var options: Control = _spawn(OPTIONS_PATH)
 	await process_frame
@@ -121,10 +226,10 @@ func _test_options() -> void:
 	_check(volumes.size() == 1 and volumes[0][0] == &"master" and is_equal_approx(volumes[0][1], 0.45), "moving a slider emits volume_change_requested")
 
 	var toggle: Button = options.get_node("%ReduceMotion")
-	_check(toggle.text.begins_with("Animaciones"), "the accessibility toggle is labelled Animaciones")
+	_check(toggle.text.begins_with("Reducir efectos visuales"), "the accessibility toggle is labelled Reducir efectos visuales")
 	toggle.button_pressed = false
-	_check(motion == [true], "turning animations off emits the reduce_motion intent")
-	_check(toggle.text.ends_with("No"), "the animations toggle shows its state as text")
+	_check(motion == [true], "turning the effects toggle on emits the reduce_motion intent")
+	_check(toggle.text.ends_with("Sí"), "the reduce-motion toggle shows its state as text")
 	options.set_reduce_motion(false)
 	_check(motion == [true] and not options.is_reduce_motion() and options.is_animations(), "set_reduce_motion does not emit")
 
@@ -152,6 +257,7 @@ func _test_pause() -> void:
 	var resume_button: Button = pause.get_node("%ResumeButton")
 	_check(resume_button.has_focus(), "Reanudar has keyboard focus")
 	var load_button: Button = pause.get_node("%LoadGameButton")
+	var confirm: Control = pause.get_node("Confirm")
 	_check(not load_button.is_visible_in_tree(), "Cargar partida is hidden without a loadable save")
 	pause.set_can_load_game(true)
 	_check(load_button.is_visible_in_tree(), "Cargar partida appears when a saved game can load")
@@ -161,7 +267,9 @@ func _test_pause() -> void:
 	await process_frame
 	_check(load_button.has_focus(), "keyboard navigation reaches Cargar partida")
 	load_button.pressed.emit()
-	_check(loads[0] == 1, "Cargar partida emits load_game_requested")
+	_check(confirm.is_open() and loads[0] == 0, "Cargar partida asks before emitting load_game_requested")
+	confirm.get_node("%AcceptButton").pressed.emit()
+	_check(loads[0] == 1, "confirming Cargar partida emits load_game_requested")
 	pause.set_can_load_game(false)
 	load_button.pressed.emit()
 	_check(not load_button.is_visible_in_tree() and loads[0] == 1, "a hidden Cargar partida action cannot emit")
@@ -171,7 +279,9 @@ func _test_pause() -> void:
 	await process_frame
 	_check(resumes[0] == 2, "ui_cancel emits resume_requested")
 	pause.get_node("%QuitButton").pressed.emit()
-	_check(quits[0] == 1, "Salir emits quit_requested")
+	_check(confirm.is_open() and quits[0] == 0, "Salir asks before emitting quit_requested")
+	confirm.get_node("%AcceptButton").pressed.emit()
+	_check(quits[0] == 1, "confirming Salir emits quit_requested")
 
 	pause.get_node("%OptionsButton").pressed.emit()
 	_check(pause.is_options_open(), "Opciones opens the embedded options")
@@ -241,6 +351,129 @@ func _test_hidden_pause_keeps_title_focus() -> void:
 	await process_frame
 
 
+## Regression (integrated game): R1 mounts the card and hides it in the same frame for a player
+## who already acknowledged it. The deferred focus grab must not land on the hidden Entendido,
+## so the first Enter on the title starts the game instead of only refocusing.
+func _test_acknowledged_warning_keeps_title_focus() -> void:
+	var title: Control = _spawn(TITLE_PATH)
+	var card: Control = _spawn(WARNING_PATH)
+	card.set_acknowledged(true)
+	var starts: Array[int] = [0]
+	title.start_requested.connect(func() -> void: starts[0] += 1)
+	await process_frame
+	await process_frame
+	var focused: Control = root.gui_get_focus_owner()
+	_check(not card.get_node("%AcceptButton").has_focus(), "the hidden Entendido does not hold the focus")
+	_check(focused != null and title.is_ancestor_of(focused), "an acknowledged card hidden in the same frame leaves the focus on the title")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	root.push_input(enter)
+	await process_frame
+	_check(starts[0] == 1, "the first Enter on the title starts the game after an acknowledged card")
+	card.free()
+	title.free()
+	await process_frame
+
+
+## Regression: Volver is the only focusable control of the credits, so ui_down / ui_up and the
+## page keys must scroll the list or the licence attributions below the fold are unreachable.
+func _test_credits_scroll_with_keyboard() -> void:
+	var entries: Array[Dictionary] = []
+	for index in 24:
+		entries.append({"role": "Rol %d" % index, "handle": "@sample_%d" % index, "area": "Área de prueba %d" % index})
+	var credits: Control = _spawn("res://game/presentation/menus/credits_panel.tscn")
+	credits.set_entries(entries)
+	credits.open()
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = credits.get_node("%Scroll")
+	_check(scroll.get_v_scroll_bar().max_value > scroll.size.y, "the sample list is taller than the panel")
+	_check(scroll.scroll_vertical == 0, "the credits start at the top")
+	_push_action(&"ui_down")
+	await process_frame
+	var after_down := scroll.scroll_vertical
+	_check(after_down > 0, "ui_down scrolls the credits (%d)" % after_down)
+	_push_action(&"ui_page_down")
+	await process_frame
+	_check(scroll.scroll_vertical > after_down, "ui_page_down scrolls further (%d)" % scroll.scroll_vertical)
+	var after_page := scroll.scroll_vertical
+	_push_action(&"ui_up")
+	await process_frame
+	_check(scroll.scroll_vertical < after_page, "ui_up scrolls back (%d)" % scroll.scroll_vertical)
+	var hidden_scroll := scroll.scroll_vertical
+	credits.close()
+	_push_action(&"ui_down")
+	await process_frame
+	_check(scroll.scroll_vertical == hidden_scroll, "a closed credits panel ignores ui_down")
+	credits.free()
+	await process_frame
+
+
+## The credits roll up on their own like a film; holding ui_accept / ui_down speeds them up,
+## ui_up rolls them back, ui_cancel leaves and the end returns to the title by itself.
+func _test_credits_roll() -> void:
+	var entries: Array[Dictionary] = []
+	for index in 12:
+		entries.append({"role": "Rol %d" % index, "handle": "@sample_%d" % index, "area": "Área de prueba %d" % index})
+	var credits: Control = _spawn("res://game/presentation/menus/credits_panel.tscn")
+	var backs: Array[int] = [0]
+	credits.back_requested.connect(func() -> void: backs[0] += 1)
+	credits.set_entries(entries)
+	credits.start_hold_seconds = 0.0
+	credits.open()
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = credits.get_node("%Scroll")
+	var base: float = credits.get_roll_speed()
+	_check(base > 0.0, "the credits roll on their own (%.0f px/s)" % base)
+	await create_timer(0.4).timeout
+	_check(scroll.scroll_vertical > 0, "the roll moves the list up (%d)" % scroll.scroll_vertical)
+	_push_action(&"ui_accept")
+	await process_frame
+	_check(is_equal_approx(credits.get_roll_speed(), base * 4.0), "holding ui_accept speeds the roll up x4")
+	_check(backs[0] == 0 and credits.is_open(), "ui_accept speeds up, it does not leave")
+	_push_release(&"ui_accept")
+	await process_frame
+	_check(is_equal_approx(credits.get_roll_speed(), base), "releasing ui_accept goes back to the normal speed")
+	_push_action(&"ui_up")
+	await process_frame
+	_check(credits.get_roll_speed() < 0.0, "holding ui_up rolls the credits back")
+	_push_release(&"ui_up")
+	await process_frame
+	var hint: Label = credits.get_node("%Hint")
+	_check(hint.visible and hint.text.contains("acelerar") and hint.text.contains("salir"), "a hint explains how to speed up and leave")
+	_check(credits.get_node("%BackButton").get_focus_mode_with_override() == Control.FOCUS_NONE, "Saltar is clicked, so Enter can speed the roll up")
+
+	credits.end_hold_seconds = 0.2
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	await process_frame
+	var thanks: Label = credits.find_child("Thanks", true, false)
+	_check(thanks != null and thanks.text == "¡Gracias por jugar!", "the roll ends with «¡Gracias por jugar!»")
+	var view := Rect2(Vector2(0, scroll.scroll_vertical), scroll.size)
+	var crowded: Array[String] = []
+	for card: Control in credits.get_node("%List").get_children():
+		if card is PanelContainer and view.intersects(Rect2(card.position, card.size)):
+			crowded.append(card.name)
+	_check(crowded.is_empty(), "the last screen shows the thanks alone, no licence card (%s)" % [crowded])
+	await create_timer(0.6).timeout
+	_check(backs[0] == 1, "the end of the roll returns to the title by itself")
+	credits.close()
+
+	credits.reduce_motion = true
+	credits.open()
+	await process_frame
+	_check(credits.get_roll_speed() == 0.0, "with reduce_motion the credits wait for the player")
+	await create_timer(0.3).timeout
+	_check(scroll.scroll_vertical == 0, "with reduce_motion nothing scrolls by itself")
+	_push_action(&"ui_cancel")
+	await process_frame
+	_check(backs[0] == 2, "ui_cancel leaves the credits")
+	credits.free()
+	await process_frame
+
+
 func _test_playground() -> void:
 	var playground: Control = _spawn(PLAYGROUND_PATH)
 	await process_frame
@@ -270,6 +503,13 @@ func _push_action(action: StringName) -> void:
 	var event := InputEventAction.new()
 	event.action = action
 	event.pressed = true
+	root.push_input(event)
+
+
+func _push_release(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = false
 	root.push_input(event)
 
 

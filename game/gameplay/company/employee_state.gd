@@ -9,6 +9,8 @@ extends RefCounted
 
 const WARNING_PREFIX: String = "EmployeeState"
 const ATTRIBUTE_SCALE: float = 100.0
+## A buff with less than this left (a float rounding residue) counts as spent.
+const BUFF_EPSILON_HOURS: float = 0.000001
 const ROLE_DEVELOPMENT: StringName = &"development"
 const ROLE_ADMINISTRATIVE: StringName = &"administrative"
 const ROLES: Array[StringName] = [ROLE_DEVELOPMENT, ROLE_ADMINISTRATIVE]
@@ -30,7 +32,7 @@ const SAVE_FIELDS: Dictionary[String, int] = {
 	"experience": TYPE_FLOAT,
 	"distracted_hours": TYPE_FLOAT,
 	"shift_hours": TYPE_FLOAT,
-	"rumination_buff_hours": TYPE_INT,
+	"rumination_buff_hours": TYPE_FLOAT,
 	"vitals": TYPE_DICTIONARY,
 }
 
@@ -49,6 +51,8 @@ const LEGACY_SAVE_FIELDS: Dictionary[String, int] = {
 }
 
 var display_name: String = ""
+## Source archetype preset id (`&""` on v1.0.0 saves written before T-419).
+var archetype_id: StringName = &""
 var level: StringName = &"junior"
 var role: StringName = ROLE_DEVELOPMENT
 var admin_duty: StringName = &""
@@ -67,8 +71,11 @@ var experience: float = 0.0
 var shift_hours: float = 0.0
 ## Hours of the current workday spent distracted.
 var distracted_hours: float = 0.0
+## Hours of the current workday worked on each project, so a reassignment keeps
+## the quality effect of the work already done on the project it was done for.
+var project_hours: Dictionary[StringName, float] = {}
 ## Game hours left in the current rumination buff.
-var rumination_buff_hours: int = 0
+var rumination_buff_hours: float = 0.0
 var vitals: VitalsState
 
 
@@ -91,6 +98,7 @@ static func create(
 ) -> EmployeeState:
 	var employee: EmployeeState = EmployeeState.new(config)
 	employee.display_name = archetype.display_name
+	employee.archetype_id = archetype.id
 	employee.level = archetype.level
 	employee.role = role
 	employee.salary = archetype.daily_salary
@@ -141,6 +149,26 @@ func get_stress_points() -> float:
 	return vitals.get_bar_value(&"stress") * 100.0
 
 
+## Experience productivity multiplier (EMP-010, GDD-D3):
+## 1 + experience_factor_cap * min(experience / experience_hours_to_cap, 1).
+func get_experience_factor(config: EmployeeVitalsConfig) -> float:
+	if config.experience_factor_cap <= 0.0 or config.experience_hours_to_cap <= 0.0:
+		return 1.0
+	return 1.0 + config.experience_factor_cap * minf(experience / config.experience_hours_to_cap, 1.0)
+
+
+## Wellbeing productivity multiplier (EMP-010, GDD-D3): applies the high-stress
+## penalty at or above stressed_productivity_threshold, combined with the
+## rumination buff when active. Sleep is display-only (GDD-D3).
+func get_wellbeing_factor(config: EmployeeVitalsConfig) -> float:
+	var stress_factor: float = (
+		config.stressed_productivity_factor
+		if get_stress_points() >= config.stressed_productivity_threshold
+		else 1.0
+	)
+	return stress_factor * get_productivity_multiplier(config)
+
+
 ## State factor of the rumination buff for the hour that starts now. A bar that
 ## is already full counts even when no buff was scheduled, so a loaded or
 ## externally filled state never loses the effect.
@@ -154,18 +182,22 @@ func get_productivity_multiplier(config: EmployeeVitalsConfig) -> float:
 
 ## Applies one worked hour to the bars, experience and daily counters. A full
 ## rumination bar schedules the x1.5 buff for the next worked hour (OQ-39).
+## Experience only grows for development employees with an assigned project
+## when [param grant_experience] is true (EMP-011).
 func finish_work_hour(
 	config: EmployeeVitalsConfig,
 	was_distracted: bool,
 	late_project: bool,
-	hours: float
+	hours: float,
+	grant_experience: bool = true
 ) -> void:
 	var buff_active: bool = (
 		config.rumination_buff_hours > 0
 		and (rumination_buff_hours > 0 or is_equal_approx(get_bar_value(&"rumination"), 1.0))
 	)
-	var previous_shift_hours: float = shift_hours
 	shift_hours += hours
+	if project_id != &"":
+		project_hours[project_id] = project_hours.get(project_id, 0.0) + hours
 	if was_distracted:
 		distracted_hours += hours
 		adjust_bar_value(&"dopamine", config.dopamine_per_hour_distracted * hours)
@@ -174,14 +206,17 @@ func finish_work_hour(
 		adjust_bar_value(&"dopamine", config.dopamine_per_hour_working * hours)
 		adjust_bar_value(&"stress", config.stress_per_hour_late_project * hours if late_project else config.stress_per_hour_working * hours)
 		adjust_bar_value(&"rumination", config.rumination_per_hour_working * hours)
-		experience += config.experience_per_hour * hours
+		if grant_experience and is_development() and project_id != &"":
+			experience += config.experience_per_hour * hours
 	adjust_bar_value(&"sleep", config.sleep_per_hour_workday * hours)
 	if buff_active:
-		var completed_hours: int = floori(shift_hours) - floori(previous_shift_hours)
-		rumination_buff_hours = maxi(rumination_buff_hours - completed_hours, 0)
-		if rumination_buff_hours == 0:
+		# Elapsed game time, not whole-hour crossings of the shift clock: the buff is
+		# 60 minutes from the fill whatever the step size (A06-028).
+		rumination_buff_hours = maxf(rumination_buff_hours - hours, 0.0)
+		if rumination_buff_hours <= BUFF_EPSILON_HOURS:
+			rumination_buff_hours = 0.0
 			set_bar_value(&"rumination", 0.0)
-	if not was_distracted and rumination_buff_hours == 0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
+	if not was_distracted and rumination_buff_hours == 0.0 and is_equal_approx(get_bar_value(&"rumination"), 1.0):
 		rumination_buff_hours = config.rumination_buff_hours
 
 
@@ -194,10 +229,10 @@ func is_poor_workday(config: EmployeeVitalsConfig) -> bool:
 	return get_stress_points() >= config.stressed_quality_threshold
 
 
-## Quality delta this employee applies to its project at the day close
-## (OQ-38): -2 after a poor day, +1 for a calm senior, otherwise 0.
+## Quality delta of the whole workday (OQ-38): -2 after a poor day, +1 for a
+## calm senior, otherwise 0. [method get_daily_quality_deltas] splits it by project.
 func get_daily_quality_delta(config: EmployeeVitalsConfig) -> float:
-	if project_id == &"" or shift_hours <= 0.0:
+	if shift_hours <= 0.0:
 		return 0.0
 	if is_poor_workday(config):
 		return config.poor_day_quality_delta
@@ -206,13 +241,29 @@ func get_daily_quality_delta(config: EmployeeVitalsConfig) -> float:
 	return 0.0
 
 
+## The daily delta split across the projects worked on today, in proportion to
+## the hours spent on each. A project with no hours gets nothing.
+func get_daily_quality_deltas(config: EmployeeVitalsConfig) -> Dictionary[StringName, float]:
+	var result: Dictionary[StringName, float] = {}
+	var delta: float = get_daily_quality_delta(config)
+	var total: float = 0.0
+	for hours: float in project_hours.values():
+		total += hours
+	if is_zero_approx(delta) or total <= 0.0:
+		return result
+	for id: StringName in project_hours:
+		result[id] = delta * project_hours[id] / total
+	return result
+
+
 ## Clears the per-workday counters after the night. Bars and experience stay.
 func start_new_day() -> void:
 	distracted = false
 	distraction_hour = -1
 	shift_hours = 0.0
 	distracted_hours = 0.0
-	rumination_buff_hours = 0
+	project_hours.clear()
+	rumination_buff_hours = 0.0
 
 
 func get_attributes() -> Dictionary:
@@ -227,6 +278,7 @@ func get_attributes() -> Dictionary:
 func to_save() -> Dictionary:
 	return {
 		"name": display_name,
+		"archetype_id": archetype_id,
 		"level": level,
 		"role": role,
 		"admin_duty": admin_duty,
@@ -244,6 +296,7 @@ func to_save() -> Dictionary:
 		"shift_hours": shift_hours,
 		"rumination_buff_hours": rumination_buff_hours,
 		"vitals": vitals.to_save(),
+		"project_hours": project_hours.duplicate(),
 	}
 
 
@@ -253,6 +306,32 @@ func to_save() -> Dictionary:
 ## social is 0.5, experience and the workday counters are 0, and the bars stay
 ## at the values this instance was constructed with.
 func from_save(data: Dictionary) -> bool:
+	# "project_hours" and "archetype_id" came after v1.0.0: strip optional fields
+	# before the strict field checks and supply tolerant defaults when absent.
+	# v1.0.0 stored the buff as integer hours; read it as the same number of hours.
+	if data.get("rumination_buff_hours") is int:
+		data = data.duplicate()
+		data["rumination_buff_hours"] = float(data["rumination_buff_hours"])
+	var saved_project_hours: Variant = data.get("project_hours")
+	var saved_archetype_id: Variant = data.get("archetype_id")
+	if data.has("project_hours") or data.has("archetype_id"):
+		data = data.duplicate()
+		data.erase("project_hours")
+		data.erase("archetype_id")
+	var restored_archetype_id: StringName = &""
+	if saved_archetype_id != null:
+		if not (saved_archetype_id is StringName):
+			return _reject("archetype_id must be a StringName")
+		restored_archetype_id = saved_archetype_id
+	var restored_project_hours: Dictionary[StringName, float] = {}
+	if saved_project_hours != null:
+		if not (saved_project_hours is Dictionary):
+			return _reject("project hours must be a dictionary")
+		for id: Variant in saved_project_hours:
+			var hours: Variant = saved_project_hours[id]
+			if not (id is StringName) or not (hours is float) or not is_finite(hours) or hours < 0.0:
+				return _reject("project hours must map project ids to non-negative hours")
+			restored_project_hours[id] = hours
 	var record: Dictionary = data
 	var legacy: bool = not _has_fields(data, SAVE_FIELDS)
 	if legacy:
@@ -277,7 +356,7 @@ func from_save(data: Dictionary) -> bool:
 			record["experience"] = 0.0
 			record["distracted_hours"] = 0.0
 			record["shift_hours"] = 0.0
-			record["rumination_buff_hours"] = 0
+			record["rumination_buff_hours"] = 0.0
 	if record["salary"] < 0 or record["rumination_buff_hours"] < 0:
 		return _reject("salary and buff hours cannot be negative")
 	for field: String in ["rate", "productivity", "social", "discipline", "scrolltok", "experience", "distracted_hours", "shift_hours"]:
@@ -299,6 +378,7 @@ func from_save(data: Dictionary) -> bool:
 	if not restored_vitals.from_save(vitals_data):
 		return _reject("invalid vitals")
 	display_name = record["name"]
+	archetype_id = restored_archetype_id
 	level = record["level"]
 	role = record["role"]
 	admin_duty = record["admin_duty"]
@@ -315,6 +395,9 @@ func from_save(data: Dictionary) -> bool:
 	distracted_hours = record["distracted_hours"]
 	shift_hours = record["shift_hours"]
 	rumination_buff_hours = record["rumination_buff_hours"]
+	if saved_project_hours == null and project_id != &"" and shift_hours > 0.0:
+		restored_project_hours[project_id] = shift_hours
+	project_hours = restored_project_hours
 	vitals = restored_vitals
 	return true
 

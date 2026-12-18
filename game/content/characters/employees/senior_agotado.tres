@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_employee")
 archetype_id = &"senior_agotado"
-display_name = "Senior Agotado"
+display_name = "Senior agotado"
 level = &"senior"
 speech_style = "Lacónico, cansado y sarcástico; suspira antes de responder en Crews, advierte que eso ya se rompió tres veces y toma café como si fuera salario emocional."
 behavior_note = "Mantiene alta productividad y disciplina estable incluso sin supervisión, pero acumula estrés con entregas tardías o interrupciones constantes y puede renunciar si rebasa el límite."

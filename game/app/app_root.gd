@@ -9,6 +9,7 @@ extends Node
 ## Contracts: `docs/contracts/presentation_hud.md`, `docs/contracts/gameplay_vitals.md`.
 
 const SessionFlow = preload("res://game/app/session/session_flow.gd")
+const PlaytestTrace = preload("res://game/app/playtest_trace.gd")
 
 const BAR_DOPAMINE: StringName = &"dopamine"
 const BAR_SLEEP: StringName = &"sleep"
@@ -56,6 +57,10 @@ var _bound_callable: Callable = Callable()
 
 
 func _ready() -> void:
+	# The project enables physics interpolation so physics-driven nodes can opt in, but most
+	# of the world is moved from _process or tweens, which the engine would then step at the
+	# physics rate. Everything stays on live transforms; the player smooths its own view.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if hud_scene == null:
 		return
 	var hud: Node = mount_hud(hud_scene.instantiate())
@@ -69,6 +74,11 @@ func _ready() -> void:
 			flow.world_scene = world_scene
 			flow.physical_displays = physical_displays
 			flow.save_path = save_path
+			if not OS.get_environment("VIBELIVING_CAPTURE_DIR").is_empty():
+				var trace := PlaytestTrace.new()
+				add_child(trace)
+				flow.view_changed.connect(trace.track_view)
+				trace.track_view(SessionFlow.View.TITLE)
 			add_child(flow)
 
 

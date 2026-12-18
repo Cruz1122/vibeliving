@@ -13,7 +13,7 @@ const CONSUMABLE_IDS: Array[StringName] = [&"papas", &"speedmin"]
 const SAWING_STRIP_RATIO: float = 0.267
 const NEW_GAME_BALANCE: int = -80
 const BALANCE_LABEL: String = "BalancePill/Row/Value"
-const TIME_LABEL: String = "Margin/Rows/Status/Clock/Row/Time"
+const TIME_LABEL: String = "BalancePill/Row/Time"
 ## Gap of the HUD groups to the screen edges at scale 1.
 const EDGE_MARGIN: float = 24.0
 
@@ -31,10 +31,12 @@ func _initialize() -> void:
 	await _test_balance()
 	await _test_day_and_time()
 	await _test_lock_notice()
+	await _test_clock_and_day_end_cue()
 	await _test_quick_slots()
 	await _test_quick_input()
 	await _test_quick_input_contexts()
 	await _test_values_before_ready()
+	await _test_employee_panel_experience_hours()
 	for container_size: Vector2 in [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]:
 		await _test_layout(container_size)
 	await _test_playground()
@@ -49,9 +51,9 @@ func _test_balance() -> void:
 	_check(not label.text.contains("80") and not label.text.contains("0"), "no balance is shown before receiving one")
 	hud.set_balance(NEW_GAME_BALANCE)
 	_check(hud.get_balance() == NEW_GAME_BALANCE, "balance stored")
-	_check(label.text == "−80 lukas", "a new game shows the minus sign (got '%s')" % label.text)
+	_check(label.text == "−80 lucas", "a new game shows the minus sign (got '%s')" % label.text)
 	hud.set_balance(0)
-	_check(label.text == "0 lukas", "zero has no sign (got '%s')" % label.text)
+	_check(label.text == "0 lucas", "zero has no sign (got '%s')" % label.text)
 	hud.set_balance(1250)
 	_check(label.text == "1,25 palos", "amounts >= 1000 use palos (got '%s')" % label.text)
 	hud.set_balance(-1234567)
@@ -69,7 +71,17 @@ func _test_balance() -> void:
 	_check(shape.get_content_rect().encloses(Rect2(icon.position, icon.size)), "the icon stays inside the glass")
 	hud.set_balance(-5)
 	_check(shape.tint == Palette.TEXT_MUTED, "a debt tints the glass muted, not red (got %s)" % shape.tint)
-	_check(not hud.get_node("Margin/Rows/Status").is_ancestor_of(label), "the balance no longer sits next to the clock")
+	var time: Label = hud.get_node(TIME_LABEL)
+	var clock: Control = hud.get_node("BalancePill/Row/Clock")
+	var clock_icon: Control = clock.get_node("Icon")
+	_check(clock_icon.kind == clock_icon.Kind.CLOCK and clock_icon.color == icon.color, "the time uses the white clock icon")
+	_check(clock.kind == shape.kind and clock.size.is_equal_approx(shape.size), "the clock and money use matching glass badges")
+	_check(time.get_theme_font(&"font") == label.get_theme_font(&"font")
+		and time.get_theme_font_size(&"font_size") == label.get_theme_font_size(&"font_size")
+		and time.get_theme_constant(&"outline_size") == label.get_theme_constant(&"outline_size"),
+		"the time and money use matching typography")
+	_check(not _labels(hud.get_node("BalancePill")).any(func(item: Label) -> bool: return item.text == "deuda"),
+		"the negative amount has no separate debt label")
 	hud.free()
 
 
@@ -110,6 +122,53 @@ func _test_day_and_time() -> void:
 	hud.free()
 
 
+## UX-D3: the clock is on the HUD and a one-time cue warns before the 04:00 lock.
+func _test_clock_and_day_end_cue() -> void:
+	var hud: Control = await _make_hud()
+	hud.style = hud.style.duplicate()
+	hud.style.event_notice_seconds = 0.2
+	hud.style.lock_notice_fade = 0.0
+	var time: Label = hud.get_node(TIME_LABEL)
+	hud.set_time(13, 20)
+	await process_frame
+	_check(time.is_visible_in_tree() and time.text == "13:20", "the clock is visible and shows the hour")
+	hud.set_time(2, 59)
+	_check(not hud.is_event_notice_visible(), "no cue before 03:00")
+	hud.set_time(3, 0)
+	await process_frame
+	_check(hud.is_event_notice_visible() and hud.get_event_notice_text().contains("Se acerca la hora límite"), "03:00 shows the time limit cue: %s" % hud.get_event_notice_text().c_escape())
+	_check(hud.get_event_notice_text().contains("04:00") and hud.get_event_notice_text().contains("cama") and hud.get_event_notice_text().contains(" E."), "the cue says what to do: %s" % hud.get_event_notice_text().c_escape())
+	await create_timer(0.5).timeout
+	hud.set_time(3, 1)
+	hud.set_time(3, 30)
+	await process_frame
+	_check(not hud.is_event_notice_visible(), "the cue is one-time")
+	hud.set_time(9, 0)
+	hud.set_time(2, 59)
+	hud.set_time(3, 0)
+	await process_frame
+	_check(hud.is_event_notice_visible(), "the next night plays it again")
+	await create_timer(0.5).timeout
+	hud.set_time(2, 0)
+	hud.set_time(4, 0)
+	hud.set_time(9, 0)
+	await process_frame
+	_check(not hud.is_event_notice_visible(), "jumping past 03:00 (to the lock or to the morning) is not a crossing")
+	hud.free()
+	var loaded: Control = await _make_hud()
+	loaded.set_time(3, 30)
+	await process_frame
+	_check(not loaded.is_event_notice_visible(), "a game loaded after 03:00 does not replay the cue")
+	loaded.free()
+	# P-27 review: a load into the same HUD (pause menu) jumps from 01:00 to 03:30.
+	var reused: Control = await _make_hud()
+	reused.set_time(1, 0)
+	reused.set_time(3, 30)
+	await process_frame
+	_check(not reused.is_event_notice_visible(), "a load from 01:00 to 03:30 in the same HUD does not play the cue")
+	reused.free()
+
+
 func _test_lock_notice() -> void:
 	var hud: Control = await _make_hud()
 	var notice: Control = hud.get_node("LockNotice")
@@ -120,6 +179,7 @@ func _test_lock_notice() -> void:
 	_check(hud.is_lock_notice_visible() and notice.visible, "the notice appears when the lock is received")
 	_check(hud.get_lock_notice_text().contains("04:00"), "the notice names the hour it received")
 	_check(hud.get_lock_notice_text().contains("Duerm") or hud.get_lock_notice_text().contains("dorm"), "the notice says that sleeping resumes")
+	_check(hud.get_lock_notice_text().contains("cama") and hud.get_lock_notice_text().contains(" E "), "the notice says to sleep in the bed with the interact key: %s" % hud.get_lock_notice_text().c_escape())
 	var notice_panel: StyleBoxFlat = notice.get_theme_stylebox(&"panel")
 	_check(notice_panel.border_color == Palette.PANEL_BORDER and notice_panel.border_width_top <= 2, "the notice has the panel border, not a yellow one (%s, %d px)" % [notice_panel.border_color, notice_panel.border_width_top])
 	_check(notice_panel.bg_color == Palette.PANEL, "the notice uses the panel color")
@@ -306,7 +366,7 @@ func _test_values_before_ready() -> void:
 	hud.set_quick_access_visible(false)
 	root.add_child(hud)
 	await process_frame
-	_check(hud.get_node(BALANCE_LABEL).text == "−80 lukas", "balance set before ready is shown")
+	_check(hud.get_node(BALANCE_LABEL).text == "−80 lucas", "balance set before ready is shown")
 	_check(hud.get_day() == 3, "day set before ready is stored")
 	_check(hud.get_node(TIME_LABEL).text == "04:00", "time set before ready is shown")
 	_check(hud.is_lock_notice_visible(), "lock set before ready is shown")
@@ -334,23 +394,26 @@ func _test_layout(container_size: Vector2) -> void:
 	var tag: String = "%dx%d: " % [container_size.x, container_size.y]
 	var screen := Rect2(Vector2.ZERO, container_size)
 	var bars: Rect2 = _rect(hud, "Margin/Rows/DopamineRow").merge(_rect(hud, "Margin/Rows/RuminationRow"))
-	var status: Rect2 = _rect(hud, "Margin/Rows/Status")
+	var time: Rect2 = _rect(hud, TIME_LABEL)
+	var amount: Rect2 = _rect(hud, BALANCE_LABEL)
 	var notice: Rect2 = _rect(hud, "LockNotice")
 	var quick: Rect2 = hud.get_node("QuickAccess").get_content_rect()
 	var balance: Rect2 = _rect(hud, "BalancePill")
-	for part: Rect2 in [bars, status, notice, quick, balance]:
+	for part: Rect2 in [bars, notice, quick, balance]:
 		_check(screen.encloses(part), tag + "%s inside the screen" % part)
-	_check(not hud.get_node("Margin/Rows/Status").visible, tag + "no clock on the HUD (team 6/12: the hour is on the phone)")
+	_check(balance.encloses(time) and time.position.x >= amount.end.x
+		and is_equal_approx(time.get_center().y, amount.get_center().y),
+		tag + "the time sits to the right of the amount on the same row")
 	_check(absf(balance.end.x - (container_size.x - EDGE_MARGIN)) < 1.0 and absf(balance.position.y - EDGE_MARGIN) < 1.0, tag + "the balance pill sits in the top right corner (%s)" % balance)
-	_check(not balance.intersects(bars.merge(status)) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
-	_check(not notice.intersects(bars.merge(status)), tag + "the notice does not touch the bars or the status")
-	_check(not quick.intersects(notice) and not quick.intersects(bars.merge(status)), tag + "the quick access touches nothing else")
+	_check(not balance.intersects(bars) and not balance.intersects(notice) and not balance.intersects(quick), tag + "the balance touches nothing else")
+	_check(not notice.intersects(bars), tag + "the notice does not touch the bars")
+	_check(not quick.intersects(notice) and not quick.intersects(bars), tag + "the quick access touches nothing else")
 	_check(absf(quick.get_center().x - container_size.x * 0.5) < 1.0, tag + "quick access centered")
 	_check(absf(notice.get_center().x - container_size.x * 0.5) < 1.0, tag + "notice centered")
 	# Known overlap, documented in the contract: R1 hides the quick access in meetings.
 	var strip := Rect2(0.0, container_size.y * (1.0 - SAWING_STRIP_RATIO), container_size.x, container_size.y * SAWING_STRIP_RATIO)
 	_check(strip.encloses(quick), tag + "the quick access lies wholly inside the El Aserrador strip, so hiding it clears the strip")
-	_check(not strip.intersects(bars.merge(status)) and not strip.intersects(notice) and not strip.intersects(balance), tag + "nothing else enters the El Aserrador strip")
+	_check(not strip.intersects(bars) and not strip.intersects(notice) and not strip.intersects(balance), tag + "nothing else enters the El Aserrador strip")
 	# Labels are not cut off.
 	for label: Label in _labels(hud):
 		_check(label.size.x + 0.5 >= label.get_minimum_size().x, tag + "'%s' fits" % label.text)
@@ -386,6 +449,43 @@ func _test_playground() -> void:
 	list.get_node("QuickToggle").button_pressed = false
 	_check(not hud.is_quick_access_visible(), "the playground can hide the quick access")
 	playground.free()
+
+
+func _test_employee_panel_experience_hours() -> void:
+	var hud: Control = await _make_hud()
+	var panel: Control = hud.get_node("EmployeePanel")
+	var base: Dictionary = {
+		"name": "Junior entusiasta #1",
+		"role": &"development",
+		"level": &"junior",
+		"status": &"working",
+		"salary": 150,
+		"bars": {&"dopamine": 0.6, &"sleep": 0.2, &"stress": 0.3, &"rumination": 0.4},
+	}
+	for case_data: Dictionary in [
+		{"value": 0.0, "text": "0 h", "max_fill": 0.01},
+		{"value": 0.5, "text": "0.5 h", "max_fill": 0.05},
+		{"value": 40.0, "text": "40 h", "min_fill": 0.99},
+	]:
+		var state := base.duplicate(true)
+		state["experience"] = case_data["value"]
+		hud.show_employee_panel(&"e1", state)
+		await process_frame
+		var row: Node = panel.find_child("Row_experience", true, false)
+		_check(row != null, "employee panel has Row_experience")
+		_check(row.get_percent_text() == case_data["text"],
+			"experience %.1f formats as '%s' (got '%s')" % [case_data["value"], case_data["text"], row.get_percent_text()])
+		if case_data.has("max_fill"):
+			_check(float(row._shown) <= float(case_data["max_fill"]),
+				"experience %.1f does not saturate bar fill (got %.3f)" % [case_data["value"], float(row._shown)])
+		if case_data.has("min_fill"):
+			_check(float(row._shown) >= float(case_data["min_fill"]),
+				"experience %.1f fills bar to cap (got %.3f)" % [case_data["value"], float(row._shown)])
+	hud.show_employee_panel(&"e1", base)
+	await process_frame
+	var missing_row: Node = panel.find_child("Row_experience", true, false)
+	_check(missing_row.get_percent_text() == "—", "missing experience shows '—' (got '%s')" % missing_row.get_percent_text())
+	hud.free()
 
 
 func _make_hud() -> Control:

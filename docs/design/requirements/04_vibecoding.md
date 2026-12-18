@@ -39,7 +39,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Description: The zone keeps the same position for the whole session. The indicator moves back and forth across the bar. Difficulty adjusts the bar. These three points are proposed reference specifications.
 - Acceptance: During one session the zone position does not change, and the indicator reverses direction at each end of the bar.
 - Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): Back-and-forth movement with a fixed zone. Difficulty 1 to 5 narrows the zone from x1.0 to x0.8 and leaves the speed alone.
-- Resolution [product decision 2026-12-05]: Hits now shorten the sweep per contract; this ramp is not the difficulty setting above. The GDD acceptance remains the historical baseline.
+- Resolution [product decision 2026-12-05]: Hits now shorten the sweep per contract and relocate the zone to a new random center at least `zone_jump_distance` (0.25) from the previous one; this ramp and jump are not the difficulty setting above. The GDD acceptance remains the historical baseline.
 
 ### VIB-006 A hit adds work
 
@@ -54,7 +54,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, T02
 - Description: Enter outside the zone lowers the quality of the project, raises the stress of the player, and consumes time. A miss adds no work.
 - Acceptance: T02. A miss lowers quality, raises stress, and leaves `work_done` unchanged.
-- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 80 and each miss lowers it by 0.5.
+- Resolution [OQ-52](16_resolved_questions.md#oq-52-starting-quality-and-the-cost-of-a-miss): A project starts at quality 100 (amended in 1.1: every contract starts perfect and only loses quality) and each miss lowers it by 0.5. The per-contract expected quality (70 to 90 by difficulty) is the difficulty knob.
 
 ### VIB-008 Spam gives no free progress
 
@@ -64,6 +64,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Acceptance: T02. Holding or hammering Enter for 10 seconds yields at most one attempt per crossing and no duplicate hit. The Tabla 37 test of 10 timing attempts shows no reproducible registration error.
 - Resolution [OQ-17](16_resolved_questions.md#oq-17-indicator-movement-and-difficulty): One attempt per crossing is final.
 - Resolution [product decision 2026-12-05]: The one-attempt-per-crossing limit is superseded. Every press counts; a hit accelerates the sweep and narrows the zone, a miss only resets the streak and keeps the ramp. The GDD acceptance above remains the historical baseline.
+- Resolution [BAL-D1, 2026-12-13]: While the elucubración buff is active, one hit per timing-bar crossing resolves and further presses in that crossing are ignored. Outside the buff every press still counts.
 
 ### VIB-009 Hit streaks raise dopamine
 
@@ -78,7 +79,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: Tabla 14, Tabla 18, Tabla 33
 - Description: High stress makes vibecoding harder. The game shrinks the effective zone or makes the indicator more demanding. The choice between the two and its magnitude are balance parameters.
 - Acceptance: At maximum stress the measured success window is smaller than at minimum stress.
-- Resolution [OQ-18](16_resolved_questions.md#oq-18-effect-of-stress-on-the-bar): Estrés of 70 or more narrows the zone to x0.85, and 90 or more to x0.7, with a floor of 8 % of the bar.
+- Resolution [OQ-18](16_resolved_questions.md#oq-18-effect-of-stress-on-the-bar): Estrés of 70 or more narrows the zone to x0.85, and 90 or more to x0.7, with a floor of 8 % of the bar. [BAL-D2, 2026-12-13]: the ramp floors are 0.9 s and 12 %, the penalty applies after the ramp floor, and the final zone floors at 5 % of the bar (see 19_state_modifiers.md section 3).
 
 ### VIB-011 Elucubración improves performance
 
@@ -150,6 +151,7 @@ This file lists the requirements for the timing minigame, the four tool levels, 
 - Source: §2.2, Tabla 14
 - Description: A higher tool level gives more progress per hit, a more favorable hit zone, and faster generation of the product. These are the only approved mechanical differences. The exact figures are set in tests.
 - Acceptance: For each step up in tool level, the configured values for progress per hit, zone tolerance, and generation speed are equal or better.
+- Resolution [GDD-D2 `zone_factor`, 2026-12-13]: Zone tolerance is `ToolTierData.zone_factor`, a multiplier of the zone width, PROVISIONAL until R5 signs it: contingency 1.0, I 1.0, II 1.1, III 1.2, IV 1.3. It multiplies the ramped zone before the wellbeing rows and never exceeds the bar.
 
 ### VIB-020 Four dashboard styles with one structure
 

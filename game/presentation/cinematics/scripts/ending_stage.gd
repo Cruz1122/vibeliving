@@ -161,6 +161,8 @@ const LOOKS := {
 		"pants": Color(0.635, 0.545, 0.388), "hair_style": 2},
 }
 ## Rig bones the gestures touch.
+## Bones of the trunk, from the hips to the neck.
+const TRUNK_BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck"]
 const BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck", "head", "clavicle.L", "clavicle.R",
 	"upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]
 
@@ -206,9 +208,13 @@ var _sign_labels: Array[Label3D] = []
 var _bold: FontVariation
 var _models: Dictionary = {}  # String id -> PackedScene
 var _protagonist_look: Dictionary = DEFAULT_PROTAGONIST_LOOK.duplicate()
+var _warned_absent: Dictionary = {}  # String id -> true (one warning per missing mannequin)
 
 
 func _ready() -> void:
+	# A Viewport always turns physics interpolation back on, so the game's root setting does
+	# not reach this world. The camera and the actors move every frame in _process.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.seed = 11
 	_env = Environment.new()
 	var world_env := WorldEnvironment.new()
@@ -254,11 +260,13 @@ func stop() -> void:
 	set_process(false)
 
 
-## R3's models, id -> PackedScene (ids: MODEL_IDS; others are ignored). A
-## missing id falls back to primitives. Sets already built and not on screen
-## are dropped, so they are rebuilt with these models the next time they show.
+## R3's models, id -> PackedScene (ids: MODEL_IDS; others are ignored). Missing
+## prop ids fall back to primitives; people without an injected mannequin stay
+## hidden and are reported in get_absent_ids(). Sets already built and not on
+## screen are dropped, so they are rebuilt with these models next time they show.
 func set_model_library(models: Dictionary) -> void:
 	_models.clear()
+	_warned_absent.clear()
 	for key: Variant in models:
 		var id := String(key)
 		if (_model_ids().has(id) or RIG_IDS.has(id)) and models[key] is PackedScene:
@@ -268,6 +276,7 @@ func set_model_library(models: Dictionary) -> void:
 
 func set_avatar_factory(factory: Script) -> void:
 	_avatar_factory = factory
+	_warned_absent.clear()
 
 
 ## The protagonist's outfit on the modular rig: sex ("male"/"female"), top,
@@ -442,6 +451,20 @@ func get_rigged_actors() -> Array[Dictionary]:
 	return out
 
 
+## Ids of people in the set on screen whose mannequin was not injected
+## (their roots are hidden; people are never drawn with primitives).
+func get_absent_ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	if _set_id == &"":
+		return out
+	for actor: Dictionary in _data[_set_id]["actors"]:
+		if actor.get("absent", false):
+			var id := String(actor["model_id"])
+			if not out.has(id):
+				out.append(id)
+	return out
+
+
 ## Current blink factor of screens and lamps (always 1.0 with reduce_motion).
 func get_pulse_value() -> float:
 	return _pulse
@@ -475,7 +498,9 @@ func _place_camera(d: Dictionary, p: float) -> void:
 	var look: Vector3 = (s["look_from"] as Vector3).lerp(s["look_to"], k)
 	if not reduce_motion:
 		pos += Vector3(sin(_t * 0.7) * 0.04, sin(_t * 1.1) * 0.025, cos(_t * 0.5) * 0.02) * handheld_amount
-	_camera.fov = float(s.get("fov", 50.0))
+	var fov := float(s.get("fov", 50.0))
+	if not is_equal_approx(_camera.fov, fov):  # a shot's lens does not change while it plays
+		_camera.fov = fov
 	_camera.position = pos
 	_camera.look_at(look, Vector3.UP)
 
@@ -595,7 +620,7 @@ func _build_news() -> void:
 	_text("DESTITUIDO", Vector3(0, 0, 0.03), 0.4, ERROR_RED, Vector3.ZERO, stamp)
 	_d["stamp"] = stamp
 	_into = outer
-	# Anchor desk with a generic channel emblem (no words).
+	# Anchor desk; no emblem on its front: the lower third and the subtitles cover it.
 	var desk_color := Color(0.86, 0.26, 0.47)
 	_box(Vector3(3.0, 1.0, 0.9), Vector3(0, 0.75, -0.55), desk_color)
 	for side: float in [-1.0, 1.0]:
@@ -603,9 +628,6 @@ func _build_news() -> void:
 		_box(Vector3(1.4, 0.08, 1.05), Vector3(side * 2.05, 1.29, -0.35), Color(0.93, 0.9, 0.98), Vector3(0, -side * 22.0, 0))
 	_box(Vector3(3.2, 0.08, 1.1), Vector3(0, 1.29, -0.6), Color(0.93, 0.9, 0.98))
 	_glow(Vector3(3.0, 0.1, 0.02), Vector3(0, 1.05, -0.09), Palette.BRAND_YELLOW, 1.6)
-	_glow_cyl(0.24, 0.04, Vector3(0, 0.62, -0.08), Palette.BRAND_YELLOW, 1.4, 12, Vector3(90, 0, 0))
-	_cyl(0.13, 0.13, 0.05, Vector3(0, 0.62, -0.05), OUTLINE, 12, Vector3(90, 0, 0))
-	_glow_cyl(0.06, 0.06, Vector3(0, 0.62, -0.02), ERROR_RED, 2.0, 10, Vector3(90, 0, 0))
 	_box(Vector3(0.5, 0.02, 0.36), Vector3(-0.85, 1.34, -0.55), Color(0.97, 0.97, 1.0), Vector3(0, 12, 0))
 	_cyl(0.07, 0.06, 0.16, Vector3(-0.35, 1.41, -0.45), Palette.BRAND_YELLOW)
 	_box(Vector3(0.5, 0.03, 0.34), Vector3(1.05, 1.35, -0.75), Color(0.15, 0.15, 0.2))
@@ -905,7 +927,7 @@ func _build_no_code() -> void:
 	_seat(hero)
 	var marks: Array[Label3D] = []
 	for i in 3:
-		marks.append(_text("?", Vector3(-0.3 + i * 0.28, 1.5, 0.55), 0.2 + 0.05 * (i % 2), Palette.BRAND_YELLOW, Vector3(0, 155, 0)))
+		marks.append(_text("?", Vector3(-0.3 + i * 0.28, 1.38, 0.55), 0.2 + 0.05 * (i % 2), Palette.BRAND_YELLOW, Vector3(0, 155, 0)))
 	for mark in marks:
 		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_d["marks"] = marks
@@ -1321,10 +1343,11 @@ func _office_room(wall: Color) -> void:
 		mats.append(panel.material_override)
 	_into.set_meta(&"ceiling_mats", mats)
 	# A plant and a water cooler.
-	_box(Vector3(0.45, 0.5, 0.45), Vector3(-6.2, 0.25, -4.2), Color(0.85, 0.75, 0.7))
-	for i in 5:
-		var angle: float = i * TAU / 5.0
-		_box(Vector3(0.12, 0.8, 0.04), Vector3(-6.2 + cos(angle) * 0.12, 0.9, -4.2 + sin(angle) * 0.12), Color(0.35, 0.65, 0.3), Vector3(cos(angle) * 25, rad_to_deg(angle), sin(angle) * 25))
+	if _spawn("tall_plant", Vector3(-6.2, 0, -4.2)) == null:
+		_cyl(0.24, 0.18, 0.45, Vector3(-6.2, 0.225, -4.2), Color(0.85, 0.75, 0.7))
+		for i in 5:
+			var angle: float = i * TAU / 5.0
+			_ball(0.22, Vector3(-6.2 + cos(angle) * 0.15, 0.75 + (i % 2) * 0.2, -4.2 + sin(angle) * 0.15), Color(0.35, 0.65, 0.3))
 	_box(Vector3(0.4, 1.0, 0.4), Vector3(6.2, 0.5, -4.2), Color(0.9, 0.9, 0.95))
 	_cyl(0.17, 0.17, 0.45, Vector3(6.2, 1.25, -4.2), Color(0.45, 0.7, 1.0))
 
@@ -1358,16 +1381,19 @@ func _editor(c: Vector3, w: float, h: float) -> void:
 
 ## A work desk of the office: R3's computer_desk, monitor (x0.1) and office_chair
 ## when injected, the primitive desk otherwise. The screen shows `screen_mat`
-## (with ERROR when it is the red material); `chair` adds an empty chair.
-func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool) -> void:
+## (with ERROR when it is the red material); `chair` adds an empty chair; without
+## `things` the desk has neither keyboard nor mug (the set puts its own).
+func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool, things: bool = true) -> void:
 	var desk := _spawn("computer_desk", at)
 	if desk == null:
 		_desk(at, screen_mat)
 		return
 	var top := _box_in_set(desk).end.y
 	_monitor(at + Vector3(0, top, -0.14), screen_mat, screen_mat.emission == ERROR_RED)
-	_box(Vector3(0.44, 0.02, 0.15), at + Vector3(0, top + 0.01, 0.14), Color(0.16, 0.17, 0.19))
-	_cyl(0.04, 0.035, 0.1, at + Vector3(0.45, top + 0.05, 0.08), Color.from_hsv(_rng.randf(), 0.45, 0.85))
+	var mug := Color.from_hsv(_rng.randf(), 0.45, 0.85)
+	if things:
+		_box(Vector3(0.44, 0.02, 0.15), at + Vector3(0, top + 0.01, 0.14), Color(0.16, 0.17, 0.19))
+		_cyl(0.04, 0.035, 0.1, at + Vector3(0.45, top + 0.05, 0.08), mug)
 	if chair and _spawn("office_chair", at + Vector3(0.15, 0, 0.75), 180.0 + _rng.randf_range(-25.0, 25.0)) == null:
 		_box(Vector3(0.52, 0.07, 0.52), at + Vector3(0.15, 0.46, 0.75), Color(0.2, 0.15, 0.3))
 
@@ -1379,10 +1405,18 @@ func _monitor(at: Vector3, screen_mat: StandardMaterial3D, error: bool) -> MeshI
 	var holder := _spawn("monitor", at)
 	var glass := _mesh_named(holder, "Pantalla") if holder != null else null
 	if glass != null:
+		# Its near-black frame was lost against the dark offices and the monitor looked cut.
+		for part: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			for surface in part.mesh.get_surface_count():
+				var made := part.get_active_material(surface)
+				if made != null and made.resource_name.begins_with("Marco") and not made.resource_name.contains("Marca"):
+					part.set_surface_override_material(surface, _mat(MONITOR_FRAME))
 		var box := _box_in_set(glass)
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(box.size.x * 0.94, box.size.y * 0.9, 0.006)
-		screen = _add_mesh(mesh, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.004), screen_mat, Vector3.ZERO, null)
+		# Flush with the glass: standing out, it hid the frame on the far side when the
+		# monitor is seen at an angle, and the screen looked cut.
+		mesh.size = Vector3(box.size.x * 0.94, box.size.y * 0.9, 0.001)
+		screen = _add_mesh(mesh, box.get_center() + Vector3(0, 0, box.size.z * 0.5 + 0.001), screen_mat, Vector3.ZERO, null)
 	else:
 		_box(Vector3(0.1, 0.24, 0.1), at + Vector3(0, 0.12, -0.04), Color(0.1, 0.1, 0.13))
 		_box(Vector3(1.0, 0.62, 0.06), at + Vector3(0, 0.52, -0.06), Color(0.08, 0.08, 0.11))
@@ -1589,8 +1623,8 @@ func _pane_glow(box: AABB, color: Color, energy: float, inset: float = 0.0, pare
 
 # --- Rigged people (Rig_Humano, 20 bones) ------------------------------------------
 
-## A person of the set: R3's character `id` animated on its skeleton, or the
-## primitive figure with the same clothes when `id` was not injected.
+## A person of the set: R3's character `id` animated on its skeleton, or a
+## hidden absent actor (recorded in get_absent_ids()) when no mannequin was injected.
 func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: bool = false, extra: Dictionary = {}) -> Dictionary:
 	var look: Dictionary = (HERO_LOOK if id == "protagonist" else LOOKS.get(id, LOOKS["employee_m1"])).merged(extra, true)
 	var outfit := get_outfit(id)
@@ -1658,7 +1692,10 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 ## Stand-in for a person whose mannequin was not injected: an empty hidden node,
 ## so the set still builds. People are never drawn with primitives.
 func _absent(id: String, look: Dictionary, pos: Vector3, rot_y: float, mode: StringName, seated: bool) -> Dictionary:
-	push_error("Cinematic: no mannequin for '%s'; inject the avatar factory (set_protagonist_look) or the rig scenes (set_model_library)" % id)
+	if not _warned_absent.has(id):
+		_warned_absent[id] = true
+		if DisplayServer.get_name() != "headless":
+			push_warning("Cinematic: no mannequin for '%s'; inject the avatar factory (set_protagonist_look) or the rig scenes (set_model_library)" % id)
 	var root := _node(_into, pos, Vector3(0, rot_y, 0))
 	root.name = id.to_pascal_case()
 	root.visible = false
@@ -1772,6 +1809,155 @@ func _strap(a: Vector3, b: Vector3, width: float, color: Color, parent: Node3D) 
 	strap.basis = Basis(side, up, side.cross(up).normalized())
 
 
+## Cloth of the actor's top near the middle of the body: [points in rest space, their
+## bones, their weights, bones per point, the piece]. Empty without a skinned top.
+func _top_cloth(actor: Dictionary) -> Array:
+	if actor.has("top_cloth"):
+		return actor["top_cloth"]
+	var cloth := []
+	for piece: MeshInstance3D in (actor["model"] as Node).find_children("top_*", "MeshInstance3D", true, false):
+		if not piece.visible or piece.skin == null:
+			continue
+		var to_skeleton := _relative_xf(actor["skeleton"], actor["model"]).affine_inverse() * _relative_xf(piece, actor["model"])
+		var points := PackedVector3Array()
+		var bones := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		var per := 4
+		for surface in piece.mesh.get_surface_count():
+			var arrays := piece.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var from: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var share: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			if from.size() != vertices.size() * per:
+				continue
+			for v in vertices.size():
+				var point := to_skeleton * vertices[v]
+				if absf(point.x) < 0.14:
+					points.append(point)
+					bones.append_array(from.slice(v * per, (v + 1) * per))
+					weights.append_array(share.slice(v * per, (v + 1) * per))
+		if not points.is_empty():
+			cloth = [points, bones, weights, per, piece, to_skeleton]
+		break
+	actor["top_cloth"] = cloth
+	return cloth
+
+
+const MONITOR_FRAME := Color(0.5, 0.54, 0.64)
+
+
+## A piece sewn onto the actor's top (a lanyard's cord, a tie): [param rows] of points in
+## rest space, each joined to the next. It bends with the fabric under it, so it stays
+## on the body in any pose. `hold` is the bone its two ends follow. `closed` joins the last point of each row to the first.
+## [param trunk_only]: it follows the trunk alone; arms raised over the head pulled
+## a tie on the chest into a kink.
+func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, closed: bool, name_text: String, hold: String = "", trunk_only := false) -> MeshInstance3D:
+	var cloth := _top_cloth(actor)
+	if cloth.is_empty() or rows.size() < 2:
+		return null
+	var points: PackedVector3Array = cloth[0]
+	var per: int = cloth[3]
+	var piece: MeshInstance3D = cloth[4]
+	var to_piece := (cloth[5] as Transform3D).affine_inverse()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var columns := rows[0].size()
+	var mixes: Array[Array] = []
+	for row in rows:
+		# One set of bones for the whole row: it keeps its width when the body bends.
+		var middle := Vector3.ZERO
+		for point in row:
+			middle += point / float(columns)
+		mixes.append(_nearest_weights(points, cloth[1], cloth[2], per, middle))
+	for r in rows.size():
+		# Shared with the rows around it, or the piece breaks where the fabric changes bone.
+		var mix := _blend_weights(mixes, r, closed)
+		var from_end := mini(r, rows.size() - 1 - r)
+		if not hold.is_empty() and from_end < 5:
+			# The ends stay with what hangs from them, mounted on the bone `hold`.
+			var shares := {}
+			for k in 4:
+				shares[mix[0][k]] = float(shares.get(mix[0][k], 0.0)) + mix[1][k] * from_end / 5.0
+			for bind in piece.skin.get_bind_count():
+				if piece.skin.get_bind_name(bind) == hold:
+					shares[bind] = float(shares.get(bind, 0.0)) + 1.0 - from_end / 5.0
+			mix = _heaviest(shares)
+		if trunk_only:
+			var kept := {}
+			for k in 4:
+				var bind_name := piece.skin.get_bind_name(mix[0][k])
+				if mix[1][k] > 0.0 and bind_name in TRUNK_BONES:
+					kept[mix[0][k]] = float(kept.get(mix[0][k], 0.0)) + mix[1][k]
+			if not kept.is_empty():
+				mix = _heaviest(kept)
+		for point in rows[r]:
+			st.set_bones(mix[0])
+			st.set_weights(mix[1])
+			st.add_vertex(to_piece * point)
+	for r in rows.size() - 1:
+		for c in (columns if closed else columns - 1):
+			var a := r * columns + c
+			var b := r * columns + (c + 1) % columns
+			for i: int in [a, a + columns, b, b, a + columns, b + columns]:
+				st.add_index(i)
+	st.generate_normals()
+	var sewn := MeshInstance3D.new()
+	sewn.name = name_text
+	sewn.mesh = st.commit()
+	var material := _mat(color).duplicate() as StandardMaterial3D
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	sewn.material_override = material
+	piece.get_parent().add_child(sewn)
+	sewn.transform = piece.transform
+	sewn.skin = piece.skin
+	sewn.skeleton = piece.skeleton
+	return sewn
+
+
+## The weights of row [param at] averaged with its neighbours' ([param wide]: four rows).
+static func _blend_weights(mixes: Array[Array], at: int, wide: bool) -> Array:
+	var reach := 4 if wide else 1
+	var shares := {}
+	for r in range(maxi(at - reach, 0), mini(at + reach, mixes.size() - 1) + 1):
+		for k in 4:
+			var bone: int = mixes[r][0][k]
+			shares[bone] = float(shares.get(bone, 0.0)) + mixes[r][1][k] * (reach + 1.0 - absi(r - at))
+	return _heaviest(shares)
+
+
+## Bones and weights at [param at], mixed from the three nearest points of the cloth.
+static func _nearest_weights(points: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array, per: int, at: Vector3) -> Array:
+	var near: Array[Vector2] = []  # [distance, point]
+	for i in points.size():
+		var distance := points[i].distance_to(at)
+		if near.size() < 3 or distance < near[2].x:
+			near.append(Vector2(distance, i))
+			near.sort()
+			near.resize(mini(near.size(), 3))
+	var shares := {}
+	for entry in near:
+		for k in per:
+			var i := int(entry.y) * per + k
+			shares[bones[i]] = float(shares.get(bones[i], 0.0)) + weights[i] / (entry.x + 0.01)
+	return _heaviest(shares)
+
+
+## The four heaviest bones of [param shares] and their weights, adding up to one.
+static func _heaviest(shares: Dictionary) -> Array:
+	var order := shares.keys()
+	order.sort_custom(func(a: int, b: int) -> bool: return shares[a] > shares[b])
+	var out_bones := PackedInt32Array()
+	var out_weights := PackedFloat32Array()
+	var total := 0.0
+	for k in 4:
+		out_bones.append(order[k] if k < order.size() else 0)
+		out_weights.append(shares[order[k]] if k < order.size() else 0.0)
+		total += out_weights[k]
+	for k in 4:
+		out_weights[k] /= total
+	return [out_bones, out_weights]
+
+
 ## The D2 apron, fitted to the body: a bib that follows the chest on the chest
 ## bone, a skirt on the hips hanging just in front of the thighs (so trousers and
 ## legs stay behind it), straps round the neck and the yellow D2 patch.
@@ -1861,6 +2047,11 @@ func _pose_clip(a: Dictionary, t: float) -> void:
 	player.seek(at, true)
 
 
+## Arm bone names per side, built once: _limb runs for every actor on every frame.
+const UPPER_ARM := {"L": "upper_arm.L", "R": "upper_arm.R"}
+const FOREARM := {"L": "forearm.L", "R": "forearm.R"}
+
+
 ## Rotates bone `bone` by `deg` degrees around `axis` given in the character's
 ## space (x = its left, y = up, z = where it looks), on top of the clip.
 func _turn(a: Dictionary, bone: String, axis: Vector3, deg: float) -> void:
@@ -1878,10 +2069,34 @@ func _turn(a: Dictionary, bone: String, axis: Vector3, deg: float) -> void:
 ## side, `bend` folds the elbow, `inward` turns the forearm across the body.
 func _limb(a: Dictionary, side: String, lift: float, spread: float, bend: float, inward: float = 0.0) -> void:
 	var s := 1.0 if side == "L" else -1.0
-	_turn(a, "upper_arm." + side, Vector3.RIGHT, -lift)
-	_turn(a, "upper_arm." + side, Vector3.BACK, spread * s)
-	_turn(a, "forearm." + side, Vector3.RIGHT, -bend)
-	_turn(a, "forearm." + side, Vector3.UP, -inward * s)
+	_turn(a, UPPER_ARM[side], Vector3.RIGHT, -lift)
+	_turn(a, UPPER_ARM[side], Vector3.BACK, spread * s)
+	_turn(a, FOREARM[side], Vector3.RIGHT, -bend)
+	_turn(a, FOREARM[side], Vector3.UP, -inward * s)
+
+
+## Turns bone `bone` so it points along `dir` (character's space), whatever the clip does.
+func _aim(a: Dictionary, bone: String, child: String, dir: Vector3) -> void:
+	var skeleton: Skeleton3D = a["skeleton"]
+	var bones: Dictionary = a["bones"]
+	var from: int = bones.get(bone, -1)
+	var to: int = bones.get(child, -1)
+	if from < 0 or to < 0:
+		return
+	var now := (skeleton.get_bone_global_pose(to).origin - skeleton.get_bone_global_pose(from).origin).normalized()
+	var axis := now.cross(dir.normalized())
+	if axis.length_squared() > 0.000001:
+		_turn(a, bone, axis, rad_to_deg(now.angle_to(dir)))
+
+
+## Arms folded flat across the chest, one forearm over the other, each hand by the
+## opposite elbow.
+func _cross_arms(a: Dictionary) -> void:
+	for side: String in ["L", "R"]:
+		var s := 1.0 if side == "L" else -1.0
+		var over := side == "R"
+		_aim(a, UPPER_ARM[side], FOREARM[side], Vector3(0.2 * s, -0.8, 0.62 if over else 0.48))
+		_aim(a, FOREARM[side], "hand." + side, Vector3(-0.97 * s, 0.12 if over else 0.04, 0.1 if over else 0.08))
 
 
 func _look(a: Dictionary, yaw: float, pitch: float = 0.0, roll: float = 0.0) -> void:
@@ -1895,23 +2110,23 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 	_pose_clip(a, t)
 	match a["mode"]:
 		&"talk":
-			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), -6.0, 62.0 + 14.0 * sin(t * 2.3), 18.0)
-			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), -6.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 18.0)
+			# Elbows a little out from the body: held in, the armpit folded over itself.
+			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), 8.0, 62.0 + 14.0 * sin(t * 2.3), 26.0)
+			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), 8.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 26.0)
 			_look(a, 9.0 * sin(t * 0.7), 4.0 * sin(t * 3.1), 3.0 * sin(t * 0.9))
 		&"look":
 			_look(a, 38.0 * sin(t * 0.55), -3.0, 3.0 * sin(t * 0.4))
 		&"crossed":
-			_limb(a, "R", 22.0, -14.0, 96.0, 84.0)
-			_limb(a, "L", 26.0, -14.0, 92.0, 80.0)
+			_cross_arms(a)
 			_look(a, 14.0 * sin(t * 1.2) * maxf(sin(t * 0.4), 0.0), 6.0, -4.0)
 			_turn(a, "chest", Vector3.BACK, 2.0 * sin(t * 0.6))
 		&"hands_head":
 			for side: String in ["L", "R"]:
 				# Raised in the frontal plane, the forearm folding over the head.
 				var s := 1.0 if side == "L" else -1.0
-				_turn(a, "upper_arm." + side, Vector3.BACK, (118.0 + 4.0 * sin(t * 1.4)) * s)
-				_turn(a, "upper_arm." + side, Vector3.RIGHT, -18.0)
-				_turn(a, "forearm." + side, Vector3.BACK, 112.0 * s)
+				_turn(a, UPPER_ARM[side], Vector3.BACK, (118.0 + 4.0 * sin(t * 1.4)) * s)
+				_turn(a, UPPER_ARM[side], Vector3.RIGHT, -18.0)
+				_turn(a, FOREARM[side], Vector3.BACK, 112.0 * s)
 			_look(a, 0.0, 10.0, 7.0 * sin(t * 0.9))
 			_turn(a, "chest", Vector3.UP, 8.0 * sin(t * 0.45))
 		&"seated_look":
@@ -2041,7 +2256,7 @@ func _animate_no_code(d: Dictionary) -> void:
 	for i in marks.size():
 		var mark: Label3D = marks[i]
 		var phase := fposmod(_t * 0.45 + i * 0.33, 1.0)
-		mark.position.y = 1.5 + 0.3 * phase
+		mark.position.y = 1.38 + 0.18 * phase  # low enough to stay in the push-in frame
 		mark.modulate.a = sin(phase * PI)
 
 
@@ -2051,8 +2266,11 @@ func _animate_building(d: Dictionary, p: float) -> void:
 	for n in order.size():
 		var mat: StandardMaterial3D = windows[order[n]]
 		var off_at := 0.06 + 0.56 * float(n) / order.size()
-		mat.emission_energy_multiplier = 0.0 if p >= off_at else 1.3
-		mat.emission = WINDOW_OFF if p >= off_at else LAMP
+		var lit := p < off_at
+		var energy := 1.3 if lit else 0.0
+		if not is_equal_approx(mat.emission_energy_multiplier, energy):  # most windows keep their state
+			mat.emission_energy_multiplier = energy
+			mat.emission = LAMP if lit else WINDOW_OFF
 	(d["shutter"] as Node3D).scale.y = clampf(smoothstep(0.6, 0.72, p), 0.02, 1.0)
 	var closed: Node3D = d["closed"]
 	var pop := smoothstep(0.74, 0.8, p)
@@ -2099,7 +2317,9 @@ func _animate_register(d: Dictionary, p: float) -> void:
 	var show_total := p >= 0.5
 	total.visible = show_total
 	total.scale = Vector3.ONE * (1.0 + 0.3 * (1.0 - smoothstep(0.5, 0.56, p)))
-	amount.text = "%d" % (1250 * (count + 1) + 450 * (count % 3))
+	var amount_text := "%d" % (1250 * (count + 1) + 450 * (count % 3))
+	if amount.text != amount_text:  # it changes once per scan; Label3D re-lays out on every set
+		amount.text = amount_text
 
 
 func _twinkle(d: Dictionary) -> void:

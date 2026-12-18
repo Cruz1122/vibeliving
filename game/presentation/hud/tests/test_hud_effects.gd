@@ -17,8 +17,12 @@ var _failures: int = 0
 func _initialize() -> void:
 	await _test_sleep_extreme()
 	await _test_psychosis_opens_the_eyelids()
+	await _test_doze_is_capped_and_silent()
 	await _test_dopamine_full_flash()
+	await _test_dopamine_flash_rate_capped()
 	await _test_stress_zone_tick()
+	await _test_set_reduce_motion()
+	await _test_edge_pulse_is_capped()
 	await _test_reduce_motion_lowers_every_effect()
 	await _test_timing_band_stays_clear()
 	if _failures == 0:
@@ -82,6 +86,29 @@ func _test_psychosis_opens_the_eyelids() -> void:
 	hud.free()
 
 
+## BUG-D6 / A12-013: the game has no forced-sleep rule, so the HUD emits no dozed_off and
+## the doze never shuts the eyelids far enough to block the view, whatever the style says.
+func _test_doze_is_capped_and_silent() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.sleep_fade_speed = 10.0
+	hud.style.sleep_blink_period = 0.8
+	hud.style.sleep_doze_seconds = 0.3
+	hud.style.sleep_doze_eyelid = 1.0
+	root.add_child(hud)
+	await process_frame
+	_check(not hud.has_signal(&"dozed_off"), "the HUD no longer emits a dozed_off nobody listens to")
+	var material := (hud.get_node("SleepTint") as ColorRect).material as ShaderMaterial
+	hud.set_bar_value(&"sleep", 1.0)
+	await create_timer(0.8).timeout
+	var widest: float = 0.0
+	for i in 40:
+		await process_frame
+		widest = maxf(widest, material.get_shader_parameter(&"eyelid"))
+	_check(hud.get_doze_progress() >= 1.0, "the doze timer still runs")
+	_check(widest > 0.8 and widest <= 0.9 + 0.0001, "the doze eyelid is capped at 0.9 (%.3f)" % widest)
+	hud.free()
+
+
 func _eyelid_average(hud: Control, material: ShaderMaterial) -> float:
 	var total: float = 0.0
 	var frames: int = 0
@@ -125,24 +152,135 @@ func _test_dopamine_full_flash() -> void:
 	hud.free()
 
 
-## #179: from stress_zone_penalty_start (70 %, the rule of R2 #122) the stress zone is
-## marked; no bar draws a tick, the bar keeps its colors and the icon does not change.
+## T-324 (P-27 review): dopamine hovering at 99-100 % every frame flashes the whole
+## screen at most twice a second, and never restarts a flash that is still playing.
+func _test_dopamine_flash_rate_capped() -> void:
+	var hud: Control = _make_hud(0.0)
+	hud.style.dopamine_fade_speed = 100.0
+	hud.style.dopamine_full_flash_seconds = 0.4
+	root.add_child(hud)
+	await process_frame
+	var started: int = Time.get_ticks_msec()
+	var restarts: int = 0
+	var last_flash: float = 0.0
+	while Time.get_ticks_msec() - started < 1200:
+		hud.set_bar_value(&"dopamine", 1.0)
+		await process_frame
+		var flash: float = hud.get_dopamine_full_flash()
+		if last_flash > 0.5 and flash < last_flash * 0.5 and flash > 0.0:
+			restarts += 1
+		last_flash = flash
+		hud.set_bar_value(&"dopamine", 0.99)
+	var seconds: float = (Time.get_ticks_msec() - started) / 1000.0
+	var allowed: int = int(ceil(seconds / hud.DOPAMINE_FLASH_MIN_INTERVAL)) + 1
+	_check(hud.get_dopamine_full_count() <= allowed, "%d flashes in %.2f s, at most %d" % [hud.get_dopamine_full_count(), seconds, allowed])
+	_check(hud.get_dopamine_full_count() >= 2, "it still flashes again after the interval (%d)" % hud.get_dopamine_full_count())
+	_check(restarts == 0, "no flash restarts mid-play (%d)" % restarts)
+	hud.free()
+
+
+## #179, T-527: from stress_zone_penalty_start (70 %, the rule of R2 #122) the stress zone
+## is marked; only the stress bar draws a tick (it flashes when the zone shrinks), the bar
+## keeps its colors and the icon does not change.
+## A12-012: the full-screen red edge never pulses faster than 2 Hz, even when the style
+## asks for more; the stress bar keeps its own, faster beat.
+func _test_edge_pulse_is_capped() -> void:
+	var hud: Control = _make_hud(0.0)
+	root.add_child(hud)
+	await process_frame
+	hud.style.stress_edge_fade_speed = 10.0
+	hud.set_bar_value(&"stress", 1.0)
+	for i in 30:
+		await process_frame
+	var default_hz: float = hud.get_stress_edge_pulse_hz()
+	_check(default_hz > 0.0 and default_hz <= 2.0, "at full stress with the default style the edge pulses at most 2 Hz (%.2f)" % default_hz)
+	hud.style.stress_pulse_max_hz = 10.0
+	await process_frame
+	await process_frame
+	_check(hud.get_stress_edge_pulse_hz() <= 2.0, "a style asking for 10 Hz still gives at most 2 Hz on the edge (%.2f)" % hud.get_stress_edge_pulse_hz())
+	_check(hud.style.stress_pulse_max_hz == 10.0, "the cap is on the edge only, not on the style value")
+	var row: Control = hud.get_node("Margin/Rows/StressRow")
+	_check(row.get_current_pulse_hz() > 2.0, "the stress bar keeps its own faster beat (%.2f)" % row.get_current_pulse_hz())
+	hud.style.reduce_motion = true
+	await process_frame
+	_check(is_zero_approx(hud.get_stress_edge_pulse_hz()), "reduce motion stops the edge pulse")
+	hud.free()
+
+
 func _test_stress_zone_tick() -> void:
 	var hud: Control = _make_hud(0.0)
 	root.add_child(hud)
 	await process_frame
 	var row: Node = _row(hud, "StressRow")
-	for other: String in ["StressRow", "DopamineRow", "SleepRow", "RuminationRow"]:
+	for other: String in ["DopamineRow", "SleepRow", "RuminationRow"]:
 		_check(_row(hud, other).get_marker() < 0.0, "%s has no tick" % other)
+	_check(is_equal_approx(row.get_marker(), hud.style.stress_zone_penalty_start), "the stress bar carries the 70% tick")
 	hud.set_bar_value(&"stress", 0.69)
+	await process_frame
 	_check(not hud.is_stress_zone_marked(), "the zone is not marked at 69%")
+	_check(not row.is_marker_reached() and is_zero_approx(row.get_marker_flash()), "the tick is faint and still at 69%")
+	_check(is_equal_approx(_param(row, &"tick_alpha"), hud.style.stress_zone_tick_dim_alpha), "the tick is dim below 70%")
 	hud.set_bar_value(&"stress", 0.7)
 	_check(hud.is_stress_zone_marked(), "the zone is marked at 70%")
-	_check(_param(row, &"tick_pos") < 0.0, "the stress bar draws no tick at 70%")
+	_check(is_equal_approx(_param(row, &"tick_pos"), 0.7), "the stress bar draws its tick at 70%% (%s)" % _param(row, &"tick_pos"))
+	_check(row.get_marker_flash() > 0.99, "the tick flashes when the zone shrinks at 70%")
 	_check(row.get_current_fill_color().is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress bar keeps its color at 70%")
 	_check((row.get_node("Icon") as Control).color.is_equal_approx(ORIGINAL_FILL[&"stress"]), "the stress icon keeps its color at 70%")
+	for i in 80:
+		await process_frame
+	hud.set_bar_value(&"stress", 0.75)
+	_check(row.get_marker_flash() < 0.99, "moving inside the same step does not flash again")
+	hud.set_bar_value(&"stress", 0.92)
+	_check(row.get_marker_flash() > 0.99, "the tick flashes again when the zone shrinks at 90%")
 	hud.set_bar_value(&"stress", 0.4)
 	_check(not hud.is_stress_zone_marked(), "the zone is unmarked again below 70%")
+	hud.free()
+	var reduced: Control = _make_hud(0.0)
+	reduced.style.reduce_motion = true
+	root.add_child(reduced)
+	await process_frame
+	reduced.set_bar_value(&"stress", 0.8)
+	var reduced_row: Node = _row(reduced, "StressRow")
+	_check(is_zero_approx(reduced_row.get_marker_flash()), "reduce_motion: the tick does not flash")
+	_check(is_equal_approx(_param(reduced_row, &"tick_alpha"), reduced.style.stress_zone_tick_lit_alpha), "reduce_motion: the tick stays lit")
+	reduced.free()
+	var loaded: Control = _make_hud(0.0)
+	loaded.set_bar_value(&"stress", 0.8)
+	root.add_child(loaded)
+	await process_frame
+	_check(is_zero_approx(_row(loaded, "StressRow").get_marker_flash()), "a loaded value above the step does not flash")
+	loaded.free()
+	# Review fix: the session binds the vitals to a HUD that is already ready, so the first
+	# value of a save with high stress arrives through set_bar_value, not before _ready.
+	var bound: Control = _make_hud(0.0)
+	root.add_child(bound)
+	await process_frame
+	bound.set_bar_value(&"stress", 0.8)
+	var bound_row: Node = _row(bound, "StressRow")
+	_check(is_zero_approx(bound_row.get_marker_flash()), "the first sync of a high stress after load does not flash the 70% mark")
+	_check(bound.is_stress_zone_marked(), "the zone is still marked after the silent first sync")
+	bound.set_bar_value(&"stress", 0.95)
+	_check(bound_row.get_marker_flash() > 0.99, "a later climb to 90% still flashes")
+	bound.free()
+
+
+## T-312: Hud.set_reduce_motion swaps the shared default style for a private copy, so
+## the option reaches the HUD, item wheel and quick access without editing the .tres.
+func _test_set_reduce_motion() -> void:
+	var hud: Control = HudScene.instantiate()
+	root.add_child(hud)
+	await process_frame
+	var shared: HudStyle = hud.style
+	_check(not hud.is_reduce_motion(), "reduce motion starts off")
+	hud.set_reduce_motion(true)
+	_check(hud.is_reduce_motion() and hud.style != shared, "turning it on gives the HUD its own style copy")
+	_check(not shared.reduce_motion, "the shared default style is not edited")
+	var wheel: Control = hud.get_node("ItemWheel")
+	hud.open_item_wheel([{"id": &"a", "label": "A", "model": null}, {"id": &"b", "label": "B", "model": null}], &"a")
+	_check(wheel.reduce_motion, "the item wheel opens without motion")
+	hud.close_item_wheel()
+	hud.set_reduce_motion(false)
+	_check(not hud.is_reduce_motion(), "turning it off restores motion")
 	hud.free()
 
 
@@ -202,8 +340,7 @@ func _test_timing_band_stays_clear() -> void:
 
 
 func _param(row: Node, param: StringName) -> Variant:
-	var material := (row.get_node("Bar") as ColorRect).material as ShaderMaterial
-	var value: Variant = material.get_shader_parameter(param)
+	var value: Variant = row.get_bar_shader_parameter(param)
 	return 0.0 if value == null else value
 
 

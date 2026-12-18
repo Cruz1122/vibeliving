@@ -112,11 +112,11 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 ### OQ-04 Salaries, settlement, and unpaid payroll
 
 - State: Closed
-- Basis: GDD proposal, extended by the catalog
+- Basis: GDD proposal, extended by the catalog (amended by GDD-D1)
 - Source: Tabla 11, Tabla 33
 - Question: What are the salaries, the settlement period, and the policy that removes employees when payroll is unpaid?
-- Resolution: Salaries are 150 lucas per day for a junior, 300 for an intermediate, and 550 for a senior. The game settles payroll at each day change for the day worked, which is the GDD proposal. The charge always applies. A day change that leaves the balance negative after settlement counts as an unpaid day, and Crews warns the player. From the second unpaid day in a row, each unpaid day makes the most recently hired employee resign.
-- Reason: A gradual loss keeps the operation recoverable, which the GDD requires. The salaries make a staff that works profitable and a staff that never works a loss, as the balance baseline checks.
+- Resolution: Salaries are 150 lucas per day for a junior, 300 for an intermediate, and 550 for a senior. In physical offices (the shipped game, GDD-D1), payroll uses a per-employee prepaid pay box on each seated desk rather than automatic debt-creating settlement: deposits use `try_purchase` (payroll never pushes the company balance negative, diverging from the original OQ-01/OQ-04 auto-charge text, which remains only in the legacy non-physical test path). An Enterprise operations administrator auto-funds daily deficits from company cash. While a seated employee's pay box is unpaid for the day, that employee does not work, and at 09:00 Crews posts a warning naming the employee and the day deadline. At a day change, an unpaid pay box records a missed day; if pay boxes stay unpaid at a subsequent day change, only the most recently hired overdue unpaid employee resigns, one per day (refunding any partial box balance and keeping completed project work).
+- Reason: Physical pay boxes make Startup payroll tangible on the office floor and teach the value of an Enterprise operations administrator, while the 09:00 Crews warning and one-per-day newest-first resignation preserve the recoverable gradual loss required by the GDD. The salaries make a staff that works profitable and a staff that never works a loss, as the balance baseline checks.
 - Affects: ECO-013, ECO-014, EMP-003
 
 ### OQ-05 Prices
@@ -125,7 +125,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 33
 - Question: What are the prices of consumables, furniture, computers, phones, vapers, the shower, and the WasteStation?
-- Resolution: Papas 15 and Speedmin 40. Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
+- Resolution: Papas 35/120/375 and Speedmin 70/240/750 by stage (Freelancer/Startup/Enterprise). Desk 120, chair 40, meeting table 300, decoration items from 30 to 200. Computers: portátil básico 300, computador de escritorio 900, workstation 3,000, torre de alto rendimiento 9,000. Phone level 2 800 and level 3 4,000. Vaper levels 100, 400, and 1,500. Shower 500. WasteStation 1,200. All prices are in lucas.
 - Reason: The prices sit between one hour and a few days of the income of the stage that unlocks each item, so each purchase delays the next stage fee by a visible amount.
 - Affects: ECO-022, WLD-018, WLD-019
 
@@ -177,8 +177,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: §2.3, Tabla 13
 - Question: What is the payment formula for low quality, and what are the amounts of the late penalty and of the esteem changes?
-- Resolution: A delivery with quality at or above the expected quality pays 100 % and gives esteem +8. Quality up to 25 points below the expected value pays 100 % and gives esteem -3. Quality more than 25 points below pays 50 % and gives esteem -10. A late delivery with the penalty pays 60 % of that amount and gives esteem -8 in place of any gain. A perfect recovery counts as an on-time delivery. A partial recovery pays as on time and gives esteem -8. A failed recovery pays nothing and gives esteem -15. A cancellation gives esteem -12. A new client starts at esteem 50. A client offers contracts at esteem 20 or more, and esteem below 20 rises 2 points per day until it reaches 20.
-- Reason: The GDD pays partially only for very low quality, so the middle band costs esteem and not money. The slow recovery below 20 keeps a client from being lost for good, as the GDD requires.
+- Resolution: A delivery with quality at or above the expected quality pays 100 % and gives esteem +8. Quality up to 25 points below the expected value gives esteem -3 and pays a share that falls linearly from 100 % at the expected value to 70 % at 25 points below. Quality more than 25 points below pays 50 % and gives esteem -10. A late delivery with the penalty pays 60 % of that amount and gives esteem -8 in place of any gain. A perfect recovery counts as an on-time delivery. A partial recovery pays as on time and gives esteem -8. A failed recovery pays nothing and gives esteem -15. A cancellation gives esteem -12. A new client starts at esteem 50. A client offers contracts at esteem 20 or more, and esteem below 20 rises 2 points per day until it reaches 20.
+- Reason: The GDD pays partially only for very low quality, so the middle band costs esteem and a graded share of the price. The slow recovery below 20 keeps a client from being lost for good, as the GDD requires.
 - Affects: CON-019, CON-020, CON-021, CON-022, CON-023
 
 ### OQ-11 Esteem target, reputation, and fame
@@ -197,7 +197,7 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: §2.3
 - Question: What triggers a change request, how often, and what does a rejection cost?
-- Resolution: A project gets at most one change request. Each day change gives a 25 % chance while the project is between 30 % and 80 % of progress. The request arrives through Crews. It adds 20 % to the required work. The player can negotiate it in a normal meeting: a win adds 25 % to the price and a loss adds nothing. The player can also reject it, which keeps the conditions and gives esteem -3. The introduction contract and the days before El Aserrador unlocks have no change requests.
+- Resolution: A project gets at most one change request. Each day change gives a 25 % chance while the project is between 30 % and 80 % of progress. The request arrives through Crews. It adds 20 % to the required work. The player can negotiate it in a normal meeting: a win adds 25 % to the price and a loss adds nothing but lowers esteem by 1. The player can also reject it, which keeps the conditions and gives esteem -3. The introduction contract and the days before El Aserrador unlocks have no change requests.
 - Reason: One request per project keeps the event meaningful with a catalog of 30. The meeting reuses the phrase of the GDD about extra features at an extra price.
 - Affects: CON-015
 
@@ -247,8 +247,9 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: Catalog decision
 - Source: Tabla 9, Tabla 14
 - Question: With which quality does a project start, and how much does a vibecoding miss lower it?
-- Resolution: A project starts at quality 80. Each vibecoding miss lowers it by 0.5. The interface shows the rounded value. Hits do not raise quality. Phrases of El Aserrador and the daily staff effect of OQ-38 are the other sources of change.
-- Reason: The GDD gives quality no starting value. At 0.5 per miss, a player with 70 % accuracy ends a 100-unit contract near quality 59, close to the expected quality of an early contract.
+- Resolution: A project starts at quality 100. Each vibecoding miss lowers it by 0.5. The interface shows the rounded value. Hits do not raise quality. Phrases of El Aserrador and the daily staff effect of OQ-38 are the other sources of change; quality never exceeds 100, so upward changes only recover lost quality.
+- Amendment (1.1): The start moved from 85 to 100. With per-contract expected quality of 70 to 90 (T-521), a start of 85 left difficulty-5 contracts (expecting 90) below expectation from the first minute. Starting perfect reads as "perfect until you make mistakes", and the expected quality is the difficulty knob.
+- Reason: The GDD gives quality no starting value. At 0.5 per miss from 100, a player with 70 % accuracy ends a 100-unit contract near quality 79, enough for difficulty 1 to 2 (expected 70 to 75) and short of difficulty 5 (expected 90). A 90-hit tool I contract at 90 % accuracy ends near 95.5, above every expectation.
 - Affects: CON-014, VIB-007
 
 ## Minigames
@@ -269,8 +270,8 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Basis: GDD proposal, extended by the catalog
 - Source: §2.3.1
 - Question: Does the indicator move back and forth, and how does difficulty change the bar?
-- Resolution: The indicator moves back and forth and the zone stays fixed during a session, as the GDD proposes. Each crossing allows one attempt. Difficulty runs from 1 to 5 and changes only the zone width: the multipliers are 1.0, 0.95, 0.9, 0.85, and 0.8. Difficulty does not change the speed.
-- Reason: One variable per cause keeps the feedback readable: difficulty and stress change the zone, and nothing changes the 2-second crossing.
+- Resolution: The indicator moves back and forth. After a hit the zone moves to a new random center at least `zone_jump_distance` from the previous one (product decision 2026-12-05, recorded in [19_state_modifiers.md](19_state_modifiers.md) section 4); a config without that key keeps the zone fixed, as the GDD proposes. Each crossing allows one attempt. Difficulty runs from 1 to 5 and changes only the zone width: the multipliers are 1.0, 0.95, 0.9, 0.85, and 0.8. Difficulty does not change the speed.
+- Reason: One variable per cause keeps the feedback readable: difficulty and stress change the zone, and nothing changes the 2-second crossing. The zone jump after a hit stops the player from holding one timing.
 - Affects: VIB-005, VIB-008
 
 ### OQ-18 Effect of stress on the bar
@@ -616,5 +617,6 @@ The numbers are starting values to tune in tests. [18_balance_baseline.md](18_ba
 - Source: §8.2
 - Question: What are the bibliographic data of the tale, and can the cinematic use its motif?
 - Resolution: The author is Jesús del Corral. The Colombian Ministry of Culture published the tale as number 46 of its collection Leer es mi cuento: https://mng.mincultura.gov.co/areas/artes/literatura/Documents/LeerEsMiCuento/2022_46_Que_pase_el_aserrador_v11.pdf. The year of first publication and the rights status are not verified and stay open.
+- Amendment (GDD-D7 / T-538): Shipped S04 subtitles (`game/content/narrative/aserrador_story_script.tres`) are rewritten as an original paraphrase of the motif with no verbatim dialogue and no regional epithets, guarded by an automated denylist test (`test_cinematic_scripts.gd`), so the release does not rely on reproducing quoted text of the tale.
 - Reason: The author comes from the edition of the Ministry of Culture, found on 2026-11-28. A rights question needs a check by a person and is not a design decision.
 - Affects: NAR-007, REL-007

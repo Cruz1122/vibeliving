@@ -32,6 +32,11 @@ func _run() -> void:
 	flow.economy.credit(1000, &"consumable_fixture")
 	_check(flow._inventory.purchase(&"d2", &"papas", &"freelancer") == &"", "buy a chips packet")
 	_check(flow._inventory.purchase(&"d2", &"speedmin", &"freelancer") == &"", "buy a Speedmin can")
+	# New games start with an empty hotbar, so each slot the test presses gets its item first.
+	_check((ui.get_node("Hud") as Control).get_quick_slot_ids() == [&"phone", &"vaper", &"papas", &"speedmin"],
+		"the quick slots keep their order")
+	flow._assign_quick_item(2, &"papas")
+	flow._assign_quick_item(3, &"speedmin")
 	flow._refresh_quick_inventory()
 
 	_test_chips(flow, ui)

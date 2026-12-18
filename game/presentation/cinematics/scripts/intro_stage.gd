@@ -24,8 +24,8 @@ const INTRO_SETS: Array[StringName] = [
 ## model of his own yet: the playground maps it to exec_m2.glb).
 const INTRO_MODEL_IDS: PackedStringArray = [
 	"protagonist", "former_boss", "employee_m1", "employee_m2", "employee_f1", "employee_f2",
-	"computer_desk", "office_chair", "monitor", "laptop", "desk_lamp", "floor_lamp", "small_plant",
-	"tall_plant", "coffee_table", "phone_tier1",
+	"computer_desk", "office_chair", "monitor", "laptop", "small_plant", "tall_plant",
+	"single_bed", "token_guard_poster",
 ]
 ## Fallback look of the former boss (white shirt, grey trousers, red tie).
 const BOSS_LOOK := {
@@ -59,14 +59,52 @@ const RESIGN_REACH := Vector2(1.8, 2.5)
 const RESIGN_RELEASE := 2.6
 const RESIGN_BACK := Vector2(2.7, 3.2)
 const RESIGN_TURN := Vector2(3.2, 3.8)
+## Pace of his first steps as he turns, against a full walk.
+const TURN_PACE := 0.5
 ## The street (burosoft_street): he walks along the sidewalk from x = START to END.
 const STREET_START := -4.2
 const STREET_END := 2.6
+## How far from the middle of the neck the badge cord goes round it.
+const LANYARD_NECK := 0.085
+## Height of the waistband over the hip joint, behind and in front (see _hem_band).
+const LAP_BAND := Vector2(-0.012, 0.045)
 const BUROSOFT_BLUE := Color(0.16, 0.45, 0.85)
 const BUROSOFT_DARK := Color(0.1, 0.16, 0.32)
 const MANILA := Color(0.93, 0.78, 0.45)
 const CARDBOARD := Color(0.72, 0.53, 0.33)
 const CODE_BLUE := Color(0.1, 0.16, 0.36)
+
+## What each person feels, by set and shot: [second it starts, emotion], in order. The
+## emotions are the faces of the mannequins (mannequin_face.gd) or the ones in OWN_FACES.
+## The staff keeps one face per set: only who matters changes at a cut (a face takes ~20 ms).
+## Anyone not listed wears the face of "others", or their own.
+const FEELINGS := {
+	"burosoft_desk:0": {"protagonist": [[0.0, "ilusionado"]], "others": [[0.0, "cansado"]]},
+	"burosoft_floor:0": {"protagonist": [[0.0, "cansado"]], "former_boss": [[0.0, "falso"]],
+		"employee_m1": [[0.0, "cansado"]], "employee_f2": [[0.0, "estresado"]], "others": [[0.0, "agobiado"]]},
+	"burosoft_floor:1": {"protagonist": [[0.0, "agobiado"], [2.6, "estresado"]],
+		"former_boss": [[0.0, "falso"], [2.4, "mandon"]],
+		"employee_m1": [[0.0, "cansado"]], "employee_f2": [[0.0, "estresado"]], "others": [[0.0, "agobiado"]]},
+	"burosoft_desk:1": {"protagonist": [[0.0, "pensativo"], [3.2, "cansado"]], "others": [[0.0, "cansado"]]},
+	"burosoft_floor:2": {"protagonist": [[0.0, "cansado"]]},
+	"burosoft_floor:3": {"protagonist": [[0.0, "agobiado"], [1.0, "sorprendido"], [3.2, "estresado"]],
+		"former_boss": [[0.0, "falso"]],
+		"employee_m1": [[0.0, "cansado"]], "employee_f2": [[0.0, "estresado"]], "others": [[0.0, "agobiado"]]},
+	"burosoft_desk:2": {"protagonist": [[0.0, "cansado"], [1.8, "decidido"]], "others": [[0.0, "cansado"]]},
+	"boss_office:0": {"protagonist": [[0.0, "decidido"]], "former_boss": [[0.0, "mandon"], [RESIGN_RELEASE - 0.2, "asustado"]]},
+	"burosoft_street:0": {"protagonist": [[0.0, "decidido"], [2.0, "sereno"]]},
+	"home_start:0": {"protagonist": [[0.0, "pensativo"], [2.6, "ilusionado"]]},
+}
+## Seconds the eyes stay closed when a face changes during a shot.
+const FEELING_BLINK := 0.12
+const OWN_FACES := {
+	"falso": {"brows": "sospecha", "eyes": "punto", "mouth": "comercial", "extras": []},
+	"mandon": {"brows": "enojadas", "eyes": "punto", "mouth": "triste", "extras": []},
+	"agobiado": {"brows": "tristes", "eyes": "punto", "mouth": "nervios", "extras": []},
+	"decidido": {"brows": "enojadas", "eyes": "punto", "mouth": "meh", "extras": []},
+	"ilusionado": {"brows": "arriba", "eyes": "punto", "mouth": "sonrisa", "extras": []},
+	"sereno": {"brows": "neutral", "eyes": "punto", "mouth": "sonrisa", "extras": []},
+}
 
 ## Balance the protagonist starts with (GDD 1.1.0 p. 15 and 38: fixed at -80).
 @export var opening_balance: int = -80
@@ -135,7 +173,7 @@ func play_set(id: StringName, shot: int = 0, seconds: float = 6.0) -> void:
 		_update(0.0)
 
 
-## Balance text painted on the laptop: "−80 lukas" (signed, never only by color).
+## Balance text painted on the laptop: "−80 lucas" (signed, never only by color).
 func get_balance_text() -> String:
 	return CurrencyFormat.format(opening_balance)
 
@@ -165,7 +203,8 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 		&"burosoft_street":
 			_animate_street_exit(d, p, delta)
 		&"home_start":
-			_animate_home(d)
+			_animate_home(d, p)
+	_show_feelings(d)
 
 
 # --- Sets -------------------------------------------------------------------------
@@ -182,6 +221,39 @@ func _build_desk() -> void:
 	_office_room(Color(0.33, 0.33, 0.5))
 	for mat: StandardMaterial3D in _into.get_meta(&"ceiling_mats"):
 		mat.emission_energy_multiplier = 1.6
+	# Desk, monitor, keyboard, the algorithms books and a mug.
+	var top := 0.76
+	var screen: MeshInstance3D
+	var desk := _spawn("computer_desk", Vector3.ZERO)
+	if desk != null:
+		top = _box_in_set(desk).end.y
+	else:
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(0, 0.735, 0), Color(0.93, 0.9, 0.96))
+		for x: float in [-0.58, 0.58]:
+			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
+	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
+	_d["keys"] = Vector3(0, top, 0.12)
+	_d["screen_mat"] = screen.material_override
+	var size := (screen.mesh as BoxMesh).size
+	var c := screen.position + Vector3(0, 0, 0.006)
+	_d["code"] = _code_lines(c, size)
+	_d["chat"] = _chat(c, size)
+	_cubicle(top)
+	_d["lamp"] = _light(Vector3(-0.4, top + 0.45, -0.05), LAMP, 1.0, 2.6)
+	_d["screen_light"] = _light(Vector3(0, top + 0.3, 0.15), Color(0.45, 0.55, 1.0), 1.1, 2.2)
+	_light(Vector3(1.0, 1.75, -0.15), Color(1.0, 0.9, 0.8), 1.2, 3.5)
+	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
+	_badge(hero)
+	_d["hero"] = hero
+	# A colleague behind, still typing.
+	_work_desk(Vector3(1.6, 0, -2.8), _glow_mat(CODE_BLUE, 1.0), false)
+	_seated("employee_f1", Vector3(1.6, 0, -2.55), 180.0, &"type")
+
+
+## What makes the protagonist's place his own, the same in every scene at BuroSoft: the
+## partitions with his diploma and notes, the keyboard, his books, his plant and his mug (left
+## of the keyboard: the boss drops the folders on the right). `top` is his desk's height.
+func _cubicle(top: float) -> void:
 	# Cubicle partitions: one behind the monitor, one on the protagonist's left with the diploma.
 	var panel := Color(0.42, 0.45, 0.6)
 	_box(Vector3(1.9, 1.3, 0.06), Vector3(0, 0.65, -0.48), panel)
@@ -201,22 +273,6 @@ func _build_desk() -> void:
 	for i in 5:
 		var note := Color(1.0, 0.88, 0.35) if i % 2 == 0 else Color(1.0, 0.6, 0.7)
 		_box(Vector3(0.1, 0.1, 0.005), Vector3(-0.75 + i * 0.13, 1.1 + (i % 2) * 0.08, -0.447), note, Vector3(0, 0, -6 + i * 4))
-	# Desk, monitor, keyboard, the algorithms books and a mug.
-	var top := 0.76
-	var screen: MeshInstance3D
-	var desk := _spawn("computer_desk", Vector3.ZERO)
-	if desk != null:
-		top = _box_in_set(desk).end.y
-	else:
-		_box(Vector3(1.25, 0.05, 0.67), Vector3(0, 0.735, 0), Color(0.93, 0.9, 0.96))
-		for x: float in [-0.58, 0.58]:
-			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
-	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
-	_d["screen_mat"] = screen.material_override
-	var size := (screen.mesh as BoxMesh).size
-	var c := screen.position + Vector3(0, 0, 0.006)
-	_d["code"] = _code_lines(c, size)
-	_d["chat"] = _chat(c, size)
 	_box(Vector3(0.44, 0.02, 0.15), Vector3(0, top + 0.01, 0.12), Color(0.16, 0.17, 0.19))
 	for row in 3:
 		for col in 9:
@@ -225,18 +281,9 @@ func _build_desk() -> void:
 		var book: Color = [Color(0.2, 0.42, 0.7), Color(0.75, 0.3, 0.3), Color(0.3, 0.6, 0.45)][i]
 		_box(Vector3(0.24, 0.045, 0.17), Vector3(0.44, top + 0.023 + i * 0.046, -0.14), book, Vector3(0, -8 + i * 7, 0))
 	_text("ALGORITMOS", Vector3(0.44, top + 0.141, -0.14), 0.028, Palette.TEXT, Vector3(-90, -6, 0), null, false)
-	_cyl(0.042, 0.038, 0.1, Vector3(0.36, top + 0.05, 0.12), BUROSOFT_BLUE)
+	_cyl(0.042, 0.038, 0.1, Vector3(-0.4, top + 0.05, 0.1), BUROSOFT_BLUE).name = "Mug"
 	if _spawn("small_plant", Vector3(-0.48, top, -0.2)) == null:
 		_cyl(0.08, 0.06, 0.12, Vector3(-0.48, top + 0.06, -0.2), Color(0.75, 0.45, 0.3))
-	_d["lamp"] = _light(Vector3(-0.4, top + 0.45, -0.05), LAMP, 1.0, 2.6)
-	_d["screen_light"] = _light(Vector3(0, top + 0.3, 0.15), Color(0.45, 0.55, 1.0), 1.1, 2.2)
-	_light(Vector3(1.0, 1.75, -0.15), Color(1.0, 0.9, 0.8), 1.2, 3.5)
-	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
-	_badge(hero)
-	_d["hero"] = hero
-	# A colleague behind, still typing.
-	_work_desk(Vector3(1.6, 0, -2.8), _glow_mat(CODE_BLUE, 1.0), false)
-	_seated("employee_f1", Vector3(1.6, 0, -2.55), 180.0, &"type")
 
 
 ## The BuroSoft floor: rows of desks, the banner, the clock, the boss.
@@ -246,7 +293,7 @@ func _build_floor() -> void:
 		_shot_of(Vector3(-4.2, 2.5, 5.6), Vector3(-2.4, 2.25, 5.0), Vector3(0.2, 1.4, -3.0), Vector3(0.4, 1.5, -3.0), 52.0),
 		_shot_of(Vector3(-1.05, 1.62, 2.15), Vector3(-0.75, 1.56, 1.85), Vector3(0.55, 1.35, -0.05), Vector3(0.55, 1.35, -0.05), 46.0),
 		_shot_of(Vector3(-2.6, 2.7, 4.6), Vector3(-1.4, 2.1, 3.2), Vector3(0.0, 1.0, -0.4), Vector3(0.0, 1.0, -0.5), 50.0),
-		_shot_of(Vector3(-1.6, 1.72, -0.65), Vector3(-1.35, 1.66, -0.45), Vector3(0.35, 1.08, 0.05), Vector3(0.35, 1.12, 0.05), 50.0),
+		_shot_of(Vector3(-1.5, 2.3, -1.0), Vector3(-1.3, 2.22, -0.85), Vector3(0.42, 1.14, 0.1), Vector3(0.42, 1.16, 0.1), 46.0),
 	]
 	_office_room(Color(0.35, 0.35, 0.52))
 	_d["ceiling_mats"] = _into.get_meta(&"ceiling_mats")
@@ -270,7 +317,7 @@ func _build_floor() -> void:
 		people.append(_seated(entry[0], at + Vector3(0, 0, 0.25), 180.0, &"type"))
 	_work_desk(Vector3(3.2, 0, 0.0), code, true)
 	_d["people"] = people
-	_work_desk(Vector3.ZERO, code, false)
+	_work_desk(Vector3.ZERO, code, false, false)
 	# The protagonist's desk (the last one spawned): the folders land right of the
 	# keyboard, in front of the monitor, in view of shot 3. The primitive desk's top
 	# is at 0.795 (a 0.07 slab centered at 0.76).
@@ -282,8 +329,10 @@ func _build_floor() -> void:
 			desk_node = child as Node3D
 	if desk_node != null:
 		top = _box_in_set(desk_node).end.y
-		folder_at = Vector2(0.43, 0.12)
+		folder_at = Vector2(0.43, 0.16)
 	_d["desk_top"] = top
+	_d["keys"] = Vector3(0, top, 0.12)
+	_cubicle(top)
 	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
 	_badge(hero)
 	_d["hero"] = hero
@@ -349,9 +398,20 @@ func _build_boss_office() -> void:
 	_d["desk_top"] = top
 	var screen := _monitor(OFFICE_MONITOR + Vector3(0, top, 0), _glow_mat(CODE_BLUE, 1.0), false)
 	var holder := _node_with_model(_into, "monitor")
+	# Its screen faces the boss, who works there, not whoever comes in.
+	var facing := Transform3D(Basis(Vector3.UP, atan2(OFFICE_BOSS.x - OFFICE_MONITOR.x, OFFICE_BOSS.z - OFFICE_MONITOR.z)), OFFICE_MONITOR + Vector3(0, top, 0)) \
+		* Transform3D(Basis.IDENTITY, -(OFFICE_MONITOR + Vector3(0, top, 0)))
+	for part: Node3D in [holder, screen]:
+		if part != null:
+			part.transform = facing * part.transform
 	_d["monitor_box"] = _box_in_set(holder) if holder != null else AABB(screen.position - Vector3(0.5, 0.52, 0.06), Vector3(1.0, 0.8, 0.12))
-	_cyl(0.045, 0.04, 0.11, Vector3(-0.05, top + 0.055, -0.82), BOSS_TIE)
-	_text("JEFE", Vector3(-0.05, top + 0.06, -0.775), 0.03, Palette.TEXT, Vector3.ZERO, null, false)
+	var mug := Vector3(-0.05, top + 0.055, -0.82)
+	_cyl(0.045, 0.04, 0.11, mug, BOSS_TIE)
+	# The print lies on the side of the mug that faces the lens, touching it: a flat
+	# label on the far side of a round mug stood in the air at its edges.
+	var lens: Vector3 = (_d["shots"][0] as Dictionary)["from"]
+	var yaw := atan2(lens.x - mug.x, lens.z - mug.z)
+	_text("JEFE", mug + Vector3(sin(yaw), 0, cos(yaw)) * 0.0435 + Vector3(0, 0.005, 0), 0.02, Palette.TEXT, Vector3(0, rad_to_deg(yaw), 0), null, false).name = "MugPrint"
 	_box(Vector3(0.22, 0.02, 0.16), Vector3(-0.42, top + 0.01, -0.82), MANILA, Vector3(0, 10, 0))
 	if _spawn("office_chair", OFFICE_BOSS + Vector3(0, 0, -0.42), 0.0) == null:
 		_box(Vector3(0.55, 0.9, 0.12), OFFICE_BOSS + Vector3(0, 0.9, -0.5), Color(0.15, 0.12, 0.18))
@@ -443,68 +503,92 @@ func _build_street_exit() -> void:
 		_carry_box(carry, mid + Vector3(0, 0.155, 0.03), width)
 	_d["hero"] = hero
 ## Home, at night: the laptop shows the balance in red, a fresh start.
+## The starter room of the game (model_playtest_map's House and its starting furniture),
+## turned a quarter so its desk wall faces the camera: set (x, z) = house (z, -x), floor
+## at 0. Same desk, laptop, chairs, bed and token poster, plus the "Ser mi propio jefe"
+## note the house also has; the camera ends inside the laptop screen, where the game
+## picks up with the player seated at that desk (SessionFlow._start_at_desk).
 func _build_home() -> void:
-	_d["env"] = _env_of(Color(0.06, 0.05, 0.12), Color(0.55, 0.45, 0.65), 0.5, Color(0.2, 0.15, 0.3), 0.02)
-	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 0.9), Vector3(1.3, 1.5, -0.75), Vector3(0.0, 1.0, -1.9), Vector3(0.35, 0.98, -2.1), 48.0)]
-	var wall := Color(0.4, 0.34, 0.52)
-	_box(Vector3(9, 0.2, 8), Vector3(0, -0.1, 0), Color(0.5, 0.36, 0.26))
-	for i in 9:
-		_box(Vector3(0.02, 0.012, 8), Vector3(-4.0 + i * 1.0, 0.006, 0), Color(0.42, 0.3, 0.22))
-	_box(Vector3(9, 3.0, 0.2), Vector3(0, 1.5, -2.6), wall)
-	_box(Vector3(0.2, 3.0, 8), Vector3(-3.2, 1.5, 0), wall.darkened(0.1))
-	_box(Vector3(9, 0.2, 8), Vector3(0, 3.0, 0), wall.darkened(0.4))
-	# Window with the neighborhood at night.
-	_box(Vector3(1.5, 1.2, 0.08), Vector3(-1.75, 1.75, -2.48), Color(0.9, 0.88, 0.85))
-	_glow(Vector3(1.36, 1.06, 0.02), Vector3(-1.75, 1.75, -2.43), Color(0.12, 0.15, 0.4), 0.9)
-	for k in 4:
-		var h := 0.25 + _rng.randf() * 0.4
-		_box(Vector3(0.3, h, 0.01), Vector3(-2.25 + k * 0.33, 1.22 + h * 0.5, -2.415), Color(0.06, 0.06, 0.14))
-		_glow(Vector3(0.04, 0.05, 0.005), Vector3(-2.25 + k * 0.33, 1.3 + h * 0.6, -2.41), LAMP, 2.0 if k % 2 == 1 else 0.0)
-	_box(Vector3(0.04, 1.06, 0.03), Vector3(-1.75, 1.75, -2.42), Color(0.9, 0.88, 0.85))
-	# Desk with the laptop, lamp, plant and phone; the box from the office on the floor.
+	_d["env"] = _env_of(Color(0.08, 0.07, 0.1), Color(0.8, 0.72, 0.6), 0.75, Color(0.3, 0.25, 0.2), 0.01)
+	_d["shots"] = [_shot_of(HOME_CAM_FROM, HOME_CAM_FROM, HOME_DESK_LOOK, HOME_DESK_LOOK, 50.0)]
+	var wall := Color(0.93, 0.82, 0.6)
+	var half := Vector2(2.7, 3.025)
+	_box(Vector3(half.x * 2.0, 0.2, half.y * 2.0), Vector3(0, -0.1, 0), Color(0.84, 0.77, 0.67))
+	_box(Vector3(half.x * 2.0, 0.2, half.y * 2.0), Vector3(0, HOME_CEILING + 0.1, 0), Color(0.6, 0.6, 0.66))
+	_box(Vector3(half.x * 2.0, HOME_CEILING, 0.2), Vector3(0, HOME_CEILING * 0.5, -half.y - 0.1), wall)
+	_box(Vector3(half.x * 2.0, HOME_CEILING, 0.2), Vector3(0, HOME_CEILING * 0.5, half.y + 0.1), wall.darkened(0.2))
+	_box(Vector3(0.2, HOME_CEILING, half.y * 2.0), Vector3(-half.x - 0.1, HOME_CEILING * 0.5, 0), wall.darkened(0.12))
+	_box(Vector3(0.2, HOME_CEILING, half.y * 2.0), Vector3(half.x + 0.1, HOME_CEILING * 0.5, 0), wall.darkened(0.08))
+	# Baseboards (the house has no socket or power strip, so neither does this room).
+	_box(Vector3(half.x * 2.0, 0.08, 0.02), Vector3(0, 0.04, -half.y + 0.01), wall.darkened(0.35))
+	_box(Vector3(half.x * 2.0, 0.08, 0.02), Vector3(0, 0.04, half.y - 0.01), wall.darkened(0.35))
+	_box(Vector3(0.02, 0.08, half.y * 2.0), Vector3(-half.x + 0.01, 0.04, 0), wall.darkened(0.35))
+	_box(Vector3(0.02, 0.08, half.y * 2.0), Vector3(half.x - 0.01, 0.04, 0), wall.darkened(0.35))
+	# His diploma by the bed's headboard, as in the house (house (-1.25, 1.42, -2.69)).
+	var diploma := _node(_into, Vector3(-half.x + 0.01, 1.305, 1.25), Vector3(0, 90, 0))
+	diploma.name = "HomeDiploma"
+	_box(Vector3(0.52, 0.38, 0.02), Vector3.ZERO, Color(0.36, 0.24, 0.16), Vector3.ZERO, diploma)
+	_box(Vector3(0.46, 0.32, 0.01), Vector3(0, 0, 0.012), Color(0.97, 0.94, 0.86), Vector3.ZERO, diploma)
+	_text("DIPLOMA", Vector3(0, 0.09, 0.019), 0.055, Color(0.3, 0.2, 0.12), Vector3.ZERO, diploma, false)
+	# The ceiling lamp of the house (CeilingLight at house (0, 2.56, -0.1)).
+	_cyl(0.13, 0.09, 0.08, Vector3(-0.1, HOME_CEILING - 0.04, 0), Color(0.97, 0.97, 0.95), 10)
+	_light(Vector3(-0.1, HOME_CEILING - 0.3, 0), Color(1.0, 0.92, 0.8), 1.1, 6.0)
+	# The desk against the wall, the laptop centred with the chair (house (2.55, -1.42), (2.41, -1.42)).
 	var top := 0.76
-	var desk := _spawn("computer_desk", Vector3(0.3, 0, -2.1))
+	var desk := _fitted("computer_desk", Vector3(-1.42, 0, -2.55), 0.0, 1.25)
 	if desk != null:
 		top = _box_in_set(desk).end.y
 	else:
-		_box(Vector3(1.25, 0.05, 0.67), Vector3(0.3, 0.735, -2.1), Color(0.6, 0.45, 0.32))
-		for x: float in [-0.28, 0.88]:
-			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, -2.1), Color(0.3, 0.25, 0.22))
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(-1.42, 0.735, -2.55), Color(0.82, 0.66, 0.45))
+		for x: float in [-1.98, -0.86]:
+			for z: float in [-2.82, -2.28]:
+				_box(Vector3(0.05, 0.71, 0.05), Vector3(x, 0.355, z), Color(0.12, 0.12, 0.14))
 	_d["desk_top"] = top
-	_laptop_balance(Vector3(0.3, top, -2.12))
-	# The lamp on the left end of the desk with its head over the laptop; the
-	# plant on the right, below the "Ser mi propio jefe" note, which stays visible.
-	if _spawn("desk_lamp", Vector3(-0.2, top, -2.25), -30.0) == null:
-		_primitive_desk_lamp(Vector3(-0.2, top, -2.25))
-	if _spawn("small_plant", Vector3(0.78, top, -2.3)) == null:
-		_cyl(0.08, 0.06, 0.12, Vector3(0.78, top + 0.06, -2.3), Color(0.75, 0.45, 0.3))
-	var phone := _spawn("phone_tier1", Vector3(0.62, top + 0.011, -1.9), 0.0, null, false)
-	if phone != null:
-		# Lying flat on the desk, screen up (the model stands upright).
-		phone.rotation_degrees = Vector3(-90, -12, 0)
-	else:
-		_box(Vector3(0.07, 0.01, 0.14), Vector3(0.68, top + 0.005, -1.92), Color(0.12, 0.12, 0.15))
-	_box(Vector3(0.12, 0.12, 0.005), Vector3(0.95, 1.38, -2.49), Palette.BRAND_YELLOW, Vector3(0, 0, -5))
-	_text("Ser mi\npropio jefe", Vector3(0.95, 1.38, -2.484), 0.022, OUTLINE, Vector3(0, 0, -5), null, false)
-	var box_at := Vector3(-1.1, 0, -1.6)
-	_box(Vector3(0.5, 0.34, 0.38), box_at + Vector3(0, 0.17, 0), CARDBOARD, Vector3(0, 20, 0))
-	_box(Vector3(0.2, 0.26, 0.03), box_at + Vector3(0.05, 0.42, 0.0), Color(0.36, 0.24, 0.16), Vector3(-10, 20, 0))
-	_box(Vector3(0.26, 0.05, 0.2), box_at + Vector3(-0.08, 0.36, 0.05), Color(0.2, 0.42, 0.7), Vector3(0, 30, 0))
-	if _spawn("floor_lamp", Vector3(-2.5, 0, -2.0)) == null:
-		_cyl(0.03, 0.03, 1.6, Vector3(-2.5, 0.8, -2.0), GRAPHITE)
-		_cyl(0.12, 0.2, 0.25, Vector3(-2.5, 1.65, -2.0), Color(0.95, 0.9, 0.8))
-	_light(Vector3(-2.5, 1.5, -1.8), LAMP, 1.2, 4.0)
-	# A plain bed on the right (R3's beds were not converted).
-	_box(Vector3(1.4, 0.3, 2.1), Vector3(2.6, 0.15, -1.4), Color(0.35, 0.28, 0.24))
-	_box(Vector3(1.36, 0.18, 2.0), Vector3(2.6, 0.39, -1.4), Color(0.88, 0.88, 0.92))
-	_box(Vector3(1.38, 0.08, 1.3), Vector3(2.6, 0.5, -1.0), Color(0.32, 0.45, 0.7))
-	_box(Vector3(0.6, 0.12, 0.35), Vector3(2.6, 0.54, -2.15), Color(0.95, 0.95, 0.98))
-	_spawn("coffee_table", Vector3(-1.6, 0, 0.6))
-	var hero := _seated("protagonist", Vector3(0.3, 0, -1.85), 180.0, &"type")
+	_laptop_balance(HOME_LAPTOP + Vector3(0, top, 0), 0.36)
+	# The laptop's keys, low on the desk: the office typing pose put the hands up in its screen.
+	_d["keys"] = HOME_LAPTOP + Vector3(0, top - 0.012, 0.08)
+	_d["keys_width"] = 0.8
+	# The note above the desk, on the wall: it is also in the house.
+	_box(Vector3(0.12, 0.12, 0.005), Vector3(-0.95, 1.38, -half.y + 0.004), Palette.BRAND_YELLOW, Vector3(0, 0, -5))
+	_text("Ser mi\npropio jefe", Vector3(-0.95, 1.38, -half.y + 0.01), 0.022, OUTLINE, Vector3(0, 0, -5), null, false)
+	# The token poster on the side wall of the house, here the desk wall's right half.
+	if _fitted("token_guard_poster", Vector3(1.7, 0.935, -half.y + 0.026), 0.0, 0.6) == null:
+		_box(Vector3(0.6, 0.9, 0.01), Vector3(1.7, 1.385, -half.y + 0.01), Color(0.85, 0.2, 0.15))
+		_box(Vector3(0.5, 0.3, 0.004), Vector3(1.7, 1.55, -half.y + 0.017), Color(0.98, 0.85, 0.3))
+		_box(Vector3(0.5, 0.12, 0.004), Vector3(1.7, 1.05, -half.y + 0.017), Color(0.98, 0.85, 0.3))
+	# The second chair and the single bed, where the house has them.
+	if _fitted("office_chair", Vector3(2.0, 0, 2.35), 0.0, 0.69) == null:
+		var seat := Color(0.42, 0.56, 0.64)
+		_box(Vector3(0.5, 0.08, 0.5), Vector3(2.0, 0.47, 2.35), seat)
+		_box(Vector3(0.48, 0.5, 0.07), Vector3(2.0, 0.78, 2.58), seat)
+		_cyl(0.03, 0.03, 0.4, Vector3(2.0, 0.23, 2.35), GRAPHITE)
+		for angle: float in [0.0, 72.0, 144.0, 216.0, 288.0]:
+			_box(Vector3(0.3, 0.03, 0.04), Vector3(2.0, 0.03, 2.35), GRAPHITE, Vector3(0, angle, 0))
+	if _fitted("single_bed", Vector3(-1.51, 0, 2.36), 90.0, 1.09) == null:
+		_box(Vector3(2.0, 0.3, 1.0), Vector3(-1.51, 0.15, 2.36), Color(0.55, 0.38, 0.24))
+		_box(Vector3(1.9, 0.18, 0.95), Vector3(-1.51, 0.39, 2.36), Color(0.94, 0.94, 0.96))
+		_box(Vector3(1.3, 0.05, 0.97), Vector3(-1.21, 0.5, 2.36), Color(0.36, 0.62, 0.82))
+		_box(Vector3(0.4, 0.1, 0.6), Vector3(-2.25, 0.53, 2.36), Color(0.97, 0.97, 0.99))
+		_box(Vector3(0.08, 0.75, 1.0), Vector3(-2.55, 0.375, 2.36), Color(0.55, 0.38, 0.24))
+	# The protagonist on the desk chair, pulled in to the laptop.
+	var hero := _seated("protagonist", HOME_SEAT, 180.0, &"type")
 	_d["hero"] = hero
-	_d["lamp"] = _light(Vector3(0.7, top + 0.45, -1.95), LAMP, 1.3, 2.8)
-	_light(Vector3(0.3, top + 0.3, -1.7), Color(0.6, 0.55, 1.0), 0.9, 2.0)
-	_light(Vector3(1.4, 2.3, 0.4), Color(0.9, 0.85, 1.0), 0.7, 5.0)
+	_d["lamp"] = _light(HOME_LAPTOP + Vector3(0, top + 0.3, 0.35), Color(0.6, 0.55, 1.0), 0.9, 2.0)
+
+
+## Scales a model to `width` (its x size), centred on `pos` with its base there, like
+## model_playtest_map._model() sizes the house furniture.
+func _fitted(id: String, pos: Vector3, rot_y: float, width: float, parent: Node3D = null) -> Node3D:
+	var holder := _spawn(id, pos, rot_y, parent, false)
+	if holder == null:
+		return null
+	var model := holder.get_node("Model") as Node3D
+	var box := _bounds(model, model.transform)
+	if box.size.x > 0.01:
+		var fit := width / box.size.x
+		model.scale *= fit
+		model.position = (model.position - Vector3(box.get_center().x, box.position.y, box.get_center().z)) * fit
+	return holder
 
 
 # --- Pieces -----------------------------------------------------------------------
@@ -513,7 +597,42 @@ func _build_home() -> void:
 func _seated(id: String, pos: Vector3, rot_y: float, mode: StringName, extra: Dictionary = {}) -> Dictionary:
 	var actor := _person(id, pos, rot_y, mode, true, extra)
 	_seat(actor)
+	_hem_band(actor)
 	return actor
+
+
+## The waistband of a seated person's top, resting on the lap: the cloth and the thighs are
+## two bodies that cross, and their edge was a ragged line.
+func _hem_band(actor: Dictionary) -> void:
+	if not actor.get("rig", false) or _avatar_factory == null:
+		return
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var hip := skeleton.get_bone_global_rest(skeleton.find_bone("thigh.L")).origin.y
+	var outfit: Dictionary = actor["look"].get("outfit", {})
+	var color: Color = _avatar_factory.garment_color(_avatar_factory.normalize(outfit), "top", Color.GRAY)
+	var ring: Array[Vector3] = []
+	var reach := PackedFloat32Array()
+	for k in 32:
+		var angle := k * TAU / 32.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var middle := Vector3(0, hip + lerpf(LAP_BAND.x, LAP_BAND.y, smoothstep(-0.2, 0.9, out.z)), 0)
+		var at := _surface_hit(actor, middle + out * minf(0.3, 0.155 / maxf(absf(out.x), 0.01)), -out, middle + out * 0.12)
+		ring.append(middle)
+		reach.append((at - middle).length())
+	# Even all round, and never inside the cloth: the fabric's facets made it ragged.
+	var measured := reach.duplicate()
+	for turn in 6:
+		var before := reach.duplicate()
+		for k in 32:
+			reach[k] = maxf(measured[k], (before[posmod(k - 1, 32)] + before[k] + before[(k + 1) % 32]) / 3.0)
+	var rows: Array[PackedVector3Array] = []
+	for k in 33:
+		var angle := (k % 32) * TAU / 32.0
+		var out := Vector3(sin(angle), 0, cos(angle))
+		var at := ring[k % 32] + out * reach[k % 32]
+		rows.append(PackedVector3Array([at - out * 0.015 + Vector3(0, -0.028, 0), at + out * 0.012 + Vector3(0, -0.024, 0),
+			at + out * 0.013, at + out * 0.008 + Vector3(0, 0.024, 0), at - out * 0.015 + Vector3(0, 0.028, 0)]))
+	_sewn(actor, rows, color.darkened(0.12), true, "HemBand")
 
 
 ## The first holder under `parent` of model `id` (null if it was not spawned).
@@ -531,72 +650,114 @@ func _badge(actor: Dictionary) -> void:
 	var at := _bone_mount(actor, "chest")
 	var skeleton: Skeleton3D = actor["skeleton"]
 	var neck_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y + 0.03
-	# The card rests on the chest; the cord climbs to both sides of the neck and
-	# goes round behind it, always just over the clothes.
 	var card_y := neck_y - 0.3
 	var card := _front_at(actor, 0.0, card_y) + Vector3(0, 0, 0.008)
-	var hook := _front_at(actor, 0.0, card_y + 0.06) + Vector3(0, 0, 0.006)
-	var points: Array[Vector3] = []
-	for side: float in [-1.0, 1.0]:
-		var chest := _front_at(actor, 0.045 * side, card_y + 0.17) + Vector3(0, 0, 0.005)
-		var neck_front := _front_at(actor, 0.06 * side, neck_y) + Vector3(0, 0, 0.004)
-		var neck_side := _surface_hit(actor, Vector3(side, neck_y, 0.0), Vector3(-side, 0, 0), Vector3(0.07 * side, neck_y, 0.0)) 			+ Vector3(0.004 * side, 0, 0)
-		var neck_back := _surface_hit(actor, Vector3(0.04 * side, neck_y, -1.0), Vector3.BACK, Vector3(0.04 * side, neck_y, -0.07)) 			+ Vector3(0, 0, -0.004)
-		_strap(hook + Vector3(0.012 * side, 0, 0), chest, 0.011, BUROSOFT_BLUE, at)
-		_strap(chest, neck_front, 0.011, BUROSOFT_BLUE, at)
-		_strap(neck_front, neck_side, 0.011, BUROSOFT_BLUE, at)
-		_strap(neck_side, neck_back, 0.011, BUROSOFT_BLUE, at)
-		points.append(neck_back)
-	_strap(points[0], points[1], 0.011, BUROSOFT_BLUE, at)
-	_strap(hook, card + Vector3(0, 0.05, 0), 0.008, BUROSOFT_BLUE, at)
-	_badge_card(_node(at, card), false)
+	# One cord round the neck: up the chest on one side, over the collar, behind the nape
+	# and down the other side, lying on the clothes all the way.
+	# Each side is measured on its own: the fabric is not the same on both.
+	var path: Array[Vector3] = []
+	var outward: Array[Vector3] = []
+	for side: float in [1.0, -1.0]:
+		var half: Array[Vector3] = []
+		var half_out: Array[Vector3] = []
+		for k in 9:
+			# Up the chest, opening from the card's clip to the side of the neck.
+			var u := k / 8.0
+			var x := lerpf(0.006, LANYARD_NECK, pow(u, 0.8)) * side
+			half.append(_front_at(actor, x, lerpf(card_y + 0.055, neck_y - 0.07, u)))
+			half_out.append(Vector3(0, 0, 1))
+		for k in 4:
+			# Over the collar, from the chest to the shoulder's root.
+			var tilt := lerpf(0.0, PI * 0.5, (k + 1) / 5.0)
+			var out := Vector3(0, sin(tilt), cos(tilt))
+			var root_of_neck := Vector3(LANYARD_NECK * side, neck_y - 0.1, 0.0)
+			half.append(_surface_hit(actor, root_of_neck + out * 0.15, -out, root_of_neck + out * 0.1))
+			half_out.append(out)
+		for k in 8:
+			# Round the nape, seen from above.
+			var angle := lerpf(0.0, -PI * 0.5, k / 7.0)
+			var flat := Vector3(cos(angle) * LANYARD_NECK * side, 0, sin(angle) * LANYARD_NECK * 0.95 - 0.01)
+			half.append(_surface_hit(actor, flat + Vector3(0, neck_y + 0.02, 0), Vector3.DOWN, flat + Vector3(0, neck_y - 0.03, 0)))
+			half_out.append(Vector3.UP)
+		if side < 0.0:
+			half.pop_back()  # the middle of the nape is already there
+			half_out.pop_back()
+			half.reverse()
+			half_out.reverse()
+		path.append_array(half)
+		outward.append_array(half_out)
+	# The measured points follow every facet of the cloth and the cord looked broken at the
+	# collarbone: it is drawn as one even curve that never goes under the fabric.
+	for turn in 10:
+		var before := path.duplicate()
+		for k in range(1, path.size() - 1):
+			path[k] = before[k].lerp((before[k - 1] + before[k + 1]) * 0.5, 0.6)
+			outward[k] = (outward[k - 1] + outward[k] + outward[k + 1]).normalized()
+			var cloth := _surface_hit(actor, path[k] + outward[k] * 0.04, -outward[k], path[k])
+			var under := (cloth - path[k]).dot(outward[k])
+			if under > 0.0:
+				path[k] += outward[k] * under
+	var rows: Array[PackedVector3Array] = []
+	for k in path.size():
+		var along := (path[mini(k + 1, path.size() - 1)] - path[maxi(k - 1, 0)]).normalized()
+		var out := (outward[k] - along * along.dot(outward[k])).normalized()
+		var across := along.cross(out) * 0.0038
+		rows.append(PackedVector3Array([path[k] - across - out * 0.003, path[k] - across + out * 0.003,
+			path[k] + across + out * 0.003, path[k] + across - out * 0.003]))
+	_sewn(actor, rows, BUROSOFT_BLUE, true, "Lanyard", "chest")
+	var badge := _node(at, card)
+	_badge_card(badge, false)
+	# The clip that holds both ends of the cord to the card.
+	var ends := (path[0] + path[path.size() - 1]) * 0.5 - card
+	_box(Vector3(0.024, 0.026, 0.014), Vector3(0, 0.06, ends.z * 0.5), Color(0.3, 0.33, 0.42), Vector3.ZERO, badge).name = "BadgeClip"
 
 
 ## The badge card itself; lying on a desk when `flat`.
 func _badge_card(at: Node3D, flat: bool) -> void:
 	var rot := Vector3(-90, 0, 0) if flat else Vector3.ZERO
 	var card := _node(at, Vector3.ZERO, rot)
-	_box(Vector3(0.075, 0.105, 0.006), Vector3.ZERO, Palette.TEXT, Vector3.ZERO, card)
-	_box(Vector3(0.075, 0.025, 0.007), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
-	_box(Vector3(0.03, 0.035, 0.007), Vector3(0, 0.0, 0), Color(0.6, 0.62, 0.7), Vector3.ZERO, card)
-
-
-## A desk lamp from primitives standing on the desk at `at`: base, two arm
-## segments and the shade, whose mouth is near top + 0.5.
-func _primitive_desk_lamp(at: Vector3) -> void:
-	var lamp := _node(_into, at, Vector3(0, -30, 0))
-	lamp.name = "PrimitiveDeskLamp"
-	_cyl(0.075, 0.085, 0.025, Vector3(0, 0.0125, 0), GRAPHITE, 10, Vector3.ZERO, lamp)
-	_cyl(0.014, 0.014, 0.3, Vector3(0.04, 0.16, 0), GRAPHITE, 6, Vector3(0, 0, -15), lamp)
-	_ball(0.022, Vector3(0.078, 0.305, 0), GRAPHITE, Vector3.ONE, lamp)
-	_cyl(0.012, 0.012, 0.26, Vector3(-0.04, 0.36, 0), GRAPHITE, 6, Vector3(0, 0, 65), lamp)
-	_cyl(0.06, 0.15, 0.16, Vector3(-0.17, 0.44, 0), Palette.STRESS, 8, Vector3(0, 0, 30), lamp)
+	# Side by side or well apart, never one almost on the other: they flickered. And off
+	# white, or the desk lamp made the card glow.
+	_box(Vector3(0.075, 0.08, 0.006), Vector3(0, -0.0125, 0), Color(0.56, 0.57, 0.62), Vector3.ZERO, card)
+	_box(Vector3(0.075, 0.025, 0.006), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
+	_box(Vector3(0.03, 0.035, 0.003), Vector3(0, -0.008, 0.0045), Color(0.3, 0.33, 0.43), Vector3.ZERO, card)
 
 
 ## The former boss's red tie, over the shirt of the model.
 func _tie(actor: Dictionary) -> void:
 	if not actor.get("rig", false):
 		return
-	var at := _bone_mount(actor, "chest")
 	var skeleton: Skeleton3D = actor["skeleton"]
 	var knot_y := skeleton.get_bone_global_rest(skeleton.find_bone("neck")).origin.y - 0.02
-	# Flat on the shirt front from the collar down (it used to float 5 cm out).
-	var knot := _front_at(actor, 0.0, knot_y) + Vector3(0, 0, 0.022)
-	var tip := _front_at(actor, 0.0, knot_y - 0.36) + Vector3(0, 0, 0.02)
-	var blade := _box(Vector3(0.07, knot.distance_to(tip), 0.01), (knot + tip) * 0.5, BOSS_TIE, Vector3.ZERO, at)
-	var up := (knot - tip).normalized()
-	blade.basis = Basis(Vector3.RIGHT, up, Vector3.RIGHT.cross(up).normalized())
-	_box(Vector3(0.06, 0.05, 0.02), knot, BOSS_TIE.darkened(0.2), Vector3.ZERO, at)
+	# [distance under the knot, half width, thickness]: the knot, the blade and its point.
+	var knot: Array[Vector3] = [Vector3(0.0, 0.026, 0.012), Vector3(0.02, 0.026, 0.017), Vector3(0.048, 0.017, 0.013)]
+	var blade: Array[Vector3] = [Vector3(0.04, 0.016, 0.006)]
+	for k in 10:
+		blade.append(Vector3(lerpf(0.07, 0.33, k / 9.0), lerpf(0.021, 0.038, k / 9.0), 0.006))
+	blade.append(Vector3(0.365, 0.002, 0.005))
+	for part: Array in [[blade, BOSS_TIE, "Tie"], [knot, BOSS_TIE.darkened(0.2), "TieKnot"]]:
+		var rows: Array[PackedVector3Array] = []
+		for cut: Vector3 in part[0]:
+			var row := PackedVector3Array()
+			for x: float in [-1.0, -0.96, 0.0, 0.96, 1.0]:
+				# Its edges go into the shirt, so no gap shows from the side.
+				var lift := -0.004 if absf(x) == 1.0 else cut.z
+				row.append(_front_at(actor, x * cut.y, knot_y - cut.x) + Vector3(0, 0, lift))
+			rows.append(row)
+		_sewn(actor, rows, part[1], false, part[2], "", true)
 
 
 ## A cardboard box with a plant and a frame sticking out, held in front.
 func _carry_box(at: Node3D, pos: Vector3, width: float = 0.46) -> void:
 	var box := _box(Vector3(width, 0.26, 0.34), pos, CARDBOARD, Vector3.ZERO, at)
 	box.name = "CarryBox"
-	# A frame and a small plant stick out at the sides, below his face.
+	# A frame, his desk plant and his blue mug stick out, below his face: the same
+	# plant and mug as on his BuroSoft desk.
 	_box(Vector3(0.16, 0.2, 0.03), pos + Vector3(-width * 0.3, 0.16, -0.06), Color(0.36, 0.24, 0.16), Vector3(-12, 0, 8), at)
-	_cyl(0.05, 0.04, 0.1, pos + Vector3(width * 0.3, 0.16, 0.05), Color(0.75, 0.45, 0.3), 8, Vector3.ZERO, at)
-	_ball(0.07, pos + Vector3(width * 0.3, 0.24, 0.05), Color(0.35, 0.62, 0.3), Vector3.ONE, at)
+	if _fitted("small_plant", pos + Vector3(width * 0.22, 0.04, 0.03), 0.0, 0.24, at) == null:
+		_cyl(0.05, 0.04, 0.1, pos + Vector3(width * 0.3, 0.16, 0.05), Color(0.75, 0.45, 0.3), 8, Vector3.ZERO, at)
+		_ball(0.07, pos + Vector3(width * 0.3, 0.24, 0.05), Color(0.35, 0.62, 0.3), Vector3.ONE, at)
+	_cyl(0.042, 0.038, 0.1, pos + Vector3(-width * 0.05, 0.16, 0.08), BUROSOFT_BLUE, 8, Vector3.ZERO, at)
 
 
 ## Rest position of hand `side` in the character's own space (for props in the hand).
@@ -607,13 +768,51 @@ func _hand_rest(a: Dictionary, side: String) -> Vector3:
 
 ## The protagonist leans over the boss's desk and puts his right palm on its top
 ## (`k` 0 = standing, 1 = full reach).
-func _resign_reach(a: Dictionary, k: float) -> void:
+## With [param spot] (world), the right hand goes to that point of the desk top
+## and stays over it: a fixed arm pose let the palm sink into the desk.
+func _resign_reach(a: Dictionary, k: float, spot := Vector3.INF) -> void:
 	# Leaning in far enough for the palm to land on the top, not past its edge.
-	_turn(a, "spine", Vector3.RIGHT, 20.0 * k)
-	_turn(a, "chest", Vector3.RIGHT, 12.0 * k)
-	_limb(a, "R", 40.0 * k, -4.0, 6.0 * k, 4.0 * k)
+	_turn(a, "spine", Vector3.RIGHT, 16.0 * k)
+	_turn(a, "chest", Vector3.RIGHT, 10.0 * k)
 	_limb(a, "L", 4.0, -3.0, 6.0, 4.0)
 	_look(a, 0.0, 22.0 * k)
+	if spot == Vector3.INF:
+		_limb(a, "R", 40.0 * k, -4.0, 6.0 * k, 4.0 * k)
+		return
+	var root: Node3D = a["root"]
+	var forward := root.global_basis.z.normalized()
+	# The wrist rides a hand's thickness over the top, a palm short of the spot.
+	_reach(a, "R", spot - forward * 0.06 + Vector3(0, 0.04, 0), k)
+
+
+## Two-bone reach: the arm on `side` bends so its wrist lands on `target` (world),
+## its elbow out and back; `k` blends from the pose it has now.
+func _reach(a: Dictionary, side: String, target: Vector3, k: float) -> void:
+	if k <= 0.0:
+		return
+	var skeleton: Skeleton3D = a["skeleton"]
+	var upper := skeleton.find_bone(UPPER_ARM[side])
+	var fore := skeleton.find_bone(FOREARM[side])
+	var hand := skeleton.find_bone("hand." + side)
+	var l1 := skeleton.get_bone_global_rest(upper).origin.distance_to(skeleton.get_bone_global_rest(fore).origin)
+	var l2 := skeleton.get_bone_global_rest(fore).origin.distance_to(skeleton.get_bone_global_rest(hand).origin)
+	var shoulder := skeleton.get_bone_global_pose(upper).origin
+	var goal := skeleton.global_transform.affine_inverse() * target
+	var span := goal - shoulder
+	var d := clampf(span.length(), 0.05, l1 + l2 - 0.002)
+	var dir := span.normalized()
+	var s := 1.0 if side == "L" else -1.0
+	# Elbows out to the side more than back: pressed back against the ribs, the cloth
+	# at the front of the armpit folded and showed its dark inside.
+	var pole := Vector3(0.85 * s, -0.3, -0.35)
+	var across := (pole - dir * dir.dot(pole)).normalized()
+	var angle := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var elbow := shoulder + (dir * cos(angle) + across * sin(angle)) * l1
+	var now := (skeleton.get_bone_global_pose(fore).origin - shoulder).normalized()
+	_aim(a, UPPER_ARM[side], FOREARM[side], now.slerp((elbow - shoulder).normalized(), k))
+	var at := skeleton.get_bone_global_pose(fore).origin
+	var reach_now := (skeleton.get_bone_global_pose(hand).origin - at).normalized()
+	_aim(a, FOREARM[side], "hand." + side, reach_now.slerp((shoulder + dir * d - at).normalized(), k))
 
 
 ## Both forearms forward under the box, elbows by the body.
@@ -677,8 +876,8 @@ func _chat(c: Vector3, size: Vector3) -> Node3D:
 
 
 ## The laptop on the home desk, its screen showing the in-game app with the balance.
-func _laptop_balance(at: Vector3) -> void:
-	var holder := _spawn("laptop", at)
+func _laptop_balance(at: Vector3, width: float = 0.0) -> void:
+	var holder := _fitted("laptop", at, 0.0, width) if width > 0.0 else _spawn("laptop", at)
 	var glass := _mesh_named(holder, "Vidrio frontal") if holder != null else null
 	var center: Vector3
 	var w := 0.34
@@ -706,6 +905,16 @@ func _laptop_balance(at: Vector3) -> void:
 	var balance := _text(get_balance_text(), Vector3(0, -h * 0.05, 0.004), h * 0.2, ERROR_RED if opening_balance < 0 else Palette.TEXT, Vector3.ZERO, screen, false)
 	_d["balance"] = balance
 	_glow(Vector3(w * 0.6, h * 0.05, 0.003), Vector3(0, -h * 0.3, 0.001), Palette.TEXT_MUTED, 0.8, Vector3.ZERO, screen)
+	# A black pane over the screen that fades in at the very end of the push-in: the
+	# laptop of the house, where the game picks up, is off.
+	var off := _box(Vector3(w * 1.04, h * 1.04, 0.002), Vector3(0, 0, 0.007), Color.BLACK, Vector3.ZERO, screen)
+	var off_mat := StandardMaterial3D.new()
+	off_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	off_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	off_mat.albedo_color = Color(0, 0, 0, 0)
+	off.material_override = off_mat
+	off.name = "ScreenOff"
+	_d["screen_off"] = off_mat
 
 
 # --- Shot staging and animation ------------------------------------------------
@@ -746,7 +955,34 @@ func _stage_shot() -> void:
 
 
 func _set_actor_visible(actor: Dictionary, shown: bool) -> void:
-	(actor["root"] as Node3D).visible = shown
+	(actor["root"] as Node3D).visible = shown and not actor.get("absent", false)
+
+
+## Puts on everybody in the shot the face they have at this second (FEELINGS).
+func _show_feelings(d: Dictionary) -> void:
+	var feelings: Dictionary = FEELINGS.get("%s:%d" % [_set_id, _shot], {})
+	for actor: Dictionary in d["actors"]:
+		var times: Array = feelings.get(actor["model_id"], feelings.get("others", []))
+		var model := actor.get("model") as Node
+		if times.is_empty() or model == null or not model.has_method(&"set_face"):
+			continue
+		var now: Array = times[0]
+		var before := now
+		for entry: Array in times:
+			if _t >= float(entry[0]):
+				before = now
+				now = entry
+		var face := _feeling_face(model, now[1])
+		if before != now and _t < float(now[0]) + FEELING_BLINK:
+			face = _feeling_face(model, before[1])
+			face["eyes"] = "cansados"
+		if actor.get("feeling", {}) != face:
+			actor["feeling"] = face
+			model.set_face(face)
+
+
+func _feeling_face(model: Node, id: String) -> Dictionary:
+	return (OWN_FACES[id] as Dictionary).duplicate() if OWN_FACES.has(id) else model.Face.emotion(id)
 
 
 func _animate_desk(d: Dictionary) -> void:
@@ -782,7 +1018,9 @@ func _animate_boss_office(d: Dictionary) -> void:
 	var root: Node3D = hero["root"]
 	if t < RESIGN_ARRIVE:
 		# He walks in up to the front of the desk.
-		_walk_line(hero, RESIGN_FROM, RESIGN_AT, smoothstep(0.0, 1.0, t / RESIGN_ARRIVE) * 0.15 + t / RESIGN_ARRIVE * 0.85)
+		# He slows down as he gets to the desk instead of stopping dead.
+		var u := t / RESIGN_ARRIVE
+		_walk_line(hero, RESIGN_FROM, RESIGN_AT, 0.45 * u + 0.55 * u * (2.0 - u))
 		hero["mode"] = &"walk"
 	elif t < RESIGN_TURN.x:
 		root.position = RESIGN_AT
@@ -790,17 +1028,19 @@ func _animate_boss_office(d: Dictionary) -> void:
 		hero["clip"] = ANIM_IDLE
 		hero["mode"] = &"resign"
 	elif t < RESIGN_TURN.y:
-		# He turns round towards the door.
-		var way := RESIGN_EXIT - RESIGN_AT
+		# He turns round towards the door as he takes his first steps, at half pace
+		# (turning on the spot, his feet slid on the carpet).
+		var way := (RESIGN_EXIT - RESIGN_AT).normalized()
 		var k := smoothstep(RESIGN_TURN.x, RESIGN_TURN.y, t)
-		root.position = RESIGN_AT
+		root.position = RESIGN_AT + way * WALK_SPEED * TURN_PACE * (t - RESIGN_TURN.x)
 		root.rotation_degrees.y = rad_to_deg(lerp_angle(PI, atan2(way.x, way.z), k))
 		hero["clip"] = ANIM_WALK
-		hero["clip_t"] = (t - RESIGN_TURN.x) * 0.8
+		hero["clip_t"] = float(hero["phase"]) - (RESIGN_TURN.y - t) * TURN_PACE
 		hero["mode"] = &"walk"
 	else:
-		var length := RESIGN_AT.distance_to(RESIGN_EXIT)
-		_walk_line(hero, RESIGN_AT, RESIGN_EXIT, clampf((t - RESIGN_TURN.y) * WALK_SPEED / length, 0.0, 1.0))
+		var start := RESIGN_AT + (RESIGN_EXIT - RESIGN_AT).normalized() * WALK_SPEED * TURN_PACE * (RESIGN_TURN.y - RESIGN_TURN.x)
+		var length := start.distance_to(RESIGN_EXIT)
+		_walk_line(hero, start, RESIGN_EXIT, clampf((t - RESIGN_TURN.y) * WALK_SPEED / length, 0.0, 1.0))
 		hero["mode"] = &"walk"
 	var placed := t >= RESIGN_RELEASE
 	(d["desk_badge"] as Node3D).visible = placed
@@ -817,10 +1057,70 @@ func _animate_street_exit(d: Dictionary, p: float, delta: float) -> void:
 			cloud.position.x = fposmod(cloud.position.x + delta * 0.6 + 35.0, 70.0) - 35.0
 
 
-func _animate_home(d: Dictionary) -> void:
-	(d["lamp"] as OmniLight3D).light_energy = 1.3 * (0.94 + 0.06 * _pulse)
+func _animate_home(d: Dictionary, p: float) -> void:
+	(d["lamp"] as OmniLight3D).light_energy = 0.9 * (0.94 + 0.06 * _pulse)
+	_home_camera(p)
+	var off: StandardMaterial3D = d["screen_off"]
+	off.albedo_color.a = 0.0 if reduce_motion else smoothstep(HOME_PUSH.y - 0.05, 1.0, p)
 	var balance: Label3D = d["balance"]
 	balance.modulate.a = 1.0 if reduce_motion else 0.8 + 0.2 * absf(sin(_t * 2.2))
+
+
+## The starter room (see _build_home): its height, the laptop, the desk chair and the
+## camera, which starts at the room's back and ends inside the laptop screen.
+const HOME_CEILING := 2.555
+const HOME_LAPTOP := Vector3(-1.42, 0.0, -2.41)
+const HOME_SEAT := Vector3(-1.42, 0.0, -1.98)
+const HOME_CAM_FROM := Vector3(1.5, 1.7, 2.5)
+## Beside the protagonist's head at seated eye height, then down to the screen as he sees it.
+const HOME_CAM_SIDE := Vector3(-2.3, 1.2, -2.2)
+const HOME_SCREEN_LOOK := Vector3(-1.42, 0.88, -2.47)
+const HOME_DESK_LOOK := Vector3(-1.45, 0.95, -2.3)
+const HOME_CAM_SCREEN := Vector3(-1.42, 1.1, -2.2)
+## Share of the home beat before the push-in starts, and when it reaches the screen.
+const HOME_PUSH := Vector2(0.35, 0.97)
+
+
+## The push-in of the last shot: from the back of the room to beside the protagonist's
+## left shoulder (clear of his arm), then into the laptop screen. Each leg eases in and
+## out; with reduce motion the camera holds the wide view.
+func _home_camera(p: float) -> void:
+	if reduce_motion:
+		return
+	var u := smoothstep(HOME_PUSH.x, HOME_PUSH.y, p)
+	var pos: Vector3
+	if u < 0.65:
+		pos = HOME_CAM_FROM.lerp(HOME_CAM_SIDE, smoothstep(0.0, 1.0, u / 0.65))
+	else:
+		pos = HOME_CAM_SIDE.lerp(HOME_CAM_SCREEN, smoothstep(0.0, 1.0, (u - 0.65) / 0.35))
+	var look := HOME_DESK_LOOK.lerp(HOME_SCREEN_LOOK, smoothstep(0.3, 0.9, u))
+	_camera.position = pos
+	_camera.look_at(look, Vector3.UP)
+
+
+## Where the protagonist's wrists go from the middle of his keyboard ("keys" of the set, on the
+## desk top; x outwards, y up, z towards him): over the keys, and resting on the wood
+## in front of them.
+const KEYS_WRIST := Vector3(0.095, 0.055, 0.09)
+const REST_WRIST := Vector3(0.14, 0.03, 0.16)
+
+
+## The protagonist seated at a keyboard of his own (his cubicle, or the laptop at home).
+func _at_own_keyboard(a: Dictionary) -> bool:
+	return a.get("model_id", "") == "protagonist" and a.get("seated", false) and _now().has("keys")
+
+
+## A point by his keyboard for the wrist on `side`, in the world (see KEYS_WRIST).
+func _desk_point(a: Dictionary, side: String, at: Vector3) -> Vector3:
+	# Seated facing -z, his left hand is on the -x side; a laptop's keys are narrower.
+	var x := at.x * float(_now().get("keys_width", 1.0)) * (-1.0 if side == "L" else 1.0)
+	# Every set hangs from the stage with no offset of its own.
+	return global_transform * ((_now()["keys"] as Vector3) + Vector3(x, at.y, at.z))
+
+
+## The data of the set on show (_d is the one built last, not always the one shown).
+func _now() -> Dictionary:
+	return _data.get(_set_id, {})
 
 
 ## Gestures of the intro on R3's skeleton.
@@ -831,12 +1131,21 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			for side: String in ["L", "R"]:
 				var ph := 0.0 if side == "L" else 1.7
 				_limb(a, side, 16.0 + 2.5 * sin(t * 11.0 + ph) * tap, -4.0, 18.0 + 5.0 * sin(t * 13.0 + ph) * tap, 16.0)
+				if _at_own_keyboard(a):
+					# Each hand over its own half of the keys: with the pose alone they
+					# met in the middle, one over the other.
+					var lift := 0.008 * maxf(sin(t * 11.0 + ph), 0.0) * tap
+					_reach(a, side, _desk_point(a, side, KEYS_WRIST + Vector3(0, lift, 0)), 1.0)
 			_look(a, 4.0 * sin(t * 0.5), 10.0)
 		&"quit_typing":
 			# The hands leave the keyboard and fall; he looks up and aside: enough.
+			# They come back to rest flat on the desk, in front of the keyboard: let
+			# fall, they went through the top.
 			var off := smoothstep(0.3, 1.4, _t)
 			for side: String in ["L", "R"]:
-				_limb(a, side, lerpf(16.0, 0.0, off), -4.0, lerpf(18.0, 4.0, off), lerpf(16.0, 4.0, off))
+				_limb(a, side, 16.0, -4.0, 18.0, 16.0)
+				if _at_own_keyboard(a):
+					_reach(a, side, _desk_point(a, side, KEYS_WRIST.lerp(REST_WRIST, off)), 1.0)
 			_look(a, lerpf(0.0, 28.0, smoothstep(1.6, 2.6, _t)), lerpf(10.0, -6.0, off))
 		&"give":
 			# The boss holds the folders out and lets them drop on the desk.
@@ -846,25 +1155,29 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_look(a, 6.0 * sin(t * 0.8), 8.0 + 4.0 * sin(t * 3.0))
 		&"boss_wait":
 			# Arms crossed behind his desk, waiting.
-			_limb(a, "R", 22.0, -14.0, 96.0, 84.0)
-			_limb(a, "L", 26.0, -14.0, 92.0, 80.0)
+			_cross_arms(a)
 			_look(a, 0.0, 6.0, 3.0 * sin(t * 0.7))
 		&"shock":
 			# The boss steps back with both hands on his head: they stay above it,
 			# far over the desk and the monitor at its far end.
+			# Elbows out and up, forearms over the head: the palms land on its top and
+			# sides, never inside it.
 			var k := 1.0 if reduce_motion else smoothstep(RESIGN_RELEASE - 0.2, RESIGN_RELEASE + 0.5, _t)
 			for side: String in ["L", "R"]:
 				var s := 1.0 if side == "L" else -1.0
-				_turn(a, "upper_arm." + side, Vector3.BACK, lerpf(0.0, 118.0, k) * s)
-				_turn(a, "upper_arm." + side, Vector3.RIGHT, -18.0 * k)
-				_turn(a, "forearm." + side, Vector3.BACK, lerpf(0.0, 112.0, k) * s)
-			_turn(a, "spine", Vector3.RIGHT, -8.0 * k)
+				_aim(a, "upper_arm." + side, "forearm." + side, Vector3(0.06 * s, -1.0, 0.0).slerp(Vector3(0.62 * s, 0.7, -0.12).normalized(), k))
+				_aim(a, "forearm." + side, "hand." + side, Vector3(0.04 * s, -1.0, 0.08).slerp(Vector3(-0.68 * s, 0.62, -0.05).normalized(), k))
+			_turn(a, "spine", Vector3.RIGHT, -5.0 * k)
 			_look(a, 0.0, lerpf(6.0, -6.0, k), 5.0 * sin(t * 0.9) * k)
 		&"resign":
 			# He leans over the desk, his palm reaches its top and leaves the badge there.
 			var tt := RESIGN_RELEASE if reduce_motion else _t
 			var reach := smoothstep(RESIGN_REACH.x, RESIGN_REACH.y, tt) * (1.0 - smoothstep(RESIGN_BACK.x, RESIGN_BACK.y, tt))
-			_resign_reach(a, reach)
+			var spot: Node3D = _now().get("desk_badge")
+			_resign_reach(a, reach, spot.global_position if spot != null else Vector3.INF)
+			# Standing up again, he looks at the boss a moment before he turns.
+			var glance := smoothstep(RESIGN_BACK.x, RESIGN_BACK.y, tt)
+			_look(a, 10.0 * glance, -4.0 * glance)
 		&"walk_carry":
 			_carry_pose(a)
 			_look(a, -10.0 + 6.0 * sin(t * 0.6), 4.0)

@@ -7,6 +7,7 @@ const ENDING_PATH := "res://game/presentation/cinematics/ending_sequence.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/intro_script_stub.gd")
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
+const CinematicTestSupport := preload("res://game/presentation/cinematics/tests/cinematic_test_support.gd")
 ## 3D set of each subtitle of the intro.
 const SETS_IN_ORDER: Array[StringName] = [&"burosoft_desk", &"burosoft_floor", &"burosoft_floor", &"burosoft_desk",
 	&"burosoft_floor", &"burosoft_floor", &"burosoft_desk", &"boss_office", &"burosoft_street", &"home_start"]
@@ -19,7 +20,15 @@ const MODELS_PER_SET := {
 		"computer_desk", "office_chair", "monitor"],
 	&"boss_office": ["protagonist", "former_boss", "computer_desk", "office_chair", "monitor"],
 	&"burosoft_street": ["protagonist"],
-	&"home_start": ["protagonist", "computer_desk", "office_chair", "laptop", "desk_lamp", "floor_lamp"],
+	&"home_start": ["protagonist", "computer_desk", "office_chair", "laptop", "single_bed", "token_guard_poster"],
+}
+## People expected in each intro set (hidden and reported in get_absent_ids() without mannequins).
+const PEOPLE_PER_SET := {
+	&"burosoft_desk": ["protagonist", "employee_f1"],
+	&"burosoft_floor": ["protagonist", "former_boss", "employee_m1", "employee_m2", "employee_f1", "employee_f2"],
+	&"boss_office": ["protagonist", "former_boss"],
+	&"burosoft_street": ["protagonist"],
+	&"home_start": ["protagonist"],
 }
 ## Real people and companies that must never appear on screen.
 const REAL_NAMES: PackedStringArray = [
@@ -54,6 +63,10 @@ func _run_flow_part() -> void:
 	await _test_input_is_consumed()
 	await _test_advance_rules()
 	await _test_hold_skips_the_rest_of_the_intro()
+	await _test_click_escape_and_hint()
+	await _test_focus_loss_pauses()
+	await _test_focus_return_guards()
+	await _test_reading_pace()
 	_test_durations_fit_script()
 	await _test_story_beats_and_sets()
 	await _test_no_real_names()
@@ -77,6 +90,59 @@ func _run_stage_part() -> void:
 	await _test_boss_hands_clear_of_the_monitor()
 	await _test_walk_out_with_the_box()
 	await _test_props_in_place()
+	_test_sewn_pieces_and_feelings()
+
+
+## User's check (17/12): the badge's cord and the boss's tie are sewn onto the clothes, the
+## boss folds his arms flat, and everybody's face follows the story.
+func _test_sewn_pieces_and_feelings() -> void:
+	var intro := _new_intro()
+	intro.set_model_library(_models)
+	var stage: Node3D = intro.get_node("%StageWorld")
+	stage.play_set(&"burosoft_floor", 0, 6.0)
+	var d: Dictionary = stage._data[&"burosoft_floor"]
+	for piece: Array in [["hero", "Lanyard"], ["boss", "Tie"], ["boss", "TieKnot"]]:
+		var actor: Dictionary = d[piece[0]]
+		var sewn := (actor["skeleton"] as Node).find_child(piece[1], true, false) as MeshInstance3D
+		_check(sewn != null and sewn.skin != null and sewn.get_node_or_null(sewn.skeleton) == actor["skeleton"], "%s bends with the clothes" % piece[1])
+		if sewn == null:
+			continue
+		var surface: TriangleMesh = stage._rest_surface(actor)
+		var to_rest: Transform3D = stage._relative_xf(actor["skeleton"], actor["model"]).affine_inverse() * stage._relative_xf(sewn, actor["model"])
+		var farthest := 0.0
+		for vertex in sewn.mesh.get_faces():
+			var at := to_rest * vertex
+			var nearest := INF
+			for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT]:
+				var hit := surface.intersect_ray(at - way * 0.02, way)
+				if not hit.is_empty():
+					nearest = minf(nearest, at.distance_to(hit["position"]))
+			farthest = maxf(farthest, nearest)
+		_check(farthest < 0.03, "%s lies on the clothes (%.3f m off)" % [piece[1], farthest])
+	_at(stage, 1.0)
+	var skeleton: Skeleton3D = d["boss"]["skeleton"]
+	for side: String in ["L", "R"]:
+		var elbow := skeleton.get_bone_global_pose(skeleton.find_bone("forearm." + side)).origin
+		var wrist := skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+		_check(absf(wrist.y - elbow.y) < 0.35 * absf(wrist.x - elbow.x), "the boss's %s forearm lies flat across his chest" % side)
+	for key: String in stage.FEELINGS:
+		for who: String in stage.FEELINGS[key]:
+			for entry: Array in stage.FEELINGS[key][who]:
+				_check(not stage._feeling_face(d["boss"]["model"], entry[1]).is_empty(), "%s: %s has the face '%s'" % [key, who, entry[1]])
+	# The boss's folders land clear of the mug, at the same cubicle as the other scenes.
+	var floor_set: Node3D = stage.get_active_set()
+	_check(floor_set.find_child("Diploma", true, false) != null, "his desk on the floor is the cubicle with the diploma")
+	var mug := floor_set.find_child("Mug", true, false) as Node3D
+	_check(mug != null, "his mug is on the desk")
+	for folder: Node3D in d["folders"]:
+		_check(mug == null or Vector2(mug.position.x - folder.position.x, mug.position.z - folder.position.z).length() > 0.28, "the folders do not land on the mug")
+	_check(floor_set.find_child("BadgeClip", true, false) != null, "a clip holds the cord to the badge")
+	stage.play_set(&"burosoft_floor", 1, 6.0)
+	_at(stage, 1.0)
+	var smiling: Dictionary = d["boss"]["model"].get_face()
+	_at(stage, 3.0)
+	_check(d["boss"]["model"].get_face() != smiling, "the boss's face changes as he gives the order")
+	intro.free()
 
 
 ## User's check (2/12): nobody stands or walks below the floor, road or
@@ -327,7 +393,8 @@ func _test_walk_out_with_the_box() -> void:
 	intro.free()
 
 
-## Props: three folders on the desk; the home desk lamp stands on the desk top.
+## Props: three folders on the desk; at home the laptop stands on the desk top and the
+## poster hangs on the wall, sized like the house furniture.
 func _test_props_in_place() -> void:
 	var intro := _new_intro()
 	intro.set_model_library(_models)
@@ -335,18 +402,27 @@ func _test_props_in_place() -> void:
 	stage.play_set(&"burosoft_floor", 0, 4.0)
 	_check((stage._data[&"burosoft_floor"]["folders"] as Array).size() == 3, "three folders for the overtime")
 	stage.play_set(&"home_start", 0, 4.0)
-	var lamp: Node3D = stage._node_with_model(stage.get_active_set(), "desk_lamp")
+	var laptop: Node3D = stage._node_with_model(stage.get_active_set(), "laptop")
 	var top: float = stage._data[&"home_start"].get("desk_top", 0.76)
-	_check(lamp != null, "the home desk lamp is R3's model")
-	if lamp != null:
-		var bounds: AABB = stage._box_in_set(lamp)
-		_check(absf(bounds.position.y - top) < 0.03 and bounds.size.y > 0.2, "the lamp stands with its base on the desk (%.3f m)" % (bounds.position.y - top))
+	_check(laptop != null, "the home laptop is R3's model")
+	if laptop != null:
+		var bounds: AABB = stage._box_in_set(laptop)
+		_check(absf(bounds.position.y - top) < 0.03 and absf(bounds.size.x - 0.36) < 0.02,
+			"the laptop stands on the desk at the house's 36 cm (%.3f m up, %.3f m wide)" % [bounds.position.y - top, bounds.size.x])
+	var poster: Node3D = stage._node_with_model(stage.get_active_set(), "token_guard_poster")
+	_check(poster != null, "the token poster of the house hangs in the room")
+	if poster != null:
+		var box: AABB = stage._box_in_set(poster)
+		_check(absf(box.size.x - 0.6) < 0.02 and box.position.y > 0.9 and box.end.z > -3.025,
+			"the poster is 60 cm wide, up on the wall and in front of it")
 	intro.free()
 
 
-func _new_intro(parent: Node = root) -> Control:
+func _new_intro(parent: Node = root, with_mannequins: bool = true) -> Control:
 	var intro: Control = (load(SCENE_PATH) as PackedScene).instantiate()
 	parent.add_child(intro)
+	if with_mannequins:
+		CinematicTestSupport.inject_mannequins(intro)
 	return intro
 
 
@@ -446,14 +522,16 @@ func _test_input_is_consumed() -> void:
 	root.push_input(_key(KEY_W))
 	root.push_input(_key(KEY_ESCAPE))
 	_check(world.keys == 0, "movement and pause keys do not reach the world while the intro plays")
+	# Esc advances like Enter since T-331 (A13-010): count from where it left the story.
+	var before: int = intro.get_beat_index()
 	root.push_input(_key(KEY_ENTER))
-	_check(intro.get_beat_index() == 1, "Enter advances one subtitle")
+	_check(intro.get_beat_index() == before + 1, "Enter advances one subtitle")
 	root.push_input(_key(KEY_SPACE))
-	_check(intro.get_beat_index() == 2, "Space advances one subtitle")
+	_check(intro.get_beat_index() == before + 2, "Space advances one subtitle")
 	var echo := _key(KEY_ENTER)
 	echo.echo = true
 	root.push_input(echo)
-	_check(intro.get_beat_index() == 2, "a held key (echo) does not advance")
+	_check(intro.get_beat_index() == before + 2, "a held key (echo) does not advance")
 	intro.final_fade_seconds = 0.0
 	while intro.is_playing():
 		intro.skip_beat()
@@ -533,12 +611,115 @@ func _test_hold_skips_the_rest_of_the_intro() -> void:
 	intro.free()
 
 
+## T-331 (A13-010): a left click and Esc advance like Enter and Space, and the hint names
+## the keys the actions really have.
+func _test_click_escape_and_hint() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 30.0
+	intro.min_seconds_before_advance = 0.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(intro.get_beat_index() == 1, "a left click advances one subtitle")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	root.push_input(_key(KEY_ESCAPE))
+	_check(intro.get_beat_index() == 2, "Esc advances one subtitle")
+	root.push_input(_key(KEY_ESCAPE, false))
+	var right := click.duplicate() as InputEventMouseButton
+	right.button_index = MOUSE_BUTTON_RIGHT
+	root.push_input(right)
+	_check(intro.get_beat_index() == 2, "a right click does nothing")
+	var label: Label = intro.get_node("%AdvanceHint/LabelMargin/Label")
+	for word: String in ["Clic", "Enter", "Espacio", "Esc"]:
+		_check(label.text.contains(word), "the hint names %s (%s)" % [word, label.text])
+	_check((intro.get_node("%LabelDark") as Label).text == label.text, "the covered copy of the hint says the same")
+	intro.free()
+
+
+## T-331 (A13-009): the story waits while the window has no focus.
+func _test_focus_loss_pauses() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.line_seconds = 30.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	await process_frame
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var frozen: float = intro._beat_elapsed
+	_check(not intro.can_process(), "losing the focus pauses the story")
+	for _i in 4:
+		await process_frame
+	_check(is_equal_approx(intro._beat_elapsed, frozen), "the subtitle timer does not run without focus")
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(intro.can_process(), "getting the focus back resumes the story")
+	await process_frame
+	await process_frame
+	_check(intro._beat_elapsed > frozen, "the subtitle timer runs again")
+	intro.free()
+
+
+## Review fix (T-331): a key held when the focus left is released with it, and the click that
+## brings the window back is not an advance.
+func _test_focus_return_guards() -> void:
+	var intro := _new_intro()
+	intro.fit_to_script_duration = false
+	intro.min_seconds_before_advance = 0.0
+	intro.hold_skip_seconds = 0.2
+	intro.line_seconds = 30.0
+	intro.play_cinematic(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_ENTER))
+	var beat: int = intro.get_beat_index()
+	_check(intro._hold.is_down(), "the advance key starts a hold")
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not intro._hold.is_down(), "losing the focus releases the hold")
+	root.push_input(_key(KEY_ENTER, false))
+	intro.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	for _i in 30:
+		await process_frame
+	_check(intro.is_playing() and intro.get_beat_index() == beat, "the hold does not complete after the refocus with no key held")
+	_check(is_zero_approx(intro.get_hold_fill_ratio()), "the hold fill stays empty after the refocus")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(intro.get_beat_index() == beat, "the click that refocuses the window does not advance")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	await create_timer(0.4).timeout
+	root.push_input(click)
+	_check(intro.get_beat_index() == beat + 1, "a click after the guard advances again")
+	root.push_input(released)
+	intro.free()
+
+
+## T-331 (A13-011): with the fit on, each subtitle lasts at least max(3 s, characters / 14)
+## and none is read faster than 17 characters per second.
+func _test_reading_pace() -> void:
+	var intro := _new_intro()
+	intro.play_cinematic(_stub_dict())
+	for i in intro.get_beat_count():
+		var text := String(intro._beats[i]["text"])
+		var seconds: float = intro._beats[i]["seconds"]
+		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "intro subtitle %d lasts long enough (%.1f s for %d characters)" % [i, seconds, text.length()])
+		_check(text.length() / seconds <= 17.0, "intro subtitle %d is not above 17 characters per second (%.1f)" % [i, text.length() / seconds])
+	intro.free()
+
+
 func _test_durations_fit_script() -> void:
 	var intro := _new_intro()
 	var script := _stub_dict()
 	intro.play_cinematic(script)
 	var total: float = intro.get_total_duration()
-	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5, "the intro lasts estimated_duration_seconds (%.1f s)" % total)
+	# T-331: the reading floor (max(3 s, characters / 14) per subtitle) may stretch a line, never shorten the whole.
+	_check(total >= float(script["estimated_duration_seconds"]) - 0.5 and total < float(script["estimated_duration_seconds"]) * 1.35, "the intro lasts estimated_duration_seconds, plus the reading floor of its long lines (%.1f s)" % total)
 	_check(total < 90.0, "the intro is short: under 90 s")
 	intro.free()
 
@@ -581,8 +762,8 @@ func _test_story_beats_and_sets() -> void:
 		if i == 1:
 			_check(texts.has("¡AQUÍ SOMOS FAMILIA!") and texts.has("BuroSoft"), "the floor shows the fictional BuroSoft and its 'familia' banner")
 		if i == SETS_IN_ORDER.size() - 1:
-			# Quality: it ends in the house with -80 lukas, signed (never only by color).
-			_check(texts.has("−80 lukas"), "the house shows the balance −80 lukas with its sign")
+			# Quality: it ends in the house with -80 lucas, signed (never only by color).
+			_check(texts.has("−80 lucas"), "the house shows the balance −80 lucas with its sign")
 		intro.skip_beat()
 	for look in looks:
 		_check(look.get("hoodie") == looks[0].get("hoodie") and look.get("skin") == looks[0].get("skin") and not look.get("apron", true),
@@ -732,6 +913,8 @@ func _walk(intro: Control) -> Array[Dictionary]:
 		await process_frame
 		var active: Node3D = stage.get_active_set()
 		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "rigged": stage.get_rigged_actors(),
+			"absent": stage.get_absent_ids(), "view_absent": intro.get_absent_ids(),
+			"absent_hidden": CinematicTestSupport.absent_roots_are_hidden(stage),
 			"particles": _count_particles(intro), "emitting": stage.is_emitting_particles(), "meshes": _count_meshes(active)})
 		intro.skip_beat()
 	while intro.is_playing():
@@ -740,11 +923,21 @@ func _walk(intro: Control) -> Array[Dictionary]:
 
 
 func _test_fallback_without_models() -> void:
-	var intro := _new_intro()
+	var intro := _new_intro(root, false)
 	intro.set_model_library({})
 	var beats := await _walk(intro)
 	for b: Dictionary in beats:
-		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
+		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s has no model instances" % b["id"])
+		var absent: PackedStringArray = b["absent"]
+		var expected_people: Array = PEOPLE_PER_SET[b["id"]]
+		var missing_from_absent: PackedStringArray = []
+		for id: String in expected_people:
+			if not absent.has(id):
+				missing_from_absent.append(id)
+		_check(missing_from_absent.is_empty() and absent.size() == expected_people.size(),
+			"no mannequins: %s records absent people in get_absent_ids() (got %s, missing: %s)" % [b["id"], str(absent), ", ".join(missing_from_absent)])
+		_check(b["view_absent"] == absent, "intro view get_absent_ids() matches stage on %s" % b["id"])
+		_check(bool(b["absent_hidden"]), "no mannequins: %s hides every absent actor root" % b["id"])
 		_check(int(b["meshes"]) >= 40, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
 	intro.free()
@@ -753,7 +946,7 @@ func _test_fallback_without_models() -> void:
 ## Primitive props of the sets: the three new folders lie on (not inside) the
 ## desk top and the home desk lamp stands on a base. People are only mannequins.
 func _test_fallback_props_in_place() -> void:
-	var intro := _new_intro()
+	var intro := _new_intro(root, false)
 	intro.set_model_library({})
 	var stage: Node3D = intro.get_node("%StageWorld")
 	stage.play_set(&"burosoft_floor", 3, 6.0)
@@ -769,18 +962,16 @@ func _test_fallback_props_in_place() -> void:
 	# People are never drawn with primitives: without a mannequin nobody shows.
 	_check(hero.get("absent", false) and not (hero["root"] as Node3D).visible,
 		"without models the protagonist is not replaced by a primitive figure")
+	_check(stage.get_absent_ids() == PackedStringArray(["protagonist"]) and intro.get_absent_ids() == PackedStringArray(["protagonist"]),
+		"without mannequins burosoft_street reports protagonist in get_absent_ids()")
 	stage.play_set(&"home_start", 0, 6.0)
 	await create_timer(0.2).timeout
-	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D
-	_check(lamp != null, "the home desk lamp is built from primitives")
-	if lamp != null:
-		var lowest := INF
-		var highest := -INF
-		for mesh: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
-			lowest = minf(lowest, mesh.global_position.y)
-			highest = maxf(highest, mesh.global_position.y)
-		_check(lamp.get_child_count() >= 4 and lowest - lamp.global_position.y < 0.03 and highest - lowest > 0.35,
-			"the desk lamp has a base on the desk under its shade")
+	var note := false
+	for label: Label3D in stage.get_active_set().find_children("*", "Label3D", true, false):
+		note = note or label.text.contains("propio jefe")
+	_check(note, "the 'Ser mi propio jefe' note stays on the home wall")
+	_check(stage.get_active_set().find_children("*", "MeshInstance3D", true, false).size() >= 12,
+		"without models the starter room still has its desk, bed and poster from primitives")
 	intro.free()
 
 
@@ -795,6 +986,7 @@ func _test_every_set_instances_its_models() -> void:
 			if not models.has(id):
 				missing.append(id)
 		_check(missing.is_empty(), "%s instances R3's models (missing: %s)" % [b["id"], ", ".join(missing)])
+		_check((b["absent"] as PackedStringArray).is_empty(), "%s has no absent people when mannequins are injected" % b["id"])
 		# Quality (user): no particles at all, CPU or GPU, 2D or 3D.
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (models)" % b["id"])
 		for actor: Dictionary in b["rigged"]:

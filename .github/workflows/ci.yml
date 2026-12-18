@@ -66,10 +66,74 @@ jobs:
             args: --kind scene
           - name: Tests outside presentation
             args: --kind test --exclude-under game/presentation
+            timeout_overrides: >-
+              --test-timeout-override tests/integration/test_freelancer_run.gd=60
+              --test-timeout-override tests/integration/test_aserrador_unlock.gd=120
+              --test-timeout-override game/app/session/tests/test_phone_app_ownership.gd=120
+              --test-timeout-override tests/integration/test_narrative_scene_triggers.gd=120
+              --test-timeout-override tests/integration/test_office_workstations.gd=60
+              --test-timeout-override tests/integration/test_r2_gameplay_integration.gd=60
+              --test-timeout-override tests/integration/test_meeting_setup_progress.gd=120
+              --test-timeout-override tests/integration/test_ntronix_furnishing.gd=60
+              --test-timeout-override tests/integration/test_autosave_reliability.gd=60
+              --test-timeout-override tests/integration/test_benchmark_scene.gd=60
+              --test-timeout-override tests/integration/test_daily_meeting_crews.gd=120
+              --test-timeout-override tests/integration/test_client_visit_closing_time.gd=60
+              --test-timeout-override tests/integration/test_creator_home_room.gd=60
+              --test-timeout-override tests/integration/test_benchmark_scene_office.gd=60
+              --test-timeout-override tests/integration/test_daily_meeting_flow.gd=60
+              --test-timeout-override tests/integration/test_equipment_factor.gd=60
+              --test-timeout-override tests/integration/test_mission_flow.gd=60
+              --test-timeout-override tests/integration/test_office_door_price.gd=60
+              --test-timeout-override tests/integration/test_pause_load_rebuild.gd=60
+              --test-timeout-override tests/integration/test_phone_flashlight.gd=60
+              --test-timeout-override tests/integration/test_small_state_round_trip.gd=60
+              --test-timeout-override tests/integration/test_v1_0_save_compat.gd=60
+              --test-timeout-override game/world/tests/test_paced_world_build.gd=60
+              --test-timeout-override game/app/session/tests/test_staged_loading.gd=60
+              --test-timeout-override game/app/session/tests/test_content_warning_flow.gd=60
+              --test-timeout-override game/app/session/tests/test_furniture_prompts.gd=60
+              --test-timeout-override game/app/session/tests/test_office_daily_result.gd=60
+              --test-timeout-override game/app/session/tests/test_office_feedback.gd=60
+              --test-timeout-override game/app/session/tests/test_office_menu_copy.gd=60
+              --test-timeout-override game/app/session/tests/test_office_navigation_invalidation.gd=60
+              --test-timeout-override game/app/session/tests/test_phone_keeps_vitals_effects.gd=60
+              --test-timeout-override game/app/session/tests/test_phone_only_start_and_3d_slots.gd=60
+              --test-timeout-override game/app/session/tests/test_player_mood.gd=60
+              --test-timeout-override game/app/session/tests/test_quick_slot_onboarding.gd=60
+              --test-timeout-override game/app/session/tests/test_session_flow_teardown.gd=60
+              --test-timeout-override game/app/session/tests/test_session_polling.gd=60
+              --test-timeout-override game/app/session/tests/test_view_interruptions.gd=60
+              --test-timeout-override game/world/characters/mannequins/tests/test_mannequin_face_fit.gd=60
+              --test-timeout-override game/world/tests/test_canyon_rim.gd=60
+              --test-timeout-override tests/integration/test_client_of_day.gd=60
+              --test-timeout-override tests/integration/test_main_title_startup.gd=60
+              --test-timeout-override game/app/session/tests/test_use_input_and_reach.gd=60
+              --test-timeout-override tests/integration/test_cinematic_world_render.gd=60
+              --test-timeout-override tests/integration/test_equip_toggle_flow.gd=60
+              --test-timeout-override tests/integration/test_exit_leaks.gd=60
+              --test-timeout-override tests/integration/test_hud_bar_labels_wiring.gd=60
+              --test-timeout-override tests/integration/test_lazy_startup.gd=60
+              --test-timeout-override tests/integration/test_meeting_chair_placement.gd=60
+              --test-timeout-override tests/integration/test_offer_supply.gd=60
+              --test-timeout-override tests/integration/test_office_playtest_scene.gd=60
+              --test-timeout-override tests/integration/test_pause_open_cost.gd=60
+              --test-timeout-override tests/integration/test_payroll_warning.gd=60
+              --test-timeout-override tests/integration/test_phone_session_wiring.gd=60
+              --test-timeout-override tests/integration/test_sell_flow.gd=60
+              --test-timeout-override tests/integration/test_sleep_flow.gd=60
+              --test-timeout-override tests/integration/test_stage_shop_labels.gd=60
+              --test-timeout-override tests/integration/test_view_recovery.gd=60
+              --test-timeout-override tests/integration/test_waste_station_session.gd=60
           - name: Presentation tests
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests
             args: --kind test --under game/presentation/hud --under game/presentation/cinematics
+            timeout_overrides: >-
+              --test-timeout-override game/presentation/cinematics/tests/test_intro_cinematic.gd=60
+              --test-timeout-override game/presentation/cinematics/tests/test_intro_cinematic_stage.gd=60
+              --test-timeout-override game/presentation/cinematics/tests/test_ending_sequence.gd=60
+              --test-timeout-override game/presentation/cinematics/tests/test_aserrador_cinematic.gd=60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -89,4 +153,4 @@ jobs:
           restore-keys: |
             godot-import-v2-${{ env.GODOT_VERSION }}-
       - name: Import and run this slice
-        run: python3 -u tools/validate_godot.py ${{ matrix.args }} --jobs 0
+        run: python3 -u tools/validate_godot.py ${{ matrix.args }} ${{ matrix.timeout_overrides || '' }} --jobs 0

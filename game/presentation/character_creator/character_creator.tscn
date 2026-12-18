@@ -161,7 +161,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 40)
 layout_mode = 2
 size_flags_vertical = 4
-tooltip_text = "Peinado siguiente"
+tooltip_text = "Siguiente peinado"
 icon_alignment = 1
 
 [node name="MainRow" type="HBoxContainer" parent="BottomStage/StageStack"]
@@ -217,28 +217,12 @@ mouse_filter = 2
 alignment = 1
 theme_override_constants/separation = 12
 
-[node name="ColorPrev" type="Button" parent="BottomStage/StageStack/MainRow/HairColorRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 56)
-layout_mode = 2
-size_flags_vertical = 4
-icon_alignment = 1
-script = ExtResource("4_glass")
-
 [node name="ColorCurrent" type="Button" parent="BottomStage/StageStack/MainRow/HairColorRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 layout_mode = 2
 size_flags_vertical = 4
 toggle_mode = true
-icon_alignment = 1
-script = ExtResource("4_glass")
-
-[node name="ColorNext" type="Button" parent="BottomStage/StageStack/MainRow/HairColorRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 56)
-layout_mode = 2
-size_flags_vertical = 4
 icon_alignment = 1
 script = ExtResource("4_glass")
 

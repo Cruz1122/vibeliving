@@ -3,6 +3,7 @@ extends SceneTree
 const MAIN := preload("res://game/app/app_root.tscn")
 const Milestones := preload("res://game/app/session/run_milestones.gd")
 const INTRO_ID := &"intro_dashboard_chispazo"
+const SLEEP_FADE_WAIT_SECONDS := 12.0
 
 
 var _failures := 0
@@ -56,15 +57,15 @@ func _run() -> void:
 	var computer: Control = ui.get_node("ComputerScreen")
 	_check(computer.visible and computer.is_session_running(), "the laptop opens the timing screen")
 	for hit: int in range(20):
-		computer.attempt_requested.emit(_zone_middle(computer))
+		computer.attempt_requested.emit(_zone_middle(computer), VibecodingSession.NO_CROSSING)
 	_check(is_equal_approx(computer.get_progress(), 1.0), "twenty hits finish the intro project")
 	_check(not computer.is_session_running(), "the final hit stops the session")
 	computer.computer_close_requested.emit()
 	_press_action(&"open_phone")
 	phone.delivery_requested.emit(INTRO_ID)
 	phone.delivery_requested.emit(INTRO_ID)
-	_check(hud.get_balance() == 120, "delivery pays once and leaves 120 lukas")
-	_check(hud.get_node("BalancePill/Row/Value").text == "120 lukas", "HUD formats 120 as '120 lukas'")
+	_check(hud.get_balance() == 120, "delivery pays once and leaves 120 lucas")
+	_check(hud.get_node("BalancePill/Row/Value").text == "120 lucas", "HUD formats 120 as '120 lucas'")
 	phone.request_close()
 
 	await _interact(app, &"bed")
@@ -128,6 +129,15 @@ func _run() -> void:
 	app = _open_game()
 	flow = app.get_node("SessionFlow")
 	title = app.presentation_mount.get_node("TitleMenu")
+	_check(title.get_save_status() == &"READY", "the title offers Continue from the backup")
+	_check(flow.session.save_service.get_checkpoint_source() == &"backup", "the title can identify the backup")
+	app.free()
+	broken = FileAccess.open(_save_path + SaveService.BACKUP_SUFFIX, FileAccess.WRITE)
+	broken.store_string("corrupt backup")
+	broken.close()
+	app = _open_game()
+	flow = app.get_node("SessionFlow")
+	title = app.presentation_mount.get_node("TitleMenu")
 	_check(title.get_save_status() == &"CORRUPT", "the title identifies a corrupt save")
 	title.new_game_requested.emit()
 	title.exit_transition_finished.emit()
@@ -148,7 +158,7 @@ func _run() -> void:
 	app.free()
 	await create_timer(0.5).timeout
 
-	for suffix: String in ["", ".bak", ".tmp"]:
+	for suffix: String in ["", ".bak", ".tmp", ".corrupt"]:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:
@@ -221,7 +231,7 @@ func _test_company(app: AppRoot) -> Dictionary:
 
 	# 1. Door gate 4.999 vs 5.000 + S06 milestone once + currency presentation.
 	flow.economy.credit(4879, &"startup_fixture")
-	_check(flow.economy.get_balance() == 4999, "fixture leaves exactly 4999 lukas before Startup gate")
+	_check(flow.economy.get_balance() == 4999, "fixture leaves exactly 4999 lucas before Startup gate")
 	_check(hud_balance.text == "4,999 palos", "4999 never rounds to 5 palos in HUD (got '%s')" % hud_balance.text)
 	await _interact(app, &"door_startup")
 	_check(flow.progression.get_stage() == &"freelancer", "4999 does not open Startup")
@@ -235,7 +245,7 @@ func _test_company(app: AppRoot) -> Dictionary:
 	await _interact(app, &"door_startup")
 	_check(flow.progression.get_stage() == &"startup", "5000 buys Startup")
 	_check(flow.economy.get_balance() == 0, "Startup charges exactly 5000 and leaves 0")
-	_check(hud_balance.text == "0 lukas", "0 formats as '0 lukas' in HUD (got '%s')" % hud_balance.text)
+	_check(hud_balance.text == "0 lucas", "0 formats as '0 lucas' in HUD (got '%s')" % hud_balance.text)
 	_check(startup_door != null and startup_door.open, "Startup door opens after promotion")
 	_check(enterprise_door != null and not enterprise_door.open, "Enterprise door stays closed in Startup")
 	_check(flow._milestones.has_scene(Milestones.SCENE_STARTUP), "Startup promotion records narrative milestone S06")
@@ -265,10 +275,21 @@ func _test_company(app: AppRoot) -> Dictionary:
 		_check(phone.get_team()["employees"].is_empty(), "hiring is refused while Startup has no placed station")
 	phone.request_close()
 
+	# Ntronix stays locked until m03 (Consumismo básico) ends, and this run never plays the
+	# tutorial missions. Resume the way a save without mission state does: at the mission
+	# that matches the Startup stage, with the earlier ones completed.
+	flow._milestones.set_mission_state({})
+	flow._mission_manager.restore_or_bootstrap()
+	_check(flow._mission_manager.get_completed_missions().has(&"m03_basic_consumerism"), "the shop tutorial is behind a Startup run")
+	# This run drives the shop and the stations, not the m09 briefings (T-512):
+	# read them so no briefing takes the view from the FPS interactions.
+	for task: MissionTaskData in flow._mission_manager.get_current_mission().tasks:
+		if not task.briefing_steps.is_empty():
+			flow._mission_manager.acknowledge_briefing(task)
 	await _interact(app, &"shop_ntronix")
-	var shop: Control = ui.get_node("ShopCatalog")
-	_check(shop.visible, "Ntronix opens the real shop")
-	shop.purchase_requested.emit(&"computer_basic_laptop")
+	var shop: Control = ui.get_node("SellPanel")
+	_check(shop.visible, "the Ntronix counter opens the sell panel")
+	flow._purchase_item(&"ntronix", &"computer_basic_laptop")
 	_check(flow.economy.get_balance() == 700, "Ntronix sells the real catalog computer")
 	shop.close_requested.emit()
 
@@ -430,7 +451,7 @@ func _test_startup_reload_and_ending(app: AppRoot, snapshot: Dictionary) -> void
 	_check(flow._milestones.has_scene(Milestones.SCENE_OFFICE_PRETENDS), "Continue preserves S07 milestone")
 	_check(startup_office != null and not startup_office.find_children("OfficeStation*", "", true, false).is_empty(), "Continue restores placed OfficeStation in Startup")
 
-	# Enterprise stays closed even at 99.999 lukas.
+	# Enterprise stays closed even at 99.999 lucas.
 	var balance_now: int = flow.economy.get_balance()
 	if balance_now < 99999:
 		flow.economy.credit(99999 - balance_now, &"enterprise_gate_fixture")
@@ -496,6 +517,10 @@ func _press_action(action: StringName) -> void:
 
 func _interact(app: AppRoot, id: StringName) -> void:
 	var player := app.world_mount.get_node("FpsController") as FpsController
+	# T-130 (A01-011): the bed ignores a new sleep while the previous fade runs, so a
+	# scripted night waits for the fade like a player would.
+	if id == &"bed":
+		await _wait_for_sleep_fade(app)
 	# The lying animation freezes look and interaction until the fade wakes the player.
 	# The domain transition is already done, so the test wakes the player early.
 	if player.is_lying():
@@ -511,6 +536,15 @@ func _interact(app: AppRoot, id: StringName) -> void:
 		await _aim_and_interact(player, point, id)
 		return
 	_check(false, "world exposes interaction %s" % id)
+
+
+func _wait_for_sleep_fade(app: AppRoot) -> void:
+	var flow := app.get_node("SessionFlow")
+	var waited := 0.0
+	while flow._fade_running and waited < SLEEP_FADE_WAIT_SECONDS:
+		await create_timer(0.1).timeout
+		waited += 0.1
+	_check(not flow._fade_running, "the previous sleep fade ends before the bed is used again")
 
 
 func _aim_and_interact(player: CharacterBody3D, point: Vector3, id: StringName) -> void:

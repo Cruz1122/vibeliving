@@ -101,6 +101,7 @@ func _initialize() -> void:
 	_test_completion_closes_session()
 	_test_leaving_preserves_state()
 	_test_multiple_attempts_in_one_crossing()
+	_test_buff_resolves_one_hit_per_crossing()
 	_test_zone_bounds_and_edges()
 	_test_state_modifiers_shape_the_zone()
 	_test_state_modifiers_scale_work_once()
@@ -127,6 +128,11 @@ func _initialize() -> void:
 	_test_streak_award_keeps_the_ramp()
 	_test_ramp_persists_for_the_contract()
 	_test_base_zone_below_floor_never_widens()
+	_test_wellbeing_applies_after_the_ramp_floor()
+	_test_zone_never_drops_below_five_percent()
+	_test_flat_contract_keeps_the_base_ramp()
+	_test_higher_tools_widen_the_zone()
+	_test_tower_hit_adds_twice_laptop_work()
 
 	if _failures == 0:
 		print("PASS test_vibecoding_session")
@@ -482,7 +488,8 @@ func _test_state_modifiers_shape_the_zone() -> void:
 
 	var floored: VibecodingSession = _new_session({"zone_ratio": 0.05})
 	floored.set_state_modifiers(_state({&"stress": 0.95}))
-	_check(is_equal_approx(floored.get_effective_zone_ratio(), 0.08), "the zone never drops below 8 %")
+	# BAL-D2 supersedes the old 8 % floor on the product: the ramp holds 8 %, stress narrows it.
+	_check(is_equal_approx(floored.get_effective_zone_ratio(), 0.08 * 0.70), "a base zone below the ramp floor starts at the floor and stress narrows it")
 
 	_check(not session.set_state_modifiers(null), "a null snapshot is rejected")
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2 * 0.7 * 0.85), "a rejected snapshot keeps the previous one")
@@ -498,6 +505,42 @@ func _test_state_modifiers_scale_work_once() -> void:
 		is_equal_approx(contract.work_done, 1.5 * 1.2 * 2.0),
 		"attributes, dopamine and buff multiply once each"
 	)
+
+
+## BAL-D1 / T-401: while the elucubración buff makes the whole bar valid, extra
+## presses in the same crossing are ignored; outside the buff nothing is gated.
+func _test_buff_resolves_one_hit_per_crossing() -> void:
+	var contract: StubContract = StubContract.new(100.0)
+	var session: VibecodingSession = _new_session({"speed_factor": 1.0, "zone_shrink_factor": 1.0})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_state_modifiers(_state({}, true))
+	var stress_before: int = _vitals.stress_deltas.size()
+
+	_check(session.attempt(0.2, 4), "the first press of a crossing resolves in the buff")
+	var work_after_first: float = contract.work_done
+	_check(work_after_first > 0.0, "the first press adds work")
+	_check(not session.attempt(0.3, 4), "a second press in the same crossing is ignored in the buff")
+	_check(not session.attempt(0.4, 4), "a third press in the same crossing is ignored in the buff")
+	_check(_attempts.size() == 1, "an ignored press reports no attempt")
+	_check(is_equal_approx(contract.work_done, work_after_first), "an ignored press adds no work")
+	_check(is_equal_approx(contract.quality, 80.0), "an ignored press changes no quality")
+	_check(_vitals.stress_deltas.size() == stress_before, "an ignored press adds no stress")
+	_check(session.get_streak() == 1, "an ignored press does not grow the streak")
+	_check(session.is_active(), "ignored presses keep the session active")
+
+	_check(session.attempt(0.2, 5), "the next crossing resolves again in the buff")
+	_check(session.attempt(0.2, 6) and _attempts.size() == 3, "every new crossing gets its one hit")
+	_check(session.attempt(0.5) and session.attempt(0.5), "a press without a crossing id is never gated")
+
+	session.set_state_modifiers(_state({}))
+	_check(session.attempt(0.5, 6) and session.attempt(0.5, 6), "without the buff the same crossing resolves every press")
+
+	session.set_state_modifiers(_state({}, true))
+	_check(session.attempt(0.5, 6), "a new buff starts with an open gate even in the last crossing")
+	_check(not session.attempt(0.5, 6), "the new buff gates that crossing from then on")
+	session.finish()
+	_check(session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1), "the session restarts")
+	_check(session.attempt(0.5, 6), "a restarted session forgets the gated crossing")
 
 
 func _test_buff_slows_the_sweep() -> void:
@@ -846,6 +889,119 @@ func _test_base_zone_below_floor_never_widens() -> void:
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "a base zone below the floor starts at the floor")
 	_check(session.attempt(0.5), "the first hit resolves")
 	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the first hit never widens the zone")
+
+
+## BAL-D2: the state modifiers apply after the ramp floor, so stress still bites
+## when the ramp is spent. The old rule floored the product and hid the penalty.
+func _test_wellbeing_applies_after_the_ramp_floor() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"zone_shrink_factor": 0.5})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	for hit: int in range(10):
+		_hit(session)
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.08), "the ramp reaches its floor of 8 %")
+	var calm_zone: float = session.get_effective_zone_ratio()
+	session.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), calm_zone * 0.70), "at the ramp floor, stress 0.95 gives a zone 0.70 x narrower")
+	session.set_state_modifiers(_state({&"stress": 0.70, &"sleep": 0.70}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), calm_zone * 0.85 * 0.90), "stress and sleep stack on top of the floor")
+	session.set_state_modifiers(_state({}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), calm_zone), "the zone returns to the floor when the bars calm down")
+
+
+func _test_zone_never_drops_below_five_percent() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"zone_ratio": 0.06, "min_zone_ratio": 0.06})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	session.set_state_modifiers(_state({&"stress": 0.95, &"sleep": 0.95}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.05), "a penalized zone never drops below 5 % of the bar")
+	var bounds: Vector2 = session.get_zone_bounds()
+	_check(is_equal_approx(bounds.y - bounds.x, 0.05), "the judged zone has the same 5 % width")
+
+
+## T-405: the introduction contract keeps its base sweep and zone for the whole contract.
+func _test_flat_contract_keeps_the_base_ramp() -> void:
+	var contract: StubContract = StubContract.new(10000.0)
+	var session: VibecodingSession = _new_session({"flat_contract_ids": [CONTRACT_ID]})
+	session.start(CONTRACT_ID, STATION, contract, TOOL_I, 1)
+	for hit: int in range(10):
+		_hit(session)
+	_check(is_equal_approx(session.get_crossing_seconds(), 2.0), "the flat contract keeps the base sweep")
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2), "the flat contract keeps the base zone")
+	session.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(session.get_effective_zone_ratio(), 0.2 * 0.70), "the state modifiers still apply to a flat contract")
+
+	var other: VibecodingSession = _new_session({"flat_contract_ids": [CONTRACT_ID]})
+	other.start(CONTRACT_OTHER, STATION, StubContract.new(10000.0), TOOL_I, 1)
+	for hit: int in range(10):
+		_hit(other)
+	_check(other.get_crossing_seconds() < 2.0 and other.get_effective_zone_ratio() < 0.2, "any other contract ramps as before")
+	_check(not VibecodingSessionScript.new(_config_with("flat_contract_ids", "intro")).is_configured(), "flat_contract_ids must be an array")
+
+
+## VIB-019 / T-525: a higher tool tier gives an equal or wider zone.
+func _test_higher_tools_widen_the_zone() -> void:
+	var factors: Dictionary = {&"contingency": 1.0, &"i": 1.0, &"ii": 1.1, &"iii": 1.2, &"iv": 1.3}
+	var tiers: Array[StringName] = [&"contingency", &"i", &"ii", &"iii", &"iv"]
+	var zones: Array[float] = []
+	for tier: StringName in tiers:
+		var session: VibecodingSession = _new_session({"zone_factors": factors})
+		session.start(CONTRACT_ID, STATION, StubContract.new(10000.0), tier, 1)
+		zones.append(session.get_effective_zone_ratio())
+	for index: int in range(1, zones.size()):
+		_check(zones[index] >= zones[index - 1], "zone of tool %s is not narrower than %s" % [tiers[index], tiers[index - 1]])
+	_check(is_equal_approx(zones[1], 0.2) and is_equal_approx(zones[4], 0.2 * 1.3), "tool IV widens the base zone by its factor")
+
+	var ramped: VibecodingSession = _new_session({"zone_factors": factors, "zone_shrink_factor": 0.5})
+	ramped.start(CONTRACT_ID, STATION, StubContract.new(10000.0), &"iv", 1)
+	for hit: int in range(10):
+		_hit(ramped)
+	_check(is_equal_approx(ramped.get_effective_zone_ratio(), 0.08 * 1.3), "the factor multiplies the ramped zone, floor included")
+	ramped.set_state_modifiers(_state({&"stress": 0.95}))
+	_check(is_equal_approx(ramped.get_effective_zone_ratio(), 0.08 * 1.3 * 0.70), "the wellbeing penalty still applies after the tool factor")
+	ramped.set_state_modifiers(_state({}, true))
+	_check(is_equal_approx(ramped.get_effective_zone_ratio(), 1.0), "the buff still fills the whole bar")
+
+	var wide: VibecodingSession = _new_session({"zone_ratio": 0.9, "zone_factors": {&"iv": 2.0}})
+	wide.start(CONTRACT_ID, STATION, StubContract.new(10000.0), &"iv", 1)
+	_check(is_equal_approx(wide.get_effective_zone_ratio(), 1.0), "the zone never exceeds the bar")
+
+	var legacy: VibecodingSession = _new_session()
+	legacy.start(CONTRACT_ID, STATION, StubContract.new(10000.0), &"iv", 1)
+	_check(is_equal_approx(legacy.get_effective_zone_ratio(), 0.2), "a config without zone_factors keeps the zone")
+	_check(not VibecodingSessionScript.new(_config_with("zone_factors", {&"i": 0.0})).is_configured(), "a zone factor must be positive")
+	_check(not VibecodingSessionScript.new(_config_with("zone_factors", [1.0])).is_configured(), "zone_factors must be a dictionary")
+
+
+## T-505 / T-406 (VIB-022, OQ-19): using the balance computer tier resources,
+## a hit on the high-end tower (tier 4, x2.0) adds 2.0x the basic laptop (tier 1, x1.0).
+func _test_tower_hit_adds_twice_laptop_work() -> void:
+	var laptop: ComputerTierData = load("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
+	var desktop: ComputerTierData = load("res://game/content/balance/computers/computer_tier_2_desktop.tres")
+	var workstation: ComputerTierData = load("res://game/content/balance/computers/computer_tier_3_workstation.tres")
+	var tower: ComputerTierData = load("res://game/content/balance/computers/computer_tier_4_high_end_tower.tres")
+	var team_factors := {
+		laptop.tier: laptop.equipment_factor,
+		desktop.tier: desktop.equipment_factor,
+		workstation.tier: workstation.equipment_factor,
+		tower.tier: tower.equipment_factor,
+	}
+	var laptop_contract := StubContract.new(100.0)
+	var laptop_session: VibecodingSession = _new_session({"team_factors": team_factors})
+	_check(laptop_session.start(CONTRACT_ID, STATION, laptop_contract, TOOL_I, laptop.tier),
+		"laptop session starts at tier 1")
+	_check(_hit(laptop_session), "laptop hit resolves")
+
+	var tower_contract := StubContract.new(100.0)
+	var tower_session: VibecodingSession = _new_session({"team_factors": team_factors})
+	_check(tower_session.start(CONTRACT_ID, STATION, tower_contract, TOOL_I, tower.tier),
+		"tower session starts at tier 4")
+	_check(_hit(tower_session), "tower hit resolves")
+
+	_check(is_equal_approx(tower_contract.work_done, laptop_contract.work_done * 2.0),
+		"a hit on the high-end tower adds 2.0x the laptop work")
+	_check(is_equal_approx(tower_contract.quality, 80.0),
+		"a hit leaves contract quality unchanged regardless of computer tier")
 
 
 func _hit(session: VibecodingSession) -> bool:

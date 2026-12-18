@@ -21,7 +21,11 @@ const INK := Palette.OUTLINE                     # 1F192A
 @export var second_color: Color = LIVING_COLOR
 ## Draws the yellow ray bursts at both ends.
 @export var show_sparks: bool = true
-@export var font_size: int = 210
+@export var font_size: int = 210:
+	set(value):
+		font_size = value
+		if _font != null:
+			_layout()
 ## Total bend of the arch in degrees (0 = straight).
 @export var arc_degrees: float = 24.0
 @export var outline_size: int = 34
@@ -60,6 +64,13 @@ func _ready() -> void:
 	shine_material.shader = SHINE_SHADER
 	material = shine_material
 	_layout()
+
+
+func _notification(what: int) -> void:
+	# A hidden control still gets _process every frame, and READY turns it back on:
+	# only run it while it can be seen.
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		set_process(is_visible_in_tree())
 
 
 func _process(delta: float) -> void:

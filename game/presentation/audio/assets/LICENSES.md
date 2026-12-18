@@ -9,7 +9,8 @@ Esta carpeta tiene dos orígenes:
    localmente… o scripts de síntesis propios»).
 2. **SFX y ambientes CC0 vendorizados el 2026-12-07.** Seis SFX (`door`, `miss`,
    `saw_victory`, `sit`, `step_1..4` y `ui_error`) y los nueve ambientes se sustituyeron por
-   grabaciones bajo **CC0 1.0**, que no exige atribución. Se registran aquí y en el registro
+   grabaciones bajo **CC0 1.0**, que no exige atribución. La revisión del 2026-12-08 volvió a
+   cambiar `door`, `saw_victory`, `sit` y `ui_error` (ver abajo). Se registran aquí y en el registro
    de #150 para trazabilidad. El script **no** genera estos archivos; sus sumas SHA-256
    quedan fijas en `checksums.sha256` y el generador no las recalcula.
 
@@ -71,7 +72,7 @@ Fuentes: <https://kenney.nl/assets/rpg-audio>, <https://kenney.nl/assets/impact-
 | Archivo | Qué es | Origen | Script | Fecha | Licencia |
 |---|---|---|---|---|---|
 | `sfx/ui_click.wav` | Clic de botón: «pop» corto y suave | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_ui`, opción `pop`) | 2026-12-08 | Del proyecto |
-| `sfx/ui_error.wav` | Aviso corto de acción rechazada | Kenney `error_007.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/ui_error.wav` | Aviso de acción rechazada | Reemplazado el 2026-12-08 por síntesis propia (ver «SFX vendorizados (CC0 1.0)»); el Kenney `error_007.ogg` ya no se distribuye | `make_sound_options.py` (`build_ui`, opción `doble`) | 2026-12-08 | Del proyecto |
 | `sfx/purchase.wav` | Compra (caja registradora) | Sintetizado por script propio | `make_sounds.py` (`sfx_purchase`) | 2026-12-02 | Del proyecto |
 | `sfx/notification.wav` | Aviso de Crews: parodia del aviso de chat de Teams (dos notas suaves de marimba que suben una cuarta, ~0,6 s) | Sintetizado por script propio | `make_sounds.py` (`sfx_notification`) | 2026-12-02 | Del proyecto |
 | `sfx/message_sent.wav` | Mensajes, mensaje enviado: parodia del envío de WhatsApp (soplo de aire que sube y un «pop» suave, 0,2 s; síntesis propia) | Sintetizado por script propio | `make_sounds.py` (`sfx_message_sent`) | 2026-12-03 | Del proyecto |
@@ -82,12 +83,20 @@ Fuentes: <https://kenney.nl/assets/rpg-audio>, <https://kenney.nl/assets/impact-
 | `sfx/button_press.wav` | El avatar pulsa el botón (Enter) | Sintetizado por script propio | `make_sounds.py` (`sfx_button_press`) | 2026-12-02 | Del proyecto |
 | `sfx/step_1.wav`, `sfx/step_2.wav`, `sfx/step_3.wav`, `sfx/step_4.wav` | Pasos de madera (cuatro variantes en rotación) | Kenney `footstep_wood_000..003.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
 | `sfx/use_object.wav` | Usar un objeto | Sintetizado por script propio | `make_sounds.py` (`sfx_use_object`) | 2026-12-02 | Del proyecto |
-| `sfx/sit.wav` | Sentarse: chirrido de silla + golpe de madera | Kenney `creak1.ogg` + `impactPlank_medium_000.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/sit.wav` | Sentarse | Reemplazado el 2026-12-08 por Freesound 547467, Sheyvan (ver «SFX vendorizados (CC0 1.0)»); la mezcla de Kenney ya no se distribuye | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 | `sfx/saw_cut.wav` | El Aserrador: acierto (aserrado + dos campanitas) | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_aserrador`, `campana_doble`) | 2026-12-08 | Del proyecto |
 | `sfx/saw_jam.wav` | El Aserrador: fallo (raspado + «boing» metálico) | Sintetizado por script propio (elegido en la revisión del 2026-12-08) | `make_sound_options.py` (`build_aserrador`, `resorte`) | 2026-12-08 | Del proyecto |
-| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Free SFX Library `soundkit/brass-fanfare-stinger.wav` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/saw_victory.wav` | El Aserrador: reunión ganada | Reemplazado el 2026-12-08 por síntesis propia (acorde de piano eléctrico, ver «SFX vendorizados (CC0 1.0)»); la fanfarria de Free SFX Library ya no se distribuye | `make_sound_options.py` (`build_aserrador`, `acorde`) | 2026-12-08 | Del proyecto |
 | `sfx/saw_defeat.wav` | El Aserrador: reunión perdida | Sintetizado por script propio | `make_sounds.py` (`sfx_saw_defeat`) | 2026-12-02 | Del proyecto |
-| `sfx/door.wav` | Puerta que se abre (#186) | Kenney `doorOpen_1.ogg` (vendor CC0) | — | 2026-12-07 | CC0 1.0 |
+| `sfx/intro_letter.wav` | Animación de apertura: letra que cae | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_letter`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_jump.wav` | Animación de apertura: ficha que salta | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_jump`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_wink.wav` | Animación de apertura: guiño | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_wink`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_glasses_down.wav` | Animación de apertura: gafas que bajan | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_glasses_down`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_glasses_up.wav` | Animación de apertura: gafas que suben | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_glasses_up`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_spin.wav` | Animación de apertura: giro de la chispa | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_spin`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_snap.wav` | Animación de apertura: corchetes que cierran | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_snap`) | 2026-12-17 | Del proyecto |
+| `sfx/intro_finale.wav` | Animación de apertura: brillo final | Sintetizado por script propio | `make_sounds.py` (`sfx_intro_finale`) | 2026-12-17 | Del proyecto |
+| `sfx/door.wav` | Puerta que se abre (#186) | Reemplazado el 2026-12-08 por Freesound 125958, Ryding (ver «SFX vendorizados (CC0 1.0)»); el Kenney `doorOpen_1.ogg` ya no se distribuye | `install_sound_choices.py` | 2026-12-08 | CC0 1.0 |
 
 ## Ambiente (#186) · bus `Ambience` · bucles con bloque `smpl`
 
@@ -122,6 +131,22 @@ no aprobó (#150, «Requiere reemplazo»): estas las sustituyen. Títulos provis
 | `music/mus_startup.wav` | Bucle: oficina Startup (lo-fi) | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
 | `music/mus_enterprise.wav` | Bucle: oficina Enterprise (corporativa, mayor, sin amenaza) | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
 | `music/mus_ending.wav` | Bucle: cierre del desenlace | Sintetizado por script propio | `make_sounds.py` (`PLACE_MUSIC`) | 2026-12-02 | Del proyecto |
+| `music/mus_home_day.wav` | Bucle por secciones: casa de día (6:00-17:59) | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_home_night.wav` | Bucle por secciones: casa de noche (18:00-5:59) | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_street_day.wav` | Bucle por secciones: calle y parqueadero de día | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_street_night.wav` | Bucle por secciones: calle y parqueadero de noche | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/mus_freelancer.wav` | Bucle por secciones: oficina en la etapa Freelancer | Sintetizado por script propio (aprobado por el equipo en la revisión del 2026-12-16) | `make_sounds.py` (`ZONE_MUSIC`) | 2026-12-16 | Del proyecto |
+| `music/sto_hope.wav` | Bucle de las animaciones. Historia: esperanza | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_stress.wav` | Bucle de las animaciones. Historia: estrés | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_frustration.wav` | Bucle de las animaciones. Historia: frustración | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_dignity.wav` | Bucle de las animaciones. Historia: dignidad | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_goal.wav` | Bucle de las animaciones. Historia: meta | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_sly.wav` | Bucle de las animaciones. Cuento: picardía | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_road.wav` | Bucle de las animaciones. Cuento: camino | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_shore.wav` | Bucle de las animaciones. Cuento: la otra orilla | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_feast.wav` | Bucle de las animaciones. Cuento: buena vida | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_trouble.wav` | Bucle de las animaciones. Cuento: apuro | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
+| `music/sto_craft.wav` | Bucle de las animaciones. Cuento: oficio | Sintetizado por script propio | `make_sounds.py` (`STORY_MUSIC`) | 2026-12-17 | Del proyecto |
 | `music/song_1.wav` | Stopify: «Lo-fi para no entregar» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
 | `music/song_2.wav` | Stopify: «Sinergia en do mayor» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |
 | `music/song_3.wav` | Stopify: «Daily de las ocho» | Sintetizado por script propio | `make_sounds.py` (`SONGS`) | 2026-12-02 | Del proyecto |

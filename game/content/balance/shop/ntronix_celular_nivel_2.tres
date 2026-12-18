@@ -12,5 +12,5 @@ price = 800
 min_stage = &"freelancer"
 resellable = true
 resell_ratio = 0.5
-description = "Teléfono móvil de gama media del catálogo de Ntronix con carcasa actualizada."
+description = "Celular de gama media del catálogo de Ntronix con carcasa actualizada."
 is_provisional = true

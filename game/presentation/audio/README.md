@@ -22,7 +22,7 @@ Pruebas: `godot --headless --path . -s res://game/presentation/audio/tests/test_
 
 ## Buses (stub de #153)
 
-`Master` ← `Music`, `Ambience`, `SFX`, `Voices`; `Crews` → `SFX`. Se crean por código si
+`Master` ← `Music`, `Ambience`, `SFX`; `Crews` y `Voices` → `SFX`. Se crean por código si
 faltan (`ensure_buses`, idempotente); no se toca `project.godot` ni `default_bus_layout`.
 Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 `# PROVISIONAL (R1: disposición final de #153)`
@@ -35,7 +35,7 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 | Método | `play_cue(cue) -> bool` | Suena el cue. Desconocido: aviso y `false`. Notificación con Crews silenciado: `false`. |
 | Método | `play_purchase_result(accepted: bool) -> bool` | Junto a `shop.show_purchase_result`: caja si se aceptó, aviso de error si no. Nunca con la intención `purchase_requested`. |
 | Método | `play_meeting_result(won: bool) -> bool` | Resultado de El Aserrador decidido por R2. |
-| Método | `play_interaction(kind) -> bool` | Según `interaction_kind` de #44: `workstation`/`seat`/`meeting` se sienta; `device`/`consumable`/`leisure`/`sleep` usa objeto. Otros: silencio. |
+| Método | `play_interaction(kind) -> bool` | Según `interaction_kind` de #44: `workstation`/`seat`/`meeting` se sienta; `stand` se levanta; `device`/`consumable`/`leisure`/`sleep` usa objeto; `portal` abre puerta. Otros: silencio. |
 | Método | `notify_walked(distance: float)` / `reset_steps()` | R1 manda los metros caminados; suena un paso cada `step_distance`. Quieto: silencio. |
 | Método | `set_notifications_muted(muted)` / `is_notifications_muted()` | El silencio del celular (lo decide R1/R2). |
 | Método | `apply_volumes(volumes: Dictionary) -> int`, `set_channel_volume(channel, value) -> bool`, `get_channel_volume(channel) -> float` | Lineal 0-1 por canal: `master`, `music`, `ambience`, `sfx`, `crews`, `voices` (los cuatro de #177 más dos). 0 silencia el bus. NaN o canal desconocido: aviso. |
@@ -63,17 +63,19 @@ Todo efecto sale por `SFX`; bajar `Crews` no toca nada más (UIX-015).
 `play_interaction(&"portal")` suena a puerta. Los cinco tipos de AUD-002 existen: calle
 (`amb_street`), pasos (`step`), puertas (`door`), computadores (`amb_fan`) y timbres
 (`notification`). Los ambientes son grabaciones CC0 de Free SFX Library, mezcladas bajas
-(≈ −31 a −37 dBFS) para no tapar la música ni los SFX.
+para no tapar la música ni los SFX; las de la casa y la calle quedan unos 2 a 3 dB debajo de
+la música del lugar, para que se oigan con ella.
 
 ### Voces y subtítulos (#187)
 
 | Tipo | Firma | Uso |
 |---|---|---|
-| Señal | `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea con su vocalización. |
+| Señal | `line_spoken(speaker: String, text: String, seconds: float)` | Empezó una línea (sin sonido). |
 | Señal | `subtitle_requested(speaker: String, text: String, seconds: float)` | Solo con subtítulos activos; texto vacío = borrar. Conéctala a `subtitle_bar.show_line`. |
 | Método | `speak(speaker, text, show_subtitle := true) -> float` | Sin sonido: los personajes ya no tienen voces (2026-12-08). Emite `line_spoken` y, con subtítulos, `subtitle_requested`; devuelve cuánto dura la línea (más texto, más tiempo). |
 | Método | `set_subtitles_enabled(enabled)`, `is_subtitles_enabled()` | El ajuste de #177: apagado borra el subtítulo y las voces siguen. |
-| Método | `stop_voices()` | Se conserva para R1 (cinemáticas); ya no hay nada que callar. |
+| Método | `set_cinematic(active: bool)` | Durante una animación callan el lugar y Stopify. |
+| Método | `play_story_beat(cinematic_id, beat) -> bool` | Música del subtítulo `beat` según lo que siente la escena (`AudioCatalog.STORY_BEATS`). Los bucles `sto_*` de una historia duran lo mismo y el siguiente entra donde iba el anterior. Van bajos, para que se oigan encima las palabras. |
 | Export | `syllable_interval` (0.12 s), `chars_per_syllable` (6), `min_syllables` (2), `max_syllables` (14) | Duración de una línea. `# PROVISIONAL (R5)` |
 
 `bind_sawing` además observa el estado de El Aserrador (no tiene señal de línea): cada
@@ -89,7 +91,7 @@ carpetas. Ningún sonido suena sin una llamada o una señal de su acción (AUD-0
 ## Cues
 
 `ui_click`, `ui_error`, `purchase`, `notification` (bus `Crews`; suena como parodia del aviso de chat de Teams), `hit`, `miss`,
-`button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `saw_cut`,
+`button_press`, `step` (cuatro variantes en rotación), `use_object`, `sit`, `stand`, `saw_cut`,
 `saw_jam`, `saw_victory`, `saw_defeat`.
 
 ### Apps del celular

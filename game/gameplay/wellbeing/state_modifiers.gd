@@ -20,6 +20,10 @@ const SOURCE_SLEEP: StringName = &"sleep"
 const SOURCE_BUFF: StringName = &"buff"
 const SOURCE_PSYCHOSIS: StringName = &"psychosis"
 
+## Sources that are bars, and the bar a flag source is shown on (psychosis hits sleep).
+const BAR_SOURCES: Array[StringName] = [SOURCE_DOPAMINE, SOURCE_STRESS, SOURCE_SLEEP]
+const DEBUFF_BAR_OF_SOURCE: Dictionary[StringName, StringName] = {SOURCE_PSYCHOSIS: SOURCE_SLEEP}
+
 ## Section 2, one row per effect. A row matches when its source is at least
 ## `at_least`, or below `below`; thresholds are inclusive. Rows that share a slot
 ## replace each other, and the last matching row of the slot wins. The winning
@@ -41,8 +45,10 @@ const ROWS: Array[Dictionary] = [
 	{"slot": &"buff_phrase", "source": SOURCE_BUFF, "at_least": 1.0, "effect": Effect.PHRASE, "value": 3.0},
 ]
 
-## The zone never drops below these shares of the bar, nor exceeds the bar.
-const ZONE_FLOOR: float = 0.08
+## The zone never drops below these shares of the bar, nor exceeds the bar. The
+## ramp holds its own, wider floor (`min_zone_ratio`); this one only bounds the
+## wellbeing penalties applied on top of it.
+const ZONE_FLOOR: float = 0.05
 ## The buff paints the zone over the whole bar: every press in it is a hit.
 const BUFF_ZONE_FLOOR: float = 1.0
 const ZONE_CEILING: float = 1.0
@@ -65,15 +71,7 @@ var has_decoy_zone: bool = false
 ## Evaluates [constant ROWS] for [param bars], keyed by the `VitalsState` bar ids
 ## with values in `[0.0, 1.0]`. A missing bar reads as 0.0.
 static func evaluate(bars: Dictionary, buff_active: bool, psychosis_active: bool) -> StateModifiers:
-	var sources: Dictionary = bars.duplicate()
-	sources[SOURCE_BUFF] = 1.0 if buff_active else 0.0
-	sources[SOURCE_PSYCHOSIS] = 1.0 if psychosis_active else 0.0
-	var winners: Dictionary = {}
-	for row: Dictionary in ROWS:
-		if buff_active and row.get("penalty", false):
-			continue
-		if _matches(row, float(sources.get(row["source"], 0.0))):
-			winners[row["slot"]] = row
+	var winners: Dictionary = _winning_rows(bars, buff_active, psychosis_active)
 	var result := StateModifiers.new()
 	for row: Dictionary in winners.values():
 		var value: float = row["value"]
@@ -91,6 +89,37 @@ static func evaluate(bars: Dictionary, buff_active: bool, psychosis_active: bool
 	# A bar that is all zone has no room for a decoy.
 	result.has_decoy_zone = psychosis_active and not buff_active
 	return result
+
+
+## Bars that currently carry a negative modifier (a zone, work or sweep factor
+## below 1, or a shorter phrase), keyed by bar id with value 1.0. A bar with no
+## negative modifier is absent. The HUD marks these bars as debuffed.
+static func debuffed_bars(bars: Dictionary, buff_active: bool, psychosis_active: bool) -> Dictionary:
+	var debuffed: Dictionary = {}
+	for row: Dictionary in _winning_rows(bars, buff_active, psychosis_active).values():
+		var bar: StringName = DEBUFF_BAR_OF_SOURCE.get(row["source"], row["source"])
+		if not bar in BAR_SOURCES:
+			continue
+		var value: float = row["value"]
+		var negative: bool = value < 0.0 if row["effect"] == Effect.PHRASE else value < 1.0
+		if negative:
+			debuffed[bar] = 1.0
+	return debuffed
+
+
+## The last matching row of every slot, keyed by slot. Penalty rows do not match
+## while the buff is active.
+static func _winning_rows(bars: Dictionary, buff_active: bool, psychosis_active: bool) -> Dictionary:
+	var sources: Dictionary = bars.duplicate()
+	sources[SOURCE_BUFF] = 1.0 if buff_active else 0.0
+	sources[SOURCE_PSYCHOSIS] = 1.0 if psychosis_active else 0.0
+	var winners: Dictionary = {}
+	for row: Dictionary in ROWS:
+		if buff_active and row.get("penalty", false):
+			continue
+		if _matches(row, float(sources.get(row["source"], 0.0))):
+			winners[row["slot"]] = row
+	return winners
 
 
 ## Inclusive threshold check that tolerates float drift, so a bar that reached

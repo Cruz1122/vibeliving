@@ -9,6 +9,7 @@ tier = 2
 display_name = "OpenVibe desde la terminal"
 price_per_5_days = 150
 work_factor = 1.5
+zone_factor = 1.1
 min_stage = &"freelancer"
 is_contingency = false
 is_provisional = false

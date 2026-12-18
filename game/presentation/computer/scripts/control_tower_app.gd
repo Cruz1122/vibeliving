@@ -24,13 +24,16 @@ const SIDEBAR_WIDTH := 272
 const LOGO_SIZE := 44
 const CLIENT_CHIP_WIDTH := 340
 
-## [title, value, footnote] of the four metric cards (texts of the GDD figure).
-const METRICS: Array = [
-	["Cartera total", "$ 0", "Deuda viva $ 0"],
-	["Casos en cartera", "0", "0 activos"],
-	["Mora afectada", "$ 0", "Total recaudado"],
-	["Efectividad", "0,00 %", "Recaudado sobre la cartera"],
-]
+## [title, value, footnote] of the four metric cards (texts of the GDD figure). Amounts go
+## through CurrencyFormat like every other price (UX-D2): no "$".
+static func metrics() -> Array:
+	var zero := CurrencyFormat.format(0)
+	return [
+		["Cartera total", zero, "Deuda viva %s" % zero],
+		["Casos en cartera", "0", "0 activos"],
+		["Mora afectada", zero, "Total recaudado"],
+		["Efectividad", "0,00 %", "Recaudado sobre la cartera"],
+	]
 ## Metric whose value uses the "positive" color.
 const POSITIVE_METRIC := 2
 ## Labels of the status cards. They are told apart by their label, not by color.
@@ -154,8 +157,9 @@ func _build() -> void:
 	var metrics := HBoxContainer.new()
 	metrics.add_theme_constant_override(&"separation", UiTokens.SPACE_4)
 	main.add_child(metrics)
-	for i in METRICS.size():
-		metrics.add_child(_metric_card(METRICS[i], &"positive" if i == POSITIVE_METRIC else &"ink"))
+	var cards := metrics()
+	for i in cards.size():
+		metrics.add_child(_metric_card(cards[i], &"positive" if i == POSITIVE_METRIC else &"ink"))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -394,22 +398,32 @@ func _card_box(bg: Color, border: Color) -> StyleBoxFlat:
 	return style
 
 
+var _gradient_cache: Dictionary[String, GradientTexture2D] = {}
+
+
 ## Plain color for one stop; a soft diagonal gradient texture for more (III, IV).
 func _fill_box(stops: Array) -> StyleBox:
 	if stops.size() <= 1:
 		return _box(stops[0] if not stops.is_empty() else Color.WHITE, 0)
-	var gradient := Gradient.new()
-	var offsets := PackedFloat32Array()
-	for i in stops.size():
-		offsets.append(float(i) / float(stops.size() - 1))
-	gradient.offsets = offsets
-	gradient.colors = PackedColorArray(stops)
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.width = 256
-	texture.height = 256
-	texture.fill_from = Vector2.ZERO
-	texture.fill_to = Vector2.ONE
+	var parts := PackedStringArray()
+	for color: Color in stops:
+		parts.append(color.to_html(true))
+	var key := ",".join(parts)
+	var texture: GradientTexture2D = _gradient_cache.get(key)
+	if texture == null:
+		var gradient := Gradient.new()
+		var offsets := PackedFloat32Array()
+		for i in stops.size():
+			offsets.append(float(i) / float(stops.size() - 1))
+		gradient.offsets = offsets
+		gradient.colors = PackedColorArray(stops)
+		texture = GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.width = 256
+		texture.height = 256
+		texture.fill_from = Vector2.ZERO
+		texture.fill_to = Vector2.ONE
+		_gradient_cache[key] = texture
 	var box := StyleBoxTexture.new()
 	box.texture = texture
 	return box

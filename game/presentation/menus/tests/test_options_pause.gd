@@ -13,6 +13,7 @@ const JUICE_PATH := "res://game/presentation/menus/scripts/juicy_button.gd"
 const BLADES_PATH := "res://game/presentation/menus/scripts/blade_list.gd"
 const SLIDER_PATH := "res://game/presentation/menus/scripts/shaped_slider.gd"
 const Palette = preload("res://game/presentation/theme/scripts/palette.gd")
+const RingBand = preload("res://game/presentation/hud/scripts/hud_ring_band.gd")
 const LAYOUT_SIZES: Array[Vector2] = [Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1920, 1200)]
 const INTENTS: Array[StringName] = [
 	&"volume_change_requested",
@@ -30,12 +31,20 @@ const GRAPHICS_INTENTS: Array[StringName] = [
 	&"msaa_change_requested",
 	&"shadow_distance_change_requested",
 	&"shadow_quality_change_requested",
+	&"render_scale_change_requested",
+	&"shadows_enabled_change_requested",
+	&"fps_cap_change_requested",
+	&"window_size_change_requested",
 ]
 const GRAPHICS_SETTERS: Array[StringName] = [
 	&"set_quality_preset",
 	&"set_msaa",
 	&"set_shadow_distance",
 	&"set_shadow_quality",
+	&"set_render_scale",
+	&"set_shadows_enabled",
+	&"set_fps_cap",
+	&"set_window_size",
 ]
 const HEADER_TEXTS: Dictionary[String, String] = {
 	PAUSE_PATH: "Pausa",
@@ -47,16 +56,33 @@ var _failures: int = 0
 var _events: Array = []
 
 
+## Counts the warnings of a Control that cannot take the focus (#ring aim).
+class FocusWarningCounter extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _script_backtrace: Array[ScriptBacktrace]) -> void:
+		if (code + rationale).contains("can't grab focus"):
+			count += 1
+
+	func _log_message(_message: String, _error: bool) -> void:
+		pass
+
+
 func _initialize() -> void:
 	await _test_settings()
+	await _test_bar_values()
 	await _test_pages()
 	await _test_graphics()
 	await _test_setters()
 	await _test_crews()
+	await _test_hover_focus()
 	await _test_keyboard()
 	await _test_ui_scale()
 	await _test_headers()
 	await _test_quit_warning()
+	await _test_pause_destructive_confirms()
+	await _test_ring_aim_behind_confirm()
 	await _test_pause_forwarding()
 	await _test_direct_options_wiring()
 	await _test_classic_option_controls()
@@ -87,16 +113,16 @@ func _test_settings() -> void:
 	options.open_page(&"accessibility")
 	await process_frame
 	_check(not _visible_text(options).contains("reducir movimiento"), "no visible option text says «reducir movimiento»")
-	_check(_visible_text(options).contains("animaciones"), "the accessibility page exposes «Animaciones»")
-	for slider_name: String in ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider"]:
+	_check(_visible_text(options).contains("reducir efectos visuales"), "the accessibility page exposes «Reducir efectos visuales»")
+	for slider_name: String in ["MasterSlider", "MusicSlider", "AmbienceSlider", "SfxSlider", "CrewsSlider"]:
 		_check(options.get_node("%VolumeGrid").has_node(slider_name), "the options have %s" % slider_name)
 	_check(_events.is_empty(), "opening the options and changing page emits nothing")
 	var grid: Control = options.get_node("%ControlsGrid")
 	grid.get_node("MouseSensitivitySlider").value = 1.5
 	_check(_events == [[&"mouse_sensitivity_change_requested", 1.5]], "moving the sensitivity emits its intent once")
 	_events.clear()
-	options.get_node("%SettingsGrid").get_node("FovSlider").value = 90.0
-	_check(_events == [[&"fov_change_requested", 90.0]], "moving the field of view emits its intent once, in degrees")
+	options.get_node("%SettingsGrid").get_node("FovSlider").value = 95.0
+	_check(_events == [[&"fov_change_requested", 95.0]], "moving the field of view emits its intent once, in degrees")
 	_events.clear()
 	var subtitles: Button = options.get_node("%Subtitles")
 	_check(subtitles.button_pressed and subtitles.text == "Subtítulos: Sí", "subtitles start on and say it with text")
@@ -115,6 +141,15 @@ func _test_settings() -> void:
 	options.get_node("%Vsync").button_pressed = false
 	_check(_events == [[&"vsync_change_requested", false]], "the VSync control emits its intent")
 	_events.clear()
+	# T-328 (A26-009): one slider per channel, and Ambiente is one of them, labelled in Spanish.
+	var volume_grid: Node = options.get_node("%VolumeGrid")
+	var sliders: int = 0
+	for child: Node in volume_grid.get_children():
+		if child is HSlider:
+			sliders += 1
+	_check(sliders == options.CHANNELS.size() and options.CHANNELS.has(&"ambience"), "one slider per channel, with Ambiente (%d)" % sliders)
+	_check(options.CHANNEL_LABELS[&"ambience"] == "Ambiente", "the ambience slider says Ambiente")
+	_check(is_equal_approx(options.get_volume(&"ambience"), options.default_volume), "Ambiente starts at the default volume")
 	for channel: StringName in options.CHANNELS:
 		var slider: HSlider = options.get_node("%VolumeGrid").get_node("%sSlider" % String(channel).capitalize())
 		slider.value = 0.35
@@ -124,6 +159,34 @@ func _test_settings() -> void:
 
 
 ## Hub and submenus: one page at a time, back inside the menu, ui_cancel leaves the hub.
+## «Mostrar valores de barras» (UX-D7): off at start, emits its own intent once, the
+## setter shows a saved value without emitting, and the title and pause menus forward it.
+func _test_bar_values() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	var events: Array = []
+	options.bar_values_change_requested.connect(func(on: bool) -> void: events.append(on))
+	var button: Button = options.get_node("%BarValues")
+	_check(not button.button_pressed and button.text == "Mostrar valores de barras: No" and not options.is_bar_values(), "the bar values start off and say it with text")
+	button.button_pressed = true
+	_check(events == [true] and button.text == "Mostrar valores de barras: Sí" and options.is_bar_values(), "toggling the bar values emits its intent once")
+	events.clear()
+	options.set_bar_values(false)
+	_check(events.is_empty() and not button.button_pressed and button.text == "Mostrar valores de barras: No", "set_bar_values shows the saved value without an intent")
+	options.free()
+	for scene_path: String in [TITLE_PATH, PAUSE_PATH]:
+		var menu: Control = (load(scene_path) as PackedScene).instantiate()
+		root.add_child(menu)
+		await process_frame
+		var forwarded: Array = []
+		menu.bar_values_change_requested.connect(func(on: bool) -> void: forwarded.append(on))
+		var embedded: Control = menu.get_node("OptionsMenu")
+		menu.set_bar_values(true)
+		_check(forwarded.is_empty() and embedded.is_bar_values(), "%s shows the saved bar values without an intent" % scene_path.get_file())
+		embedded.get_node("%BarValues").button_pressed = false
+		_check(forwarded == [false], "%s forwards the bar values intent" % scene_path.get_file())
+		menu.free()
+
+
 func _test_pages() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
@@ -166,7 +229,11 @@ func _test_graphics() -> void:
 	options.open_page(&"graphics")
 	await process_frame
 	_check(options.get_node("%PresetLow").is_visible_in_tree(), "the graphics page shows the preset buttons")
-	_check(options.get_quality_preset() == &"high" and options.get_msaa() == 2, "the default preset is Alto with 4× MSAA")
+	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1, "the default preset is Medio with MSAA 1 (2×)")
+	_check(is_equal_approx(options.get_render_scale(), 0.92), "the default render scale is 0.92")
+	_check(options.are_shadows_enabled(), "the default shadow toggle is enabled")
+	_check(options.get_fps_cap() == 0, "the default FPS cap is uncapped")
+	_check(options.get_window_size() == Vector2i(1920, 1080), "the default window size is 1920×1080")
 	options.get_node("%PresetEpic").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"epic"]], "choosing Épico emits one preset intent")
 	_check(options.get_msaa() == 3 and is_equal_approx(options.get_shadow_distance(), 100.0) and options.get_shadow_quality() == 2, "Épico moves MSAA, shadow distance and shadow quality")
@@ -174,6 +241,7 @@ func _test_graphics() -> void:
 	options.get_node("%PresetLow").button_pressed = true
 	_check(_events == [[&"quality_preset_change_requested", &"low"]], "choosing Bajo emits one preset intent")
 	_check(options.get_msaa() == 0 and is_equal_approx(options.get_shadow_distance(), 40.0) and options.get_shadow_quality() == 0, "Bajo moves the three knobs down")
+	_check(not options.are_shadows_enabled() and is_equal_approx(options.get_render_scale(), 0.67), "Bajo disables shadows and lowers render scale")
 	_events.clear()
 	options.get_node("%Msaa8x").button_pressed = true
 	_check(_events == [[&"msaa_change_requested", 3]] and options.get_msaa() == 3, "the MSAA control emits its level")
@@ -186,9 +254,32 @@ func _test_graphics() -> void:
 	options.get_node("%ShadowQualityHigh").button_pressed = true
 	_check(_events == [[&"shadow_quality_change_requested", 2]], "the shadow quality control emits its level")
 	_check(options.get_node("%ShadowQualityHigh").button_pressed, "the chosen shadow quality stays selected")
+	_check(options.are_shadows_enabled(), "raising shadow quality by hand re-enables shadows")
+	_events.clear()
+	var commits := [0]
+	options.preferences_commit_requested.connect(func() -> void: commits[0] += 1)
+	var settings_grid: Container = options.get_node("%SettingsGrid")
+	settings_grid.get_node("RenderScaleSlider").value = 0.75
+	_check(_events == [[&"render_scale_change_requested", 0.75]], "render scale emits its own preference intent")
+	_check(options.get_quality_preset() == PlayerPreferences.CUSTOM_PRESET, "changing render scale marks the preset custom")
+	settings_grid.get_node("RenderScaleSlider").drag_ended.emit(true)
+	_check(commits[0] == 1, "ending a slider drag requests one preference commit")
+	_events.clear()
+	settings_grid.get_node("FpsCapChoices/FpsCap1").button_pressed = true
+	_check(_events == [[&"fps_cap_change_requested", 60]], "the FPS selector emits the selected cap")
+	_check(options.get_fps_cap() == 60, "the FPS selector shows the selected cap")
+	_events.clear()
+	settings_grid.get_node("WindowSizeChoices/WindowSize1").button_pressed = true
+	_check(_events == [[&"window_size_change_requested", Vector2i(1600, 900)]], "the window-size selector emits the selected size")
+	_check(options.get_window_size() == Vector2i(1600, 900), "the window-size selector shows the selected size")
+	_events.clear()
+	options.get_node("%ShadowsEnabled").button_pressed = false
+	_check(_events == [[&"shadows_enabled_change_requested", false]], "the shadow toggle emits its state")
+	_check(not options.are_shadows_enabled(), "the shadow toggle shows disabled")
 	_events.clear()
 	options.set_quality_preset(&"medium")
 	_check(options.get_quality_preset() == &"medium" and options.get_msaa() == 1 and is_equal_approx(options.get_shadow_distance(), 60.0), "set_quality_preset shows the preset knobs")
+	_check(options.are_shadows_enabled() and is_equal_approx(options.get_render_scale(), 0.92), "set_quality_preset restores shadow and render-scale values")
 	_check(_events.is_empty(), "set_quality_preset emits nothing")
 	options.set_msaa(9)
 	options.set_shadow_distance(-10.0)
@@ -230,9 +321,44 @@ func _test_crews() -> void:
 		before[channel] = options.get_volume(channel)
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	_check(_events == [[&"volume_change_requested", &"crews", 0.0]], "silencing Crews emits only the crews channel at 0")
-	for channel: StringName in [&"master", &"music", &"sfx"]:
+	for channel: StringName in [&"master", &"music", &"ambience", &"sfx"]:
 		_check(is_equal_approx(options.get_volume(channel), before[channel]) and options.get_volume(channel) > 0.0, "silencing Crews keeps %s" % channel)
 	_check(is_zero_approx(options.get_volume(&"crews")), "Crews shows 0")
+	options.free()
+
+
+## T-328 (A31-016): hovering a slider takes the focus only while the pointer was the last
+## device; after a key or pad press the focus stays where the player put it.
+func _test_hover_focus() -> void:
+	var options: Control = await _spawn(OPTIONS_PATH)
+	options.open_page(&"sound")
+	await process_frame
+	var master: HSlider = options.get_node("%VolumeGrid").get_node("MasterSlider")
+	var music: HSlider = options.get_node("%VolumeGrid").get_node("MusicSlider")
+	master.grab_focus()
+	_check(options.is_last_input_mouse(), "a fresh menu assumes the pointer")
+	music.mouse_entered.emit()
+	_check(music.has_focus(), "hovering with the mouse takes the focus")
+	var press := InputEventJoypadButton.new()
+	press.button_index = JOY_BUTTON_DPAD_DOWN
+	press.pressed = true
+	root.push_input(press)
+	_check(not options.is_last_input_mouse(), "a pad press makes the pad the last device")
+	master.grab_focus()
+	music.mouse_entered.emit()
+	_check(master.has_focus(), "a still pointer under a page change does not steal the pad focus")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(3, 0)
+	root.push_input(motion)
+	music.mouse_entered.emit()
+	_check(options.is_last_input_mouse() and music.has_focus(), "moving the mouse gives hover focus back")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_DOWN
+	key.pressed = true
+	root.push_input(key)
+	master.grab_focus()
+	music.mouse_entered.emit()
+	_check(master.has_focus(), "a key press also stops the hover focus")
 	options.free()
 
 
@@ -246,7 +372,7 @@ func _test_keyboard() -> void:
 	var pages: Dictionary[StringName, Array] = {
 		&"sound": ["MasterSlider", "MusicSlider", "SfxSlider", "CrewsSlider", "BackButton"],
 		&"controls": ["MouseSensitivitySlider", "InvertY", "BackButton"],
-		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "Fullscreen", "Vsync", "BackButton"],
+		&"graphics": ["PresetLow", "PresetMedium", "PresetHigh", "PresetEpic", "MsaaOff", "Msaa2x", "Msaa4x", "Msaa8x", "ShadowQualityLow", "ShadowQualityMedium", "ShadowQualityHigh", "FovSlider", "UiScaleSlider", "ShadowDistanceSlider", "RenderScaleSlider", "FpsCap0", "FpsCap1", "FpsCap2", "FpsCap3", "WindowSize0", "WindowSize1", "WindowSize2", "Fullscreen", "Vsync", "ShadowsEnabled", "BackButton"],
 		&"accessibility": ["Subtitles", "ReduceMotion", "BackButton"],
 	}
 	for page: StringName in pages:
@@ -255,6 +381,12 @@ func _test_keyboard() -> void:
 		var visited := _walk_focus(options)
 		for expected: String in pages[page]:
 			_check(visited.has(expected), "the keyboard reaches %s on the %s page" % [expected, page])
+		if page == &"graphics":
+			var graphics_scroll: ScrollContainer = options.get_node("%GraphicsScroll")
+			var shadows_toggle: Button = options.get_node("%ShadowsEnabled")
+			shadows_toggle.grab_focus()
+			await process_frame
+			_check(graphics_scroll.scroll_vertical > 0 and graphics_scroll.get_global_rect().encloses(shadows_toggle.get_global_rect()), "the graphics page scrolls lower focused options into view")
 	_check(_events.is_empty(), "walking through the options emits nothing")
 	options.free()
 
@@ -262,7 +394,7 @@ func _test_keyboard() -> void:
 ## Tab through the visible controls of the current page once; returns the names seen.
 func _walk_focus(options: Control) -> Array[String]:
 	var visited: Array[String] = []
-	for i in 24:
+	for i in 64:
 		var focused: Control = root.gui_get_focus_owner()
 		if focused == null or visited.has(String(focused.name)):
 			break
@@ -273,7 +405,7 @@ func _walk_focus(options: Control) -> Array[String]:
 	return visited
 
 
-## "Escala de la interfaz": slider with the value written as text, keyboard and pad.
+## "Escala del HUD": slider with the value written as text, keyboard and pad.
 func _test_ui_scale() -> void:
 	var options: Control = await _spawn(OPTIONS_PATH)
 	_listen(options)
@@ -285,9 +417,9 @@ func _test_ui_scale() -> void:
 	var value_label: Label = grid.get_node("UiScaleValue")
 	var caption_found: bool = false
 	for child: Node in grid.get_children():
-		if child is Label and (child as Label).text == "Escala de la interfaz":
+		if child is Label and (child as Label).text == "Escala del HUD":
 			caption_found = true
-	_check(caption_found, "the row says «Escala de la interfaz»")
+	_check(caption_found, "the row says «Escala del HUD», what it scales (A14-006)")
 	_check(is_equal_approx(options.get_ui_scale(), 1.0) and value_label.text == "100%", "the scale starts at 100% and says it with text")
 	_check(is_equal_approx(slider.min_value, options.ui_scale_min) and is_equal_approx(slider.max_value, options.ui_scale_max) and options.ui_scale_min < 1.0 and options.ui_scale_max > 1.0, "the slider covers the exported range around 100%")
 	_check(_events.is_empty(), "opening the options emits no scale")
@@ -343,13 +475,95 @@ func _test_quit_warning() -> void:
 	_check(warning.text.contains("pierde") and warning.text.contains("día actual"), "it says that the current day is lost")
 	var idle: Color = warning.get_theme_color(&"font_color")
 	var quit_button: Button = pause.get_node("%QuitButton")
+	var title_button: Button = pause.get_node("%TitleButton")
+	var load_button: Button = pause.get_node("%LoadGameButton")
+	pause.set_can_load_game(true)
 	quit_button.grab_focus()
 	_check(warning.get_theme_color(&"font_color") != idle and warning.text == pause.QUIT_WARNING, "selecting Salir makes it stand out, with the same text")
 	_check(pause.get_node("%Ring/Detail").text.contains("pierdes el día"), "selecting Salir warns in the middle of the ring (concept B)")
+	title_button.grab_focus()
+	_check(warning.get_theme_color(&"font_color") != idle, "selecting Título highlights the lost-day warning")
+	load_button.grab_focus()
+	_check(warning.get_theme_color(&"font_color") != idle, "selecting Cargar partida highlights the lost-day warning")
 	pause.get_node("%ResumeButton").grab_focus()
 	_check(warning.get_theme_color(&"font_color") == idle, "leaving Salir turns the highlight off")
+	_check(quits[0] == 0, "the warning alone never emits quit_requested")
+	pause.free()
+
+
+func _test_pause_destructive_confirms() -> void:
+	var pause: Control = await _spawn(PAUSE_PATH)
+	pause.set_can_load_game(true)
+	var actions: Array[StringName] = []
+	pause.title_requested.connect(func() -> void: actions.append(&"title"))
+	pause.quit_requested.connect(func() -> void: actions.append(&"quit"))
+	pause.load_game_requested.connect(func() -> void: actions.append(&"load"))
+	pause.resume_requested.connect(func() -> void: actions.append(&"resume"))
+	var confirm := pause.get_node_or_null(^"Confirm") as Control
+	_check(confirm != null, "the pause reuses the shared confirmation panel")
+	if confirm == null:
+		pause.free()
+		return
+	var message: Label = confirm.get_node("%Message")
+	var cancel: Button = confirm.get_node("%CancelButton")
+	var accept: Button = confirm.get_node("%AcceptButton")
+	var title_button: Button = pause.get_node("%TitleButton")
+	var quit_button: Button = pause.get_node("%QuitButton")
+	var load_button: Button = pause.get_node("%LoadGameButton")
+	var buttons: Array[Button] = [title_button, quit_button, load_button]
+	var labels: Array[String] = ["Título", "Salir", "Cargar partida"]
+	var names: Array[StringName] = [&"title", &"quit", &"load"]
+	for index in buttons.size():
+		buttons[index].pressed.emit()
+		_check(confirm.is_open() and actions.is_empty(), "%s asks before the action runs" % labels[index])
+		_check(confirm.get_text().contains("progreso del día actual"), "%s explains that today's progress is lost" % labels[index])
+		_check(message.text == "El juego guarda al dormir." and confirm.get_node("%Detail").visible and confirm.get_node("%Detail").text.begins_with("Si continúas"), "%s states the fact in bold and the consequence under it" % labels[index])
+		_check(accept.danger and not cancel.danger, "%s marks only the destructive answer in coral" % labels[index])
+		_check(cancel.text == "Cancelar" and cancel.has_focus(), "%s defaults to Cancelar" % labels[index])
+		if index == buttons.size() - 1:
+			_push_action(&"ui_cancel")
+			await process_frame
+		else:
+			cancel.pressed.emit()
+		_check(not confirm.is_open() and actions.is_empty() and buttons[index].has_focus(), "%s can be cancelled without losing the day" % labels[index])
+		buttons[index].pressed.emit()
+		accept.pressed.emit()
+		_check(actions == [names[index]], "confirming %s emits its intent once" % labels[index])
+		actions.clear()
+	pause.free()
+
+
+## The ring aims with the mouse from _input: while the confirmation locks the focus
+## behind it, moving the mouse over the band must not try to focus a locked entry.
+func _test_ring_aim_behind_confirm() -> void:
+	var pause: Control = await _spawn(PAUSE_PATH)
+	var ring: Control = pause.get_node("%Ring")
+	var quit_button: Button = pause.get_node("%QuitButton")
+	var confirm: Control = pause.get_node("Confirm")
+	var counter := FocusWarningCounter.new()
+	OS.add_logger(counter)
 	quit_button.pressed.emit()
-	_check(quits[0] == 1, "Salir still emits quit_requested once")
+	await process_frame
+	var center: Vector2 = ring.get_global_rect().get_center()
+	var band: Vector2 = ring.get_band()
+	var middle: float = (band.x + band.y) * 0.5
+	for offset: Vector2 in [Vector2(0, -middle), Vector2(middle, 0), Vector2(0, middle), Vector2(-middle, 0)]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = center + offset
+		motion.global_position = center + offset
+		root.push_input(motion, true)
+		await process_frame
+	OS.remove_logger(counter)
+	_check(confirm.is_open() and confirm.get_node("%CancelButton").has_focus(), "the mouse over the ring keeps Cancelar selected while the confirmation is open")
+	_check(counter.count == 0, "aiming at the locked ring does not try to grab the focus (got %d warnings)" % counter.count)
+	confirm.get_node("%CancelButton").pressed.emit()
+	await process_frame
+	var motion := InputEventMouseMotion.new()
+	motion.position = center + Vector2(0, -middle)
+	motion.global_position = motion.position
+	root.push_input(motion, true)
+	await process_frame
+	_check(pause.get_node("%ResumeButton").has_focus(), "once the confirmation closes the mouse aims at the ring again")
 	pause.free()
 
 
@@ -413,7 +627,7 @@ func _test_classic_option_controls() -> void:
 	var slider: HSlider = grid.get_node("MasterSlider")
 	var value: Label = grid.get_node("MasterValue")
 	# One glass blade per setting (caption | value over the slider), aligned on one rail.
-	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 4, "the volume grid lays out four rows")
+	_check(grid.get_script() == load(BLADES_PATH) and grid.get_blade_count() == 5, "the volume grid lays out five rows")
 	_check(grid.cells and grid.CELL_PAD_X > 0.0 and caption != null and caption.position.x >= grid.CELL_PAD_X,
 		"each slider row sits in a padded glass cell, like the on/off rows")
 	_check(caption != null and caption.get_theme_font_size(&"font_size") == 22, "slider captions use 22 px type")
@@ -436,7 +650,7 @@ func _test_classic_option_controls() -> void:
 		var button := node as Button
 		if button != null and button.toggle_mode:
 			toggles.append(button)
-	_check(toggles.size() == 16, "the options keep the five on/off rows and the eleven graphics cells")
+	_check(toggles.size() == 27, "the options keep nine on/off rows (T-310 adds the bar values, T-306 the objective markers, T-320 hold/toggle) and eighteen graphics cells")
 	for toggle: Button in toggles:
 		var normal := toggle.get_theme_stylebox(&"normal") as StyleBoxFlat
 		var focus := toggle.get_theme_stylebox(&"focus") as StyleBoxFlat
@@ -578,8 +792,11 @@ func _test_title_entries() -> void:
 	await process_frame
 	_check(not title.is_options_open() and options_button.has_focus(), "ui_cancel on the hub goes back to the Opciones entry")
 	title.get_node("%QuitButton").pressed.emit()
-	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "Salir emits quit_requested and nothing else")
+	_check(quits[0] == 0 and title.is_confirm_open(), "Salir asks before closing the game")
+	title.get_node("%Confirm").get_node("%AcceptButton").pressed.emit()
+	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "confirming Salir emits quit_requested and nothing else")
 	title.get_node("%ContinueButton").pressed.emit()
+	(title.get_node("Center/Stack/SlotPicker/Slots/Slot1") as Button).pressed.emit()
 	options_button.pressed.emit()
 	title.get_node("%QuitButton").pressed.emit()
 	_check(starts[0] == 1 and quits[0] == 1 and not title.is_options_open(), "during the exit transition the other entries do nothing")
@@ -670,12 +887,27 @@ func _test_layout() -> void:
 					await process_frame
 				var panel: Control = menu.get_node("%Panel")
 				_check(Rect2(Vector2.ZERO, container_size).encloses(panel.get_global_rect()), "%s/%s fits in %s (%s)" % [path.get_file(), page, container_size, panel.size])
+				if path == OPTIONS_PATH and page == &"hub":
+					_check_hub_hint_clear(menu, container_size)
 				for node: Node in menu.find_children("*", "Button", true, false):
 					var button := node as Button
 					if button.is_visible_in_tree() and not button.get("glass"):  # ring segments: the name shows in the middle of the ring
 						var text_width: float = button.get_theme_font(&"font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
 						_check(text_width <= button.size.x - 24.0, "%s/%s: the text of %s is not cut in %s" % [path.get_file(), page, button.name, container_size])
 			holder.free()
+
+
+## The bottom segment (Gráficos) pops out toward the hint under the ring: with its
+## glow it must still leave a visible gap above «Los cambios se aplican…».
+func _check_hub_hint_clear(menu: Control, container_size: Vector2) -> void:
+	var ring: Control = menu.get_node("%HubGrid")
+	var hint: Control = menu.get_node("HubHint") if menu.has_node("HubHint") else menu.find_child("HubHint", true, false)
+	var band: Vector2 = ring.get_band()
+	var thickness: float = band.y - band.x
+	var glow_half: float = 6.0
+	var popped_bottom: float = ring.get_global_rect().get_center().y + band.y + thickness * (RingBand.POP_SHIFT + RingBand.POP_GROW) + glow_half
+	var gap: float = hint.get_global_rect().position.y - popped_bottom
+	_check(gap >= 8.0, "options hub: the popped Gráficos segment leaves room above the hint in %s (gap %.1f px)" % [container_size, gap])
 
 
 func _test_playground() -> void:
@@ -691,8 +923,8 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("subtitles_change_requested(false"), "the playground logs the subtitles")
 	options.get_node("%VolumeGrid").get_node("CrewsSlider").value = 0.0
 	_check(log_label.text.contains("volume_change_requested(&\"crews\", 0.00"), "the playground logs the Crews volume")
-	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.75
-	_check(log_label.text.contains("ui_scale_change_requested(0.75"), "the playground logs the interface scale")
+	options.get_node("%SettingsGrid").get_node("UiScaleSlider").value = 0.85
+	_check(log_label.text.contains("ui_scale_change_requested(0.85"), "the playground logs the interface scale")
 	options.get_node("%InvertY").button_pressed = true
 	_check(log_label.text.contains("invert_y_change_requested(true"), "the playground logs invert-Y")
 	options.get_node("%Fullscreen").button_pressed = true
@@ -701,7 +933,7 @@ func _test_playground() -> void:
 	_check(log_label.text.contains("vsync_change_requested(false"), "the playground logs VSync")
 	var title_options: Control = playground.get_node("TitleMenu/OptionsMenu")
 	_check(is_equal_approx(title_options.get_fov(), 95.0) and is_zero_approx(title_options.get_volume(&"crews")), "the playground keeps the options of the title and the pause in sync")
-	_check(is_equal_approx(title_options.get_ui_scale(), 0.75), "the playground keeps the interface scale in sync")
+	_check(is_equal_approx(title_options.get_ui_scale(), 0.85), "the playground keeps the interface scale in sync")
 	_check(title_options.is_invert_y() and title_options.is_fullscreen() and not title_options.is_vsync(), "the playground keeps the display and control options in sync")
 	playground.free()
 

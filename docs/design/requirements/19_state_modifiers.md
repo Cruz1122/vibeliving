@@ -55,13 +55,15 @@ the bar.
 
 ```
 work per hit  = hit_work_units x tool x equipment x work_capacity x consumable x buff x dopamine
-zone          = max(ramp_zone x stress x sleep, 0.08)
+zone          = max(max(ramp_zone, min_zone_ratio) x tool_zone x stress x sleep, 0.05)
 zone in buff  = 1.0 (whole bar, centered)
 sweep seconds = ramp_sweep (x1.3 during the buff)
 phrase        = 8 + communication + dopamine + buff - stress - sleep_or_psychosis, at least 3
 ```
 
 `ramp_zone` and `ramp_sweep` are the per-hit ramps of VibecodingSession.
+
+Product decision BAL-D2 (2026-12-13) sets the shipped floors: the sweep ramp stops at 0.9 s and the zone ramp at 12 % of the bar (`min_crossing_seconds` and `min_zone_ratio` in `SessionContent.vibecoding_config()`). The stress and sleep factors multiply the ramped zone after its floor, so a player who has spent the ramp still feels stress (stress 0.95 at the floor gives 0.70 × the calm zone). The final zone never drops below 5 % of the bar. The introduction contract does not ramp: its sweep and zone stay at the base 2 s and 20 % for the whole contract (`flat_contract_ids`). Before this decision the product was floored at 0.08 and the ramp floors were 0.6 s and 8 %, which hid the wellbeing penalty at the floor.
 
 ## 4. Zone position
 

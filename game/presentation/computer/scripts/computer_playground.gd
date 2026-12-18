@@ -72,8 +72,8 @@ func _start() -> void:
 	_session.set_pressed_no_signal(true)
 
 
-func _on_attempt(indicator_position: float) -> void:
-	_log_intent("attempt_requested(%.3f)" % indicator_position)
+func _on_attempt(indicator_position: float, crossing_index: int) -> void:
+	_log_intent("attempt_requested(%.3f, %d)" % [indicator_position, crossing_index])
 	_stub.attempt(indicator_position)
 
 

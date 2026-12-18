@@ -9,6 +9,7 @@ const KeyCap = preload("res://game/presentation/theme/scripts/key_cap.gd")
 const ControlsRemap = preload("res://game/presentation/menus/scripts/controls_remap.gd")
 const FILL_SHADER = preload("res://game/presentation/missions/assets/mission_text_fill.gdshader")
 
+var _glyph_provider: Callable = Callable()
 var _task: MissionTaskData = null
 var _indicator: Label
 var _line: HBoxContainer
@@ -21,6 +22,7 @@ var _current := 0.0
 var _target := 1.0
 var _completed := false
 var _built := false
+var _compact := false
 var _fill_tween: Tween
 
 
@@ -50,6 +52,14 @@ func set_ui_scale(scale: float) -> void:
 
 func set_reduce_motion(enabled: bool) -> void:
 	_reduce_motion = enabled
+
+
+## Compact rows keep only the status glyph and the task text: no counter, no key caps.
+func set_compact(compact: bool) -> void:
+	_compact = compact
+	if _built:
+		_refresh()
+		_apply_compact()
 
 
 func set_progress(current: float, target: float, completed: bool = false) -> void:
@@ -188,6 +198,17 @@ func _apply_fonts() -> void:
 	_indicator.add_theme_constant_override(&"outline_size", 5)
 
 
+## Source of the key cap text, see [method MissionTracker.set_glyph_provider].
+func set_glyph_provider(provider: Callable) -> void:
+	_glyph_provider = provider
+
+
+## Redraws the key caps with the current provider.
+func rebuild_keys() -> void:
+	if _built:
+		_rebuild_keys()
+
+
 func _rebuild_keys() -> void:
 	for child in _line.get_children():
 		if child != _text and child != _counter:
@@ -202,6 +223,7 @@ func _rebuild_keys() -> void:
 		_line.add_child(cap)
 		_line.move_child(cap, insert_at)
 		insert_at += 1
+	_apply_compact()
 
 
 func _action_glyphs() -> PackedStringArray:
@@ -209,6 +231,11 @@ func _action_glyphs() -> PackedStringArray:
 	if _task == null:
 		return glyphs
 	for action: StringName in _task.key_actions:
+		if _glyph_provider.is_valid():
+			var glyph: String = _glyph_provider.call(action)
+			if not glyph.is_empty():
+				glyphs.append(glyph)
+			continue
 		if not InputMap.has_action(action):
 			continue
 		for event: InputEvent in InputMap.action_get_events(action):
@@ -232,7 +259,7 @@ func _refresh() -> void:
 		_counter.text = "(%s/%s%s)" % [
 			_number(_current), _number(_target), (" " + _task.unit) if not _task.unit.is_empty() else "",
 		]
-		_counter.visible = true
+		_counter.visible = not _compact
 	else:
 		_counter.text = ""
 		_counter.visible = false
@@ -242,6 +269,12 @@ func _refresh() -> void:
 	if _material != null:
 		_tween_fill(ratio)
 	_on_text_resized()
+
+
+func _apply_compact() -> void:
+	for child in _line.get_children():
+		if child != _text and child != _counter and child is Control:
+			(child as Control).visible = not _compact
 
 
 func _tween_fill(value: float) -> void:

@@ -12,5 +12,5 @@ price = 4000
 min_stage = &"startup"
 resellable = true
 resell_ratio = 0.5
-description = "Teléfono móvil de gama alta del catálogo de Ntronix con acabado metálico."
+description = "Celular de gama alta del catálogo de Ntronix con acabado metálico."
 is_provisional = true

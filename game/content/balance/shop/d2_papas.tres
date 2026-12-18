@@ -8,7 +8,12 @@ id = &"papas"
 display_name = "Papas"
 shop_id = &"d2"
 category = &"consumable"
-price = 15
+price = 35
+stage_prices = Dictionary[StringName, int]({
+&"freelancer": 35,
+&"startup": 120,
+&"enterprise": 375
+})
 min_stage = &"freelancer"
 resellable = false
 resell_ratio = 0.0

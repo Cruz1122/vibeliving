@@ -61,6 +61,7 @@ func _run() -> void:
 func _test_new_run_and_reload() -> void:
 	var app := _open_game()
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	var title: Control = ui.get_node("TitleMenu")
 	var hud: Control = ui.get_node("Hud")
@@ -77,7 +78,7 @@ func _test_new_run_and_reload() -> void:
 	await process_frame
 	_check(flow.is_scene_completed(&"S01") and hud.visible, "S01 ends once and control returns in the house")
 	_check(tracker.get_title_text() == "Primeros pasos (o eso dicen)", "the first mission follows S01")
-	_check(tracker.get_task_rows().size() == 5, "the first mission shows its five tasks")
+	_check(tracker.get_task_rows().size() == 6, "the first mission shows its six tasks, the inventory step included")
 
 	var phone: Control = ui.get_node("Phone")
 	_press_action(&"open_phone")
@@ -119,6 +120,7 @@ func _test_new_run_and_reload() -> void:
 func _test_first_meeting() -> void:
 	var app := _continue_game(PHYSICAL_MAIN)
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	var hud: Control = ui.get_node("Hud")
 	var player: FpsController = app.world_mount.get_node("FpsController")
@@ -199,7 +201,14 @@ func _test_first_meeting() -> void:
 	_check(flow.is_scene_completed(&"S05") and player.input_enabled and hud.visible, "winning S05 returns control")
 	_check(flow.appointments.get_state(first) == Appointments.STATE_RESOLVED, "the appointment closes")
 	_check(flow.contracts.get_status(first) == ContractsState.STATUS_ACTIVE, "winning opens the project")
+	# Two chairs facing the table (X-D3) now seat the client at the table, not at the
+	# desk chair, so the way out is longer and the player stands on it. This walk runs
+	# without the physics step that reroutes around a blocked exit, so the player
+	# stops colliding with the visitor for its duration.
+	var player_layer := player.collision_layer
+	player.collision_layer = 0
 	await _walk_visitor(visitor, false)
+	player.collision_layer = player_layer
 	_check(not is_instance_valid(flow._client_visits.visitor), "the client stands and returns to the street")
 	_check(door.is_open, "the client opens the door again on the way out")
 	flow._begin_sleep()
@@ -231,6 +240,7 @@ func _walk_visitor(visitor: CharacterBody3D, arriving: bool) -> void:
 func _test_office_negotiations() -> void:
 	var app := _continue_game(PHYSICAL_MAIN)
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	var player: FpsController = app.world_mount.get_node("FpsController")
 	var day: int = flow.session.clock.get_day()
@@ -310,6 +320,7 @@ func _test_office_negotiations() -> void:
 func _test_office_and_ending() -> void:
 	var app := _continue_game()
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	flow.economy.credit(20000, &"narrative_fixture")
 	_check(flow.progression.try_promote(&"startup", flow.session.clock.get_day()), "the fixture buys Startup")
@@ -371,6 +382,7 @@ func _test_legacy_section() -> void:
 	_remove_save()
 	var app := _open_game()
 	var flow := app.get_node("SessionFlow")
+	flow.company.set_run_seed(1337)
 	var ui := app.presentation_mount
 	ui.get_node("TitleMenu").new_game_requested.emit()
 	ui.get_node("TitleMenu").exit_transition_finished.emit()
@@ -397,7 +409,7 @@ func _test_legacy_section() -> void:
 	_check(flow.is_scene_completed(&"S01"), "a legacy run has seen S01")
 	_check(flow.is_scene_completed(&"S02"), "a legacy profile with an offer completes S02")
 	_check(not flow.is_scene_completed(&"S04"), "a legacy run has not seen S04")
-	_check(ui.get_node("MissionTracker").get_title_text() == "El teléfono del desempleo",
+	_check(ui.get_node("MissionTracker").get_title_text() == "El celular del desempleo",
 		"a legacy save bootstraps the mission chain")
 	await _interact(app, &"bed")
 	await process_frame

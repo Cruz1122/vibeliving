@@ -17,9 +17,16 @@ func _run() -> void:
 	await process_frame
 	screen.climb_seconds = 0.4
 	screen.hold_seconds = 0.0
-	screen.fade_in_seconds = 0.0
 	screen.fade_out_seconds = 0.05
 
+	screen.fade_in_seconds = 1.0
+	screen.start_loading("Fundiendo")
+	screen._process(1.0)
+	var default_fade_alpha: float = screen.get_node(^"Root").modulate.a
+	_check(default_fade_alpha > 0.0 and default_fade_alpha < 0.05,
+		"the default fade uses fade_in_seconds (alpha %.3f)" % default_fade_alpha)
+
+	screen.fade_in_seconds = 0.0
 	screen.start_loading("Construyendo")
 	screen.set_progress(80.0, "Preparando")
 	await create_timer(0.2).timeout
@@ -39,13 +46,24 @@ func _run() -> void:
 	screen.finish_loading("Listo")
 	_check(screen.get_shown_progress() < 100.0 and screen.is_loading() and screen.visible,
 		"finish_loading does not complete the screen before the bar reads 100")
-	await create_timer(0.2).timeout
+	# The bar fills, then the logo lights its last letters and does its final jump.
+	var waited := 0
+	while screen.get_status_text() != "Listo" and waited < 40:
+		await create_timer(0.1).timeout
+		waited += 1
 	_check(screen.get_shown_progress() >= 100.0 and screen.get_status_text() == "Listo",
 		"reaching 100 is the completion")
 	_check(screen.get_node(^"Root").mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"the game receives the mouse once the bar is full")
-	await create_timer(0.25).timeout
+	await create_timer(0.3).timeout
 	_check(not screen.visible and not screen.is_loading(), "the screen leaves after the bar reaches 100")
+
+	screen.climb_seconds = 2.4
+	screen.start_loading("Terminando")
+	screen.finish_loading()
+	await create_timer(0.49).timeout
+	_check(screen.get_shown_progress() >= 100.0,
+		"finish_loading reaches 100 within 0.5 s (shown %.1f)" % screen.get_shown_progress())
 
 	screen.set_reduce_motion(true)
 	screen.fade_out_seconds = 0.05

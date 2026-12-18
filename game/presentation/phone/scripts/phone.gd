@@ -47,8 +47,9 @@ signal scrolltok_stop_requested()
 signal stopify_play_requested(track_index: int)
 ## The player pressed pause in Stopify.
 signal stopify_pause_requested()
-## The player sent the LinkedOut profile form (no fields: the profile is a gag).
-signal linkedout_profile_submitted()
+## The player sent the LinkedOut profile form with this name and headline. The
+## profile has no gameplay value; R1 only saves the text to show it again.
+signal linkedout_profile_submitted(display_name: String, headline: String)
 ## The player pressed "Aceptar" on a contract offer. The card stays pending until
 ## [method remove_contract_offer].
 signal contract_accept_requested(offer_id: StringName)
@@ -60,6 +61,9 @@ signal contract_reject_requested(offer_id: StringName)
 signal delivery_requested(contract_id: StringName)
 ## The player pressed "Cancelar" on a project and confirmed it. Same pending rule.
 signal contract_cancel_requested(contract_id: StringName)
+## The player pressed "Pedir recuperación" on a late project with its work done. Same
+## pending rule; the domain schedules the recovery meeting and answers with a state.
+signal recovery_requested(contract_id: StringName)
 ## The player pressed "Contratar" on a candidate (#138). Only possible while a station
 ## is free. The candidate waits pending until [method remove_candidate] (hired) or a new
 ## [method show_candidate] for the same id (refused).
@@ -96,18 +100,13 @@ signal change_request_accept_requested(request_id: StringName)
 signal change_request_negotiate_requested(request_id: StringName)
 signal change_request_reject_requested(request_id: StringName)
 
-## Canonical app ids, in home-screen order (contract #12).
-## Crews = team messages (satire); Chateo = client conversations with offers
-## (team decision 2026-11-23, contract change proposed in #106).
-const APP_IDS: Array[StringName] = [&"crews", &"chateo", &"linkedout", &"scrolltok", &"stopify", &"linterna"]
-const APP_NAMES: Dictionary[StringName, String] = {
-	&"crews": "Crews",
-	&"chateo": "Mensajes",  # team decision 2026-12-01 (#176); the id stays &"chateo"
-	&"linkedout": "LinkedOut",
-	&"scrolltok": "ScrollTok",
-	&"stopify": "Stopify",
-	&"linterna": "Linterna",
-}
+## Canonical app ids and display names, in home-screen order (contract #12). The values
+## live in `game/core/phone/phone_app_catalog.gd` so authored content can lint against them
+## (T-300); this module keeps the public constants. Crews = team messages (satire);
+## Mensajes = client conversations with offers (team decision 2026-12-01, #176).
+const PhoneAppCatalog = preload("res://game/core/phone/phone_app_catalog.gd")
+const APP_IDS: Array[StringName] = PhoneAppCatalog.APP_IDS
+const APP_NAMES: Dictionary[StringName, String] = PhoneAppCatalog.APP_NAMES
 ## Fixed logical size at the 1920x1080 base. # PROVISIONAL (R5: phone size)
 const PHONE_SIZE := Vector2(480, 960)
 const PLACEHOLDER_APP: PackedScene = preload("res://game/presentation/phone/apps/placeholder_app.tscn")
@@ -138,6 +137,14 @@ const MESSAGE_SECTIONS: Array[StringName] = [&"compose", &"chats", &"requests"]
 ## States of a change request (#189). Only `&"pending"` can be answered.
 const CHANGE_REQUEST_STATES: Array[StringName] = [&"pending", &"negotiating", &"accepted", &"rejected"]
 const STAFF_CREWS_HISTORY_LIMIT := 100
+## Lines the policy screen keeps of the Enterprise decision log (AUT-003).
+const POLICY_LOG_LIMIT := 10
+## Projects that ended (delivered, cancelled or lost) stay in the contracts view this many
+## game days, then [method set_day] drops them (PERF-D8).
+const ENDED_CONTRACT_RETENTION_DAYS := 3
+const ENDED_CONTRACT_STATES: Array[StringName] = [&"delivered", &"cancelled", &"lost"]
+## Mensajes keeps this many messages; the oldest are dropped first (PERF-D8).
+const CHAT_HISTORY_LIMIT := 30
 
 ## Scene used for each app id. Missing ids use the placeholder app. Each app scene
 ## is a Control; if it has `configure(app_id, display_name)` the phone calls it,
@@ -189,8 +196,9 @@ const STAFF_CREWS_HISTORY_LIMIT := 100
 ## starts at the value with the same index. # PROVISIONAL (R5: bands and words)
 @export var relationship_bands: PackedInt32Array = [0, 30, 60, 85]
 @export var relationship_names: PackedStringArray = ["Mala", "Tibia", "Buena", "Excelente"]
-## App where change requests arrive (OQ-12: "The request arrives through Crews").
-@export var change_request_app: StringName = &"crews"
+## App where change requests arrive: the client app, next to that client's offers and
+## projects (UX-D1 B: Crews = team, Mensajes = clients; supersedes OQ-12's Crews).
+@export var change_request_app: StringName = &"chateo"
 ## Highest value of the aggregated reputation, shown as "64/100" in Crews.
 ## # PROVISIONAL (R5: scale of the aggregated reputation; the GDD only calls it informative)
 @export var reputation_scale: int = 100
@@ -235,6 +243,9 @@ var _offers: Dictionary[StringName, Dictionary] = {}
 var _offer_order: Array[StringName] = []
 var _contracts: Dictionary[StringName, Dictionary] = {}
 var _contract_order: Array[StringName] = []
+var _day: int = -1   # game day from [method set_day]; -1 until R1 sends it
+var _contract_ended_day: Dictionary[StringName, int] = {}   # ended project id -> day it was seen ended
+var _locked: Dictionary[StringName, bool] = {}   # ids that cannot be rejected or cancelled
 var _deadline_flagged: Dictionary[StringName, bool] = {}   # already warned (or queued)
 var _deadline_queue: Array[StringName] = []                # waiting to be shown
 var _banner_opens_contracts: bool = false
@@ -246,6 +257,7 @@ var _employees: Dictionary[StringName, Dictionary] = {}
 var _employee_order: Array[StringName] = []
 var _stations: Dictionary[StringName, Dictionary] = {}
 var _station_order: Array[StringName] = []
+var _policy_log: PackedStringArray = []
 var _policies: Dictionary[StringName, Dictionary] = {
 	&"min_profit": {"value": -1, "known": false, "enabled": false, "pending": &""},
 	&"viable_deadline": {"value": -1, "known": false, "enabled": false, "pending": &""},
@@ -290,7 +302,7 @@ func _ready() -> void:
 	_refresh_status()
 	_refresh_badges()
 	_home.focus_first()
-	visibility_changed.connect(_flush_deadlines)
+	visibility_changed.connect(_on_visibility_changed)
 	_flush_deadlines.call_deferred()
 
 
@@ -338,6 +350,7 @@ func _style_shell() -> void:
 func add_crews_message(message_id: StringName, sender: String, body: String, unread: bool = true,
 		from_player: bool = false, announce: bool = true) -> void:
 	var is_new: bool = not _messages.has(message_id)
+	var day_field := _day_field(_messages.get(message_id, {}))
 	if is_new:
 		_message_order.push_front(message_id)
 	_messages[message_id] = {
@@ -347,6 +360,7 @@ func add_crews_message(message_id: StringName, sender: String, body: String, unr
 		"from_player": from_player,
 		"seq": _next_seq() if is_new else _messages[message_id]["seq"],
 	}
+	_messages[message_id].merge(day_field)
 	_refresh_badges()
 	_sync_app()
 	if is_new and unread and not from_player and announce:
@@ -369,6 +383,7 @@ func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
 		"body": str(entry.get("body", "—")), "unread": bool(entry.get("unread", true)),
 		"from_player": false, "seq": _next_seq() if is_new else _messages[message_id]["seq"],
 	}
+	message.merge(_day_field(_messages.get(message_id, {})))
 	_messages[message_id] = message
 	while _staff_crews_order.size() > STAFF_CREWS_HISTORY_LIMIT:
 		var oldest: StringName = _staff_crews_order.pop_front()
@@ -379,6 +394,11 @@ func add_staff_crews_message(entry: Dictionary, announce: bool = false) -> void:
 	_sync_app()
 	if is_new and message["unread"] and announce and entry.get("notify", false):
 		_notify(&"crews", message["author"], message["body"])
+
+
+## Whether Crews still holds [param message_id] (the staff history is bounded).
+func has_crews_message(message_id: StringName) -> bool:
+	return _messages.has(message_id)
 
 
 ## Marks a message read or unread.
@@ -411,6 +431,7 @@ func add_chat_message(message_id: StringName, client_name: String, body: String,
 
 func _add_chat(message_id: StringName, client_name: String, body: String, unread: bool, from_player: bool, request: bool, extra: Dictionary = {}) -> void:
 	var is_new: bool = not _chat_messages.has(message_id)
+	var day_field := _day_field(_chat_messages.get(message_id, {}))
 	if is_new:
 		_chat_order.push_front(message_id)
 	_chat_messages[message_id] = {
@@ -422,6 +443,8 @@ func _add_chat(message_id: StringName, client_name: String, body: String, unread
 		"seq": _next_seq() if is_new else _chat_messages[message_id]["seq"],
 	}
 	_chat_messages[message_id].merge(extra)
+	_chat_messages[message_id].merge(day_field)
+	_trim_chat_history()
 	if not from_player:
 		_end_outreach(_chat_messages[message_id]["sender"])
 	_refresh_badges()
@@ -503,13 +526,13 @@ func relationship_text(relationship: int) -> String:
 
 
 ## Sections of Mensajes shown in the current stage, in tab order: `&"compose"`
-## (Redactar), `&"chats"`, `&"requests"` (Solicitudes de mensajes). An unknown stage is
-## treated as Freelancer.
+## (Redactar, only while the domain lists a client to write to: OQ-08 contacts), `&"chats"`,
+## `&"requests"` (Solicitudes de mensajes). An unknown stage is treated as Freelancer.
 func get_message_sections() -> Array[StringName]:
 	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
 	var list: Array[StringName] = []
 	for section in MESSAGE_SECTIONS:
-		if section == &"chats" or (section == &"compose" and compose_stages.has(stage)) or (section == &"requests" and request_stages.has(stage)):
+		if section == &"chats" or (section == &"compose" and compose_stages.has(stage) and not _clients.is_empty()) or (section == &"requests" and request_stages.has(stage)):
 			list.append(section)
 	return list
 
@@ -525,8 +548,11 @@ func open_messages(section: StringName = &"chats") -> void:
 func _sections_hint() -> String:
 	var sections: Array[StringName] = get_message_sections()
 	var parts: PackedStringArray = []
-	if not sections.has(&"compose"):
+	var stage: StringName = _stage if TeamStyle.STAGES.has(_stage) else &"freelancer"
+	if not compose_stages.has(stage):
 		parts.append("Redactar no está en esta etapa: ya no ruegas, los clientes te escriben.")
+	elif _clients.is_empty():   # OQ-08: only contacts can be written to
+		parts.append("Redactar aparece cuando un cliente ya trabajó contigo y te tiene confianza.")
 	if not sections.has(&"requests"):
 		parts.append("Solicitudes de mensajes llega con Startup: por ahora te toca escribir a ti.")
 	return " ".join(parts)
@@ -602,6 +628,7 @@ func show_contract_offer(offer_id: StringName, client_name: String, summary: Str
 		"expected_quality": expected_quality,
 		"difficulty": difficulty,
 		"pending": false,
+		"locked": _locked.has(offer_id),
 		"policy_match": false if is_new else _offers[offer_id].get("policy_match", false),
 		"seq": _next_seq() if is_new else _offers[offer_id]["seq"],
 	}
@@ -642,8 +669,10 @@ func show_contract(contract_id: StringName, client_name: String, summary: String
 		"difficulty": difficulty,
 		"state": state,
 		"pending": old["pending"] if not old.is_empty() and old["state"] == state else &"",
+		"locked": _locked.has(contract_id),
 		"hours_left": old.get("hours_left", INF),
 	}
+	_track_contract_end(contract_id)
 	_check_deadline(contract_id)
 	_sync_contracts()
 
@@ -657,7 +686,23 @@ func set_contract_state(contract_id: StringName, state: StringName) -> void:
 	_warn_unknown_state("set_contract_state", contract_id, state)
 	_contracts[contract_id]["state"] = state
 	_contracts[contract_id]["pending"] = &""
+	_track_contract_end(contract_id)
 	_check_deadline(contract_id)
+	_sync_contracts()
+
+
+## Locks an offer or project by id: its card hides Rechazar and Cancelar and the phone
+## never emits a reject or cancel for it. The lock holds for offers and projects shown
+## later with the same id. The domain still decides every state.
+func set_contract_locked(contract_id: StringName, locked: bool) -> void:
+	if locked:
+		_locked[contract_id] = true
+	else:
+		_locked.erase(contract_id)
+	for entries: Dictionary in [_offers, _contracts]:
+		if entries.has(contract_id):
+			entries[contract_id]["locked"] = locked
+	_sync_app()
 	_sync_contracts()
 
 
@@ -673,13 +718,32 @@ func set_contract_hours_left(contract_id: StringName, hours_left: float) -> void
 	_sync_contracts()
 
 
-## Takes a project off the contracts view (finished projects stay until this call).
+## Tells the phone the current game day (R1 calls it on every day change and when a run
+## starts or loads). Projects that ended [constant ENDED_CONTRACT_RETENTION_DAYS] or
+## more days ago leave the contracts view. A day before the last one prunes nothing.
+func set_day(day: int) -> void:
+	_day = day
+	var expired: Array[StringName] = []
+	for contract_id: StringName in _contract_order:
+		if not ENDED_CONTRACT_STATES.has(_contracts[contract_id]["state"]):
+			continue
+		if not _contract_ended_day.has(contract_id) or _contract_ended_day[contract_id] < 0:
+			_contract_ended_day[contract_id] = day   # ended before the phone knew the day
+		elif day - _contract_ended_day[contract_id] >= ENDED_CONTRACT_RETENTION_DAYS:
+			expired.append(contract_id)
+	for contract_id in expired:
+		remove_contract(contract_id)
+
+
+## Takes a project off the contracts view (finished projects stay until this call, or
+## until [method set_day] ages them out).
 func remove_contract(contract_id: StringName) -> void:
 	if not _contracts.has(contract_id):
 		push_warning("Phone.remove_contract: unknown contract '%s'." % contract_id)
 		return
 	_contracts.erase(contract_id)
 	_contract_order.erase(contract_id)
+	_contract_ended_day.erase(contract_id)
 	_deadline_flagged.erase(contract_id)
 	_deadline_queue.erase(contract_id)
 	_sync_contracts()
@@ -865,14 +929,20 @@ func remove_candidate(candidate_id: StringName) -> void:
 ## the phone does not know shows "—"), [param status] (`&"working"`, `&"distracted"`,
 ## `&"idle"`, `&"off_shift"`, `&"in_meeting"`; others are shown as received) and the same
 ## data as a candidate. It is also the answer to an assign or fire request: it ends the
-## pending state.
-func show_employee(employee_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, station_id: StringName, project_id: StringName, status: StringName, attributes: Dictionary) -> void:
+## pending state. [param extras] is optional: `experience_hours` (worked hours, float; a
+## missing or negative value shows "—") and `project_etas` (`{project_id: String}`, the
+## domain's ETA text per assignable project, shown on the card and in the project list).
+func show_employee(employee_id: StringName, display_name: String, role: StringName, level: StringName, salary: int, station_id: StringName, project_id: StringName, status: StringName, attributes: Dictionary, extras: Dictionary = {}) -> void:
 	if not _employees.has(employee_id):
 		_employee_order.append(employee_id)
+	var etas: Dictionary = {}
+	for key in extras.get("project_etas", {}):
+		etas[StringName(key)] = str(extras["project_etas"][key])
 	_employees[employee_id] = {
 		"name": display_name if not display_name.is_empty() else "—", "role": role, "level": level,
 		"salary": salary, "station_id": station_id, "project_id": project_id, "status": status,
 		"attributes": _attributes(attributes), "pending": &"",
+		"experience_hours": float(extras.get("experience_hours", -1.0)), "project_etas": etas,
 	}
 	_sync_team()
 
@@ -923,6 +993,13 @@ func open_team() -> void:
 		_app_node.call(&"open_team")
 
 
+## Whether the team view (Equipo) is open inside [member team_app]. Opening the
+## app alone shows its chats, not the team.
+func is_team_open() -> bool:
+	return _current_app == team_app and _app_node != null and _app_node.has_method(&"is_team_open") \
+		and bool(_app_node.call(&"is_team_open"))
+
+
 ## Whole Enterprise policy as the domain has it (#203): `&"min_profit"` (lucas),
 ## `&"viable_deadline"` (days), `&"max_difficulty"`, `&"station_reserve"` (stations).
 ## It is also the answer to a value or toggle request. Unknown ids are ignored.
@@ -932,6 +1009,18 @@ func set_policy(policy_id: StringName, value: int, enabled: bool) -> void:
 		return
 	_policies[policy_id] = {"value": value, "known": true, "enabled": enabled, "pending": &""}
 	_sync_team()
+
+
+## Adds one line to the policy screen's decision log (AUT-003), newest first; it keeps
+## the latest [constant POLICY_LOG_LIMIT], apart from the Crews history. The domain
+## writes the text and decides [param notify]: a banner in [member team_app] with it.
+func add_policy_log(text: String, notify: bool = false) -> void:
+	_policy_log.insert(0, text)
+	if _policy_log.size() > POLICY_LOG_LIMIT:
+		_policy_log.resize(POLICY_LOG_LIMIT)
+	_sync_team()
+	if notify:
+		_notify(team_app, "Políticas", text)
 
 
 ## Marks an offer that the active policies would accept (the domain decides). The card
@@ -1078,6 +1167,7 @@ func get_team() -> Dictionary:
 		"stage": _stage, "candidates": candidates, "employees": employees, "stations": stations,
 		"projects": projects, "tools": tools, "free_stations": free, "hire_slots": free - pending_hires,
 		"policies": policies, "policies_locked": _stage != &"enterprise",
+		"policy_log": Array(_policy_log),
 	}
 
 
@@ -1094,6 +1184,18 @@ func set_muted(muted: bool) -> void:
 func set_status_time(text: String) -> void:
 	_status_time = text
 	_refresh_status()
+
+
+## The name and headline the finished LinkedOut profile shows, as R1 restores
+## them from the save. Display only.
+func set_linkedout_profile_text(display_name: String, headline: String) -> void:
+	_linkedout_text = PackedStringArray([display_name, headline])
+	_sync_app()
+
+
+## [name, headline] of the LinkedOut profile; empty strings before it is sent.
+func get_linkedout_profile_text() -> PackedStringArray:
+	return _linkedout_text.duplicate()
 
 
 ## false: LinkedOut shows the "create profile" form. true: the finished profile
@@ -1175,6 +1277,8 @@ func open_app(app_id: StringName) -> void:
 		_app_node.connect(&"delivery_requested", _on_contract_requested.bind(&"deliver"))
 	if _app_node.has_signal(&"cancel_requested"):
 		_app_node.connect(&"cancel_requested", _on_contract_requested.bind(&"cancel"))
+	if _app_node.has_signal(&"recovery_requested"):
+		_app_node.connect(&"recovery_requested", _on_contract_requested.bind(&"recover"))
 	if _app_node.has_signal(&"hire_requested"):
 		_app_node.connect(&"hire_requested", _on_hire_requested)
 		_app_node.connect(&"assign_requested", _on_employee_requested.bind(&"assign"))
@@ -1241,6 +1345,7 @@ func use_physical_screen_layout() -> void:
 
 
 func set_scrolltok_focus(amount: float) -> void:
+	var was_focused: bool = _scrolltok_focus >= 0.65
 	_scrolltok_focus = amount
 	var opacity := 1.0 - smoothstep(0.2, 0.86, amount)
 	for bar: Control in [$ScreenMargin/Screen/Layout/StatusBar, $ScreenMargin/Screen/Layout/NavBar]:
@@ -1248,6 +1353,8 @@ func set_scrolltok_focus(amount: float) -> void:
 		bar.visible = opacity > 0.0
 	if amount >= 0.65 and is_instance_valid(_banner) and _banner.visible:
 		_banner.dismiss()
+	if was_focused and amount < 0.65:
+		_flush_deadlines.call_deferred()
 
 
 func scroll_feed(forward: bool) -> void:
@@ -1436,11 +1543,13 @@ func _close_current_app() -> void:
 
 func _on_profile_submitted(display_name: String, headline: String) -> void:
 	_linkedout_text = PackedStringArray([display_name, headline])
-	linkedout_profile_submitted.emit()
+	linkedout_profile_submitted.emit(display_name, headline)
 
 
 func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
 	if not _offers.has(offer_id) or _offers[offer_id]["pending"]:
+		return
+	if not accept and _locked.has(offer_id):
 		return
 	_offers[offer_id]["pending"] = true  # Presentation state only; the domain removes it.
 	_sync_app()   # the same offer is in the conversation and in the contracts view
@@ -1455,10 +1564,14 @@ func _on_offer_requested(offer_id: StringName, accept: bool) -> void:
 func _on_contract_requested(contract_id: StringName, action: StringName) -> void:
 	if not _contracts.has(contract_id) or _contracts[contract_id]["pending"] != &"":
 		return
+	if action == &"cancel" and _locked.has(contract_id):
+		return
 	_contracts[contract_id]["pending"] = action
 	_sync_contracts()
 	if action == &"deliver":
 		delivery_requested.emit(contract_id)
+	elif action == &"recover":
+		recovery_requested.emit(contract_id)
 	else:
 		contract_cancel_requested.emit(contract_id)
 
@@ -1562,10 +1675,24 @@ func _check_deadline(contract_id: StringName) -> void:
 		_flush_deadlines.call_deferred()   # one banner for all the projects of this frame
 
 
-## Shows the queued warnings in one banner. While the phone is muted or hidden they
-## wait: each one is shown once, when the player can see it.
+## Stops active ScrollTok when the phone becomes hidden and retries queued warnings
+## when its visibility changes.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_stop_scrolltok_if_active()
+	_flush_deadlines()
+
+
+## Shows the queued warnings in one banner. While the phone is muted, hidden, or the
+## player is focused on ScrollTok, they wait until the player can see them.
 func _flush_deadlines() -> void:
-	if _deadline_queue.is_empty() or _banner == null or _muted or not is_visible_in_tree():
+	if (
+		_deadline_queue.is_empty()
+		or _banner == null
+		or _muted
+		or not is_visible_in_tree()
+		or _scrolltok_focus >= 0.65
+	):
 		return
 	var first: Dictionary = _contracts[_deadline_queue[0]]
 	if _deadline_queue.size() == 1:
@@ -1671,10 +1798,11 @@ func _build_banner() -> void:
 ## Pop-up banner (and the optional sound) for [param app_id], unless muted, that app
 ## is already open or the phone is hidden (replayed state never pops up).
 func _notify(app_id: StringName, title: String, body: String) -> void:
-	if _banner == null or _muted or _current_app == app_id:
+	if _banner == null or _muted:
 		return
+	# Posted also with the app open (BAL-D7): only the banner is redundant there.
 	notification_posted.emit(app_id)
-	if not is_visible_in_tree():
+	if _current_app == app_id or not is_visible_in_tree():
 		return
 	_show_banner(app_id, title, body)
 
@@ -1721,6 +1849,32 @@ func _refresh_badges() -> void:
 		return
 	_home.set_badge(&"crews", get_unread_count())
 	_home.set_badge(&"chateo", get_chat_unread_count())
+
+
+## Remembers the day a project was first seen ended; a project that is active again
+## forgets it, so a later end starts a fresh retention.
+func _track_contract_end(contract_id: StringName) -> void:
+	if ENDED_CONTRACT_STATES.has(_contracts[contract_id]["state"]):
+		if not _contract_ended_day.has(contract_id):
+			_contract_ended_day[contract_id] = _day
+	else:
+		_contract_ended_day.erase(contract_id)
+
+
+## Drops the oldest Mensajes messages (and their reply state) past [constant CHAT_HISTORY_LIMIT].
+func _trim_chat_history() -> void:
+	while _chat_order.size() > CHAT_HISTORY_LIMIT:
+		var oldest: StringName = _chat_order.pop_back()
+		_chat_messages.erase(oldest)
+		_reply_options.erase(oldest)
+		_reply_pending.erase(oldest)
+
+
+## `{"day": n}` for a message: the day it already carries, else the current one. Empty
+## while the day is unknown, so the apps show no day label (fallback none).
+func _day_field(old: Dictionary) -> Dictionary:
+	var day: int = old.get("day", _day)
+	return {"day": day} if day >= 0 else {}
 
 
 func _next_seq() -> int:

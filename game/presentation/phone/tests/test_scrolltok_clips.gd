@@ -13,6 +13,8 @@ func _initialize() -> void:
 	await _test_every_clip_is_3d()
 	await _test_shuffle_without_repeats()
 	await _test_frozen_when_stopped()
+	await _test_video_mode_explains_refusal()
+	await _test_swipe_reported_with_reduce_motion()
 	_test_sources_are_local()
 	if _failures == 0:
 		print("test_scrolltok_clips: all checks passed")
@@ -81,6 +83,22 @@ func _test_shuffle_without_repeats() -> void:
 	other.get_parent().free()
 
 
+## A swipe is reported (the m08 "desliza un video" task listens to it) in the 3D feed and
+## with reduce_motion on: only the slide animation depends on the setting.
+func _test_swipe_reported_with_reduce_motion() -> void:
+	for reduced: bool in [false, true]:
+		var app: Control = await _app(7)
+		app.reduce_motion = reduced
+		app.set_active(true)
+		var swipes: Array[int] = [0]
+		app.clip_swiped.connect(func(_forward: bool) -> void: swipes[0] += 1)
+		app.next_clip()
+		_check(swipes[0] == 1, "a swipe is reported with reduce_motion %s (got %d)" % [reduced, swipes[0]])
+		app._next_clip(false)   # the feed's own timer
+		_check(swipes[0] == 1, "the automatic advance is not a swipe (got %d)" % swipes[0])
+		app.get_parent().free()
+
+
 func _test_frozen_when_stopped() -> void:
 	var app: Control = await _app(3)
 	var view: Node = app.find_child("Clip3D", true, false)
@@ -93,6 +111,31 @@ func _test_frozen_when_stopped() -> void:
 
 
 ## No internet content: the clip scripts load nothing outside the project.
+func _test_video_mode_explains_refusal() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(430, 860)
+	root.add_child(holder)
+	var app: Control = (load(APP_PATH) as PackedScene).instantiate()
+	var streams: Array[VideoStream] = [VideoStreamTheora.new()]
+	app.set_clip_streams(streams)
+	holder.add_child(app)
+	app.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await process_frame
+	app.set_active(false)
+	await process_frame
+	var retry := app.find_child("StartButton", true, false) as Button
+	var notice := app.find_child("UnavailableNotice", true, false) as Label
+	_check(retry != null and retry.visible and retry.text == "Reintentar", "video mode shows a retry button when the feed is not running")
+	_check(notice != null and notice.visible and not notice.text.is_empty(), "video mode explains why the screen is empty")
+	var requests: Array[int] = [0]
+	app.start_requested.connect(func() -> void: requests[0] += 1)
+	retry.pressed.emit()
+	_check(requests[0] == 1 and retry.disabled and retry.text == "Cargando…", "retry asks the domain to start again and waits")
+	app.set_active(false)
+	_check(retry.visible and not retry.disabled and retry.text == "Reintentar", "a second refusal offers the retry again")
+	holder.free()
+
+
 func _test_sources_are_local() -> void:
 	for path in ["res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_clip_view.gd", "res://game/presentation/phone/apps/scrolltok/scripts/scrolltok_app.gd"]:
 		var source: String = FileAccess.get_file_as_string(path)

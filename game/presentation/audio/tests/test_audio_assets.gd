@@ -17,6 +17,14 @@ const LFS_LIMIT := 10 * 1024 * 1024
 const MAX_SFX_BYTES := 128 * 1024
 const MAX_LOOP_BYTES := 2 * 1024 * 1024
 const MAX_TOTAL_BYTES := 16 * 1024 * 1024
+## Zone music (home, street, freelancer office; 2026-12-16) plays for minutes, so each
+## track is 2-3 minutes in sections instead of a short loop. It gets its own budget,
+## counted apart from the rest. Godot ships it as QOA, about a fifth of these bytes.
+const ZONE_MUSIC: Array[String] = ["mus_home_day", "mus_home_night", "mus_street_day", "mus_street_night", "mus_freelancer"]
+const MAX_ZONE_MUSIC_BYTES := 8 * 1024 * 1024
+const MAX_ZONE_TOTAL_BYTES := 32 * 1024 * 1024
+## Music of the animations (sto_*.wav, 2026-12-17), one loop per feeling: its own budget too.
+const MAX_STORY_TOTAL_BYTES := 12 * 1024 * 1024
 ## Groups the generator verifies here, fast enough for the 20 s CI step.
 const CHECK_GROUPS: PackedStringArray = ["sfx"]
 
@@ -45,9 +53,17 @@ func _test_catalog_files_exist() -> void:
 
 func _test_sizes_and_format(files: PackedStringArray) -> void:
 	var total: int = 0
+	var zone_total: int = 0
+	var story_total: int = 0
 	for path in files:
 		var size: int = FileAccess.get_file_as_bytes(path).size()
-		total += size
+		var zone: bool = path.get_file().get_basename() in ZONE_MUSIC
+		if zone:
+			zone_total += size
+		elif path.get_file().begins_with("sto_"):
+			story_total += size
+		else:
+			total += size
 		_check(size < LFS_LIMIT, "%s under 10 MiB" % path)
 		var info: WavInfo = WavInfo.read(path)
 		_check(info.ok, "%s is 16-bit mono PCM" % path)
@@ -55,11 +71,14 @@ func _test_sizes_and_format(files: PackedStringArray) -> void:
 			_check(size <= MAX_SFX_BYTES, "%s is a short SFX (%d bytes)" % [path, size])
 			_check(not info.has_loop, "%s does not loop" % path)
 		else:
-			_check(size <= MAX_LOOP_BYTES, "%s within the loop budget (%d bytes)" % [path, size])
+			var budget: int = MAX_ZONE_MUSIC_BYTES if zone else MAX_LOOP_BYTES
+			_check(size <= budget, "%s within the loop budget (%d bytes)" % [path, size])
 			var should_loop: bool = not path.contains("/music/song_")
 			_check(info.has_loop == should_loop, "%s %s" % [path, "loops" if should_loop else "ends (Stopify song)"])
 		_check(info.peak > 0.3 and info.peak <= 0.95, "%s is audible and not clipped (peak %.2f)" % [path, info.peak])
-	_check(total <= MAX_TOTAL_BYTES, "all audio weighs %d bytes (budget %d)" % [total, MAX_TOTAL_BYTES])
+	_check(total <= MAX_TOTAL_BYTES, "all audio but the zone music weighs %d bytes (budget %d)" % [total, MAX_TOTAL_BYTES])
+	_check(zone_total <= MAX_ZONE_TOTAL_BYTES, "the zone music weighs %d bytes (budget %d)" % [zone_total, MAX_ZONE_TOTAL_BYTES])
+	_check(story_total <= MAX_STORY_TOTAL_BYTES, "the music of the animations weighs %d bytes (budget %d)" % [story_total, MAX_STORY_TOTAL_BYTES])
 
 
 func _test_licenses(files: PackedStringArray) -> void:

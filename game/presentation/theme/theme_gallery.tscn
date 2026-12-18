@@ -75,7 +75,7 @@ theme_override_constants/separation = 16
 
 [node name="NormalButton" type="Button" parent="Margin/Columns/Controls/List/Buttons"]
 layout_mode = 2
-text = "Haz click para comenzar"
+text = "Haz clic para comenzar"
 
 [node name="DisabledButton" type="Button" parent="Margin/Columns/Controls/List/Buttons"]
 layout_mode = 2

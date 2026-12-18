@@ -16,7 +16,7 @@ Abrir: `"$GODOT_PATH" --path . res://game/presentation/sawing/sawing_playground.
 
 | Método / señal | Descripción |
 |---|---|
-| `start_meeting(meeting_id, context, lines, phrase_count, seconds_per_phrase)` | `context`: `&"project_meeting"` (accionistas o interlocutor comercial) o `&"daily"` (empleados). `lines`: diccionarios `{speaker, text, word, blurt?}` en orden; se juegan las `phrase_count` primeras válidas. Cada frase tiene `seconds_per_phrase` segundos, sea cual sea su largo (normal 3 × 8 s, recuperación 5 × 5 s; los manda R1 con los valores de R2). Sin valores por defecto. Si ya hay una reunión, la cancela con `&"system"`. |
+| `start_meeting(meeting_id, context, lines, phrase_count, seconds_per_phrase)` | `context`: `&"project_meeting"` (accionistas o interlocutor comercial) o `&"daily"` (empleados). `lines`: diccionarios `{speaker, text, word, blurt, failure_response?, seconds?}` en orden; se juegan las `phrase_count` primeras válidas. Cada frase tiene `seconds_per_phrase` segundos, sea cual sea su largo (normal 3 × 8 s, recuperación 5 × 5 s; los manda R1 con los valores de R2). Sin valores por defecto. Si ya hay una reunión, la cancela con `&"system"`. |
 | `cancel_meeting()` | Emite `meeting_cancelled(id, &"system")`. Sin efecto en espera. |
 | `type_letter(letter)` | Una letra escrita. La usan los eventos de teclado y las pruebas. |
 | `advance(seconds)` | Avanza el tiempo partiendo el paso en cada cambio de fase, así el resultado no depende del frame rate. `_process` lo llama. |
@@ -64,7 +64,7 @@ Valores inválidos, con `push_warning`: id vacío, sin frases, `phrase_count < 1
 
 El GDD (p. 18-19) pone la reunión en 3D, sentado y en primera persona, con los interlocutores en la mesa. En el juego ese mundo es de R3 y los personajes de R1 (#173); `sawing_meeting_backdrop.tscn` es un **sustituto visual de este módulo** para el playground y las demos, con el estilo del cuarto del menú principal (`menus/scripts/title_room.gd`): luces cálidas que respiran, pantallas que brillan, niebla, glow y una cámara que deriva. **Sin partículas** (ni polvo ni vapor): esas van solo en la pantalla de inicio (decisión del equipo del 2/12; lo comprueba la prueba).
 
-- Un solo `SubViewportContainer` (`stretch`, mitad de resolución como el menú) con su propio mundo 3D. No toma el ratón. El playground lo pone **detrás** del minijuego, que sigue siendo una capa encima. **El minijuego no depende del fondo.**
+- Un solo `SubViewportContainer` (`theme/scripts/native_stage.gd`, a la resolución real de la ventana como el menú) con su propio mundo 3D. No toma el ratón. El playground lo pone **detrás** del minijuego, que sigue siendo una capa encima. **El minijuego no depende del fondo.**
 
 ### Modelos de R3 por inyección
 

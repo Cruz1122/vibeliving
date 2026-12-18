@@ -2,7 +2,17 @@ extends RefCounted
 
 const INTRO: ContractData = preload("res://game/content/contracts/freelancer/intro_contract.tres")
 const CHARACTERS: CharactersCatalogData = preload("res://game/content/characters/characters_catalog.tres")
-const LAPTOP: ComputerTierData = preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres")
+const COMPUTERS: Array[ComputerTierData] = [
+	preload("res://game/content/balance/computers/computer_tier_1_basic_laptop.tres"),
+	preload("res://game/content/balance/computers/computer_tier_2_desktop.tres"),
+	preload("res://game/content/balance/computers/computer_tier_3_workstation.tres"),
+	preload("res://game/content/balance/computers/computer_tier_4_high_end_tower.tres"),
+]
+## Tunable balance resources are loaded when asked, not preloaded as constants: GDScript folds
+## constant resources at compile time, which would freeze a designer's edit of the .tres.
+const VIBECODING_PATH := "res://game/content/balance/vibecoding_config.tres"
+const CONTRACT_RULES_PATH := "res://game/content/balance/contract_rules.tres"
+const WELLBEING_RATES_PATH := "res://game/content/balance/wellbeing_rates.tres"
 const STREAK: StreakConfigData = preload("res://game/content/balance/leisure/streak_config.tres")
 const PHRASES: AserradorPhraseBankData = preload("res://game/content/aserrador/aserrador_phrases.tres")
 const VOCABULARY: DifficultyVocabularyTableData = preload("res://game/content/aserrador/difficulty_vocabulary_table.tres")
@@ -78,6 +88,7 @@ func offer_definition(data: ContractData) -> Dictionary:
 		"work_required": float(data.work_units),
 		"client_esteem": float(_clients[data.client_id].initial_esteem),
 		"difficulty": data.difficulty,
+		"quality_expected": clampf(data.expected_quality, 0.0, 100.0),
 	}
 
 
@@ -96,7 +107,7 @@ func acquisition_lines(difficulty: int) -> Array[Dictionary]:
 	for phrase: AserradorPhraseData in PHRASES.phrases:
 		if phrase.meeting_subcontext != &"acquisition":
 			continue
-		var line := {"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt}
+		var line := {"speaker": phrase.speaker, "text": phrase.text, "word": phrase.keyword, "blurt": phrase.blurt, "failure_response": phrase.failure_response}
 		all_lines.append(line)
 		if band != null and _in_band(phrase, band):
 			band_lines.append(line)
@@ -111,30 +122,65 @@ static func _in_band(phrase: AserradorPhraseData, band: DifficultyVocabularyTier
 
 
 func vibecoding_config() -> Dictionary:
+	var tunables := _load_tunables(VIBECODING_PATH, VibecodingConfigData.new()) as VibecodingConfigData
 	var factors: Dictionary[StringName, float] = {}
+	var zone_factors: Dictionary[StringName, float] = {}
+	var team_factors: Dictionary[int, float] = {}
 	for tool: ToolTierData in TOOLS:
 		factors[StringName(str(tool.tier))] = tool.work_factor
-	# OQ-18, OQ-26 and OQ-52. Values still provisional in the GDD catalog.
-	# The sweep starts at the approved 2 s and shortens on every hit; the zone
-	# narrows on every hit. Both ramps are session-long and clamp at their floor.
+		zone_factors[StringName(str(tool.tier))] = tool.zone_factor
+	for computer: ComputerTierData in COMPUTERS:
+		team_factors[computer.tier] = computer.equipment_factor
+	# OQ-18, OQ-26 and OQ-52: every tunable lives in vibecoding_config.tres (ECO-018); the
+	# tool, zone and team factors come from their tier resources.
 	return {
-		"zone_ratio": 0.20,
-		"min_zone_ratio": 0.08,
-		"base_crossing_seconds": 2.0,
-		"speed_factor": 0.88,
-		"min_crossing_seconds": 0.6,
-		"zone_shrink_factor": 0.95,
-		"hit_work_units": 1.0,
+		"zone_ratio": tunables.zone_ratio,
+		"min_zone_ratio": tunables.min_zone_ratio,
+		"base_crossing_seconds": tunables.base_crossing_seconds,
+		"speed_factor": tunables.speed_factor,
+		"min_crossing_seconds": tunables.min_crossing_seconds,
+		"zone_shrink_factor": tunables.zone_shrink_factor,
+		# The introduction contract teaches the bar: no ramp (BAL-D2).
+		"flat_contract_ids": [INTRO.id],
+		"hit_work_units": tunables.hit_work_units,
 		"tool_factors": factors,
-		"team_factors": {1: LAPTOP.equipment_factor},
+		# VIB-019: a higher tool tier widens the zone (PROVISIONAL, R5).
+		"zone_factors": zone_factors,
+		"team_factors": team_factors,
 		# 19_state_modifiers.md, section 4. Stress and sleep zone penalties live
 		# in StateModifiers.
-		"zone_jump_distance": 0.25,
-		"miss_quality_delta": -0.5,
-		"miss_stress_delta": 0.02,
+		"zone_jump_distance": tunables.zone_jump_distance,
+		"miss_quality_delta": tunables.miss_quality_delta,
+		"miss_stress_delta": tunables.miss_stress_delta,
 		"streak_threshold": STREAK.consecutive_hits_threshold,
 		"streak_dopamine_bonus": STREAK.dopamine_bonus / 100.0,
 	}
+
+
+## Payout, quality and esteem rules for ContractsState (ECO-018). The caller adds its own
+## entries, such as the sawing unlock day, on top.
+func contract_rules_config() -> Dictionary:
+	var rules := _load_tunables(CONTRACT_RULES_PATH, ContractRulesData.new()) as ContractRulesData
+	return {
+		"starting_quality": rules.starting_quality,
+		"default_quality_expected": rules.default_quality_expected,
+		"quality_tolerance": rules.quality_tolerance,
+		"late_payout_ratio": rules.late_payout_ratio,
+		"poor_quality_payout_ratio": rules.poor_quality_payout_ratio,
+		"graded_payout_floor_ratio": rules.graded_payout_floor_ratio,
+		"default_client_esteem": rules.default_client_esteem,
+		"esteem_reward": rules.esteem_reward,
+		"esteem_minor_penalty": rules.esteem_minor_penalty,
+		"esteem_major_penalty": rules.esteem_major_penalty,
+		"esteem_late_penalty": rules.esteem_late_penalty,
+		"esteem_cancel_penalty": rules.esteem_cancel_penalty,
+		"esteem_recovery_fail_penalty": rules.esteem_recovery_fail_penalty,
+		"esteem_decline_delta": rules.esteem_decline_delta,
+	}
+
+
+func wellbeing_rates() -> WellbeingRatesData:
+	return _load_tunables(WELLBEING_RATES_PATH, WellbeingRatesData.new()) as WellbeingRatesData
 
 
 func shop_catalog() -> Array[ShopItemData]:
@@ -160,3 +206,13 @@ func phone_tiers() -> Array[PhoneTierData]:
 				tiers.append(tier)
 	tiers.sort_custom(func(a: PhoneTierData, b: PhoneTierData) -> bool: return a.level < b.level)
 	return tiers
+
+
+## Loads a balance resource, falling back to the schema defaults (which equal the shipped
+## values) so a broken edit to the .tres names the file instead of crashing SessionFlow.
+static func _load_tunables(path: String, fallback: Resource) -> Resource:
+	var loaded := load(path)
+	if loaded == null or not is_instance_of(loaded, fallback.get_script()):
+		push_error("SessionContent: cannot load balance resource %s; using built-in defaults" % path)
+		return fallback
+	return loaded

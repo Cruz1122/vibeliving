@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await _test_lists()
 	await _test_hire_needs_free_station()
 	await _test_assign()
+	await _test_experience_hours_and_project_etas()
 	await _test_fire_confirmation()
 	await _test_tool_levels()
 	await _test_tool_icons()
@@ -36,10 +37,10 @@ func _test_lists() -> void:
 	for id in [&"k1", &"k2", &"k3"]:
 		_check(view.get_card(&"candidate", id) != null, "candidate %s is listed" % id)
 	var candidate: Node = view.get_card(&"candidate", &"k1")
-	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lukas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
+	for text in ["Valentina Ríos", "Desarrollo · Junior", "Salario: 150 lucas/día", "Productividad 70", "Social 40", "Disciplina 55", "ScrollTok 80"]:
 		_check(_has_text(candidate, text), "the candidate shows '%s'" % text)
 	var employee: Node = view.get_card(&"employee", &"e1")
-	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lukas/día"]:
+	for text in ["Ana Torres", "Desarrollo · Intermedio", "Estación: Estación 2", "Proyecto: Camila · Tablero de ventas", "Trabajando", "Salario: 300 lucas/día"]:
 		_check(_has_text(employee, text), "the employee shows '%s'" % text)
 	var idle: Node = view.get_card(&"employee", &"e2")
 	_check(_has_text(idle, "Estación: Estación 3") and _has_text(idle, "Proyecto: Sin proyecto"), "an employee with no project says so, and still shows the station")
@@ -115,6 +116,25 @@ func _test_assign() -> void:
 	phone.free()
 
 
+func _test_experience_hours_and_project_etas() -> void:
+	var phone: Control = await _phone_with_team()
+	var view: Control = _view(phone)
+	# Without domain extras the card shows no invented numbers.
+	_check(_has_text(view.get_card(&"employee", &"e1"), "Experiencia: —"), "experience is a dash until the domain sends hours")
+	phone.show_employee(&"e1", "Ana Torres", &"development", &"intermediate", 300, &"s2", &"c1", &"working", ATTRS,
+		{"experience_hours": 12.5, "project_etas": {&"c1": "2 días"}})
+	phone.show_employee(&"e2", "Luis Mejía", &"development", &"junior", 150, &"s3", &"", &"idle", ATTRS,
+		{"experience_hours": 8.0, "project_etas": {&"c1": "5 días"}})
+	var card: Control = view.get_card(&"employee", &"e1")
+	_check(_has_text(card, "Experiencia: 12.5 h"), "the Crews card shows experience as worked hours")
+	_check(_has_text(view.get_card(&"employee", &"e2"), "Experiencia: 8 h"), "whole hours show no decimals")
+	_check(_has_text(card, "Proyecto: Camila · Tablero de ventas · 2 días"), "the current project line carries its ETA")
+	_button(view, &"employee", &"e2", "Assign").pressed.emit()
+	var option: Button = view.get_card(&"employee", &"e2").find_child("Project_c1", true, false)
+	_check(option != null and _has_text(option, "5 días · Camila · Tablero de ventas"), "the assign list shows the ETA of a project the employee is not on yet")
+	phone.free()
+
+
 func _test_fire_confirmation() -> void:
 	var phone: Control = await _phone_with_team()
 	var view: Control = _view(phone)
@@ -184,10 +204,13 @@ func _test_lives_in_crews() -> void:
 	phone.open_app(&"chateo")
 	_check(_app(phone).find_child("TeamRow", true, false) == null, "Chateo does not show the team row")
 	phone.open_app(&"crews")
+	_check(phone.has_method(&"is_team_open") and not phone.call(&"is_team_open"),
+		"Crews on its chats does not count as the team view")
 	var row: Button = _app(phone).find_child("TeamRow", true, false)
 	_check(row != null, "Crews shows the team row on top of its chats (OQ-14)")
 	row.pressed.emit()
 	_check(_app(phone).is_team_open(), "the row opens the team view")
+	_check(phone.has_method(&"is_team_open") and phone.call(&"is_team_open"), "the phone reports the open team view")
 	_check(_has_text(_view(phone), "Sin candidatos hoy. Podrás contratar desde Startup."), "an empty team view says why in Freelancer")
 	phone.go_home()
 	phone.open_team()

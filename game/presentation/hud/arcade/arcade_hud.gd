@@ -31,6 +31,14 @@ var _hint_base: int = 0
 var _exit_base: int = 0
 var _fit_rects: Dictionary = {}
 var _fit_scale: float = 1.0
+var _plate_box := StyleBoxFlat.new()
+var _fit_count: int = 0
+var _plate_redraw_count: int = 0
+var _layout_dirty: bool = true
+var _fitted_title: String = ""
+var _fitted_status: String = ""
+var _fitted_score: String = ""
+var _fitted_hint: String = ""
 
 
 func _ready() -> void:
@@ -78,13 +86,41 @@ func set_cartridge(index: int) -> void:
 
 
 func set_texts(title: String, status: String, score: String, hint: String) -> void:
-	title_label.text = title
-	status_label.text = status
-	score_label.text = score
-	hint_label.text = hint
-	_fit_labels()
-	if _cartridge == 2 or _cartridge == 3:
+	var title_changed := _layout_dirty or title != _fitted_title or title_label.text != title
+	var status_changed := _layout_dirty or status != _fitted_status or status_label.text != status
+	var score_changed := _layout_dirty or score != _fitted_score or score_label.text != score
+	var hint_changed := _layout_dirty or hint != _fitted_hint or hint_label.text != hint
+	if not (title_changed or status_changed or score_changed or hint_changed):
+		return
+	if title_changed:
+		title_label.text = title
+		_fitted_title = title
+		_fit_label(title_label, _title_base, _intended_width(&"title", title_label))
+	if status_changed:
+		status_label.text = status
+		_fitted_status = status
+		_fit_label(status_label, _status_base, _intended_width(&"status", status_label))
+	if score_changed:
+		score_label.text = score
+		_fitted_score = score
+		_fit_label(score_label, _score_base, _intended_width(&"score", score_label))
+	if hint_changed:
+		hint_label.text = hint
+		_fitted_hint = hint
+		var hint_lines := 2.0 if _cartridge == 4 else 1.0
+		_fit_label(hint_label, _hint_base, _intended_width(&"hint", hint_label) * hint_lines * 0.94)
+	_layout_dirty = false
+	if (_cartridge == 2 or _cartridge == 3) and (score_changed or hint_changed):
+		_plate_redraw_count += 1
 		queue_redraw()   # the readability plates follow the live text width
+
+
+func get_fit_count() -> int:
+	return _fit_count
+
+
+func get_plate_redraw_count() -> int:
+	return _plate_redraw_count
 
 
 func get_cartridge() -> int:
@@ -100,6 +136,7 @@ func get_frame_id() -> StringName:
 
 
 func _apply_skin() -> void:
+	_layout_dirty = true
 	var data := Cabinet.style(_cartridge)
 	Cabinet.style_label(title_label, _cartridge, int(data.title_size), &"title", data.text)
 	Cabinet.style_label(status_label, _cartridge, maxi(int(data.body_size) - 2, 12), &"body", data.accent)
@@ -203,6 +240,7 @@ func get_design_offset() -> Vector2:
 
 
 func _layout() -> void:
+	_layout_dirty = true
 	var data := Cabinet.style(_cartridge)
 	var s := get_design_scale()
 	if s <= 0.0:
@@ -315,6 +353,10 @@ func _place_controls(rects: Dictionary, s: float) -> void:
 ## be clipped. Widths are the intended design frames, not the possibly grown
 ## Control.size, so a long status cannot keep a label oversized.
 func _fit_labels() -> void:
+	_fitted_title = title_label.text
+	_fitted_status = status_label.text
+	_fitted_score = score_label.text
+	_fitted_hint = hint_label.text
 	_fit_label(title_label, _title_base, _intended_width(&"title", title_label))
 	_fit_label(status_label, _status_base, _intended_width(&"status", status_label))
 	_fit_label(score_label, _score_base, _intended_width(&"score", score_label))
@@ -324,6 +366,7 @@ func _fit_labels() -> void:
 	# "Salir" is short. Let the button keep the intrinsic width its stylebox
 	# needs; the screen-edge test guards that it stays inside the TV.
 	_fit_label(exit_button, _exit_base, exit_button.size.x)
+	_layout_dirty = false
 
 
 func _intended_width(key: StringName, control: Control) -> float:
@@ -335,6 +378,7 @@ func _intended_width(key: StringName, control: Control) -> float:
 func _fit_label(label: Control, max_size: int, available_width: float) -> void:
 	if max_size <= 0:
 		return
+	_fit_count += 1
 	var text := str(label.get("text"))
 	if text.is_empty():
 		if label.get_theme_font_size(&"font_size") != max_size:
@@ -407,16 +451,16 @@ func _draw_plate(label: Label, color: Color, data: Dictionary, s: float) -> void
 			x += label.size.x - width
 	var pad := Vector2(14.0, 4.0) * s
 	var rect := Rect2(Vector2(x, label.position.y) - pad, Vector2(width, label.size.y) + pad * 2.0)
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(int(rect.size.y * 0.5) if _cartridge == 2 else 2)
+	_plate_box.bg_color = color
+	_plate_box.set_corner_radius_all(int(rect.size.y * 0.5) if _cartridge == 2 else 2)
+	_plate_box.set_border_width_all(0)
 	if _cartridge == 2:
-		box.border_color = Color(data.accent, 0.35)
-		box.set_border_width_all(1)
+		_plate_box.border_color = Color(data.accent, 0.35)
+		_plate_box.set_border_width_all(1)
 	else:
-		box.border_color = Color(data.accent2, 0.5)
-		box.border_width_bottom = 1
-	draw_style_box(box, rect)
+		_plate_box.border_color = Color(data.accent2, 0.5)
+		_plate_box.border_width_bottom = 1
+	draw_style_box(_plate_box, rect)
 
 
 func _visible_design_rect() -> Rect2:

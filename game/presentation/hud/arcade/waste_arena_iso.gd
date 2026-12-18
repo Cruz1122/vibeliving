@@ -27,6 +27,13 @@ const KIND_GRUNT := 0
 const KIND_CASTER := 1
 const KIND_BRUTE := 2
 const KIND_BOSS := 3
+const CASTER_FIRE_RANGE := 5.4
+const CASTER_MIN_RANGE := 1.8
+const CASTER_FIRE_CADENCE := 3.4
+const CASTER_FIRST_SHOT := 1.1
+const CASTER_SHOT_SPEED := 2.8
+const CASTER_SHOT_LIFE := 2.2
+const CASTER_SHOT_HIT := 0.32
 const ARENA_HALF := 5.2
 const BASE_FIRE_COOLDOWN := 0.42
 const FIRE_COOLDOWN_MIN := 0.16
@@ -78,7 +85,6 @@ const POWER_DETAILS: Array[String] = [
 	"La hoja crece un buen trecho",
 	"Impulso más largo y seguido",
 ]
-const OFFER_COUNT := 3
 const RELIC_PICKUP := 0.95
 const RELIC_ARM := 0.45
 const UPGRADES := 6
@@ -153,17 +159,14 @@ var _dash_gap := DASH_COOLDOWN
 var _dash_seconds := DASH_SECONDS
 var _dash_boost := DASH_BOOST
 var _grace := GRACE_BASE
-var _choosing := false
 var _relic_active := false
 var _relic_arm := 0.0
 var _offer_closes_run := false
-var _offer_count := 0
-var _offers := PackedInt32Array()
+var _dropped_upgrade := 0
+var _dropped_relic := 0
 var _deck := PackedInt32Array()
-var _offer_relics := PackedInt32Array()
 var _relic_deck := PackedInt32Array()
 var _relic_origin := Vector3.ZERO
-var _relic_offsets := PackedVector3Array()
 var _relics: Array[Node3D] = []
 var _relic_forms: Array[Node3D] = []
 var _relic_materials: Array[StandardMaterial3D] = []
@@ -193,6 +196,7 @@ var _enemy_speed := PackedFloat32Array()
 var _enemy_active := PackedByteArray()
 var _enemy_kinds := PackedInt32Array()
 var _enemy_struck := PackedByteArray()
+var _enemy_shot_cooldown := PackedFloat32Array()
 var _enemy_kind_groups: Array[Node3D] = []
 var _enemy_bars: Array[Node3D] = []
 var _enemy_bar_fills: Array[MeshInstance3D] = []
@@ -266,18 +270,12 @@ func _ready() -> void:
 	_build_hero()
 	_build_pools()
 	_build_banner()
-	_offers.resize(OFFER_COUNT)
 	_deck.resize(UPGRADES)
 	for i in UPGRADES:
 		_deck[i] = i
-	_offer_relics.resize(OFFER_COUNT)
 	_relic_deck.resize(RELIC_COUNT)
 	for i in RELIC_COUNT:
 		_relic_deck[i] = i
-	_relic_offsets.resize(OFFER_COUNT)
-	_relic_offsets[0] = Vector3(-1.7, 0.0, 0.35)
-	_relic_offsets[1] = Vector3(0.0, 0.0, -1.15)
-	_relic_offsets[2] = Vector3(1.7, 0.0, 0.35)
 	_build_relics()
 	_sound.volume_db = -11.0
 	add_child(_sound)
@@ -304,11 +302,11 @@ func start(camera: Camera3D) -> void:
 	_dash_seconds = DASH_SECONDS
 	_dash_boost = DASH_BOOST
 	_grace = GRACE_BASE
-	_choosing = false
 	_relic_active = false
 	_relic_arm = 0.0
 	_offer_closes_run = false
-	_offer_count = 0
+	_dropped_upgrade = 0
+	_dropped_relic = 0
 	_damage = 1
 	_fire_cooldown = BASE_FIRE_COOLDOWN
 	_move_speed = BASE_MOVE_SPEED
@@ -339,6 +337,10 @@ func start(camera: Camera3D) -> void:
 	_reset_wave()
 	show()
 	_show_banner("%s · OLEADA 1" % THEME_NAMES[0], 1.8)
+
+
+func restart() -> void:
+	start(_camera)
 
 
 func stop() -> void:
@@ -399,7 +401,7 @@ func step(delta: float, direction: Vector2) -> void:
 
 
 func jump() -> void:
-	if _victory or not result.is_empty() or _choosing or _dash_cooldown > 0.0:
+	if _victory or not result.is_empty() or _dash_cooldown > 0.0:
 		return
 	_dash_timer = _dash_seconds
 	_dash_cooldown = _dash_gap
@@ -408,7 +410,7 @@ func jump() -> void:
 
 ## Click/melee swing toward the nearest foe (or current facing). Random slash style.
 func attack() -> void:
-	if _victory or not result.is_empty() or _choosing:
+	if _victory or not result.is_empty():
 		return
 	if _attack_timer > 0.0 or _swing_timer > 0.0:
 		return
@@ -503,33 +505,8 @@ func is_boss_active() -> bool:
 	return _boss_index >= 0 and _enemy_active[_boss_index] == 1
 
 
-func is_choosing() -> bool:
-	return _choosing
-
-
-func get_offer_count() -> int:
-	return _offer_count if _choosing else 0
-
-
-func get_offer_name(index: int) -> String:
-	if index < 0 or index >= get_offer_count():
-		return ""
-	return RELIC_NAMES[_offer_relics[index]]
-
-
-func get_offer_detail(index: int) -> String:
-	if index < 0 or index >= get_offer_count():
-		return ""
-	return POWER_DETAILS[_offers[index]]
-
-
-## Picks up the relic on the floor. The upgrade was already rolled with the drop.
-func choose_upgrade(index: int) -> bool:
-	if not _relic_active or index != 0:
-		return false
-	_relic_arm = 0.0
-	_collect_relic()
-	return true
+func is_relic_active() -> bool:
+	return _relic_active
 
 
 func is_victory() -> bool:
@@ -751,6 +728,7 @@ func _spawn_enemy(at: Vector3, hp: int, speed: float, kind: int = -1) -> int:
 		_enemy_hp_max[i] = hp
 		_enemy_speed[i] = speed
 		_enemy_kinds[i] = kind
+		_enemy_shot_cooldown[i] = CASTER_FIRST_SHOT if kind == KIND_CASTER else 0.0
 		_enemy_nodes[i].position = at
 		_enemy_nodes[i].rotation.y = atan2(-at.x, -at.z)
 		_enemy_nodes[i].scale = Vector3.ONE * (1.55 if kind == KIND_BOSS else 1.0)
@@ -809,18 +787,59 @@ func _nearest_enemy() -> int:
 	return nearest
 
 
+func _spawn_shot(origin: Vector3, direction: Vector3) -> int:
+	for i in SHOT_CAP:
+		if _shot_active[i] == 1:
+			continue
+		_shot_active[i] = 1
+		_shot_pos[i] = origin
+		_shot_dir[i] = direction
+		_shot_life[i] = CASTER_SHOT_LIFE
+		_shot_nodes[i].position = origin
+		_shot_nodes[i].visible = true
+		return i
+	return -1
+
+
 func _advance_shots(delta: float) -> void:
 	for i in SHOT_CAP:
 		if _shot_active[i] == 0:
 			continue
+		_shot_pos[i] += _shot_dir[i] * CASTER_SHOT_SPEED * delta
+		_shot_nodes[i].position = _shot_pos[i]
 		_shot_life[i] -= delta
-		if _shot_life[i] <= 0.0:
+		if _shot_life[i] <= 0.0 or absf(_shot_pos[i].x) > ARENA_HALF + 0.6 or absf(_shot_pos[i].z) > ARENA_HALF + 0.6:
 			_deactivate_shot(i)
+			continue
+		var dx := _hero.position.x - _shot_pos[i].x
+		var dz := _hero.position.z - _shot_pos[i].z
+		if dx * dx + dz * dz < CASTER_SHOT_HIT * CASTER_SHOT_HIT and _invincible <= 0.0 and _dash_timer <= 0.0:
+			_deactivate_shot(i)
+			if _hurt_hero():
+				return
 
 
 func _deactivate_shot(index: int) -> void:
 	_shot_active[index] = 0
 	_shot_nodes[index].hide()
+
+
+func _hurt_hero() -> bool:
+	health -= 1
+	_invincible = _grace
+	_hit_flash = 0.45
+	_play(HIT)
+	if health <= 0:
+		result = "El pulso se apagó"
+		_clear_pools()
+		_boss_index = -1
+		_boss_pending = false
+		# A wave/level banner must not freeze over the defeat screen.
+		if is_instance_valid(_banner):
+			_banner.visible = false
+			_banner_life = 0.0
+		return true
+	return false
 
 
 func _hurt_enemy(index: int, at: Vector3) -> void:
@@ -860,29 +879,23 @@ func _advance_enemies(delta: float) -> void:
 		if _enemy_kinds[i] == KIND_BOSS:
 			bob = sin(_time * 3.2 + i) * 0.05
 		_enemy_nodes[i].position = _enemy_pos[i] + Vector3(0.0, bob, 0.0)
+		if _enemy_kinds[i] == KIND_CASTER:
+			_enemy_shot_cooldown[i] = maxf(_enemy_shot_cooldown[i] - delta, 0.0)
+			if distance <= CASTER_FIRE_RANGE and distance >= CASTER_MIN_RANGE and _enemy_shot_cooldown[i] <= 0.0:
+				_enemy_shot_cooldown[i] = CASTER_FIRE_CADENCE
+				_spawn_shot(_enemy_pos[i] + Vector3(0.0, 0.85, 0.0), goal / distance)
 		var touch := 0.72 if _enemy_kinds[i] == KIND_BOSS else 0.58
 		if distance < touch and _invincible <= 0.0:
 			if _enemy_kinds[i] != KIND_BOSS:
 				_enemy_active[i] = 0
 				_enemy_nodes[i].hide()
-			health -= 1
-			_invincible = _grace
-			_hit_flash = 0.45
+				_level_kills += 1
 			# Push the swordsman out of the hitbox so a boss cannot stunlock.
 			if distance > 0.001:
 				_hero.position -= goal / distance * 1.1
 				_hero.position.x = clampf(_hero.position.x, -ARENA_HALF, ARENA_HALF)
 				_hero.position.z = clampf(_hero.position.z, -ARENA_HALF, ARENA_HALF)
-			_play(HIT)
-			if health <= 0:
-				result = "El pulso se apagó"
-				_clear_pools()
-				_boss_index = -1
-				_boss_pending = false
-				# A wave/level banner must not freeze over the defeat screen.
-				if is_instance_valid(_banner):
-					_banner.visible = false
-					_banner_life = 0.0
+			if _hurt_hero():
 				return
 
 
@@ -906,36 +919,23 @@ func _drop_relic() -> void:
 	_show_banner("RECOGE LA RELIQUIA", 0.0)
 
 
-func _roll_relics() -> void:
+func _roll_drop() -> void:
 	for i in range(RELIC_COUNT - 1, 0, -1):
 		var swap := _rng.randi_range(0, i)
 		var held := _relic_deck[i]
 		_relic_deck[i] = _relic_deck[swap]
 		_relic_deck[swap] = held
-	for i in OFFER_COUNT:
-		_offer_relics[i] = _relic_deck[i]
-
-
-func _roll_drop() -> void:
-	_roll_relics()
+	_dropped_relic = _relic_deck[0]
 	for i in range(UPGRADES - 1, 0, -1):
 		var swap := _rng.randi_range(0, i)
 		var held := _deck[i]
 		_deck[i] = _deck[swap]
 		_deck[swap] = held
-	_offers[0] = _deck[0]
+	_dropped_upgrade = _deck[0]
 	for i in UPGRADES:
 		if not _upgrade_capped(_deck[i]):
-			_offers[0] = _deck[i]
+			_dropped_upgrade = _deck[i]
 			break
-	_offer_count = 1
-
-
-func _offer_has(id: int) -> bool:
-	for i in _offer_count:
-		if _offers[i] == id:
-			return true
-	return false
 
 
 func _upgrade_capped(id: int) -> bool:
@@ -1032,11 +1032,9 @@ func _show_dropped_relic() -> void:
 	relic.position = at
 	relic.rotation.y = 0.0
 	relic.show()
-	var form := _offer_relics[0]
+	var form := _dropped_relic
 	for shape in RELIC_COUNT:
 		_relic_forms[shape].visible = shape == form
-	for slot in range(1, OFFER_COUNT):
-		_relics[slot].hide()
 
 
 func _tick_relic(delta: float) -> void:
@@ -1055,14 +1053,13 @@ func _tick_relic(delta: float) -> void:
 
 
 func _collect_relic() -> void:
-	var relic_name := RELIC_NAMES[_offer_relics[0]]
-	_apply_upgrade(_offers[0])
+	var relic_name := RELIC_NAMES[_dropped_relic]
+	_apply_upgrade(_dropped_upgrade)
 	_power_ups += 1
 	_relic_active = false
-	_offer_count = 0
 	_hide_relics()
 	_play(CLEAR)
-	var grant := "Te tocó: %s\n%s" % [_last_power_up, POWER_DETAILS[_offers[0]]]
+	var grant := "Te tocó: %s\n%s" % [_last_power_up, POWER_DETAILS[_dropped_upgrade]]
 	if _offer_closes_run:
 		_offer_closes_run = false
 		_victory = true
@@ -1087,19 +1084,18 @@ func _build_relics() -> void:
 	var plinth_mat := _glow_material(Color("d7c4a2"), 0.25)
 	for form in RELIC_COUNT:
 		_relic_materials.append(_glow_material(RELIC_COLORS[form], 1.5))
-	for slot in OFFER_COUNT:
-		var root := Node3D.new()
-		root.name = "Relic%d" % slot
-		root.visible = false
-		add_child(root)
-		_part(root, _cyl_mesh(0.22, 0.34, 0.18), Vector3(0.0, -0.42, 0.0), plinth_mat)
-		_relics.append(root)
-		for form in RELIC_COUNT:
-			var shape := Node3D.new()
-			shape.visible = false
-			root.add_child(shape)
-			_dress_relic(shape, form)
-			_relic_forms.append(shape)
+	var root := Node3D.new()
+	root.name = "Relic0"
+	root.visible = false
+	add_child(root)
+	_part(root, _cyl_mesh(0.22, 0.34, 0.18), Vector3(0.0, -0.42, 0.0), plinth_mat)
+	_relics.append(root)
+	for form in RELIC_COUNT:
+		var shape := Node3D.new()
+		shape.visible = false
+		root.add_child(shape)
+		_dress_relic(shape, form)
+		_relic_forms.append(shape)
 
 
 func _dress_relic(shape: Node3D, form: int) -> void:
@@ -1566,6 +1562,7 @@ func _build_enemy_pool() -> void:
 	_enemy_active.resize(ENEMY_CAP)
 	_enemy_kinds.resize(ENEMY_CAP)
 	_enemy_struck.resize(ENEMY_CAP)
+	_enemy_shot_cooldown.resize(ENEMY_CAP)
 	var bar_back := _flat_material(Color(0.03, 0.07, 0.06, 0.9), false)
 	bar_back.no_depth_test = true
 	bar_back.render_priority = 1
@@ -1673,16 +1670,11 @@ func _build_shot_pool() -> void:
 	_shot_dir.resize(SHOT_CAP)
 	_shot_life.resize(SHOT_CAP)
 	_shot_active.resize(SHOT_CAP)
-	_shot_material = _glow_material(VISOR, 2.2)
-	var shot_mesh := SphereMesh.new()
-	shot_mesh.radius = 0.1
-	shot_mesh.height = 0.2
-	shot_mesh.radial_segments = 6
-	shot_mesh.rings = 3
+	_shot_material = _caster_focus_material
 	for i in SHOT_CAP:
 		var node := MeshInstance3D.new()
 		node.name = "Shot%d" % i
-		node.mesh = shot_mesh
+		node.mesh = _caster_orb_mesh
 		node.material_override = _shot_material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.hide()

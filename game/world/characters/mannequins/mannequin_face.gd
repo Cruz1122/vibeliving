@@ -1,10 +1,15 @@
 extends RefCounted
 ## Face pieces for the playtest mannequin. The mesh has a nose and no features,
-## so brows, eyes, mouth and extras are ribbons and discs pushed onto the
-## forehead. Mouths are flat strokes: a tube reads as beads.
+## so brows, eyes, mouth and extras are ribbons and discs laid out on the front
+## of the face, then painted onto the skin: every piece is cut into small
+## triangles and each vertex is dropped onto the head surface, a hair off the
+## skin along the facet it lands on (_conform). Flat pieces in front of a round
+## low-poly head stood off it and were hidden by the facets next to them when the
+## head turned; painted, a feature shows exactly while its patch of skin does.
+## Mouths are flat strokes: a tube reads as beads.
 ##
-## Pieces sit in the body's current space. They are not parented to a bone, so a
-## posed head (CelularSentado) does not carry them yet.
+## Pieces sit in the body's current space; the avatar hangs them from the head
+## bone (mannequin_avatar.gd), so they follow the animation.
 
 const INK := Color(0.122, 0.098, 0.165)
 const BLUSH := Color(0.93, 0.45, 0.52)
@@ -27,6 +32,16 @@ const MALE_CROWN := 0.2077
 ## surface it is far too much (the mouth stood out of the face), so _front()
 ## hands back the surface minus this, leaving each feature 2-8 mm off the skin.
 const SURFACE_INSET := 0.008
+## Where a painted piece lies against the skin (scaled by head size), and the
+## extra gap of each piece painted after it, so a tongue lies over its mouth.
+## Just under the skin: inside the head it can never show past its outline (a
+## millimetre off, the mouth's corners did when the head turned), and
+## face_paint.gdshader pulls it in front of the skin in depth only.
+const PAINT_CLEARANCE := -0.0006
+const PAINT_SHADER: Shader = preload("res://game/world/characters/mannequins/face_paint.gdshader")
+const PAINT_LAYER := 0.00025
+## Longest triangle edge of a painted piece: short enough to follow the facets.
+const PAINT_EDGE := 0.004
 
 ## Head surface of the body being measured, for the ray tests in _front().
 static var _surface: TriangleMesh
@@ -51,6 +66,8 @@ const EMOTIONS := {
 }
 
 static var _paints: Dictionary = {}
+## Head size of the face being built (measure["scale"]), for the paint gap.
+static var _paint_scale := 1.0
 
 
 static func emotion_ids() -> PackedStringArray:
@@ -76,7 +93,9 @@ static func emotion(id: String) -> Dictionary:
 
 
 ## Draws `parts` (brows, eyes, mouth, extras) on `body`. Replaces a previous Face.
-static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node3D:
+## [param brow_floor] is the lowest height (body space) a brow may sit at: the top
+## of a glasses frame, which otherwise hides the brows behind it.
+static func apply(body: Node3D, parts: Dictionary, local_space := false, brow_floor := -INF) -> Node3D:
 	var old := body.get_node_or_null(^"Face")
 	if old != null:
 		body.remove_child(old)
@@ -84,6 +103,7 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node
 	var measure := _measure(body, local_space)
 	if measure.is_empty():
 		return null
+	_paint_scale = float(measure["scale"])
 	var mount := Node3D.new()
 	mount.name = "Face"
 	body.add_child(mount)
@@ -96,7 +116,7 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node
 		eyes = "punto"
 	if not MOUTHS.has(mouth):
 		mouth = "meh"
-	_brows(mount, measure, brows)
+	_brows(mount, measure, brows, brow_floor)
 	_name_pieces(mount, "FaceBrow")
 	_eyes(mount, measure, eyes)
 	_name_pieces(mount, "FaceEye")
@@ -105,10 +125,10 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false) -> Node
 	var extras: Variant = parts.get("extras", PackedStringArray())
 	if extras is PackedStringArray:
 		for extra: String in extras:
-			_extra(mount, measure, extra)
+			_extra(mount, measure, extra, brow_floor)
 	elif extras is Array:
 		for extra: Variant in extras:
-			_extra(mount, measure, String(extra))
+			_extra(mount, measure, String(extra), brow_floor)
 	_name_pieces(mount, "FaceExtra")
 	mount.set_meta(&"face", {"brows": brows, "eyes": eyes, "mouth": mouth})
 	return mount
@@ -159,6 +179,7 @@ static func _measure(body: Node3D, local_space: bool) -> Dictionary:
 	_surface = TriangleMesh.new()
 	if not _surface.create_from_faces(faces):
 		_surface = null
+	nose.x = _axis(head, nose, (crown - nose.y) / MALE_CROWN)
 	return {
 		"head": head,
 		"nose": nose,
@@ -166,11 +187,33 @@ static func _measure(body: Node3D, local_space: bool) -> Dictionary:
 	}
 
 
-static func _brows(mount: Node3D, measure: Dictionary, kind: String) -> void:
+## The nose tip vertex sits off the head's axis, so a face centered on it
+## has one side deeper than the other. The axis is where both eyes and both
+## brow ends meet the skin at the same depth.
+static func _axis(head: Array[Vector3], nose: Vector3, scale: float) -> float:
+	if _surface == null:
+		return nose.x
+	var best := nose.x
+	var best_error := INF
+	for step in 81:
+		var center := nose.x + (float(step) - 40.0) * 0.0005
+		var error := 0.0
+		for offset in [0.6, 1.0, 1.3]:
+			for rise in [EYE_Y, BROW_Y]:
+				var y: float = nose.y + rise * scale
+				var dx: float = EYE_X * offset * scale
+				error += absf(_front(head, center - dx, y) - _front(head, center + dx, y))
+		if error < best_error:
+			best_error = error
+			best = center
+	return best
+
+
+static func _brows(mount: Node3D, measure: Dictionary, kind: String, floor_y: float = -INF) -> void:
 	var head: Array[Vector3] = measure["head"]
 	var nose: Vector3 = measure["nose"]
 	var scale: float = measure["scale"]
-	var y := nose.y + BROW_Y * scale
+	var y := maxf(nose.y + BROW_Y * scale, floor_y)
 	if kind == "uniceja":
 		_stroke_x(mount, head, y - 0.004 * scale, nose.x, 0.070 * scale, 0.0, 0.005 * scale, INK)
 		return
@@ -196,9 +239,11 @@ static func _brows(mount: Node3D, measure: Dictionary, kind: String) -> void:
 			side_roll = 0.0 if side > 0.0 else 0.22
 		var x := nose.x + side * EYE_X * scale
 		var by := y + side_lift
-		var brow := MeshInstance3D.new()
 		var bar := BoxMesh.new()
 		bar.size = Vector3(0.038, 0.007, 0.006) * scale
+		# A tilted brow dips at one end: keep that end over the glasses frame too.
+		by = maxf(by, floor_y + 0.5 * (bar.size.x * absf(sin(side_roll)) + bar.size.y))
+		var brow := MeshInstance3D.new()
 		brow.mesh = bar
 		brow.position = Vector3(x, by, _front(head, x, by) + 0.012 * scale)
 		brow.rotation.z = side_roll * side
@@ -284,7 +329,7 @@ static func _mouth(mount: Node3D, measure: Dictionary, kind: String) -> void:
 		_smile(mount, head, nose, base_y - 0.007 * scale, 0.004 * scale, 0.028 * scale, scale, TOOTH)
 
 
-static func _extra(mount: Node3D, measure: Dictionary, kind: String) -> void:
+static func _extra(mount: Node3D, measure: Dictionary, kind: String, brow_floor := -INF) -> void:
 	if not EXTRAS.has(kind):
 		return
 	var head: Array[Vector3] = measure["head"]
@@ -297,7 +342,9 @@ static func _extra(mount: Node3D, measure: Dictionary, kind: String) -> void:
 				var x := nose.x + side * EYE_X * 1.55 * scale
 				_disc(mount, head, x, eye_y - 0.018 * scale, 0.016 * scale, 0.010 * scale, BLUSH)
 		"sudor_frio":
-			_disc(mount, head, nose.x + 0.10 * scale, nose.y + BROW_Y * scale + 0.01 * scale, 0.005 * scale, 0.011 * scale, SWEAT)
+			# A drop on the temple, over the brow (and over a glasses frame).
+			var brow_y := maxf(nose.y + BROW_Y * scale, brow_floor)
+			_drop(mount, head, nose.x + 0.098 * scale, brow_y + 0.045 * scale, 0.0065 * scale, SWEAT)
 		"venita":
 			_vein(mount, head, nose, scale)
 		"brillo":
@@ -379,6 +426,27 @@ static func _disc(mount: Node3D, head: Array[Vector3], x: float, y: float, rx: f
 	var z := _front(head, x, y) + 0.014
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = _ellipse(head, Vector3(x, y, z), rx, ry)
+	_add(mount, mesh, color)
+
+
+## A drop of sweat: round at the bottom, pointed at the top; `y` is its middle.
+static func _drop(mount: Node3D, head: Array[Vector3], x: float, y: float, radius: float, color: Color) -> void:
+	var rim := PackedVector3Array()
+	var steps := 18
+	for i in steps:
+		var t := TAU * float(i) / float(steps)
+		# A circle whose top half narrows to a tip 2.4 radii over the centre.
+		var dx := radius * sin(t)
+		var dy := radius * cos(t)
+		if dy > 0.0:
+			var up := dy / radius
+			dx *= 1.0 - up * up * 0.85
+			dy *= 2.4
+		var px := x + dx
+		var py := y - radius * 0.6 + dy
+		rim.append(Vector3(px, py, _front(head, px, py) + 0.014))
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = _fan(rim)
 	_add(mount, mesh, color)
 
 
@@ -525,18 +593,76 @@ static func _fan(rim: PackedVector3Array) -> ArrayMesh:
 
 
 static func _add(mount: Node3D, mesh: MeshInstance3D, color: Color) -> void:
+	if _surface != null and mesh.mesh != null:
+		var layer := mount.get_child_count()
+		mesh.mesh = _conform(mesh.mesh, mesh.transform, PAINT_CLEARANCE * _paint_scale + PAINT_LAYER * layer)
+		mesh.transform = Transform3D.IDENTITY
 	mesh.material_override = _paint(color)
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mount.add_child(mesh)
 
 
-static func _paint(color: Color) -> StandardMaterial3D:
+## [param source] (placed by [param placement]) painted onto the head surface: its
+## triangles are split until no edge is longer than PAINT_EDGE, and every vertex
+## is moved along Z onto the skin, then [param gap] out along the facet's normal.
+## A vertex past the edge of the head keeps its place.
+static func _conform(source: Mesh, placement: Transform3D, gap: float) -> ArrayMesh:
+	var faces := source.get_faces()
+	var queue: Array[PackedVector3Array] = []
+	for i in range(0, faces.size(), 3):
+		queue.append(PackedVector3Array([placement * faces[i], placement * faces[i + 1], placement * faces[i + 2]]))
+	var limit := PAINT_EDGE * PAINT_EDGE
+	var triangles: Array[PackedVector3Array] = []
+	while not queue.is_empty():
+		var tri: PackedVector3Array = queue.pop_back()
+		var longest := 0
+		var length := 0.0
+		for k in 3:
+			var edge := Vector2(tri[(k + 1) % 3].x - tri[k].x, tri[(k + 1) % 3].y - tri[k].y).length_squared()
+			if edge > length:
+				length = edge
+				longest = k
+		if length <= limit or triangles.size() + queue.size() > 6000:
+			triangles.append(tri)
+			continue
+		var a := tri[longest]
+		var b := tri[(longest + 1) % 3]
+		var c := tri[(longest + 2) % 3]
+		var mid := (a + b) * 0.5
+		queue.append(PackedVector3Array([a, mid, c]))
+		queue.append(PackedVector3Array([mid, b, c]))
+	var placed := {}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for tri in triangles:
+		for vertex in tri:
+			if not placed.has(vertex):
+				placed[vertex] = _on_skin(vertex, gap)
+			# The skin's normal, so the paint is lit like the skin under it.
+			st.set_normal(placed[vertex][1])
+			st.add_vertex(placed[vertex][0])
+	return st.commit()
+
+
+## [position on the skin, the skin's normal there].
+static func _on_skin(vertex: Vector3, gap: float) -> Array:
+	var hit := _surface.intersect_ray(Vector3(vertex.x, vertex.y, vertex.z + 0.2), Vector3.FORWARD)
+	if hit.is_empty():
+		return [vertex, Vector3.BACK]
+	var normal: Vector3 = hit["normal"]
+	if normal.z < 0.0:
+		normal = -normal
+	normal = normal.normalized()
+	return [(hit["position"] as Vector3) + normal * gap, normal]
+
+
+static func _paint(color: Color) -> ShaderMaterial:
 	var key := color.to_html(false)
 	if _paints.has(key):
-		return _paints[key] as StandardMaterial3D
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return _paints[key] as ShaderMaterial
+	var material := ShaderMaterial.new()
+	material.shader = PAINT_SHADER
+	material.set_shader_parameter(&"albedo", color)
 	_paints[key] = material
 	return material
 

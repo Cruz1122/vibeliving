@@ -18,19 +18,39 @@ var _failures: int = 0
 
 
 func _initialize() -> void:
+	await _test_glass_center()
 	await _test_shapes()
 	await _test_shapes_by_distance()
 	await _test_tint_and_spin()
+	await _test_cached_geometry_and_redraws()
+	await _test_single_surface_glass()
 	await _test_layout_inside_slot()
 	await _test_badges()
 	await _test_growth()
 	await _test_growth_tween_and_reduce_motion()
 	await _test_selection_before_ready()
+	await _test_idle_spin_does_not_redraw()
 	for ui_scale: float in [0.6, 1.0, 1.25]:
 		await _test_no_overlap(ui_scale)
 	if _failures == 0:
 		print("PASS test_hud_quick_shapes")
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_glass_center() -> void:
+	var shape := QuickShape.new()
+	shape.reduce_motion = true
+	shape.size = Vector2(88, 88)
+	root.add_child.call_deferred(shape)
+	await process_frame
+	var glass := shape.get_node("Glass") as Node2D
+	_check(glass.position.is_equal_approx(shape.get_content_rect().get_center()),
+		"the glass is centered when the slot was sized before entering the tree")
+	shape.spin_angle = PI / 3.0
+	shape.size *= 1.2
+	_check(glass.position.is_equal_approx(shape.get_content_rect().get_center()),
+		"the glass stays centered after rotating and resizing")
+	shape.free()
 
 
 func _test_shapes() -> void:
@@ -106,7 +126,7 @@ func _test_tint_and_spin() -> void:
 	var hud: Control = await _make_hud()
 	var papas: Control = _slot(hud, &"papas")
 	var tint: Color = papas.get_tint()
-	_check(tint.a > 0.0 and tint.s > 0.3, "a drawn icon tints its glass with its colour (%s)" % tint)
+	_check(tint.is_equal_approx(QuickShape.NEUTRAL), "a slot without a 3D model stays neutral glass (%s)" % tint)
 	_check(papas.get_fill_color().a <= 0.35, "the glass is see-through (fill alpha %.2f)" % papas.get_fill_color().a)
 	var mesh := BoxMesh.new()
 	var material := StandardMaterial3D.new()
@@ -135,6 +155,91 @@ func _test_tint_and_spin() -> void:
 	hud.free()
 
 
+## T-202 (P01-007): the idle spin turns the drawn glass instead of redrawing it, so a
+## settled figure costs no tessellation per frame.
+func _test_idle_spin_does_not_redraw() -> void:
+	var hud: Control = await _make_hud()
+	hud.style.reduce_motion = false
+	hud.set_selected_quick_slot(&"vaper")
+	await create_timer(0.6).timeout  # let the grow tween and the morph settle
+	var counter: Array[int] = [0]
+	var angles: Array[float] = []
+	for slot_id in SLOT_IDS:
+		var shape: Control = _slot(hud, slot_id).get_shape_node()
+		angles.append(shape.spin_angle)
+		for node: CanvasItem in [shape] + shape.find_children("*", "CanvasItem", true, false):
+			if node is TextureRect:
+				continue  # the model preview is content, not glass
+			node.draw.connect(func() -> void: counter[0] += 1)
+	for _i in 30:
+		await process_frame
+	_check(counter[0] == 0, "idle quick access figures redraw nothing over 30 frames (%d draws)" % counter[0])
+	for i in SLOT_IDS.size():
+		var shape: Control = _slot(hud, SLOT_IDS[i]).get_shape_node()
+		_check(shape.spin_angle != angles[i], "%s: the figure still turns" % SLOT_IDS[i])
+		var glass: Node2D = shape.get_node_or_null("Glass")
+		_check(glass != null and is_equal_approx(glass.rotation, shape.spin_angle), "%s: the drawn glass turns with spin_angle" % SLOT_IDS[i])
+		var preview: Control = shape.get_node("Preview")
+		_check(is_zero_approx(preview.rotation) and is_zero_approx(shape.rotation), "%s: the content never turns" % SLOT_IDS[i])
+	hud.free()
+
+
+## T-203 (P01-009): settled quick-access and balance figures draw from cached meshes
+## without rebuilding AA polylines or running Geometry2D per frame, and skip unnecessary
+## redraws on a spinning figure, the selected circle, and in reduce_motion.
+func _test_cached_geometry_and_redraws() -> void:
+	var hud: Control = await _make_hud()
+	hud.set_balance(-80)
+	hud.set_selected_quick_slot(&"phone")
+	# Wait for morph + selection growth tweens to settle.
+	await create_timer(0.45).timeout
+	await process_frame
+	await process_frame
+	var selected_shape: Control = _slot(hud, &"phone").get_shape_node()
+	var spinning_shape: Control = _slot(hud, &"papas").get_shape_node()
+	var balance_shape: Control = hud.get_node("BalancePill/Row/Shape")
+	var builds_selected_before: int = selected_shape.get_geometry_build_count()
+	var builds_spinning_before: int = spinning_shape.get_geometry_build_count()
+	var builds_balance_before: int = balance_shape.get_geometry_build_count()
+	var redraws_selected_before: int = selected_shape.get_redraw_count()
+	var redraws_spinning_before: int = spinning_shape.get_redraw_count()
+	for i in 20:
+		await process_frame
+	_check(selected_shape.get_polyline_draw_count() == 0 and spinning_shape.get_polyline_draw_count() == 0 and balance_shape.get_polyline_draw_count() == 0,
+		"settled quick-access and balance shapes emit 0 draw_polyline calls")
+	_check(selected_shape.get_geometry_build_count() == builds_selected_before,
+		"settled selected circle does 0 geometry rebuilds across 20 frames")
+	_check(spinning_shape.get_geometry_build_count() == builds_spinning_before,
+		"settled spinning quick slot does 0 geometry rebuilds across 20 frames")
+	_check(balance_shape.get_geometry_build_count() == builds_balance_before,
+		"settled balance hexagon does 0 geometry rebuilds across 20 frames")
+	_check(selected_shape.get_redraw_count() == redraws_selected_before,
+		"settled selected circle performs 0 spin redraws (got %d)" % (selected_shape.get_redraw_count() - redraws_selected_before))
+	_check(spinning_shape.get_redraw_count() == redraws_spinning_before,
+		"spinning hexagon turns by transform without redraws (got %d)" % (spinning_shape.get_redraw_count() - redraws_spinning_before))
+	hud.style.reduce_motion = true
+	await process_frame
+	await process_frame
+	var rm_spinning_before: int = spinning_shape.get_redraw_count()
+	var rm_balance_before: int = balance_shape.get_redraw_count()
+	for i in 12:
+		await process_frame
+	_check(spinning_shape.get_redraw_count() == rm_spinning_before and balance_shape.get_redraw_count() == rm_balance_before,
+		"reduce_motion performs 0 redraws across 12 frames")
+	hud.free()
+
+
+func _test_single_surface_glass() -> void:
+	var hud: Control = await _make_hud()
+	hud.set_selected_quick_slot(&"phone")
+	await create_timer(0.45).timeout
+	for slot_id in SLOT_IDS:
+		var shape: Control = _slot(hud, slot_id).get_shape_node()
+		_check(shape.get_glass_surface_count() == 1,
+			"%s: settled glass layers share one mesh surface (got %d)" % [slot_id, shape.get_glass_surface_count()])
+	hud.free()
+
+
 func _test_layout_inside_slot() -> void:
 	var hud: Control = await _make_hud()
 	for slot_id in SLOT_IDS:
@@ -146,8 +251,7 @@ func _test_layout_inside_slot() -> void:
 		var shape_rect: Rect2 = _grown_rect(shape)
 		_check(name_label.get_global_rect().position.y >= shape_rect.end.y - 0.5, "%s: the name sits below the grown figure" % slot_id)
 		_check(name_label.text == slot.get_name_text() and not shape.is_ancestor_of(name_label), "%s: the name is not inside the figure" % slot_id)
-		var icon: Control = shape.get_node("Icon")
-		_check(shape.is_ancestor_of(icon) and shape.is_ancestor_of(shape.get_node("Preview")), "%s: icon and model stay inside the figure" % slot_id)
+		_check(not shape.has_node("Icon") and shape.is_ancestor_of(shape.get_node("Preview")), "%s: the model stays inside the figure and no 2D icon node exists" % slot_id)
 		var number: Control = slot.get_node("Number")
 		_check(number.visible and number.glyph == slot.get_number_text() and number.glyph == str(SLOT_IDS.find(slot_id) + 1), "%s: the key keycap is shown" % slot_id)
 		var resting: Vector2 = shape.position + shape.size * 0.5 + Vector2(-1, -1).normalized() * shape.size.x * 0.5 * 0.86

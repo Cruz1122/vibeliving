@@ -16,7 +16,7 @@ GDD 1.1.0: §3.2.1, §3.2.3, Tabla 25 (S10, S11), fig. 8 (p. 29-30), arte p. 40-
 | `tests/test_ending_sequence.gd` | Pruebas headless. |
 | `intro_cinematic.tscn` | **Pública.** Introducción S01 «la renuncia» (#183). Ver abajo. |
 | `scripts/story_cinematic.gd` | Script de las cinemáticas cortas de historia: un plano 3D por subtítulo de un `CinematicScriptData` (#194). |
-| `scripts/intro_stage.gd` | Interno: decorados 3D de la introducción. **Extiende `ending_stage.gd`** (misma cámara, luces, personajes con `Rig_Humano`, primitivas de respaldo) y añade sus decorados por los ganchos `_knows_set`, `_model_ids`, `_build_extra_set`, `_animate_extra_set`, `_animate_extra_rig`, que el final nunca usa. |
+| `scripts/intro_stage.gd` | Interno: decorados 3D de la introducción. **Extiende `ending_stage.gd`** (misma cámara, luces, personajes con `Rig_Humano`, primitivas de respaldo) y añade sus decorados por los ganchos `_knows_set`, `_model_ids`, `_build_extra_set`, `_animate_extra_set`, `_animate_extra_rig`, que el final nunca usa. Las caras siguen la historia: `FEELINGS` dice, por plano (`"decorado:plano"`) y persona, qué emoción lleva desde cada segundo. El cordón del carné y la corbata van cosidos a la ropa (`_sewn`) y se doblan con ella. El puesto del protagonista en BuroSoft es el mismo en todas las escenas (`_cubicle`). |
 | `scripts/intro_script_stub.gd` | **Stub** con una **copia** del texto de `intro_script.tres` de la PR #214 (#194, R5). Solo playground y pruebas. Se borra cuando #194 se fusione y R1 inyecte el recurso real. |
 | `tests/test_intro_cinematic.gd` | Pruebas headless de la introducción. |
 | `aserrador_cinematic.tscn` | **Pública.** Cuento S04 «Que pase el aserrador» (#184). Ver abajo. |
@@ -38,6 +38,7 @@ Pruebas: `"$GODOT_PATH" --headless --path . -s res://game/presentation/cinematic
 | Método | `is_playing() -> bool` | `true` entre `ending_started` y `ending_finished`. |
 | Método | `skip_beat()` | Siguiente pantalla (lo mismo que Enter o Espacio). |
 | Método | `set_reduce_motion(enabled)` | Cámara quieta, sin parpadeos fuertes, cinta de noticias quieta. |
+| Método | `set_render_quality(msaa, render_scale)` | Antialiasing y escala 3D del decorado. Su `SubViewport` no hereda los del juego, así que R1 pasa las opciones gráficas del jugador. El contenedor (`theme/scripts/native_stage.gd`) dibuja un píxel por cada píxel real de la ventana, sea 720p, 1440p o 4K. |
 | Método | `set_model_library(models: Dictionary)` | Inyección de los modelos 3D de R3: `id → PackedScene`. **R1 inyectará los modelos reales de R3** (`game/world/`) con estos ids; el playground y las pruebas inyectan los sustitutos de `_models/`. Si falta un id, ese personaje o mueble sale con primitivas. Ids e ignorados: ver abajo. Llamarlo antes de `play_ending`; los decorados ya construidos que no estén en pantalla se rehacen con los modelos nuevos. |
 | Consulta | `get_model_ids() -> PackedStringArray` | Ids que entienden los decorados. |
 | Consulta | `get_current_screen()`, `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_still()`, `get_total_duration()` | Para pruebas. |
@@ -118,7 +119,7 @@ Misma técnica y aspecto que la secuencia final: decorados 3D low poly animados 
 | Señal | `cinematic_started(cinematic_id: StringName)` | Primer fotograma (`&"intro_resignation"`). Desde aquí consume la entrada. |
 | Señal | `beat_changed(beat_index: int)` | Cada subtítulo nuevo. |
 | Señal | `cinematic_finished(cinematic_id: StringName)` | Tras el último subtítulo y el fundido a negro. **R1 oculta la vista y da el control en la casa con −80 lucas** (NAR-004) y registra la escena como vista (#154). |
-| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de esa historia de una vez. Vale para cualquier id, incluida `aserrador_story`. |
+| Métodos | `is_playing()`, `skip_beat()`, `set_reduce_motion(enabled)`, `set_render_quality(msaa, render_scale)`, `set_model_library(models)`, `get_model_ids()` | Igual que en el final. Un toque de Enter o Espacio llama a `skip_beat()`. Mantenerlos `hold_skip_seconds` (1 s) colorea toda la etiqueta de izquierda a derecha y, al completarse, termina el resto de esa historia de una vez. Vale para cualquier id, incluida `aserrador_story`. |
 | Consulta | `get_beat_index()`, `get_beat_count()`, `get_subtitle_text()`, `get_current_set()`, `get_current_shot()`, `get_total_duration()` | Para pruebas. |
 
 Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa el último plano):

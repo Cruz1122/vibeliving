@@ -58,6 +58,7 @@ var _clips: ClipView
 var _card: Control
 var _progress: ProgressBar
 var _start: Button
+var _notice: Label   # video mode: why the screen is empty while the feed is not running
 var _media: Array[VideoStream] = []
 var _media_bag: Array[VideoStream] = []
 var _media_history: Array[VideoStream] = []
@@ -156,6 +157,21 @@ func _ready() -> void:
 	_start.offset_bottom = 38
 	_start.pressed.connect(_on_start_pressed)
 	add_child(_start)
+	_notice = Label.new()
+	_notice.name = "UnavailableNotice"
+	_notice.text = "ScrollTok no carga ahora. Prueba de nuevo."
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_notice.offset_left = -160
+	_notice.offset_right = 160
+	_notice.offset_top = -140
+	_notice.offset_bottom = -52
+	_notice.add_theme_color_override(&"font_color", Color.WHITE)
+	_notice.add_theme_font_size_override(&"font_size", UiTokens.BODY)
+	add_child(_notice)
 	_refresh()
 
 
@@ -220,12 +236,17 @@ func get_clip_counters() -> Dictionary:
 	return counters
 
 
-## Goes to the next clip (only while running).
+## Goes to the next clip (only while running). A call from outside is the player's
+## swipe and is reported with clip_swiped; the feed's own timer advances silently.
 func next_clip() -> void:
+	_next_clip(true)
+
+
+func _next_clip(by_player: bool) -> void:
 	if not _active:
 		return
 	if is_instance_valid(_video):
-		_shift_media(1)
+		_shift_media(1, by_player)
 		return
 	_backdrop.color = CLIPS[_index]["b"]
 	_index = _next_index()
@@ -233,6 +254,8 @@ func next_clip() -> void:
 	_slide = 0.0 if reduce_motion else 1.0
 	_show_clip()
 	_refresh()
+	if by_player:
+		clip_swiped.emit(true)
 
 
 func previous_clip() -> void:
@@ -240,7 +263,7 @@ func previous_clip() -> void:
 		_shift_media(-1)
 
 
-func _shift_media(direction: int) -> void:
+func _shift_media(direction: int, by_player: bool = true) -> void:
 	if _comment_panel.visible or (_media_scroll != null and _media_scroll.is_running()) or _media_position + direction < 0:
 		return
 	_clear_video_taps()
@@ -254,8 +277,11 @@ func _shift_media(direction: int) -> void:
 	if _media_position == _media_history.size():
 		_media_history.append(_draw_media())
 	_play_media()
-	if not reduce_motion:
+	# Reported with or without motion: the m08 swipe task listens to it. Only the slide
+	# below (and the hand animation the session plays) depends on reduce_motion.
+	if by_player:
 		clip_swiped.emit(direction > 0)
+	if not reduce_motion:
 		_slide_media(0.0, direction)
 		_media_scroll = create_tween()
 		_media_scroll.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -355,7 +381,7 @@ func _process(delta: float) -> void:
 	if not reduce_motion:
 		_progress.value = clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
 	if clip_seconds > 0.0 and _clip_time >= clip_seconds:
-		next_clip()
+		_next_clip(false)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -416,9 +442,13 @@ func _refresh() -> void:
 		_video.visible = live_media
 		_backdrop.color = Color.BLACK
 	_place_clip()
-	_start.visible = not _active and not is_instance_valid(_video)
+	# Video mode opens the feed by itself, so a stopped feed means the domain refused
+	# (outage event, feed stopped): say so and offer a retry instead of a black screen.
+	var video_mode := is_instance_valid(_video)
+	_start.visible = not _active
 	_start.disabled = _start_pending
-	_start.text = "Cargando…" if _start_pending else "Empezar a scrollear"
+	_start.text = "Cargando…" if _start_pending else ("Reintentar" if video_mode else "Empezar a scrollear")
+	_notice.visible = video_mode and not _active and not _start_pending
 	_progress.visible = _active and not live_media
 	_progress.value = 0.0 if reduce_motion else clampf(_clip_time / maxf(clip_seconds, 0.1), 0.0, 1.0)
 	focus_mode = Control.FOCUS_ALL if _active else Control.FOCUS_NONE

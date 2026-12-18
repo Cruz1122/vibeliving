@@ -69,65 +69,134 @@ const GAUGE_RADIUS: float = 0.36
 const GAUGE_THICK: float = 0.24
 const GAUGE_FROM: float = PI * 0.82
 const GAUGE_SWEEP: float = PI * 1.36
+## Smallest change of [member beat] (1/256) and of [member gradient_phase] (1/1024 of a
+## turn of the gradient) worth a redraw: below it no colour or size changes by a whole
+## 8-bit step or a hundredth of a pixel.
+const VISIBLE_STEP: float = 1.0 / 256.0
+const PHASE_STEP: float = 1.0 / 1024.0
+
+class _BadgeMeshBundle extends RefCounted:
+	var fill: ArrayMesh
+	var sheen: ArrayMesh
+	var inner: ArrayMesh
+	var rim: ArrayMesh
+
+static var _badge_cache: Dictionary = {}
 
 @export var kind: Kind = Kind.BRAIN:
 	set(value):
+		if value == kind:
+			return
 		kind = value
 		_glyph.clear()
 		queue_redraw()
 @export var color: Color = Color.WHITE:
 	set(value):
+		if value.is_equal_approx(color):
+			return
 		color = value
 		queue_redraw()
 ## Optional bar gradient: the badge and the ink take its colour at [member
 ## gradient_phase] (the dopamine trophy follows the bar's iridescence). Null: [member color].
 var gradient: Gradient = null:
 	set(value):
+		if value == gradient:
+			return
 		gradient = value
 		queue_redraw()
 ## Level of the bar, 0-1.
 var level: float = 1.0:
 	set(value):
-		level = clampf(value, 0.0, 1.0)
+		var clamped: float = clampf(value, 0.0, 1.0)
+		if clamped == level:
+			return
+		level = clamped
 		queue_redraw()
 ## Draws the glass figure behind the glyph (HUD rows).
 var badge: bool = false:
 	set(value):
+		if value == badge:
+			return
 		badge = value
 		queue_redraw()
 ## 0-1 strength of a draining debuff (0 = none): down-arrow badge.
 var debuff: float = 0.0:
 	set(value):
-		debuff = clampf(value, 0.0, 1.0)
+		var clamped: float = clampf(value, 0.0, 1.0)
+		if clamped == debuff:
+			return
+		debuff = clamped
+		_sync_process()
 		queue_redraw()
 ## The bar's capacity is limited: padlock badge (the arrow wins if both are on).
 var capped: bool = false:
 	set(value):
+		if value == capped:
+			return
 		capped = value
+		_sync_process()
 		queue_redraw()
-var reduce_motion: bool = false
+var reduce_motion: bool = false:
+	set(value):
+		if reduce_motion == value:
+			return
+		reduce_motion = value
+		_sync_process()
+		queue_redraw()
 ## Live beat of the bar's effect (0-1): stress pulse, rumination shine, dopamine shimmer.
+## The row pushes it every frame; the icon redraws only when the change can be seen.
 var beat: float = 0.0:
 	set(value):
 		beat = clampf(value, 0.0, 1.0)
-		queue_redraw()
+		# Reaching or leaving exactly 0 always redraws: the rumination sparks only exist
+		# while the beat is above 0, however small.
+		if absf(beat - _beat_drawn) >= VISIBLE_STEP or (beat == 0.0) != (_beat_drawn == 0.0):
+			_beat_drawn = beat
+			queue_redraw()
 ## Phase of the bar's gradient drift, so the icon's colours slide with the bar's.
 var gradient_phase: float = 0.0:
 	set(value):
 		gradient_phase = value
-		queue_redraw()
+		if absf(gradient_phase - _phase_drawn) >= PHASE_STEP:
+			_phase_drawn = gradient_phase
+			queue_redraw()
 var _time: float = 0.0
+## Values the icon was last drawn with, to skip redraws of changes below what shows.
+var _beat_drawn: float = 0.0
+var _phase_drawn: float = 0.0
 var _glyph: Array[PackedVector2Array] = []
 ## Glyph box (0-1) to screen, set at the start of every draw.
 var _xf := Transform2D.IDENTITY
 var _side: float = 1.0
+var _badge_key: String = ""
+var _badge_bundle: _BadgeMeshBundle = null
+var _badge_composite_key: String = ""
+var _badge_composite: ArrayMesh = null
+var _redraw_count: int = 0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY or what == NOTIFICATION_VISIBILITY_CHANGED:
+		_sync_process()
+
+
+func _sync_process() -> void:
+	var needs_blink: bool = is_visible_in_tree() and not reduce_motion and (debuff > 0.0 or capped)
+	set_process(needs_blink)
 
 
 func _process(delta: float) -> void:
-	if reduce_motion or not is_visible_in_tree():
+	# Only the blinking debuff and capacity chip moves on its own; everything else is
+	# pushed by the row and redraws through the setters.
+	if reduce_motion or (debuff <= 0.0 and not capped) or not is_visible_in_tree():
 		return
 	_time += delta
 	queue_redraw()
+
+
+## Number of _draw() executions performed by this icon (tests).
+func get_redraw_count() -> int:
+	return _redraw_count
 
 
 ## How bright the glyph is drawn: always full, so the figure stays readable at any
@@ -162,6 +231,7 @@ func get_badge_outline() -> PackedVector2Array:
 
 
 func _draw() -> void:
+	_redraw_count += 1
 	var s: float = minf(size.x, size.y)
 	if s < 2.0:
 		return
@@ -195,29 +265,100 @@ func _draw() -> void:
 func _draw_badge(s: float, center: Vector2, glow: float, pulse: float) -> void:
 	var base: Color = gradient.sample(fposmod(gradient_phase, 1.0)) if gradient != null else color
 	var rim_width: float = 2.5 + 1.5 * pulse
-	var outline: PackedVector2Array = _figure_outline(center, s * 0.5 - 1.0 - rim_width * 0.5, get_figure())
+	var bundle: _BadgeMeshBundle = _get_or_build_badge(s, rim_width)
+	if bundle == null or bundle.fill == null:
+		return
+	var xform := Transform2D(0.0, center)
+	var meshes: Array[ArrayMesh] = []
+	var transforms: Array[Transform2D] = []
+	var colors: Array[Color] = []
 	if glow > 0.0:
 		for i in 3:
 			var k: float = float(i + 1) / 3.0
-			draw_colored_polygon(_scaled(outline, center, 1.0 + 0.1 * k + 0.06 * pulse * glow), Color(base, 0.16 * glow * (1.0 - k * 0.6)))
-	draw_colored_polygon(outline, Color(Palette.TRACK, 0.72))
-	draw_colored_polygon(outline, Color(base, QuickShape.FILL_ALPHA))
-	draw_colored_polygon(_scaled(outline, center, 0.78), Color(base.darkened(0.5), 0.12))
-	var sheen := PackedVector2Array()
-	for i in 32:
-		var a: float = TAU * i / 32.0
-		sheen.append(center + Vector2(-0.08 * s, -0.34 * s) + Vector2(cos(a) * 0.46 * s, sin(a) * 0.3 * s))
-	for part in Geometry2D.intersect_polygons(outline, sheen):
-		if part.size() >= 3:
-			draw_colored_polygon(part, Color(1, 1, 1, QuickShape.SHEEN_ALPHA))
-	var inner: PackedVector2Array = _scaled(outline, center, 1.0 - 4.0 / s)
-	inner.append(inner[0])
-	draw_polyline(inner, Color(1, 1, 1, 0.1), 1.2, true)
+			var halo_scale: float = 1.0 + 0.1 * k + 0.06 * pulse * glow
+			meshes.append(bundle.fill)
+			transforms.append(xform.scaled_local(Vector2(halo_scale, halo_scale)))
+			colors.append(Color(base, 0.16 * glow * (1.0 - k * 0.6)))
+	meshes.append(bundle.fill)
+	transforms.append(xform)
+	colors.append(Color(Palette.TRACK, 0.72))
+	meshes.append(bundle.fill)
+	transforms.append(xform)
+	colors.append(Color(base, QuickShape.FILL_ALPHA))
+	meshes.append(bundle.fill)
+	transforms.append(xform.scaled_local(Vector2(0.78, 0.78)))
+	colors.append(Color(base.darkened(0.5), 0.12))
+	if bundle.sheen != null:
+		meshes.append(bundle.sheen)
+		transforms.append(xform)
+		colors.append(Color(1, 1, 1, QuickShape.SHEEN_ALPHA))
+	if bundle.inner != null:
+		meshes.append(bundle.inner)
+		transforms.append(xform)
+		colors.append(Color(1, 1, 1, 0.1))
 	var ring: Color = base.lightened(0.15).lerp(Color.WHITE, 0.25 * glow * pulse)
 	ring.a = lerpf(0.55, 1.0, smoothstep(0.0, 0.6, level))
-	var closed: PackedVector2Array = outline.duplicate()
-	closed.append(outline[0])
-	draw_polyline(closed, ring, rim_width, true)
+	if bundle.rim != null:
+		meshes.append(bundle.rim)
+		transforms.append(xform)
+		colors.append(ring)
+	var composite_key: String = "%s:%s:%s:%s:%s" % [
+		_badge_key,
+		base.to_html(true),
+		("%.4f" % glow),
+		("%.4f" % pulse),
+		("%.4f" % ring.a),
+	]
+	if composite_key != _badge_composite_key or _badge_composite == null:
+		_badge_composite = QuickShape.build_composite_mesh(meshes, transforms, colors)
+		_badge_composite_key = composite_key
+	if _badge_composite != null:
+		draw_mesh(_badge_composite, null)
+
+
+## Number of mesh surfaces used by the glass medallion (tests).
+func get_badge_surface_count() -> int:
+	return _badge_composite.get_surface_count() if _badge_composite != null else 0
+
+
+func _get_or_build_badge(s: float, rim_width: float) -> _BadgeMeshBundle:
+	var figure: int = get_figure()
+	var rim_q: float = snappedf(rim_width, 0.25)
+	var key: String = "%d:%d:%d" % [figure, roundi(s * 2.0), roundi(rim_q * 4.0)]
+	if key == _badge_key and _badge_bundle != null:
+		return _badge_bundle
+	var ref: WeakRef = _badge_cache.get(key) as WeakRef
+	var cached: _BadgeMeshBundle = ref.get_ref() as _BadgeMeshBundle if ref != null else null
+	if cached != null:
+		_badge_key = key
+		_badge_bundle = cached
+		return cached
+	var radius: float = s * 0.5 - 1.0 - rim_q * 0.5
+	if radius <= 1.0:
+		return null
+	var outline: PackedVector2Array = _figure_outline(Vector2.ZERO, radius, figure)
+	var fill_mesh: ArrayMesh = QuickShape.build_polygon_mesh(outline)
+	if fill_mesh == null:
+		return null
+	var sheen := PackedVector2Array()
+	sheen.resize(32)
+	for i in 32:
+		var a: float = TAU * i / 32.0
+		sheen[i] = Vector2(-0.08 * s, -0.34 * s) + Vector2(cos(a) * 0.46 * s, sin(a) * 0.3 * s)
+	var bundle := _BadgeMeshBundle.new()
+	bundle.fill = fill_mesh
+	bundle.sheen = QuickShape.build_polygons_mesh(Geometry2D.intersect_polygons(outline, sheen))
+	bundle.inner = QuickShape.build_aa_ribbon_mesh(_scaled(outline, Vector2.ZERO, 1.0 - 4.0 / s), 1.2, 0.8)
+	bundle.rim = QuickShape.build_aa_ribbon_mesh(outline, rim_q, 1.0)
+	if _badge_cache.size() > 64:
+		for k in _badge_cache.keys():
+			var r: WeakRef = _badge_cache[k] as WeakRef
+			if r == null or r.get_ref() == null:
+				_badge_cache.erase(k)
+	_badge_cache[key] = weakref(bundle)
+	_badge_key = key
+	_badge_bundle = bundle
+	return bundle
 
 
 ## The glyph ink: light text with a touch of the bar's colour (its gradient's for dopamine).

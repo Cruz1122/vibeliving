@@ -24,14 +24,17 @@ const BULB_ON := Color(1.0, 0.90, 0.62)
 const SPOT_ENERGY := 3.4
 const POOL_ENERGY := 0.38
 const POOL_DIAMETER := 18.0
-const SPOT_RANGE := 14.0
+const SPOT_RANGE := 10.0
 const SPOT_ANGLE := 62.0
+const MAX_VISIBLE_SPOTS := 6
+const SPOT_SWAP_HYSTERESIS := 2.0
+const SPOT_BUDGET_INTERVAL := 0.25
 const GROUND_LIFT := 0.05
 ## One taller straight post on the roundabout island. The bulb sits on the tip,
 ## and the beam covers the island grass.
 const CENTER_SCALE := 2.0
 const CENTER_ENERGY := 8.5
-const CENTER_RANGE := 16.0
+const CENTER_RANGE := 12.0
 const CENTER_ANGLE := 40.0
 const CENTER_POOL_DIAMETER := 15.0
 const CENTER_POOL_ENERGY := 0.9
@@ -67,15 +70,32 @@ const SURROUNDING_SITES: Array[Vector2] = [
 	Vector2(-13.00, -8.44), Vector2(-8.44, -13.00),
 ]
 
+const WEIGHT_EPSILON := 0.002
+
 var _spots: Array[SpotLight3D] = []
+var _active_spots: Array[SpotLight3D] = []
+var _pool_transforms: Array[Transform3D] = []
+var _center_pool_transform := Transform3D.IDENTITY
+var _center_pool_mesh: PlaneMesh
 var _pool_material: ShaderMaterial
 var _center_pool_material: ShaderMaterial
 var _bulb_material: StandardMaterial3D
 var _cycle: DayNightCycle
+var _spot_budget_elapsed := 0.0
+var _current_night_weight := 1.0
+var _last_applied_weight := -1.0
+var _state_write_count := 0
 
 
 func build(roundabout: Node3D) -> void:
 	_spots.clear()
+	_active_spots.clear()
+	_pool_transforms.clear()
+	_center_pool_transform = Transform3D.IDENTITY
+	_center_pool_mesh = null
+	_spot_budget_elapsed = 0.0
+	_last_applied_weight = -1.0
+	_state_write_count = 0
 	_bulb_material = StandardMaterial3D.new()
 	_bulb_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_bulb_material.albedo_color = BULB_ON
@@ -100,15 +120,23 @@ func build(roundabout: Node3D) -> void:
 		var origin := bulb.get_center()
 		_add_spot(origin)
 		_add_pool(pool_mesh, origin, _ground_y(roundabout, origin))
+	_add_pool_instances(pool_mesh, _pool_transforms, _pool_material, "StreetLampPools")
+	var center_transforms: Array[Transform3D] = [_center_pool_transform]
+	_add_pool_instances(_center_pool_mesh, center_transforms, _center_pool_material, "CenterLampPool")
 	_apply_weight(1.0)
+	_refresh_spot_budget()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_spot_budget_elapsed += delta
+	if _spot_budget_elapsed >= SPOT_BUDGET_INTERVAL:
+		_spot_budget_elapsed = 0.0
+		_refresh_spot_budget()
 	if not is_instance_valid(_cycle):
 		_cycle = _find_cycle()
 	if _cycle == null:
 		return
-	_apply_weight(_night_weight(_cycle.get_time_of_day()))
+	_apply_weight(night_weight(_cycle.get_time_of_day()))
 
 
 ## The profile can be a child of the map (standalone scene) or a sibling of the
@@ -122,7 +150,7 @@ func _find_cycle() -> DayNightCycle:
 
 
 func apply_hour(hour: float) -> void:
-	_apply_weight(_night_weight(hour))
+	_apply_weight(night_weight(hour))
 
 
 func surrounding_count() -> int:
@@ -216,12 +244,12 @@ func _spawn_center(roundabout: Node3D) -> void:
 	spot.name = "CenterLampSpot"
 	spot.spot_attenuation = 0.55
 	spot.spot_angle_attenuation = 0.45
-	var plaza := PlaneMesh.new()
-	plaza.orientation = PlaneMesh.FACE_Y
-	plaza.size = Vector2(CENTER_POOL_DIAMETER, CENTER_POOL_DIAMETER)
+	_center_pool_mesh = PlaneMesh.new()
+	_center_pool_mesh.orientation = PlaneMesh.FACE_Y
+	_center_pool_mesh.size = Vector2(CENTER_POOL_DIAMETER, CENTER_POOL_DIAMETER)
 	_center_pool_material = _pool_material.duplicate() as ShaderMaterial
-	var pool := _add_pool(plaza, lit.get_center(), CENTER_POOL_Y)
-	pool.material_override = _center_pool_material
+	_center_pool_transform = global_transform.affine_inverse() * Transform3D(Basis.IDENTITY,
+		Vector3(lit.get_center().x, CENTER_POOL_Y + GROUND_LIFT, lit.get_center().z))
 
 
 ## The posts are meshes. A thin capsule on each shaft stops a walker from
@@ -336,6 +364,9 @@ func _add_spot(
 	spot.light_specular = 0.15
 	spot.shadow_enabled = false
 	spot.spot_range = light_range
+	spot.distance_fade_enabled = true
+	spot.distance_fade_begin = 20.0
+	spot.distance_fade_length = 8.0
 	spot.spot_angle = angle
 	spot.spot_attenuation = 0.85 if energy > SPOT_ENERGY else 1.05
 	spot.spot_angle_attenuation = 0.3 if energy > SPOT_ENERGY else 0.4
@@ -344,16 +375,32 @@ func _add_spot(
 	return spot
 
 
-func _add_pool(mesh: PlaneMesh, origin: Vector3, ground_y: float) -> MeshInstance3D:
-	var pool := MeshInstance3D.new()
-	pool.name = "StreetLampPool"
-	pool.mesh = mesh
-	pool.material_override = _pool_material
+func _add_pool(_mesh: PlaneMesh, origin: Vector3, ground_y: float) -> void:
+	_pool_transforms.append(global_transform.affine_inverse() * Transform3D(Basis.IDENTITY,
+		Vector3(origin.x, ground_y + GROUND_LIFT, origin.z)))
+
+
+func _add_pool_instances(
+	mesh: PlaneMesh,
+	transforms: Array[Transform3D],
+	material: ShaderMaterial,
+	node_name: String,
+) -> void:
+	if mesh == null or transforms.is_empty():
+		return
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = mesh
+	instances.instance_count = transforms.size()
+	for index in transforms.size():
+		instances.set_instance_transform(index, transforms[index])
+	var pool := MultiMeshInstance3D.new()
+	pool.name = node_name
+	pool.multimesh = instances
+	pool.material_override = material
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(pool)
-	pool.global_position = Vector3(origin.x, ground_y + GROUND_LIFT, origin.z)
-	return pool
 
 
 func _ground_y(roundabout: Node3D, at: Vector3) -> float:
@@ -371,23 +418,100 @@ func _ground_y(roundabout: Node3D, at: Vector3) -> float:
 	return ground_y
 
 
+## Count of render-state write batches applied to spots, pools and bulb material (tests).
+func get_state_write_count() -> int:
+	return _state_write_count
+
+
 func _apply_weight(night: float) -> void:
 	var weight := clampf(night, 0.0, 1.0)
+	if _last_applied_weight >= 0.0 and absf(weight - _last_applied_weight) < WEIGHT_EPSILON:
+		return
+	_last_applied_weight = weight
+	_current_night_weight = weight
+	_state_write_count += 1
 	for spot in _spots:
 		if not is_instance_valid(spot):
 			continue
 		var base_energy := float(spot.get_meta(&"base_energy", SPOT_ENERGY))
-		spot.light_energy = base_energy * weight
-		spot.visible = weight > 0.02
+		spot.light_energy = base_energy * _current_night_weight
+		var desired := _current_night_weight > 0.02 and _active_spots.has(spot)
+		if spot.visible != desired:
+			spot.visible = desired
 	if _pool_material != null:
-		_pool_material.set_shader_parameter(&"pool_energy", POOL_ENERGY * weight)
+		_pool_material.set_shader_parameter(&"pool_energy", POOL_ENERGY * _current_night_weight)
 	if _center_pool_material != null:
-		_center_pool_material.set_shader_parameter(&"pool_energy", CENTER_POOL_ENERGY * weight)
+		_center_pool_material.set_shader_parameter(&"pool_energy", CENTER_POOL_ENERGY * _current_night_weight)
 	if _bulb_material != null:
-		_bulb_material.albedo_color = BULB_OFF.lerp(BULB_ON, weight)
+		_bulb_material.albedo_color = BULB_OFF.lerp(BULB_ON, _current_night_weight)
 
 
-func _night_weight(hour: float) -> float:
+func _refresh_spot_budget() -> void:
+	var viewer := _resolve_light_viewer()
+	if viewer == null:
+		var retained: Array[SpotLight3D] = []
+		for spot in _active_spots:
+			if is_instance_valid(spot) and _spots.has(spot) and not retained.has(spot):
+				retained.append(spot)
+		for spot in _spots:
+			if retained.size() >= mini(MAX_VISIBLE_SPOTS, _spots.size()):
+				break
+			if is_instance_valid(spot) and not retained.has(spot):
+				retained.append(spot)
+		_active_spots = retained
+	else:
+		var viewer_position := viewer.global_position
+		var nearest: Array[SpotLight3D] = _spots.duplicate()
+		nearest.sort_custom(func(a: SpotLight3D, b: SpotLight3D) -> bool:
+			return a.global_position.distance_squared_to(viewer_position) \
+				< b.global_position.distance_squared_to(viewer_position)
+		)
+		var selected: Array[SpotLight3D] = []
+		for spot in _active_spots:
+			if is_instance_valid(spot) and _spots.has(spot) and not selected.has(spot):
+				selected.append(spot)
+		for challenger in nearest:
+			if selected.has(challenger):
+				continue
+			if selected.size() < MAX_VISIBLE_SPOTS:
+				selected.append(challenger)
+				continue
+			var farthest := selected[0]
+			for active in selected:
+				if active.global_position.distance_to(viewer_position) \
+						> farthest.global_position.distance_to(viewer_position):
+					farthest = active
+			if challenger.global_position.distance_to(viewer_position) + SPOT_SWAP_HYSTERESIS \
+					< farthest.global_position.distance_to(viewer_position):
+				selected.erase(farthest)
+				selected.append(challenger)
+			else:
+				break
+		_active_spots = selected
+	for spot in _spots:
+		if is_instance_valid(spot):
+			var desired := _current_night_weight > 0.02 and _active_spots.has(spot)
+			if spot.visible != desired:
+				spot.visible = desired
+
+
+func _resolve_light_viewer() -> Node3D:
+	var viewport := get_viewport()
+	if viewport != null:
+		var camera := viewport.get_camera_3d()
+		if is_instance_valid(camera) and camera.is_inside_tree():
+			return camera
+	var tree := get_tree()
+	if tree != null:
+		var player := tree.get_first_node_in_group(&"player") as Node3D
+		if is_instance_valid(player) and player.is_inside_tree():
+			return player
+	return null
+
+
+## Night weight of [param hour] in [0, 1]: 0 by day, fading in at 18:00, fading out at dawn.
+## Shared with NightEmissive so the street lamps and the shop windows switch together.
+static func night_weight(hour: float) -> float:
 	var wrapped := fposmod(hour, 24.0)
 	if wrapped >= LAMP_ON_HOUR + LAMP_FADE_HOURS or wrapped <= DAWN_START_HOUR:
 		return 1.0

@@ -6,6 +6,7 @@ const SCENE_PATH := "res://game/presentation/cinematics/ending_sequence.tscn"
 const PLAYGROUND_PATH := "res://game/presentation/cinematics/cinematics_playground.tscn"
 const StubScript := preload("res://game/presentation/cinematics/scripts/ending_script_stub.gd")
 const ModelLibraryStub := preload("res://game/presentation/cinematics/scripts/model_library_stub.gd")
+const CinematicTestSupport := preload("res://game/presentation/cinematics/tests/cinematic_test_support.gd")
 const SETS_IN_ORDER: Array[StringName] = [&"news_studio", &"news_studio", &"news_studio", &"office_error",
 	&"office_no_code", &"building_silent", &"d2_storefront", &"d2_register", &"credits_night"]
 ## R3's models every set must instance when they are injected.
@@ -17,6 +18,16 @@ const MODELS_PER_SET := {
 	&"d2_storefront": ["d2", "protagonist"],
 	&"d2_register": ["d2", "cash_register", "stocked_shelf_d2", "double_sided_gondola_shelf_d2", "chest_cooler_d2", "customer_f", "protagonist", "speedmin", "potato_chips"],
 	&"credits_night": ["d2", "protagonist"],
+}
+## People expected in each ending set (hidden and reported in get_absent_ids() without mannequins).
+const PEOPLE_PER_SET := {
+	&"news_studio": ["anchor"],
+	&"office_error": ["employee_m1", "employee_m2", "employee_f1", "employee_f2", "protagonist"],
+	&"office_no_code": ["protagonist", "employee_f1"],
+	&"building_silent": [],
+	&"d2_storefront": ["protagonist"],
+	&"d2_register": ["customer_f", "protagonist"],
+	&"credits_night": ["protagonist"],
 }
 
 ## Real people and companies that must never appear on screen (NAR-020).
@@ -37,6 +48,10 @@ func _initialize() -> void:
 	await _test_input_is_consumed()
 	await _test_advance_rules()
 	await _test_hold_skips_the_rest_of_the_ending()
+	await _test_click_escape_and_hint()
+	await _test_focus_loss_pauses()
+	await _test_focus_return_guards()
+	_test_reading_floor()
 	_test_durations_fit_script()
 	await _test_no_real_names()
 	_test_public_api_unchanged()
@@ -60,9 +75,11 @@ func _initialize() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _new_sequence(parent: Node = root) -> Control:
+func _new_sequence(parent: Node = root, with_mannequins: bool = true) -> Control:
 	var seq: Control = (load(SCENE_PATH) as PackedScene).instantiate()
 	parent.add_child(seq)
+	if with_mannequins:
+		CinematicTestSupport.inject_mannequins(seq)
 	return seq
 
 
@@ -272,9 +289,113 @@ func _test_hold_skips_the_rest_of_the_ending() -> void:
 	seq.hold_skip_seconds = 0.05
 	root.push_input(_key(KEY_ENTER))
 	await create_timer(0.12).timeout
-	_check(not seq.is_playing(), "holding Enter skips the rest of the ending")
-	_check(finished[0] == 1, "holding finishes the ending once")
+	_check(seq.is_playing() and seq.get_current_screen() == &"credits", "holding Enter jumps to the credits")
+	_check(finished[0] == 0, "holding Enter does not end the game from the news or the montage")
 	root.push_input(_key(KEY_ENTER, false))
+	root.push_input(_key(KEY_ENTER))
+	await create_timer(0.12).timeout
+	_check(not seq.is_playing(), "holding Enter on the credits ends the ending")
+	_check(finished[0] == 1, "the ending finishes once")
+	root.push_input(_key(KEY_ENTER, false))
+	seq.free()
+
+
+## T-331 (A13-010): a left click and Esc advance like Enter and Space, and the hint names
+## the keys the actions really have.
+func _test_click_escape_and_hint() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.play_ending(_stub_dict())
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(seq.get_beat_index() == 1, "a left click advances one beat")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	root.push_input(_key(KEY_ESCAPE))
+	_check(seq.get_beat_index() == 2, "Esc advances one beat")
+	root.push_input(_key(KEY_ESCAPE, false))
+	var label: Label = seq.get_node("%AdvanceHint/LabelMargin/Label")
+	for word: String in ["Clic", "Enter", "Espacio", "Esc"]:
+		_check(label.text.contains(word), "the hint names %s (%s)" % [word, label.text])
+	_check((seq.get_node("%LabelDark") as Label).text == label.text, "the covered copy of the hint says the same")
+	seq.free()
+
+
+## T-331 (A13-009): the ending waits while the window has no focus.
+func _test_focus_loss_pauses() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.play_ending(_stub_dict())
+	await process_frame
+	await process_frame
+	seq.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var frozen: float = seq._beat_elapsed
+	_check(not seq.can_process(), "losing the focus pauses the ending")
+	for _i in 4:
+		await process_frame
+	_check(is_equal_approx(seq._beat_elapsed, frozen), "the beat timer does not run without focus")
+	seq.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(seq.can_process(), "getting the focus back resumes the ending")
+	await process_frame
+	await process_frame
+	_check(seq._beat_elapsed > frozen, "the beat timer runs again")
+	seq.free()
+
+
+## Review fix (T-331): a key held when the focus left is released with it, and the click that
+## brings the window back is not an advance.
+func _test_focus_return_guards() -> void:
+	var seq := _new_sequence()
+	seq.fit_to_script_duration = false
+	seq.min_seconds_before_advance = 0.0
+	seq.hold_skip_seconds = 0.2
+	seq.play_ending(_stub_dict())
+	await process_frame
+	root.push_input(_key(KEY_ENTER))
+	var beat: int = seq.get_beat_index()
+	_check(seq._hold.is_down(), "the advance key starts a hold")
+	seq.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(not seq._hold.is_down(), "losing the focus releases the hold")
+	root.push_input(_key(KEY_ENTER, false))
+	seq.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	for _i in 30:
+		await process_frame
+	_check(seq.is_playing() and seq.get_beat_index() == beat, "the hold does not complete after the refocus with no key held")
+	_check(is_zero_approx(seq.get_hold_fill_ratio()), "the hold fill stays empty after the refocus")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click)
+	_check(seq.get_beat_index() == beat, "the click that refocuses the window does not advance")
+	var released := click.duplicate() as InputEventMouseButton
+	released.pressed = false
+	root.push_input(released)
+	await create_timer(0.4).timeout
+	root.push_input(click)
+	_check(seq.get_beat_index() == beat + 1, "a click after the guard advances again")
+	root.push_input(released)
+	seq.free()
+
+
+## T-331 (A13-011): fitting the ending to a short estimate never leaves a subtitle below
+## max(3 s, characters / 14).
+func _test_reading_floor() -> void:
+	var seq := _new_sequence()
+	var script := _stub_dict()
+	script["estimated_duration_seconds"] = 20
+	var long_line := "Una línea larga de noticia que tarda en leerse porque dice muchas cosas seguidas sin respirar nunca más."
+	script["news_lines"] = [long_line, "Corta."]
+	seq.play_ending(script)
+	for i in seq.get_beat_count():
+		var text := String(seq._beats[i]["text"])
+		var seconds: float = seq._beats[i]["seconds"]
+		_check(seconds >= maxf(3.0, text.length() / 14.0) - 0.001, "ending beat %d lasts long enough (%.1f s for %d characters)" % [i, seconds, text.length()])
+	_check(float(seq._beats[0]["seconds"]) >= long_line.length() / 14.0 - 0.001, "the long news line gets its reading time")
 	seq.free()
 
 
@@ -283,8 +404,9 @@ func _test_durations_fit_script() -> void:
 	var script := _stub_dict()
 	seq.play_ending(script)
 	var total: float = seq.get_total_duration()
-	_check(absf(total - float(script["estimated_duration_seconds"])) < 0.5,
-		"the total duration matches estimated_duration_seconds (%.1f s)" % total)
+	# T-331: the reading floor (max(3 s, characters / 14) per beat) may stretch a long line, never shorten the whole.
+	_check(total >= float(script["estimated_duration_seconds"]) - 0.5 and total < float(script["estimated_duration_seconds"]) * 1.35,
+		"the total duration matches estimated_duration_seconds, plus the reading floor of its long lines (%.1f s)" % total)
 	seq.free()
 	seq = _new_sequence()
 	seq.fit_to_script_duration = false
@@ -526,7 +648,9 @@ func _walk(seq: Control) -> Array[Dictionary]:
 			if node is CPUParticles3D or node is GPUParticles3D or node is CPUParticles2D or node is GPUParticles2D:
 				particles += 1
 		out.append({"id": stage.get_set_id(), "models": stage.get_model_instances(), "actors": stage.get_actor_count(),
-			"rigged": stage.get_rigged_actors(), "look": stage.get_protagonist_look(), "particles": particles,
+			"rigged": stage.get_rigged_actors(), "absent": stage.get_absent_ids(), "view_absent": seq.get_absent_ids(),
+			"absent_hidden": CinematicTestSupport.absent_roots_are_hidden(stage),
+			"look": stage.get_protagonist_look(), "particles": particles,
 			"emitting": stage.is_emitting_particles(), "texts": stage.get_painted_texts(), "meshes": _count_meshes(active)})
 		seq.skip_beat()
 	while seq.is_playing():
@@ -535,11 +659,21 @@ func _walk(seq: Control) -> Array[Dictionary]:
 
 
 func _test_fallback_without_models() -> void:
-	var seq := _new_sequence()
+	var seq := _new_sequence(root, false)
 	seq.set_model_library({})
 	var beats := await _walk(seq)
 	for b: Dictionary in beats:
-		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s uses primitives only" % b["id"])
+		_check((b["models"] as PackedStringArray).is_empty(), "no models injected: %s has no model instances" % b["id"])
+		var absent: PackedStringArray = b["absent"]
+		var expected_people: Array = PEOPLE_PER_SET[b["id"]]
+		var missing_from_absent: PackedStringArray = []
+		for id: String in expected_people:
+			if not absent.has(id):
+				missing_from_absent.append(id)
+		_check(missing_from_absent.is_empty() and absent.size() == expected_people.size(),
+			"no mannequins: %s records absent people in get_absent_ids() (got %s, missing: %s)" % [b["id"], str(absent), ", ".join(missing_from_absent)])
+		_check(b["view_absent"] == absent, "ending view get_absent_ids() matches stage on %s" % b["id"])
+		_check(bool(b["absent_hidden"]), "no mannequins: %s hides every absent actor root" % b["id"])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (primitives)" % b["id"])
 		_check(int(b["meshes"]) >= 60, "fallback %s is still a full scene (%d meshes)" % [b["id"], b["meshes"]])
 	_check(beats[3]["actors"] >= 5 and beats[0]["actors"] >= 1, "the sets still register their people (hidden without mannequins)")
@@ -557,6 +691,7 @@ func _test_every_set_instances_its_models() -> void:
 			if not models.has(id):
 				missing.append(id)
 		_check(missing.is_empty(), "%s instances R3's models (missing: %s)" % [b["id"], ", ".join(missing)])
+		_check((b["absent"] as PackedStringArray).is_empty(), "%s has no absent people when mannequins are injected" % b["id"])
 		_check(int(b["particles"]) == 0 and not b["emitting"], "no particles in %s (models)" % b["id"])
 		for actor: Dictionary in b["rigged"]:
 			var skeleton: Skeleton3D = actor["skeleton"]
@@ -597,7 +732,7 @@ func _test_every_set_instances_its_models() -> void:
 
 
 func _test_injection_rebuilds_built_sets() -> void:
-	var seq := _new_sequence()
+	var seq := _new_sequence(root, false)
 	seq.fit_to_script_duration = false
 	seq.play_ending(_stub_dict())
 	await process_frame
@@ -607,12 +742,14 @@ func _test_injection_rebuilds_built_sets() -> void:
 	seq.skip_beat()  # office_error, built without models
 	await process_frame
 	_check(stage.get_model_instances().is_empty(), "a set built before the injection has no models")
+	_check(stage.get_absent_ids().has("protagonist"), "before injection the missing protagonist is reported in get_absent_ids()")
 	seq.set_model_library(ModelLibraryStub.load_all(PackedStringArray(["anchor"])))
 	while seq.is_playing():
 		seq.skip_beat()
 	seq.play_ending(_stub_dict())
 	await process_frame
 	_check(stage.get_model_instances().has("anchor"), "after set_model_library the newscast is rebuilt with anchor.glb")
+	_check(stage.get_absent_ids().is_empty(), "after injecting anchor the newscast has no absent ids")
 	seq.free()
 
 

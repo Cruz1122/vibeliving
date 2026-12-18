@@ -29,7 +29,7 @@ func _initialize() -> void:
 	_test_new_client_starts_at_fifty()
 	_test_expected_quality_pays_full_and_raises_esteem()
 	_test_thirty_points_below_pays_half()
-	_test_up_to_twenty_five_below_pays_full()
+	_test_up_to_twenty_five_below_pays_a_graded_share()
 	_test_late_delivery_pays_sixty_percent()
 	_test_cancel_lowers_esteem_and_client_can_still_offer()
 	_test_low_esteem_blocks_offers_and_recovers_daily()
@@ -112,7 +112,7 @@ func _test_thirty_points_below_pays_half() -> void:
 	_check(relations.get_esteem(CLIENT) == 40.0, "quality more than 25 below lowers esteem by 10")
 
 
-func _test_up_to_twenty_five_below_pays_full() -> void:
+func _test_up_to_twenty_five_below_pays_a_graded_share() -> void:
 	var relations: ClientRelations = _new_relations()
 	var contracts: ContractsState = _new_contracts(relations)
 	var economy: EconomyState = EconomyStateScript.new()
@@ -123,7 +123,7 @@ func _test_up_to_twenty_five_below_pays_full() -> void:
 	contracts.add_work(CONTRACT_A, 10.0)
 
 	_check(contracts.deliver(CONTRACT_A, economy), "the contract is delivered")
-	_check(economy.get_balance() == 20, "quality 20 below still pays the full price")
+	_check(economy.get_balance() == -4, "quality 20 below pays 76 % of the price (BAL-D8)")
 	_check(relations.get_esteem(CLIENT) == 47.0, "quality up to 25 below lowers esteem by 3")
 
 

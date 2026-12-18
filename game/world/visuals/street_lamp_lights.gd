@@ -14,10 +14,12 @@ const LAMP_FADE_HOURS := 1.0 / 60.0
 const DAWN_START_HOUR := 4.0
 const DAWN_END_HOUR := 6.0
 
+const WEIGHT_EPSILON := 0.002
+
 @export var positions := PackedVector3Array()
 @export var light_color := Color(1.0, 0.851, 0.541)
 @export_range(0.0, 8.0, 0.05) var light_energy: float = 1.6
-@export_range(1.0, 20.0, 0.5) var omni_range: float = 7.5
+@export_range(1.0, 20.0, 0.5) var omni_range: float = 5.5
 @export_range(0.0, 4.0, 0.1) var omni_attenuation: float = 1.3
 ## Drop the bulb below the head so the pool of light hits the ground.
 @export var head_drop: float = 0.45
@@ -33,6 +35,8 @@ var _lamp_emission_enabled := false
 var _lamp_emission_energy := 0.0
 var _day := false
 var _cycle: DayNightCycle
+var _last_applied_weight := -1.0
+var _state_write_count := 0
 
 
 func _ready() -> void:
@@ -46,6 +50,9 @@ func _ready() -> void:
 		light.omni_range = omni_range
 		light.omni_attenuation = omni_attenuation
 		light.shadow_enabled = false
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 16.0
+		light.distance_fade_length = 8.0
 		add_child(light)
 		_lights.append(light)
 		var head := parent.get_node_or_null("Lamp%dHead" % index) as StaticBody3D
@@ -83,10 +90,20 @@ func apply_hour(hour: float) -> void:
 	_apply_weight(_night_weight(hour))
 
 
+## Count of render-state write batches applied to lights and lamp materials (tests).
+func get_state_write_count() -> int:
+	return _state_write_count
+
+
 func _apply_weight(weight: float) -> void:
-	var lit := weight > 0.02
+	var clamped := clampf(weight, 0.0, 1.0)
+	if _last_applied_weight >= 0.0 and absf(clamped - _last_applied_weight) < WEIGHT_EPSILON:
+		return
+	_last_applied_weight = clamped
+	_state_write_count += 1
+	var lit := clamped > 0.02
 	for light in _lights:
-		light.light_energy = light_energy * weight
+		light.light_energy = light_energy * clamped
 		light.visible = lit
 	if _halos != null:
 		_halos.visible = lit

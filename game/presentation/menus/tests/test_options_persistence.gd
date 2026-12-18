@@ -11,8 +11,9 @@ const OPTIONS_PATH := "res://game/presentation/menus/options_menu.tscn"
 const VALUES := {
 	&"master": 0.35, &"music": 0.4, &"sfx": 0.55, &"crews": 0.2,
 	&"sensitivity": 1.6, &"fov": 88.0, &"ui_scale": 1.15,
-	&"subtitles": false, &"reduce_motion": true,
+	&"subtitles": false, &"reduce_motion": true, &"bar_values": true,
 	&"invert_y": true, &"fullscreen": true, &"vsync": false,
+	&"pad_sensitivity": 1.8, &"hold_toggle": true,
 	&"quality_preset": &"epic", &"msaa": 3, &"shadow_distance": 95.0,
 	&"shadow_quality": 2, &"render_scale": 0.88,
 }
@@ -29,7 +30,10 @@ func _initialize() -> void:
 	_remove(_roundtrip_path)
 	_remove(_wiring_path)
 	_test_preference_roundtrip()
+	_test_old_settings_file()
 	await _test_options_reach_preferences()
+	await _test_objective_markers_option()
+	await _test_pad_and_hold_options()
 	_remove(_roundtrip_path)
 	_remove(_wiring_path)
 	if _failures == 0:
@@ -49,6 +53,71 @@ func _test_preference_roundtrip() -> void:
 		_check(reloaded.read(key) == VALUES[key], "%s survives save/reload (%s)" % [key, VALUES[key]])
 
 
+## A settings file saved before bar_values existed (v1.0.0) loads and reads it as off.
+func _test_old_settings_file() -> void:
+	var legacy := ConfigFile.new()
+	legacy.set_value(PlayerPreferences.SECTION, "subtitles", false)
+	legacy.set_value(PlayerPreferences.SECTION, "master", 0.3)
+	legacy.save(_roundtrip_path)
+	var prefs := PlayerPreferences.new(_roundtrip_path)
+	_check(prefs.read(&"bar_values") == false, "a file without bar_values reads it as off")
+	_check(prefs.read(&"subtitles") == false and is_equal_approx(prefs.read(&"master"), 0.3), "the other saved values of that file are kept")
+	_remove(_roundtrip_path)
+
+
+## UX-D6: objective markers are on by default (also for a v1.0.0 settings file)
+## and the Accesibilidad toggle turns them off.
+func _test_objective_markers_option() -> void:
+	_check(PlayerPreferences.DEFAULTS.get(&"objective_markers", false) == true, "objective markers default to on")
+	if not PlayerPreferences.DEFAULTS.has(&"objective_markers"):
+		return
+	var legacy := ConfigFile.new()
+	legacy.set_value(PlayerPreferences.SECTION, "subtitles", false)
+	legacy.save(_wiring_path)
+	_check(PlayerPreferences.new(_wiring_path).read(&"objective_markers") == true,
+		"a settings file without the key shows objective markers")
+	var prefs := PlayerPreferences.new(_wiring_path)
+	var options: Control = (load(OPTIONS_PATH) as PackedScene).instantiate()
+	root.add_child(options)
+	await process_frame
+	_check(options.has_signal(&"objective_markers_change_requested"), "the options screen offers the marker toggle")
+	if options.has_signal(&"objective_markers_change_requested"):
+		options.objective_markers_change_requested.connect(func(v: bool) -> void: prefs.write(&"objective_markers", v))
+		options.set_objective_markers(true)
+		var toggle: Button = options.get_node("%ObjectiveMarkers")
+		_check(toggle.button_pressed and toggle.text.ends_with("Sí"), "the toggle starts on")
+		toggle.button_pressed = false
+		_check(toggle.text.ends_with("No") and not options.is_objective_markers(), "the toggle reads off")
+	options.free()
+	await process_frame
+	_check(PlayerPreferences.new(_wiring_path).read(&"objective_markers") == false,
+		"turning the toggle off stores objective_markers false")
+	_remove(_wiring_path)
+
+
+## T-320: the pad slider and the hold/toggle switch emit intents that reach storage.
+func _test_pad_and_hold_options() -> void:
+	var prefs := PlayerPreferences.new(_wiring_path)
+	var options: Control = (load(OPTIONS_PATH) as PackedScene).instantiate()
+	root.add_child(options)
+	await process_frame
+	options.pad_sensitivity_change_requested.connect(func(v: float) -> void: prefs.write(&"pad_sensitivity", v))
+	options.hold_toggle_change_requested.connect(func(v: bool) -> void: prefs.write(&"hold_toggle", v))
+	var slider: HSlider = options.get_node("%ControlsGrid").get_node("PadSensitivitySlider")
+	_check(is_equal_approx(slider.value, 1.0), "the pad slider starts at 1x")
+	slider.value = 2.0
+	var toggle: Button = options.get_node("%HoldToggle")
+	_check(toggle.text == "Alternar en vez de mantener: No", "the hold toggle starts off and reads in Spanish")
+	toggle.button_pressed = true
+	_check(toggle.text.ends_with("Sí") and options.is_hold_toggle(), "the toggle reads on")
+	options.free()
+	await process_frame
+	var reloaded := PlayerPreferences.new(_wiring_path)
+	_check(is_equal_approx(float(reloaded.read(&"pad_sensitivity")), 2.0), "the pad sensitivity is stored")
+	_check(reloaded.read(&"hold_toggle") == true, "the hold toggle is stored")
+	_remove(_wiring_path)
+
+
 ## Every visible control of the four groups reaches PlayerPreferences and survives.
 func _test_options_reach_preferences() -> void:
 	var prefs := PlayerPreferences.new(_wiring_path)
@@ -63,6 +132,7 @@ func _test_options_reach_preferences() -> void:
 	options.ui_scale_change_requested.connect(func(v: float) -> void: prefs.write(&"ui_scale", v))
 	options.subtitles_change_requested.connect(func(v: bool) -> void: prefs.write(&"subtitles", v))
 	options.reduce_motion_change_requested.connect(func(v: bool) -> void: prefs.write(&"reduce_motion", v))
+	options.bar_values_change_requested.connect(func(v: bool) -> void: prefs.write(&"bar_values", v))
 	options.invert_y_change_requested.connect(func(v: bool) -> void: prefs.write(&"invert_y", v))
 	options.fullscreen_change_requested.connect(func(v: bool) -> void: prefs.write(&"fullscreen", v))
 	options.vsync_change_requested.connect(func(v: bool) -> void: prefs.write(&"vsync", v))
@@ -85,6 +155,7 @@ func _test_options_reach_preferences() -> void:
 	options.get_node("%SettingsGrid/UiScaleSlider").value = 1.1
 	options.get_node("%Subtitles").button_pressed = false
 	options.get_node("%ReduceMotion").button_pressed = false
+	options.get_node("%BarValues").button_pressed = true
 	options.get_node("%InvertY").button_pressed = true
 	options.get_node("%Fullscreen").button_pressed = true
 	options.get_node("%Vsync").button_pressed = false
@@ -107,7 +178,8 @@ func _test_options_reach_preferences() -> void:
 	_check(reloaded.read(&"fullscreen") == true, "Gráficos stores fullscreen")
 	_check(reloaded.read(&"vsync") == false, "Gráficos stores vsync off")
 	_check(reloaded.read(&"subtitles") == false, "Accesibilidad stores the subtitles")
-	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Animaciones off as reduce_motion true")
+	_check(reloaded.read(&"reduce_motion") == true, "Accesibilidad stores Reducir efectos visuales on as reduce_motion true")
+	_check(reloaded.read(&"bar_values") == true, "Accesibilidad stores Mostrar valores de barras")
 	_check(reloaded.read(&"msaa") == 3, "Gráficos stores the MSAA level")
 	_check(is_equal_approx(reloaded.read(&"shadow_distance"), 95.0), "Gráficos stores the shadow distance")
 	_check(reloaded.read(&"shadow_quality") == 2, "Gráficos stores the shadow quality")

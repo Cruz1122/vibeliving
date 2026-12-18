@@ -23,6 +23,9 @@ const CLIENT_A: StringName = &"client_alpha"
 const CLIENT_B: StringName = &"client_beta"
 const OFFER_ID: StringName = &"roundtrip_offer"
 const ACTIVE_ID: StringName = &"roundtrip_active"
+## The employee's project must outlast a whole workday at tier IV (20 units an
+## hour from 09:00); a project that finishes earlier leaves the employee idle.
+const ACTIVE_WORK_REQUIRED := 2000.0
 const READY_ID: StringName = &"roundtrip_ready"
 const DELIVERED_ID: StringName = &"roundtrip_delivered"
 const STATION_ID: StringName = &"desk_roundtrip"
@@ -47,6 +50,7 @@ const SECTION_IDS: Array[StringName] = [
 	&"scope_changes",
 	&"consumables",
 	&"policies",
+	&"offer_ledger",
 ]
 
 const EXIT_SUCCESS_CODE: int = 0
@@ -77,6 +81,7 @@ class GameWorld extends RefCounted:
 	var scope_changes: ScopeChanges
 	var consumables: ConsumablesInventory
 	var policies: EnterprisePolicies
+	var offer_ledger: OfferLedger
 	var day_changes: int = 0
 
 	## The same synchronous work `SessionFlow._on_day_changed()` does. A save
@@ -157,6 +162,7 @@ func _new_world(file_name: String) -> GameWorld:
 		world.contracts,
 		func(_chance: float) -> bool: return false
 	)
+	world.offer_ledger = OfferLedger.new()
 
 	var providers: Dictionary[StringName, Object] = {
 		&"economy": world.economy,
@@ -174,6 +180,7 @@ func _new_world(file_name: String) -> GameWorld:
 		&"scope_changes": world.scope_changes,
 		&"consumables": world.consumables,
 		&"policies": world.policies,
+		&"offer_ledger": world.offer_ledger,
 	}
 	for id: StringName in providers:
 		_check(world.session.save_service.register_provider(id, providers[id]), "provider '%s' is registered" % id)
@@ -201,7 +208,7 @@ func _play_one_day(world: GameWorld) -> void:
 	_check(world.vitals.set_attribute_value(&"stamina", 0.9), "stamina attribute is set")
 
 	_check(world.contracts.add_offer(_definition(OFFER_ID, CLIENT_A, 1.0, 150)), "an untouched offer exists")
-	_check(world.contracts.add_offer(_definition(ACTIVE_ID, CLIENT_B, 100.0, 300)), "a long active contract exists")
+	_check(world.contracts.add_offer(_definition(ACTIVE_ID, CLIENT_B, ACTIVE_WORK_REQUIRED, 300)), "a long active contract exists")
 	_check(world.contracts.add_offer(_definition(READY_ID, CLIENT_A, 1.0, 250)), "a ready contract exists")
 	_check(world.contracts.add_offer(_definition(DELIVERED_ID, CLIENT_B, 1.0, 200)), "a delivered contract exists")
 	for id: StringName in [ACTIVE_ID, READY_ID, DELIVERED_ID]:
@@ -249,18 +256,29 @@ func _play_one_day(world: GameWorld) -> void:
 
 	world.daily_meetings.set_stage(DailyMeetings.STAGE_ENTERPRISE)
 	world.daily_meetings.advance_hour(1, 9)
-	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "ai_outage unexpected event triggers on day 1")
+	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "ai_outage unexpected event triggers on day 1 and ends over the night")
 	_check(world.consumables.add(&"speedmin", 2) == 2, "speedmin units are stocked in consumables inventory")
 	_check(world.consumables.use(&"speedmin"), "speedmin consumable is activated")
 	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MIN_PROFIT, 250, true), "min_profit policy is configured")
 	_check(world.policies.set_policy(EnterprisePolicies.POLICY_MAX_DIFFICULTY, 3, true), "max_difficulty policy is configured")
+	# Day-2 entries, so the prune on day 2 keeps them: what a reload of that day needs.
+	world.offer_ledger.take_indexes(2, 3)
+	world.offer_ledger.record_outreach(CLIENT_A, 2)
 
 	# Sleeping processes day 2 synchronously and then saves it deferred. The
 	# balance snapshot must already include payroll, and the day must be 2.
 	_saved_events = 0
+	var ended_over_the_night: Array[StringName] = []
+	world.events.event_ended.connect(func(event_id: StringName) -> void: ended_over_the_night.append(event_id))
 	world.session.clock.sleep()
 	_check(world.day_changes == 1, "sleeping processes the day change once")
 	_check(world.session.clock.get_day() == 2, "sleeping wakes on day 2")
+	# T-136: an hour event never carries into the next day.
+	_check(ended_over_the_night == [UnexpectedEvents.EVENT_AI_OUTAGE], "the day-1 outage ended once over the night")
+	_check(not world.events.is_ai_outage_active(), "the day-1 outage is not active on day 2")
+	# The save is deferred, so an event started now is part of it: a real round
+	# trip of an active event and its hours left.
+	_check(world.events.trigger_event(UnexpectedEvents.EVENT_AI_OUTAGE), "an outage starts on day 2")
 
 
 func _test_round_trip_and_no_replay() -> void:
@@ -324,12 +342,14 @@ func _test_round_trip_and_no_replay() -> void:
 	_check(loaded.session.clock.get_day() == 2 and loaded.session.clock.get_hour() == 8, "the clock comes back at day 2, 08:00")
 	_check(loaded.progression.to_save()[CompanyProgression.KEY_ENTERPRISE_DAY] == saved_enterprise_day, "the first Enterprise day does not change on load")
 	_check(not loaded.progression.is_ending_triggered(), "the load does not fire the ending")
-	_check(loaded.events.is_ai_outage_active() and loaded.events.get_remaining_hours(UnexpectedEvents.EVENT_AI_OUTAGE) == 2, "active unexpected event and hours left come back")
+	_check(loaded.events.is_ai_outage_active() and loaded.events.get_remaining_hours(UnexpectedEvents.EVENT_AI_OUTAGE) == 2, "the day-2 unexpected event and its hours left come back")
 	_check(loaded.aserrador_rules.is_aserrador_unlocked(), "El Aserrador unlock state comes back")
 	_check(loaded.daily_meetings.get_stage() == DailyMeetings.STAGE_ENTERPRISE and loaded.daily_meetings.get_meetings().size() == 1, "daily meetings stage and board come back")
 	_check(loaded.scope_changes.get_pending_requests().size() == 1, "pending scope change requests come back")
 	_check(loaded.consumables.get_count(&"speedmin") == 1 and loaded.consumables.get_active_item_id() == &"speedmin" and is_equal_approx(loaded.consumables.get_remaining_game_hours(), 2.0), "consumables inventory and active effect come back")
 	_check(loaded.policies.is_policy_enabled(EnterprisePolicies.POLICY_MIN_PROFIT) and int(loaded.policies.get_policy(EnterprisePolicies.POLICY_MIN_PROFIT)["value"]) == 250, "enterprise policies come back")
+	_check(loaded.offer_ledger.answered_outreach_on(CLIENT_A, 2), "today's outreach answer comes back")
+	_check(loaded.offer_ledger.take_indexes(2, 1) == 3, "today's next offer index comes back")
 	for id: StringName in VitalsState.BAR_IDS:
 		_check(
 			loaded.vitals.get_bar_value(id) == saved_sections[&"vitals"][VitalsState.SAVE_KEY_BARS][id],
@@ -385,8 +405,8 @@ func _test_round_trip_and_no_replay() -> void:
 	_check(_load_emissions > load_emissions_after_replay, "the next day charges through the normal path, not through the load")
 	_check(_clock_signals == [[&"day", 3]], "the next sleep emits exactly one day change")
 
-	# The departure schedule derives from the restored discipline (70): the
-	# employee still works at 18:00 and is off shift at 19:00.
+	# The departure schedule derives from the restored discipline (75, leaves at
+	# 18:30): the employee still works at 18:00 and is off shift at 19:00.
 	loaded.company.advance_hour(18)
 	_check(
 		loaded.company.get_employees()[0]["status"] == CompanyState.STATUS_WORKING,
@@ -462,6 +482,8 @@ func _section(world: GameWorld, id: StringName) -> Dictionary:
 			return world.consumables.to_save()
 		&"policies":
 			return world.policies.to_save()
+		&"offer_ledger":
+			return world.offer_ledger.to_save()
 	return {}
 
 
@@ -499,6 +521,8 @@ func _provider(world: GameWorld, id: StringName) -> Object:
 			return world.consumables
 		&"policies":
 			return world.policies
+		&"offer_ledger":
+			return world.offer_ledger
 	return null
 
 

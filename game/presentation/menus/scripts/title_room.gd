@@ -52,6 +52,9 @@ const CAMERA_TARGET := Vector3(0.0, 1.45, -2.0)
 
 
 func _ready() -> void:
+	# The camera, lamp and windows change every frame in _process: physics
+	# interpolation would only warn about a camera moved outside the physics step.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.seed = 7
 	_build_environment()
 	_build_room()

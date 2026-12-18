@@ -142,7 +142,7 @@ func _run() -> void:
 	key.keycode = KEY_1
 	key.physical_keycode = KEY_1
 	panel._unhandled_input(key)
-	_assert(_plain(line.text) == camila.player_options[0].npc_reply, "the panel shows the NPC reply")
+	_assert(_plain(line.text) == TalkPanel.visit_options(camila, 1)[0].npc_reply, "the panel shows the NPC reply")
 	await process_frame
 	var followup_buttons := panel.find_children("*", "Button", true, false)
 	_assert(followup_buttons.size() == 1, "a completed Camila branch offers only Cerrar")
@@ -209,13 +209,18 @@ func _exercise_banks(panel: NpcTalkPanel) -> void:
 			_assert(buttons.size() == mini(TalkPanel.MAX_CHOICES, bank.player_options.size()), "%s visit %d lists at most three choices" % [id, visit])
 			for button in buttons:
 				_assert(panel.get_global_rect().encloses((button as Control).get_global_rect()), "%s visit %d keeps every choice inside" % [id, visit])
-		for index in bank.player_options.size():
-			panel.open_bank(bank, 0)
-			await process_frame
-			panel._choose(index)
-			await process_frame
-			var line := panel.find_child("Line", true, false) as Label
-			_assert(_plain(line.text) == bank.player_options[index].npc_reply, "%s choice %d shows its reply" % [id, index])
+		var seen: Dictionary[NpcPlayerOptionData, bool] = {}
+		for visit in ceili(float(bank.player_options.size()) / TalkPanel.MAX_CHOICES):
+			var offered := TalkPanel.visit_options(bank, visit)
+			for index in offered.size():
+				panel.open_bank(bank, visit)
+				await process_frame
+				panel._choose(index)
+				await process_frame
+				var line := panel.find_child("Line", true, false) as Label
+				_assert(_plain(line.text) == offered[index].npc_reply, "%s visit %d choice %d shows its reply" % [id, visit, index])
+				seen[offered[index]] = true
+		_assert(seen.size() == bank.player_options.size(), "%s offers every answer over its visits" % id)
 		panel.dismiss()
 
 

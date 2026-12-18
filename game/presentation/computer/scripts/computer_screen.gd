@@ -14,10 +14,14 @@ const GradientPanel = preload("res://game/presentation/computer/scripts/gradient
 const ToolIcon = preload("res://game/presentation/computer/scripts/tool_icon.gd")
 
 ## The player pressed Enter with the indicator at [param indicator_position] (0.0 left
-## end, 1.0 right end). Every press counts: there is no limit per crossing.
-signal attempt_requested(indicator_position: float)
+## end, 1.0 right end) during crossing [param crossing_index] of the bar. Every press
+## is emitted; the session decides which ones count (one per crossing under the
+## elucubración buff).
+signal attempt_requested(indicator_position: float, crossing_index: int)
 ## The player wants to leave the station (E, Escape or the button).
 signal computer_close_requested()
+## The player chose a project from the multi-project picker before starting a session.
+signal project_selected(contract_id: StringName)
 ## Sound hook: a result was shown. [param cue] is &"hit" or &"miss". No audio is
 ## approved yet, so the screen plays nothing by itself.
 signal feedback_cue_requested(cue: StringName)
@@ -30,6 +34,7 @@ const HINT_ELUCUBRATION := "en cualquier punto: con la elucubración toda la bar
 const HINT_STOPPED := "Sesión detenida"
 const HINT_NO_ZONE := "Preparando la sesión…"
 const HINT_NO_CONTRACT := "No hay ningún proyecto activo: acepta uno en el celular"
+const HINT_PICK_PROJECT := "Elige un proyecto para empezar"
 const HINT_BLOCKED := "Son las 04:00: debes dormir para seguir trabajando"
 const RESULT_TEXTS: Dictionary[StringName, String] = {
 	&"": "",
@@ -66,6 +71,7 @@ const RESULT_COLORS: Dictionary[StringName, Color] = {
 			_progress_liquid.motion = not value
 
 var _tool_level: int = 0
+var _applied_tool_level: int = -1
 var _progress: float = 0.0
 ## The progress bar drawn as the HUD rumination bar while the buff lasts.
 var _progress_liquid: ColorRect = RuminationLiquid.new()
@@ -91,11 +97,19 @@ var _stop_reason: String = ""
 var _blocked: bool = false
 var _block_message: String = ""
 var _feedback: StringName = &""
+## ENTER hand: the drawn node, the tween of the last press and how many presses it showed.
+var _enter_hand: Control
+var _hand_tween: Tween
+var _hand_presses: int = 0
 ## Frame in which the screen was shown: the key that opened it must not close it.
 var _shown_frame: int = -1
 var _bars_tween: Tween
 var _flash_tween: Tween
 var _terminal_theme: Theme
+var _project_choices: Array[Dictionary] = []
+var _project_picker_host: CenterContainer
+var _project_picker: PanelContainer
+var _project_list: VBoxContainer
 
 @onready var _monitor: Control = %Monitor
 @onready var _title_bar: GradientPanel = %TitleBar
@@ -126,10 +140,18 @@ const VALUE_WIDTH := 112
 const RESULT_WIDTH := 220
 ## Inner corner of the dock: the monitor frame radius minus its border.
 const DOCK_RADIUS := UiTokens.RADIUS_L - UiTokens.BORDER
+## The hand that presses ENTER (ART-002): its drawn size, how far it moves toward the
+## key and the seconds of the push and the release. # PROVISIONAL (R5: hand timing)
+const HAND_SIZE := Vector2(28.0, 22.0)
+const HAND_PRESS_DISTANCE := 8.0
+const HAND_PRESS_SECONDS := 0.05
+const HAND_RELEASE_SECONDS := 0.09
 
 
 func _ready() -> void:
 	_shown_frame = Engine.get_process_frames()
+	_build_enter_hand()
+	_build_project_picker()
 	_close_button.pressed.connect(func() -> void: computer_close_requested.emit())
 	_flash.hide()
 	_title_bar.set_content_margins(UiTokens.SPACE_4, 0, UiTokens.SPACE_3, 0)
@@ -149,6 +171,7 @@ func _ready() -> void:
 	_apply_values(true)
 	_sync_progress_liquid()
 	_sync_progress_look()
+	_apply_project_choices()
 	_apply_session()
 	_apply_feedback()
 	if _session_active:
@@ -165,6 +188,8 @@ func _notification(what: int) -> void:
 		_shown_frame = Engine.get_process_frames()
 		if _session_active:
 			_release_focus()
+		else:
+			_focus_project_picker(&"")
 
 
 func _input(event: InputEvent) -> void:
@@ -256,6 +281,8 @@ func get_zone() -> Vector2:
 ## valid, with the elucubration color and its own label. Only a look: Enter keeps
 ## emitting the position and R2 decides the hit. The received zone is kept.
 func set_elucubration_active(active: bool) -> void:
+	if active == _elucubration:
+		return
 	_elucubration = active
 	if is_node_ready():
 		_bar.set_elucubration(active)
@@ -358,6 +385,10 @@ func set_contract(contract_id: StringName, client_name: String, title: String, d
 	if contract_id == &"":
 		clear_contract()
 		return
+	# Work and quality belong to one contract. The first contract keeps what the
+	# owner set before it (the screen may be fed before it is ready).
+	if _contract_id != &"" and contract_id != _contract_id:
+		_reset_values()
 	_contract_id = contract_id
 	_client_name = client_name
 	_contract_title = title
@@ -365,6 +396,7 @@ func set_contract(contract_id: StringName, client_name: String, title: String, d
 	if is_node_ready():
 		_apply_contract()
 		_apply_values()
+		_apply_project_choices()
 		_apply_session()
 
 
@@ -372,13 +404,60 @@ func set_contract(contract_id: StringName, client_name: String, title: String, d
 func clear_contract() -> void:
 	_contract_id = &""
 	_client_name = ""
+	_contract_title = ""
+	_deadline_label = ""
+	_project_choices.clear()
+	_reset_values()
 	_session_active = false
 	_stop_reason = ""
 	if is_node_ready():
 		_drop_pending()
 		_apply_contract()
 		_apply_values()
+		_apply_project_choices()
 		_apply_session()
+
+
+## Workable projects offered when more than one is open (active or late with work left).
+## Each dictionary uses {id, client, title, deadline, progress, late}. Picking a button
+## only emits [signal project_selected]; the consumer owns which contract starts.
+func set_project_choices(projects: Array) -> void:
+	var previous := _project_choices
+	_project_choices = []
+	for raw: Variant in projects:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var id := StringName(str(entry.get("id", &"")))
+		if id == &"":
+			continue
+		_project_choices.append({
+			"id": id,
+			"client": str(entry.get("client", "")),
+			"title": str(entry.get("title", "")),
+			"deadline": str(entry.get("deadline", "")),
+			"progress": clampf(float(entry.get("progress", 0.0)), 0.0, 1.0),
+			"late": bool(entry.get("late", false)),
+		})
+	# The consumer re-pushes the list on every clock tick (T-524); an unchanged list
+	# must not rebuild the buttons and drop the focus the player is holding.
+	if is_node_ready() and _project_choices != previous:
+		_apply_project_choices()
+		_apply_session()
+
+
+func get_project_choices() -> Array[Dictionary]:
+	return _project_choices.duplicate(true)
+
+
+## True while more than one workable project is offered and no contract is active yet.
+func is_project_picker_visible() -> bool:
+	return _project_choices.size() > 1 and _contract_id == &"" and not _session_active
+
+
+func _reset_values() -> void:
+	_progress = 0.0
+	_quality = -1.0
 
 
 func get_contract_id() -> StringName:
@@ -390,7 +469,10 @@ func get_contract_id() -> StringName:
 func set_tool_level(level: int) -> void:
 	if level < 0 or level >= ToolStyles.LEVELS.size():
 		push_warning("ComputerScreen.set_tool_level: %d clamped to 0-3." % level)
-	_tool_level = clampi(level, 0, ToolStyles.LEVELS.size() - 1)
+	var clamped: int = clampi(level, 0, ToolStyles.LEVELS.size() - 1)
+	if clamped == _tool_level and (not is_node_ready() or _applied_tool_level == clamped):
+		return
+	_tool_level = clamped
 	if is_node_ready():
 		_apply_tool()
 
@@ -412,8 +494,9 @@ func _attempt() -> void:
 		return
 	_feedback = &"pending"
 	_apply_feedback()
+	_press_enter_hand()
 	# Last statement: the consumer may answer or close the session inside the signal.
-	attempt_requested.emit(_bar.get_indicator_position())
+	attempt_requested.emit(_bar.get_indicator_position(), _bar.get_crossing_index())
 
 
 ## Enter is the only input of the minigame (VIB-003), so "ui_accept" and "ui_confirm"
@@ -425,7 +508,7 @@ func _is_enter(event: InputEvent) -> bool:
 	return event.is_action_pressed(&"attempt")
 
 
-## Right click (interact) or Escape. The left click stays free for the interface.
+## The interact key (E) or Escape. The left click stays free for the interface.
 func _is_leave(event: InputEvent) -> bool:
 	if InputMap.has_action(&"interact") and event.is_action_pressed(&"interact"):
 		return true
@@ -440,6 +523,22 @@ func _release_focus() -> void:
 		get_viewport().gui_release_focus()
 
 
+## True while the hand is moving toward ENTER or back.
+func is_hand_pressing() -> bool:
+	return _hand_tween != null and _hand_tween.is_running()
+
+
+## Presses the hand has shown since the screen was built (one per attempt).
+func get_hand_press_count() -> int:
+	return _hand_presses
+
+
+## The session ignored the last press, so no result will come: clears the pending
+## mark and text. A press that already has a result keeps it.
+func discard_pending_attempt() -> void:
+	_drop_pending()
+
+
 func _drop_pending() -> void:
 	_bar.drop_pending()
 	if _feedback == &"pending":
@@ -447,7 +546,49 @@ func _drop_pending() -> void:
 		_apply_feedback()
 
 
+## A hand beside ENTER, drawn in code so it follows the palette. It sits in a slot of the
+## ENTER row, so showing it never moves the row.
+func _build_enter_hand() -> void:
+	var slot := Control.new()
+	slot.name = &"EnterHandSlot"
+	slot.custom_minimum_size = HAND_SIZE
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.visible = false
+	_enter_hand = Control.new()
+	_enter_hand.name = &"EnterHand"
+	_enter_hand.size = HAND_SIZE
+	_enter_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enter_hand.draw.connect(_draw_enter_hand)
+	slot.add_child(_enter_hand)
+	_enter_key.add_sibling(slot)
+	_enter_hand.unique_name_in_owner = true
+	_enter_hand.owner = self
+
+
+## Index finger pointing at the key (left), palm and thumb behind it.
+func _draw_enter_hand() -> void:
+	var fill := Palette.TEXT_MUTED
+	var edge := Palette.PANEL_BORDER
+	for part: Rect2 in [Rect2(0, 7, 14, 6), Rect2(11, 3, 17, 16), Rect2(13, 17, 9, 5)]:
+		_enter_hand.draw_rect(part, fill)
+		_enter_hand.draw_rect(part, edge, false, 1.0)
+
+
+func _press_enter_hand() -> void:
+	_hand_presses += 1
+	if _hand_tween != null:
+		_hand_tween.kill()
+	_enter_hand.position = Vector2.ZERO
+	if reduce_motion or not is_inside_tree():
+		return
+	_hand_tween = create_tween()
+	_hand_tween.tween_property(_enter_hand, "position:x", -HAND_PRESS_DISTANCE, HAND_PRESS_SECONDS)
+	_hand_tween.tween_property(_enter_hand, "position:x", 0.0, HAND_RELEASE_SECONDS)
+
+
 func _apply_tool() -> void:
+	_applied_tool_level = _tool_level
 	var tool: Dictionary = ToolStyles.LEVELS[_tool_level]
 	_tool_name.text = tool["name"]
 	_tool_icon.level = _tool_level
@@ -564,7 +705,7 @@ func _sync_progress_look() -> void:
 		_progress_look_tween.kill()
 		_progress_look_tween = null
 	var target: float = 1.0 if _elucubration else 0.0
-	if reduce_motion or not is_inside_tree():
+	if is_equal_approx(_progress_look, target) or reduce_motion or not is_inside_tree():
 		_set_progress_look(target)
 		return
 	_progress_look_tween = create_tween()
@@ -602,16 +743,160 @@ func _quality_text(value: float) -> String:
 func _apply_session() -> void:
 	_bar.set_running(is_session_running())
 	_enter_key.visible = is_session_running()
+	_enter_hand.get_parent().visible = is_session_running()
+	if _project_picker_host != null:
+		_project_picker_host.visible = is_project_picker_visible()
 	if _blocked:
 		_hint.text = _block_message if not _block_message.is_empty() else HINT_BLOCKED
 	elif is_session_running():
 		_hint.text = HINT_ELUCUBRATION if _elucubration else HINT_RUNNING
+	elif is_project_picker_visible():
+		_hint.text = _stop_reason if not _stop_reason.is_empty() else HINT_PICK_PROJECT
 	elif _contract_id == &"":
 		_hint.text = HINT_NO_CONTRACT
 	elif _session_active:
 		_hint.text = HINT_NO_ZONE
 	else:
 		_hint.text = _stop_reason if not _stop_reason.is_empty() else HINT_STOPPED
+
+
+func _build_project_picker() -> void:
+	_project_picker_host = CenterContainer.new()
+	_project_picker_host.name = &"ProjectPickerHost"
+	_project_picker_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_project_picker_host.visible = false
+	_project_picker_host.mouse_filter = Control.MOUSE_FILTER_STOP
+	_monitor.add_child(_project_picker_host)
+	_monitor.move_child(_project_picker_host, _flash.get_index())
+
+	_project_picker = PanelContainer.new()
+	_project_picker.name = &"ProjectPicker"
+	_project_picker.custom_minimum_size = Vector2(760, 0)
+	var panel_box := UiTokens.box(Palette.PANEL, UiTokens.RADIUS_L, UiTokens.SPACE_5, UiTokens.SPACE_4)
+	panel_box.set_border_width_all(UiTokens.BORDER)
+	panel_box.border_color = Palette.PANEL_BORDER
+	_project_picker.add_theme_stylebox_override(&"panel", panel_box)
+	_project_picker_host.add_child(_project_picker)
+	_project_picker.unique_name_in_owner = true
+	_project_picker.owner = self
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", UiTokens.SPACE_3)
+	_project_picker.add_child(column)
+
+	var heading := Label.new()
+	heading.text = "Elige un proyecto para vibecodear"
+	heading.theme_type_variation = &"BoldLabel"
+	heading.add_theme_color_override(&"font_color", Palette.TEXT)
+	heading.add_theme_font_size_override(&"font_size", FontSizes.bold(UiTokens.SUBTITLE))
+	column.add_child(heading)
+
+	var subheading := Label.new()
+	subheading.text = "Selecciona el contrato que quieres trabajar en esta sesión."
+	subheading.add_theme_color_override(&"font_color", Palette.TEXT_MUTED)
+	column.add_child(subheading)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 260)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+
+	_project_list = VBoxContainer.new()
+	_project_list.name = &"ProjectList"
+	_project_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_project_list.add_theme_constant_override(&"separation", UiTokens.SPACE_2)
+	scroll.add_child(_project_list)
+	_project_list.unique_name_in_owner = true
+	_project_list.owner = self
+
+
+func _apply_project_choices() -> void:
+	if _project_picker_host == null or _project_list == null:
+		return
+	var focused_id := _focused_project_id()
+	for child: Node in _project_list.get_children():
+		_project_list.remove_child(child)
+		child.queue_free()
+	var show_picker := is_project_picker_visible()
+	_project_picker_host.visible = show_picker
+	if not show_picker:
+		return
+	var normal := _picker_button_box(Palette.BACKGROUND, Palette.PANEL_BORDER)
+	var hover := _picker_button_box(Palette.PANEL_BORDER, Palette.ACCENT)
+	var pressed := _picker_button_box(Palette.BUTTON_PRESSED, Palette.ACCENT)
+	var focus := _picker_button_box(Palette.BACKGROUND, Palette.ACCENT)
+	focus.set_border_width_all(UiTokens.BORDER * 2)
+	for entry: Dictionary in _project_choices:
+		var button := Button.new()
+		var contract_id: StringName = entry["id"]
+		button.text = _project_choice_caption(entry)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# Focusable so ui_up/ui_down/ui_accept (keyboard and gamepad) work. Enter is
+		# safe here: no session runs while the picker is up, so `attempt` is inert.
+		button.focus_mode = Control.FOCUS_ALL
+		button.set_meta(&"contract_id", contract_id)
+		button.custom_minimum_size = Vector2(0, 56)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_color_override(&"font_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_hover_color", Palette.TEXT)
+		button.add_theme_color_override(&"font_pressed_color", Palette.BACKGROUND)
+		button.add_theme_stylebox_override(&"normal", normal)
+		button.add_theme_stylebox_override(&"hover", hover)
+		button.add_theme_stylebox_override(&"pressed", pressed)
+		button.add_theme_stylebox_override(&"focus", focus)
+		button.pressed.connect(func() -> void: project_selected.emit(contract_id))
+		_project_list.add_child(button)
+	_focus_project_picker(focused_id)
+
+
+func _focused_project_id() -> StringName:
+	if _project_list == null or not is_inside_tree():
+		return &""
+	var owner_control := get_viewport().gui_get_focus_owner()
+	if owner_control != null and owner_control.get_parent() == _project_list and owner_control.has_meta(&"contract_id"):
+		return owner_control.get_meta(&"contract_id")
+	return &""
+
+
+## Puts the keyboard/gamepad focus on [param preferred_id]'s row, or the first row.
+func _focus_project_picker(preferred_id: StringName) -> void:
+	if _project_list == null or not is_project_picker_visible() or not is_visible_in_tree():
+		return
+	var first: Button
+	for child: Node in _project_list.get_children():
+		var button := child as Button
+		if button == null or button.is_queued_for_deletion():
+			continue
+		if first == null:
+			first = button
+		if preferred_id != &"" and button.get_meta(&"contract_id", &"") == preferred_id:
+			button.grab_focus()
+			return
+	if first != null:
+		first.grab_focus()
+
+
+func _picker_button_box(fill: Color, border: Color) -> StyleBoxFlat:
+	var box := UiTokens.box(fill, UiTokens.RADIUS_M, UiTokens.SPACE_4, UiTokens.SPACE_2)
+	box.set_border_width_all(UiTokens.BORDER)
+	box.border_color = border
+	return box
+
+
+func _project_choice_caption(entry: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	var client: String = entry.get("client", "")
+	var title: String = entry.get("title", "")
+	var header := "%s — %s" % [client, title] if not client.is_empty() and not title.is_empty() else (title if not title.is_empty() else client)
+	if not header.is_empty():
+		parts.append(header)
+	parts.append(_progress_text(float(entry.get("progress", 0.0))))
+	if bool(entry.get("late", false)):
+		parts.append("Atrasado")
+	var deadline: String = entry.get("deadline", "")
+	if not deadline.is_empty():
+		parts.append("Entrega: %s" % deadline)
+	return " · ".join(parts)
 
 
 func _apply_feedback() -> void:

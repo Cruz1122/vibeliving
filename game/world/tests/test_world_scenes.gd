@@ -12,6 +12,7 @@ extends SceneTree
 const STREET_SCENE: PackedScene = preload("res://game/world/environment/freelancer_street.tscn")
 const STARTUP_SCENE: PackedScene = preload("res://game/world/buildings/startup_office.tscn")
 const ENTERPRISE_SCENE: PackedScene = preload("res://game/world/buildings/enterprise_office.tscn")
+const CollisionLayers := preload("res://game/core/physics/collision_layers.gd")
 
 const TARGET_GROUP: StringName = &"world_interaction_target"
 const ROOM_GROUP: StringName = &"world_room"
@@ -288,6 +289,8 @@ func _check_buildings_walkable(walker: CharacterBody3D, targets: Dictionary) -> 
 
 func _check_room_signals(street: Node3D, walker: CharacterBody3D) -> void:
 	var rooms := street.get_tree().get_nodes_in_group(ROOM_GROUP)
+	# Rooms only report the player (T-128, A20-001): the walker stands in for them here.
+	walker.add_to_group(WorldInteractable.PLAYER_GROUP)
 	for room in rooms:
 		room.connect(&"player_entered_room", func(id: StringName) -> void: _room_events.append("in:%s" % id))
 		room.connect(&"player_left_room", func(id: StringName) -> void: _room_events.append("out:%s" % id))
@@ -314,6 +317,7 @@ func _room_box(room: Node) -> AABB:
 func _make_walker() -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	body.name = "Walker"
+	body.collision_layer = CollisionLayers.STATIC_WORLD | CollisionLayers.CHARACTERS
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = PLAYER_RADIUS

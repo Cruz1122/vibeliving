@@ -1,5 +1,5 @@
 extends SceneTree
-## The dialogue panel freezes game time while it is open.
+## NPC dialogue leaves the world clock and real-time well-being effects running.
 ##
 ##   godot --headless --path . -s res://tests/integration/test_npc_dialogue_clock.gd
 
@@ -34,21 +34,25 @@ func _run() -> void:
 	target.set_meta(&"character_id", &"vendor_d2")
 	root.add_child(target)
 
-	var before := _clock_reading(flow)
+	var vitals: VitalsState = app.get_player_vitals()
+	vitals.set_bar_value(&"rumination", 0.99)
+	flow._wellbeing.awake_hour(false, false, false)
+	_check(flow._wellbeing.is_buff_active(), "the test starts with a running real-time well-being effect")
+	var clock_before: float = flow.session.clock.get_hour_float()
+	var buff_before: float = flow._wellbeing.get_buff_remaining_seconds()
 	flow._open_npc_talk(target)
 	await process_frame
 	_check(flow._npc_talk.visible, "the talk panel opens on a target with character_id")
-	_check(is_zero_approx(flow.session.clock.time_scale), "the clock scale is zero while talking")
+	_check(flow.session.clock.time_scale > 0.0, "the clock scale remains positive while talking")
 	await create_timer(0.6).timeout
-	_check(_clock_reading(flow) == before, "the clock does not advance during the conversation")
+	_check(flow.session.clock.get_hour_float() > clock_before, "the game clock advances during the conversation")
+	_check(flow._wellbeing.get_buff_remaining_seconds() < buff_before,
+		"the real-time well-being effect counts down during the conversation")
 
 	flow._npc_talk.dismiss()
 	await process_frame
 	_check(not flow._npc_talk.visible, "the panel closes")
-	_check(is_equal_approx(flow.session.clock.time_scale, 1.0), "the clock scale is restored after talking")
-
-	flow.session.clock.advance(GameClock.REAL_SECONDS_PER_GAME_HOUR * 0.5)
-	_check(_clock_reading(flow) != before, "the clock advances again after the conversation")
+	_check(is_equal_approx(flow.session.clock.time_scale, 1.0), "the clock scale remains normal after talking")
 
 	target.free()
 	app.free()
@@ -56,15 +60,11 @@ func _run() -> void:
 		if FileAccess.file_exists(_save_path + suffix):
 			DirAccess.remove_absolute(_save_path + suffix)
 	if _failures == 0:
-		print("PASS test_npc_dialogue_clock: the conversation freezes and restores the clock")
+		print("PASS test_npc_dialogue_clock: the clock and well-being continue during dialogue")
 		quit(0)
 		return
 	printerr("FAIL test_npc_dialogue_clock: %d check(s) failed" % _failures)
 	quit(1)
-
-
-func _clock_reading(flow: Node) -> Array[int]:
-	return [flow.session.clock.get_day(), flow.session.clock.get_hour(), flow.session.clock.get_minute()]
 
 
 func _check(condition: bool, message: String) -> void:
