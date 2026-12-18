@@ -796,6 +796,7 @@ func _test_title_entries() -> void:
 	title.get_node("%Confirm").get_node("%AcceptButton").pressed.emit()
 	_check(quits[0] == 1 and starts[0] == 0 and not title.is_exiting(), "confirming Salir emits quit_requested and nothing else")
 	title.get_node("%ContinueButton").pressed.emit()
+	(title.get_node("Center/Stack/SlotPicker/Slots/Slot1") as Button).pressed.emit()
 	options_button.pressed.emit()
 	title.get_node("%QuitButton").pressed.emit()
 	_check(starts[0] == 1 and quits[0] == 1 and not title.is_options_open(), "during the exit transition the other entries do nothing")
