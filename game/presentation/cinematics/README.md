@@ -129,11 +129,11 @@ Planos (`beat_shots`, un plano por subtítulo; el último subtítulo siempre usa
 3. `burosoft_floor:1` — el exjefe junto al escritorio del protagonista, hablando.
 4. `burosoft_desk:1` — el monitor con un chat de «Asistente IA» que escribe las respuestas.
 5. `burosoft_floor:2` — casi medianoche: el piso vacío, solo él y su lámpara.
-6. `burosoft_floor:3` — el exjefe le deja caer tres carpetas de clientes en el escritorio.
+6. `burosoft_floor:3` — el exjefe le deja caer tres carpetas de clientes en el escritorio; el protagonista se sobresalta y deja de teclear.
 7. `burosoft_desk:2` — suelta el teclado, apaga la pantalla y mira hacia otro lado.
 8. `boss_office:0` — entra a la oficina del exjefe, deja el carné sobre el escritorio, se da vuelta y sale; el exjefe se lleva las manos a la cabeza.
-9. `burosoft_street:0` — sale caminando (clip `Caminar`) con una caja de cartón frente a la torre de BuroSoft al atardecer.
-10. `home_start:0` — en su casa, sentado ante el portátil, que muestra «Torre de control · Saldo · −80 lucas» en rojo y con signo.
+9. `burosoft_street:0` — sale caminando (clip `Caminar`) con la misma caja abierta que luego está en su casa (`model_playtest_map._starter_box`) frente a la torre de BuroSoft al atardecer.
+10. `home_start:0` — en su casa, sentado ante el portátil, que muestra «Torre de control · Saldo · −80 lucas» en rojo y con signo; al final la pantalla se apaga y ahí empieza el juego.
 
 | Plano | Modelos (id) | Animación |
 |---|---|---|

@@ -58,7 +58,119 @@ func _test_intro(sex: String) -> void:
 	_check_on_keys(stage, hero, "home_start (%s)" % sex)
 	for side in SIDES:
 		_check(_elbow(hero, side) < 165.0, "home_start: the %s arm is bent over the laptop (%s, %.0f°)" % [side, sex, _elbow(hero, side)])
+	_test_typing(stage, sex)
+	_test_badge(stage, sex)
+	_test_box(stage, sex)
+	_test_home_end(stage, sex)
 	view.free()
+
+
+## The fingertips strike the keys of the laptop, both hands move and neither goes into it.
+func _test_typing(stage: Node3D, sex: String) -> void:
+	_at(stage, &"home_start", 0, 0.5)
+	var hero: Dictionary = stage._data[&"home_start"]["hero"]
+	var laptop: Node3D = stage._node_with_model(stage._into, "laptop")
+	var board := AABB()
+	for part in laptop.find_children("*", "MeshInstance3D", true, false):
+		if String(part.name).begins_with("Teclado"):
+			board = stage._box_in_set(part)
+	for side in SIDES:
+		var low := INF
+		var high := -INF
+		var spots := {}
+		for k in 60:
+			_at(stage, &"home_start", 0, 0.5 + k * 0.05)
+			var tip := _fingertip(hero, side)
+			var under := INF
+			for point in _hand_points(hero, side):
+				under = minf(under, point.y - board.end.y)
+			low = minf(low, under)
+			high = maxf(high, under)
+			spots[snappedf(tip.x, 0.02)] = true
+			_check(board.grow(0.015).has_point(Vector3(tip.x, board.get_center().y, tip.z)), "%s: fingertips %s over the keys, not the touchpad (%s, keys %s)" % [sex, side, tip, board])
+		_check(low > -0.008, "%s: hand %s does not sink into the laptop (%.3f m)" % [sex, side, low])
+		_check(low < 0.01 and high > low + 0.015, "%s: hand %s strikes and lifts (%.3f to %.3f m)" % [sex, side, low, high])
+		_check(spots.size() >= 3, "%s: hand %s goes from key to key" % [sex, side])
+
+
+## The resignation: he brakes into standing, his hand never goes through the desk or the
+## badge, the badge does not jump when he lets go, and he gathers pace to leave.
+func _test_badge(stage: Node3D, sex: String) -> void:
+	_at(stage, &"boss_office", 0, 0.0)
+	var d: Dictionary = stage._data[&"boss_office"]
+	var hero: Dictionary = d["hero"]
+	var desk: AABB = stage._box_in_set(stage._node_with_model(stage._into, "computer_desk"))
+	var top: float = d["desk_top"]
+	var last := {}
+	var deepest := 0.0
+	var fastest := 0.0
+	var worst := ""
+	for k in 190:
+		var t := k / 30.0
+		_at(stage, &"boss_office", 0, t)
+		for point in _hand_points(hero, "R"):
+			if desk.has_point(point) and top - point.y < 0.25:
+				deepest = maxf(deepest, minf(top - point.y, desk.end.z - point.z))
+		for bone: String in ["pelvis", "hand.L", "hand.R", "foot.L", "foot.R", "head"]:
+			var at := _bone(hero, bone)
+			if last.has(bone) and at.distance_to(last[bone]) * 30.0 > fastest:
+				fastest = at.distance_to(last[bone]) * 30.0
+				worst = "%s at %.2f s" % [bone, t]
+			last[bone] = at
+	_check(deepest < 0.004, "%s: his hand never goes into the desk (%.3f m)" % [sex, deepest])
+	_check(fastest < 4.0, "%s: no part of him jumps as he stops, leaves the badge and goes (%.1f m/s, %s)" % [sex, fastest, worst])
+	_at(stage, &"boss_office", 0, stage.RESIGN_RELEASE - 0.05)
+	var held: Transform3D = stage._hand_frame(hero, "R") * (d["hand_badge"] as Node3D).transform
+	var left: Transform3D = (d["desk_badge"] as Node3D).global_transform
+	_check(held.origin.distance_to(left.origin) < 0.01, "%s: the badge does not jump when he lets go (%.3f m)" % [sex, held.origin.distance_to(left.origin)])
+	var tip := _fingertip(hero, "R")
+	var over := left.affine_inverse() * tip
+	_check(absf(over.x) < 0.05 and absf(over.z) < 0.055, "%s: his fingers are on the badge (%s)" % [sex, over])
+	var under := INF
+	for point in _hand_points(hero, "R"):
+		under = minf(under, point.y - top)
+		var at := left.affine_inverse() * point
+		if absf(at.x) < 0.0375 and absf(at.z) < 0.0525:
+			_check(at.y > 0.0, "%s: no finger goes through the badge (%.3f m)" % [sex, at.y])
+	_check(under < 0.02, "%s: his hand rests on the desk, not in the air (%.3f m)" % [sex, under])
+
+
+## The street: the box is clear of his body and both hands hold it from outside.
+func _test_box(stage: Node3D, sex: String) -> void:
+	for t: float in [0.3, 1.0, 1.7, 2.9]:
+		_at(stage, &"burosoft_street", 0, t)
+		var d: Dictionary = stage._data[&"burosoft_street"]
+		var hero: Dictionary = d["hero"]
+		var skeleton: Skeleton3D = hero["skeleton"]
+		var chest := skeleton.find_bone("chest")
+		var to_box: Transform3D = (skeleton.global_transform * skeleton.get_bone_global_pose(chest) * skeleton.get_bone_global_rest(chest).affine_inverse()
+			* Transform3D(Basis.IDENTITY, d["box_at"])).affine_inverse()
+		var size: Vector3 = stage.BOX_SIZE
+		var inside := AABB(Vector3(-size.x * 0.5, 0, -size.z * 0.5), size).grow(-0.012)
+		for bone: String in ["chest", "spine", "pelvis", "thigh.L", "thigh.R", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]:
+			var deep := 0
+			for point in _skin_points(hero, bone):
+				deep += 1 if inside.has_point(to_box * point) else 0
+			_check(deep == 0, "%s: the box does not go through his %s at %.1f s (%d points)" % [sex, bone, t, deep])
+		for side in SIDES:
+			var palm: Vector3 = to_box * stage._into.to_global(stage._palm(hero, side))
+			_check(absf(absf(palm.x) - size.x * 0.5) < 0.06 and palm.y < 0.1, "%s: hand %s holds the side of the box (%s)" % [sex, side, palm])
+
+
+## The laptop is off when the game takes over, texts and all; the diploma keeps its text.
+func _test_home_end(stage: Node3D, sex: String) -> void:
+	_at(stage, &"home_start", 0, 1.0)
+	var d: Dictionary = stage._data[&"home_start"]
+	for text: Label3D in d["screen_texts"]:
+		_check(text.modulate.a > 0.7, "%s: the balance reads at the start" % sex)
+	_at(stage, &"home_start", 0, 4.6)
+	for text: Label3D in d["screen_texts"]:
+		_check(is_zero_approx(text.modulate.a), "%s: \"%s\" goes off with the screen" % [sex, text.text])
+	_check((d["screen_off"] as StandardMaterial3D).albedo_color.a == 1.0, "%s: the screen ends off" % sex)
+	var written := PackedStringArray()
+	for label in stage.get_active_set().get_node(^"HomeDiploma").find_children("*", "Label3D", true, false):
+		written.append((label as Label3D).text)
+	_check(written == PackedStringArray(["DIPLOMA", "Ingeniería de Sistemas", "Promoción 2026"]), "the diploma at home has its whole text (%s)" % ", ".join(written))
 
 
 func _test_ending(sex: String) -> void:
@@ -217,6 +329,55 @@ func _hero(stage: Node3D, id: StringName) -> Dictionary:
 func _bone(actor: Dictionary, bone: String) -> Vector3:
 	var skeleton: Skeleton3D = actor["skeleton"]
 	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+
+## Points of the body's and the clothes' meshes that follow `bone`, in the world: the mesh as
+## it is skinned, not the bone, so a hand that sinks into a thing shows.
+func _skin_points(actor: Dictionary, bone: String) -> PackedVector3Array:
+	var skeleton: Skeleton3D = actor["skeleton"]
+	var cache: Dictionary = actor.get_or_add("test_points", {})
+	if not cache.has(bone):
+		var rest := PackedVector3Array()
+		for mesh: MeshInstance3D in (actor["model"] as Node).find_children("*", "MeshInstance3D", true, false):
+			if mesh.skin == null or mesh.mesh == null or not mesh.visible or String(mesh.name).begins_with("hair"):
+				continue
+			var to_rest := skeleton.global_transform.affine_inverse() * mesh.global_transform
+			for surface in mesh.mesh.get_surface_count():
+				var arrays := mesh.mesh.surface_get_arrays(surface)
+				var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+				var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var each := bones.size() / vertices.size()
+				var used := {}
+				for index in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array):
+					used[index] = true
+				for i: int in used:
+					var share := 0.0
+					for k in each:
+						var bind := bones[i * each + k]
+						var bound := String(mesh.skin.get_bind_name(bind))
+						if bound.is_empty():
+							bound = skeleton.get_bone_name(mesh.skin.get_bind_bone(bind))
+						share += weights[i * each + k] if bound == bone else 0.0
+					if share > 0.6:
+						rest.append(to_rest * vertices[i])
+		cache[bone] = rest
+	var i := skeleton.find_bone(bone)
+	return skeleton.global_transform * skeleton.get_bone_global_pose(i) * skeleton.get_bone_global_rest(i).affine_inverse() * (cache[bone] as PackedVector3Array)
+
+
+func _hand_points(actor: Dictionary, side: String) -> PackedVector3Array:
+	return _skin_points(actor, "hand." + side)
+
+
+## The point of the hand farthest from its wrist.
+func _fingertip(actor: Dictionary, side: String) -> Vector3:
+	var wrist := _bone(actor, "hand." + side)
+	var tip := wrist
+	for point in _hand_points(actor, side):
+		if point.distance_to(wrist) > tip.distance_to(wrist):
+			tip = point
+	return tip
 
 
 func _palm_gap(stage: Node3D, actor: Dictionary, side: String, bone: String, at: Vector3) -> float:

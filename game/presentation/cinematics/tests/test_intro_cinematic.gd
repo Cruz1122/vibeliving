@@ -326,8 +326,8 @@ func _test_resignation_badge_on_the_desk() -> void:
 	_check(held == 0, "his hands are empty once the badge is on the desk (%d meshes)" % held)
 	# Off-centre, the desk's front leg lined up with his hanging hand in the shot.
 	_check(absf(stage.RESIGN_AT.x - stage.OFFICE_DESK.x) < 0.1, "he stops at the middle of the desk, clear of its legs")
-	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.12 and absf(badge.position.y - top) < 0.02,
-		"the badge lies on the desk top where his palm left it")
+	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.16 and absf(badge.position.y - top) < 0.02,
+		"the badge lies on the desk top where his fingers left it")
 	_at(stage, stage.RESIGN_TURN.y + 0.8)
 	var way: Vector3 = root.position - stage.RESIGN_AT
 	_check(hero["clip"] == stage.ANIM_WALK and way.z > 0.3, "he turns and walks out (%.2f m)" % way.length())
