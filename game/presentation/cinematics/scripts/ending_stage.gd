@@ -620,7 +620,7 @@ func _build_news() -> void:
 	_text("DESTITUIDO", Vector3(0, 0, 0.03), 0.4, ERROR_RED, Vector3.ZERO, stamp)
 	_d["stamp"] = stamp
 	_into = outer
-	# Anchor desk with a generic channel emblem (no words).
+	# Anchor desk; no emblem on its front: the lower third and the subtitles cover it.
 	var desk_color := Color(0.86, 0.26, 0.47)
 	_box(Vector3(3.0, 1.0, 0.9), Vector3(0, 0.75, -0.55), desk_color)
 	for side: float in [-1.0, 1.0]:
@@ -628,9 +628,6 @@ func _build_news() -> void:
 		_box(Vector3(1.4, 0.08, 1.05), Vector3(side * 2.05, 1.29, -0.35), Color(0.93, 0.9, 0.98), Vector3(0, -side * 22.0, 0))
 	_box(Vector3(3.2, 0.08, 1.1), Vector3(0, 1.29, -0.6), Color(0.93, 0.9, 0.98))
 	_glow(Vector3(3.0, 0.1, 0.02), Vector3(0, 1.05, -0.09), Palette.BRAND_YELLOW, 1.6)
-	_glow_cyl(0.24, 0.04, Vector3(0, 0.62, -0.08), Palette.BRAND_YELLOW, 1.4, 12, Vector3(90, 0, 0))
-	_cyl(0.13, 0.13, 0.05, Vector3(0, 0.62, -0.05), OUTLINE, 12, Vector3(90, 0, 0))
-	_glow_cyl(0.06, 0.06, Vector3(0, 0.62, -0.02), ERROR_RED, 2.0, 10, Vector3(90, 0, 0))
 	_box(Vector3(0.5, 0.02, 0.36), Vector3(-0.85, 1.34, -0.55), Color(0.97, 0.97, 1.0), Vector3(0, 12, 0))
 	_cyl(0.07, 0.06, 0.16, Vector3(-0.35, 1.41, -0.45), Palette.BRAND_YELLOW)
 	_box(Vector3(0.5, 0.03, 0.34), Vector3(1.05, 1.35, -0.75), Color(0.15, 0.15, 0.2))
@@ -930,7 +927,7 @@ func _build_no_code() -> void:
 	_seat(hero)
 	var marks: Array[Label3D] = []
 	for i in 3:
-		marks.append(_text("?", Vector3(-0.3 + i * 0.28, 1.5, 0.55), 0.2 + 0.05 * (i % 2), Palette.BRAND_YELLOW, Vector3(0, 155, 0)))
+		marks.append(_text("?", Vector3(-0.3 + i * 0.28, 1.38, 0.55), 0.2 + 0.05 * (i % 2), Palette.BRAND_YELLOW, Vector3(0, 155, 0)))
 	for mark in marks:
 		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_d["marks"] = marks
@@ -2259,7 +2256,7 @@ func _animate_no_code(d: Dictionary) -> void:
 	for i in marks.size():
 		var mark: Label3D = marks[i]
 		var phase := fposmod(_t * 0.45 + i * 0.33, 1.0)
-		mark.position.y = 1.5 + 0.3 * phase
+		mark.position.y = 1.38 + 0.18 * phase  # low enough to stay in the push-in frame
 		mark.modulate.a = sin(phase * PI)
 
 
