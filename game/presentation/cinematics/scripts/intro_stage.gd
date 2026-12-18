@@ -232,7 +232,7 @@ func _build_desk() -> void:
 		for x: float in [-0.58, 0.58]:
 			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
 	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
-	_d["desk_top"] = top
+	_d["keys"] = Vector3(0, top, 0.12)
 	_d["screen_mat"] = screen.material_override
 	var size := (screen.mesh as BoxMesh).size
 	var c := screen.position + Vector3(0, 0, 0.006)
@@ -331,6 +331,7 @@ func _build_floor() -> void:
 		top = _box_in_set(desk_node).end.y
 		folder_at = Vector2(0.43, 0.16)
 	_d["desk_top"] = top
+	_d["keys"] = Vector3(0, top, 0.12)
 	_cubicle(top)
 	var hero := _seated("protagonist", Vector3(0, 0, 0.25), 180.0, &"type")
 	_badge(hero)
@@ -531,6 +532,9 @@ func _build_home() -> void:
 			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, -2.1), Color(0.3, 0.25, 0.22))
 	_d["desk_top"] = top
 	_laptop_balance(Vector3(0.3, top, -2.12))
+	# The laptop's keys, low on the desk: the office typing pose put the hands up in its screen.
+	_d["keys"] = Vector3(0.3, top - 0.012, -2.04)
+	_d["keys_width"] = 0.8
 	# The lamp on the left end of the desk with its head over the laptop; the
 	# plant on the right, below the "Ser mi propio jefe" note, which stays visible.
 	if _spawn("desk_lamp", Vector3(-0.2, top, -2.25), -30.0) == null:
@@ -1037,24 +1041,29 @@ func _animate_home(d: Dictionary) -> void:
 	balance.modulate.a = 1.0 if reduce_motion else 0.8 + 0.2 * absf(sin(_t * 2.2))
 
 
-## Where the protagonist's wrists go on his own desk (see _cubicle; x outwards from the
-## middle, y over the top, z from the desk's centre towards him): over the keys, and
-## resting on the wood in front of the keyboard.
-const KEYS_WRIST := Vector3(0.095, 0.055, 0.21)
-const REST_WRIST := Vector3(0.14, 0.03, 0.28)
+## Where the protagonist's wrists go from the middle of his keyboard ("keys" of the set, on the
+## desk top; x outwards, y up, z towards him): over the keys, and resting on the wood
+## in front of them.
+const KEYS_WRIST := Vector3(0.095, 0.055, 0.09)
+const REST_WRIST := Vector3(0.14, 0.03, 0.16)
 
 
-## The protagonist at his own desk (its centre is the set's origin, see _cubicle).
+## The protagonist seated at a keyboard of his own (his cubicle, or the laptop at home).
 func _at_own_keyboard(a: Dictionary) -> bool:
-	return a.get("model_id", "") == "protagonist" and a.get("seated", false) and _d.has("desk_top") \
-		and _set_id in [&"burosoft_desk", &"burosoft_floor"]
+	return a.get("model_id", "") == "protagonist" and a.get("seated", false) and _now().has("keys")
 
 
-## A point of his desk for the wrist on `side`, in the world.
+## A point by his keyboard for the wrist on `side`, in the world (see KEYS_WRIST).
 func _desk_point(a: Dictionary, side: String, at: Vector3) -> Vector3:
-	# Seated facing -z, his left hand is on the -x side.
-	var x := -at.x if side == "L" else at.x
-	return _into.global_transform * Vector3(x, float(_d["desk_top"]) + at.y, at.z)
+	# Seated facing -z, his left hand is on the -x side; a laptop's keys are narrower.
+	var x := at.x * float(_now().get("keys_width", 1.0)) * (-1.0 if side == "L" else 1.0)
+	# Every set hangs from the stage with no offset of its own.
+	return global_transform * ((_now()["keys"] as Vector3) + Vector3(x, at.y, at.z))
+
+
+## The data of the set on show (_d is the one built last, not always the one shown).
+func _now() -> Dictionary:
+	return _data.get(_set_id, {})
 
 
 ## Gestures of the intro on R3's skeleton.
@@ -1107,7 +1116,7 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			# He leans over the desk, his palm reaches its top and leaves the badge there.
 			var tt := RESIGN_RELEASE if reduce_motion else _t
 			var reach := smoothstep(RESIGN_REACH.x, RESIGN_REACH.y, tt) * (1.0 - smoothstep(RESIGN_BACK.x, RESIGN_BACK.y, tt))
-			var spot: Node3D = _d.get("desk_badge")
+			var spot: Node3D = _now().get("desk_badge")
 			_resign_reach(a, reach, spot.global_position if spot != null else Vector3.INF)
 			# Standing up again, he looks at the boss a moment before he turns.
 			var glance := smoothstep(RESIGN_BACK.x, RESIGN_BACK.y, tt)
