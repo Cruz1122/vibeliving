@@ -24,8 +24,8 @@ const INTRO_SETS: Array[StringName] = [
 ## model of his own yet: the playground maps it to exec_m2.glb).
 const INTRO_MODEL_IDS: PackedStringArray = [
 	"protagonist", "former_boss", "employee_m1", "employee_m2", "employee_f1", "employee_f2",
-	"computer_desk", "office_chair", "monitor", "laptop", "desk_lamp", "floor_lamp", "small_plant",
-	"tall_plant", "coffee_table", "phone_tier1",
+	"computer_desk", "office_chair", "monitor", "laptop", "small_plant", "tall_plant",
+	"single_bed", "token_guard_poster",
 ]
 ## Fallback look of the former boss (white shirt, grey trousers, red tie).
 const BOSS_LOOK := {
@@ -203,7 +203,7 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 		&"burosoft_street":
 			_animate_street_exit(d, p, delta)
 		&"home_start":
-			_animate_home(d)
+			_animate_home(d, p)
 	_show_feelings(d)
 
 
@@ -503,71 +503,88 @@ func _build_street_exit() -> void:
 		_carry_box(carry, mid + Vector3(0, 0.155, 0.03), width)
 	_d["hero"] = hero
 ## Home, at night: the laptop shows the balance in red, a fresh start.
+## The starter room of the game (model_playtest_map's House and its starting furniture),
+## turned a quarter so its desk wall faces the camera: set (x, z) = house (z, -x), floor
+## at 0. Same desk, laptop, chairs, bed and token poster, plus the "Ser mi propio jefe"
+## note the house also has; the camera ends inside the laptop screen, where the game
+## picks up with the player seated at that desk (SessionFlow._start_at_desk).
 func _build_home() -> void:
-	_d["env"] = _env_of(Color(0.06, 0.05, 0.12), Color(0.55, 0.45, 0.65), 0.5, Color(0.2, 0.15, 0.3), 0.02)
-	_d["shots"] = [_shot_of(Vector3(1.7, 1.75, 0.9), Vector3(1.3, 1.5, -0.75), Vector3(0.0, 1.0, -1.9), Vector3(0.35, 0.98, -2.1), 48.0)]
-	var wall := Color(0.4, 0.34, 0.52)
-	_box(Vector3(9, 0.2, 8), Vector3(0, -0.1, 0), Color(0.5, 0.36, 0.26))
-	for i in 9:
-		_box(Vector3(0.02, 0.012, 8), Vector3(-4.0 + i * 1.0, 0.006, 0), Color(0.42, 0.3, 0.22))
-	_box(Vector3(9, 3.0, 0.2), Vector3(0, 1.5, -2.6), wall)
-	_box(Vector3(0.2, 3.0, 8), Vector3(-3.2, 1.5, 0), wall.darkened(0.1))
-	_box(Vector3(9, 0.2, 8), Vector3(0, 3.0, 0), wall.darkened(0.4))
-	# Window with the neighborhood at night.
-	_box(Vector3(1.5, 1.2, 0.08), Vector3(-1.75, 1.75, -2.48), Color(0.9, 0.88, 0.85))
-	_glow(Vector3(1.36, 1.06, 0.02), Vector3(-1.75, 1.75, -2.43), Color(0.12, 0.15, 0.4), 0.9)
-	for k in 4:
-		var h := 0.25 + _rng.randf() * 0.4
-		_box(Vector3(0.3, h, 0.01), Vector3(-2.25 + k * 0.33, 1.22 + h * 0.5, -2.415), Color(0.06, 0.06, 0.14))
-		_glow(Vector3(0.04, 0.05, 0.005), Vector3(-2.25 + k * 0.33, 1.3 + h * 0.6, -2.41), LAMP, 2.0 if k % 2 == 1 else 0.0)
-	_box(Vector3(0.04, 1.06, 0.03), Vector3(-1.75, 1.75, -2.42), Color(0.9, 0.88, 0.85))
-	# Desk with the laptop, lamp, plant and phone; the box from the office on the floor.
+	_d["env"] = _env_of(Color(0.08, 0.07, 0.1), Color(0.8, 0.72, 0.6), 0.75, Color(0.3, 0.25, 0.2), 0.01)
+	_d["shots"] = [_shot_of(HOME_CAM_FROM, HOME_CAM_FROM, HOME_DESK_LOOK, HOME_DESK_LOOK, 50.0)]
+	var wall := Color(0.93, 0.82, 0.6)
+	var half := Vector2(2.7, 3.025)
+	_box(Vector3(half.x * 2.0, 0.2, half.y * 2.0), Vector3(0, -0.1, 0), Color(0.84, 0.77, 0.67))
+	_box(Vector3(half.x * 2.0, 0.2, half.y * 2.0), Vector3(0, HOME_CEILING + 0.1, 0), Color(0.6, 0.6, 0.66))
+	_box(Vector3(half.x * 2.0, HOME_CEILING, 0.2), Vector3(0, HOME_CEILING * 0.5, -half.y - 0.1), wall)
+	_box(Vector3(half.x * 2.0, HOME_CEILING, 0.2), Vector3(0, HOME_CEILING * 0.5, half.y + 0.1), wall.darkened(0.2))
+	_box(Vector3(0.2, HOME_CEILING, half.y * 2.0), Vector3(-half.x - 0.1, HOME_CEILING * 0.5, 0), wall.darkened(0.12))
+	_box(Vector3(0.2, HOME_CEILING, half.y * 2.0), Vector3(half.x + 0.1, HOME_CEILING * 0.5, 0), wall.darkened(0.08))
+	# Baseboards, and a wall socket with a power strip under the desk.
+	_box(Vector3(half.x * 2.0, 0.08, 0.02), Vector3(0, 0.04, -half.y + 0.01), wall.darkened(0.35))
+	_box(Vector3(half.x * 2.0, 0.08, 0.02), Vector3(0, 0.04, half.y - 0.01), wall.darkened(0.35))
+	_box(Vector3(0.02, 0.08, half.y * 2.0), Vector3(-half.x + 0.01, 0.04, 0), wall.darkened(0.35))
+	_box(Vector3(0.02, 0.08, half.y * 2.0), Vector3(half.x - 0.01, 0.04, 0), wall.darkened(0.35))
+	_box(Vector3(0.08, 0.11, 0.01), Vector3(-0.6, 0.3, -half.y + 0.005), Color(0.95, 0.94, 0.9))
+	_box(Vector3(0.3, 0.04, 0.06), Vector3(-1.2, 0.02, -2.8), Color(0.92, 0.92, 0.9))
+	# The ceiling lamp of the house (CeilingLight at house (0, 2.56, -0.1)).
+	_cyl(0.13, 0.09, 0.08, Vector3(-0.1, HOME_CEILING - 0.04, 0), Color(0.97, 0.97, 0.95), 10)
+	_light(Vector3(-0.1, HOME_CEILING - 0.3, 0), Color(1.0, 0.92, 0.8), 1.1, 6.0)
+	# The desk against the wall, the laptop on its left half (house (2.55, -1.42), (2.41, -1.70)).
 	var top := 0.76
-	var desk := _spawn("computer_desk", Vector3(0.3, 0, -2.1))
+	var desk := _fitted("computer_desk", Vector3(-1.42, 0, -2.55), 0.0, 1.25)
 	if desk != null:
 		top = _box_in_set(desk).end.y
 	else:
-		_box(Vector3(1.25, 0.05, 0.67), Vector3(0.3, 0.735, -2.1), Color(0.6, 0.45, 0.32))
-		for x: float in [-0.28, 0.88]:
-			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, -2.1), Color(0.3, 0.25, 0.22))
+		_box(Vector3(1.25, 0.05, 0.67), Vector3(-1.42, 0.735, -2.55), Color(0.82, 0.66, 0.45))
+		for x: float in [-1.98, -0.86]:
+			for z: float in [-2.82, -2.28]:
+				_box(Vector3(0.05, 0.71, 0.05), Vector3(x, 0.355, z), Color(0.12, 0.12, 0.14))
 	_d["desk_top"] = top
-	_laptop_balance(Vector3(0.3, top, -2.12))
+	_laptop_balance(HOME_LAPTOP + Vector3(0, top, 0), 0.36)
 	# The laptop's keys, low on the desk: the office typing pose put the hands up in its screen.
-	_d["keys"] = Vector3(0.3, top - 0.012, -2.04)
+	_d["keys"] = HOME_LAPTOP + Vector3(0, top - 0.012, 0.08)
 	_d["keys_width"] = 0.8
-	# The lamp on the left end of the desk with its head over the laptop; the
-	# plant on the right, below the "Ser mi propio jefe" note, which stays visible.
-	if _spawn("desk_lamp", Vector3(-0.2, top, -2.25), -30.0) == null:
-		_primitive_desk_lamp(Vector3(-0.2, top, -2.25))
-	if _spawn("small_plant", Vector3(0.78, top, -2.3)) == null:
-		_cyl(0.08, 0.06, 0.12, Vector3(0.78, top + 0.06, -2.3), Color(0.75, 0.45, 0.3))
-	var phone := _spawn("phone_tier1", Vector3(0.62, top + 0.011, -1.9), 0.0, null, false)
-	if phone != null:
-		# Lying flat on the desk, screen up (the model stands upright).
-		phone.rotation_degrees = Vector3(-90, -12, 0)
-	else:
-		_box(Vector3(0.07, 0.01, 0.14), Vector3(0.68, top + 0.005, -1.92), Color(0.12, 0.12, 0.15))
-	_box(Vector3(0.12, 0.12, 0.005), Vector3(0.95, 1.38, -2.49), Palette.BRAND_YELLOW, Vector3(0, 0, -5))
-	_text("Ser mi\npropio jefe", Vector3(0.95, 1.38, -2.484), 0.022, OUTLINE, Vector3(0, 0, -5), null, false)
-	var box_at := Vector3(-1.1, 0, -1.6)
-	_box(Vector3(0.5, 0.34, 0.38), box_at + Vector3(0, 0.17, 0), CARDBOARD, Vector3(0, 20, 0))
-	_box(Vector3(0.2, 0.26, 0.03), box_at + Vector3(0.05, 0.42, 0.0), Color(0.36, 0.24, 0.16), Vector3(-10, 20, 0))
-	_box(Vector3(0.26, 0.05, 0.2), box_at + Vector3(-0.08, 0.36, 0.05), Color(0.2, 0.42, 0.7), Vector3(0, 30, 0))
-	if _spawn("floor_lamp", Vector3(-2.5, 0, -2.0)) == null:
-		_cyl(0.03, 0.03, 1.6, Vector3(-2.5, 0.8, -2.0), GRAPHITE)
-		_cyl(0.12, 0.2, 0.25, Vector3(-2.5, 1.65, -2.0), Color(0.95, 0.9, 0.8))
-	_light(Vector3(-2.5, 1.5, -1.8), LAMP, 1.2, 4.0)
-	# A plain bed on the right (R3's beds were not converted).
-	_box(Vector3(1.4, 0.3, 2.1), Vector3(2.6, 0.15, -1.4), Color(0.35, 0.28, 0.24))
-	_box(Vector3(1.36, 0.18, 2.0), Vector3(2.6, 0.39, -1.4), Color(0.88, 0.88, 0.92))
-	_box(Vector3(1.38, 0.08, 1.3), Vector3(2.6, 0.5, -1.0), Color(0.32, 0.45, 0.7))
-	_box(Vector3(0.6, 0.12, 0.35), Vector3(2.6, 0.54, -2.15), Color(0.95, 0.95, 0.98))
-	_spawn("coffee_table", Vector3(-1.6, 0, 0.6))
-	var hero := _seated("protagonist", Vector3(0.3, 0, -1.85), 180.0, &"type")
+	# The note above the desk, on the wall: it is also in the house.
+	_box(Vector3(0.12, 0.12, 0.005), Vector3(-0.95, 1.38, -half.y + 0.004), Palette.BRAND_YELLOW, Vector3(0, 0, -5))
+	_text("Ser mi\npropio jefe", Vector3(-0.95, 1.38, -half.y + 0.01), 0.022, OUTLINE, Vector3(0, 0, -5), null, false)
+	# The token poster on the side wall of the house, here the desk wall's right half.
+	if _fitted("token_guard_poster", Vector3(1.7, 0.935, -half.y + 0.026), 0.0, 0.6) == null:
+		_box(Vector3(0.6, 0.9, 0.01), Vector3(1.7, 1.385, -half.y + 0.01), Color(0.85, 0.2, 0.15))
+		_box(Vector3(0.5, 0.3, 0.004), Vector3(1.7, 1.55, -half.y + 0.017), Color(0.98, 0.85, 0.3))
+		_box(Vector3(0.5, 0.12, 0.004), Vector3(1.7, 1.05, -half.y + 0.017), Color(0.98, 0.85, 0.3))
+	# The second chair and the single bed, where the house has them.
+	if _fitted("office_chair", Vector3(2.0, 0, 2.35), 0.0, 0.69) == null:
+		var seat := Color(0.42, 0.56, 0.64)
+		_box(Vector3(0.5, 0.08, 0.5), Vector3(2.0, 0.47, 2.35), seat)
+		_box(Vector3(0.48, 0.5, 0.07), Vector3(2.0, 0.78, 2.58), seat)
+		_cyl(0.03, 0.03, 0.4, Vector3(2.0, 0.23, 2.35), GRAPHITE)
+		for angle: float in [0.0, 72.0, 144.0, 216.0, 288.0]:
+			_box(Vector3(0.3, 0.03, 0.04), Vector3(2.0, 0.03, 2.35), GRAPHITE, Vector3(0, angle, 0))
+	if _fitted("single_bed", Vector3(-1.51, 0, 2.36), 90.0, 1.09) == null:
+		_box(Vector3(2.0, 0.3, 1.0), Vector3(-1.51, 0.15, 2.36), Color(0.55, 0.38, 0.24))
+		_box(Vector3(1.9, 0.18, 0.95), Vector3(-1.51, 0.39, 2.36), Color(0.94, 0.94, 0.96))
+		_box(Vector3(1.3, 0.05, 0.97), Vector3(-1.21, 0.5, 2.36), Color(0.36, 0.62, 0.82))
+		_box(Vector3(0.4, 0.1, 0.6), Vector3(-2.25, 0.53, 2.36), Color(0.97, 0.97, 0.99))
+		_box(Vector3(0.08, 0.75, 1.0), Vector3(-2.55, 0.375, 2.36), Color(0.55, 0.38, 0.24))
+	# The protagonist on the desk chair, pulled in to the laptop.
+	var hero := _seated("protagonist", HOME_SEAT, 180.0, &"type")
 	_d["hero"] = hero
-	_d["lamp"] = _light(Vector3(0.7, top + 0.45, -1.95), LAMP, 1.3, 2.8)
-	_light(Vector3(0.3, top + 0.3, -1.7), Color(0.6, 0.55, 1.0), 0.9, 2.0)
-	_light(Vector3(1.4, 2.3, 0.4), Color(0.9, 0.85, 1.0), 0.7, 5.0)
+	_d["lamp"] = _light(HOME_LAPTOP + Vector3(0, top + 0.3, 0.35), Color(0.6, 0.55, 1.0), 0.9, 2.0)
+
+
+## Scales a model to `width` (its x size), centred on `pos` with its base there, like
+## model_playtest_map._model() sizes the house furniture.
+func _fitted(id: String, pos: Vector3, rot_y: float, width: float) -> Node3D:
+	var holder := _spawn(id, pos, rot_y, null, false)
+	if holder == null:
+		return null
+	var model := holder.get_node("Model") as Node3D
+	var box := _bounds(model, model.transform)
+	if box.size.x > 0.01:
+		var fit := width / box.size.x
+		model.scale *= fit
+		model.position = (model.position - Vector3(box.get_center().x, box.position.y, box.get_center().z)) * fit
+	return holder
 
 
 # --- Pieces -----------------------------------------------------------------------
@@ -700,18 +717,6 @@ func _badge_card(at: Node3D, flat: bool) -> void:
 	_box(Vector3(0.075, 0.08, 0.006), Vector3(0, -0.0125, 0), Color(0.56, 0.57, 0.62), Vector3.ZERO, card)
 	_box(Vector3(0.075, 0.025, 0.006), Vector3(0, 0.04, 0), BUROSOFT_BLUE, Vector3.ZERO, card)
 	_box(Vector3(0.03, 0.035, 0.003), Vector3(0, -0.008, 0.0045), Color(0.3, 0.33, 0.43), Vector3.ZERO, card)
-
-
-## A desk lamp from primitives standing on the desk at `at`: base, two arm
-## segments and the shade, whose mouth is near top + 0.5.
-func _primitive_desk_lamp(at: Vector3) -> void:
-	var lamp := _node(_into, at, Vector3(0, -30, 0))
-	lamp.name = "PrimitiveDeskLamp"
-	_cyl(0.075, 0.085, 0.025, Vector3(0, 0.0125, 0), GRAPHITE, 10, Vector3.ZERO, lamp)
-	_cyl(0.014, 0.014, 0.3, Vector3(0.04, 0.16, 0), GRAPHITE, 6, Vector3(0, 0, -15), lamp)
-	_ball(0.022, Vector3(0.078, 0.305, 0), GRAPHITE, Vector3.ONE, lamp)
-	_cyl(0.012, 0.012, 0.26, Vector3(-0.04, 0.36, 0), GRAPHITE, 6, Vector3(0, 0, 65), lamp)
-	_cyl(0.06, 0.15, 0.16, Vector3(-0.17, 0.44, 0), Palette.STRESS, 8, Vector3(0, 0, 30), lamp)
 
 
 ## The former boss's red tie, over the shirt of the model.
@@ -864,8 +869,8 @@ func _chat(c: Vector3, size: Vector3) -> Node3D:
 
 
 ## The laptop on the home desk, its screen showing the in-game app with the balance.
-func _laptop_balance(at: Vector3) -> void:
-	var holder := _spawn("laptop", at)
+func _laptop_balance(at: Vector3, width: float = 0.0) -> void:
+	var holder := _fitted("laptop", at, 0.0, width) if width > 0.0 else _spawn("laptop", at)
 	var glass := _mesh_named(holder, "Vidrio frontal") if holder != null else null
 	var center: Vector3
 	var w := 0.34
@@ -893,6 +898,16 @@ func _laptop_balance(at: Vector3) -> void:
 	var balance := _text(get_balance_text(), Vector3(0, -h * 0.05, 0.004), h * 0.2, ERROR_RED if opening_balance < 0 else Palette.TEXT, Vector3.ZERO, screen, false)
 	_d["balance"] = balance
 	_glow(Vector3(w * 0.6, h * 0.05, 0.003), Vector3(0, -h * 0.3, 0.001), Palette.TEXT_MUTED, 0.8, Vector3.ZERO, screen)
+	# A black pane over the screen that fades in at the very end of the push-in: the
+	# laptop of the house, where the game picks up, is off.
+	var off := _box(Vector3(w * 1.04, h * 1.04, 0.002), Vector3(0, 0, 0.007), Color.BLACK, Vector3.ZERO, screen)
+	var off_mat := StandardMaterial3D.new()
+	off_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	off_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	off_mat.albedo_color = Color(0, 0, 0, 0)
+	off.material_override = off_mat
+	off.name = "ScreenOff"
+	_d["screen_off"] = off_mat
 
 
 # --- Shot staging and animation ------------------------------------------------
@@ -1035,10 +1050,45 @@ func _animate_street_exit(d: Dictionary, p: float, delta: float) -> void:
 			cloud.position.x = fposmod(cloud.position.x + delta * 0.6 + 35.0, 70.0) - 35.0
 
 
-func _animate_home(d: Dictionary) -> void:
-	(d["lamp"] as OmniLight3D).light_energy = 1.3 * (0.94 + 0.06 * _pulse)
+func _animate_home(d: Dictionary, p: float) -> void:
+	(d["lamp"] as OmniLight3D).light_energy = 0.9 * (0.94 + 0.06 * _pulse)
+	_home_camera(p)
+	var off: StandardMaterial3D = d["screen_off"]
+	off.albedo_color.a = 0.0 if reduce_motion else smoothstep(HOME_PUSH.y - 0.05, 1.0, p)
 	var balance: Label3D = d["balance"]
 	balance.modulate.a = 1.0 if reduce_motion else 0.8 + 0.2 * absf(sin(_t * 2.2))
+
+
+## The starter room (see _build_home): its height, the laptop, the desk chair and the
+## camera, which starts at the room's back and ends inside the laptop screen.
+const HOME_CEILING := 2.555
+const HOME_LAPTOP := Vector3(-1.70, 0.0, -2.41)
+const HOME_SEAT := Vector3(-1.62, 0.0, -1.98)
+const HOME_CAM_FROM := Vector3(1.5, 1.7, 2.5)
+## Beside the protagonist's left shoulder, past his arm, then in front of the screen.
+const HOME_CAM_SIDE := Vector3(-2.35, 1.08, -2.32)
+const HOME_SCREEN_LOOK := Vector3(-1.70, 0.88, -2.47)
+const HOME_DESK_LOOK := Vector3(-1.45, 0.95, -2.3)
+const HOME_CAM_SCREEN := Vector3(-1.70, 0.93, -2.24)
+## Share of the home beat before the push-in starts, and when it reaches the screen.
+const HOME_PUSH := Vector2(0.35, 0.97)
+
+
+## The push-in of the last shot: from the back of the room to beside the protagonist's
+## left shoulder (clear of his arm), then into the laptop screen. Each leg eases in and
+## out; with reduce motion the camera holds the wide view.
+func _home_camera(p: float) -> void:
+	if reduce_motion:
+		return
+	var u := smoothstep(HOME_PUSH.x, HOME_PUSH.y, p)
+	var pos: Vector3
+	if u < 0.65:
+		pos = HOME_CAM_FROM.lerp(HOME_CAM_SIDE, smoothstep(0.0, 1.0, u / 0.65))
+	else:
+		pos = HOME_CAM_SIDE.lerp(HOME_CAM_SCREEN, smoothstep(0.0, 1.0, (u - 0.65) / 0.35))
+	var look := HOME_DESK_LOOK.lerp(HOME_SCREEN_LOOK, smoothstep(0.3, 0.9, u))
+	_camera.position = pos
+	_camera.look_at(look, Vector3.UP)
 
 
 ## Where the protagonist's wrists go from the middle of his keyboard ("keys" of the set, on the

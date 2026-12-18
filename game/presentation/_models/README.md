@@ -13,6 +13,7 @@ Copias en `.glb` de los modelos de R3 (`@juanDiegoR63`), convertidas desde sus `
 | Carpeta | Origen | Notas |
 |---|---|---|
 | `environment/`, `furniture/`, `decor/`, `stores/`, `products/` | `.blend` de la carpeta `world` de R3 (la versión más nueva, la de la PR #234) | Exportados tal cual, sin cámaras ni luces |
+| `furniture/single_bed.glb`, `decor/token_guard_poster.glb` | Copias de `game/world/environment/playtest_assets/` (la cama y el póster de la casa inicial), para el cuarto del final de la intro | En la casa se escalan a 1,09 m y 0,60 m de ancho; la intro hace lo mismo |
 | `products/waste_station.glb` | `world/products/technology/consoles/waste_station.blend` (R3), con `export_prop.py` de `r4-kit/modelos` (Blender 5.3, 2/12) | Consola taco de carcasa blanca: 107 mallas, 5.624 triángulos. Escala real pero alta: 2,44 × 5,35 × 2,18, con el origen 0,6 por encima de la base. La pantalla de la WasteStation (#188) la ajusta a su soporte sola |
 
 ## Reparto de personajes

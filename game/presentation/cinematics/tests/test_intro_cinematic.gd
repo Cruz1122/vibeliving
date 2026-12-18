@@ -20,7 +20,7 @@ const MODELS_PER_SET := {
 		"computer_desk", "office_chair", "monitor"],
 	&"boss_office": ["protagonist", "former_boss", "computer_desk", "office_chair", "monitor"],
 	&"burosoft_street": ["protagonist"],
-	&"home_start": ["protagonist", "computer_desk", "office_chair", "laptop", "desk_lamp", "floor_lamp"],
+	&"home_start": ["protagonist", "computer_desk", "office_chair", "laptop", "single_bed", "token_guard_poster"],
 }
 ## People expected in each intro set (hidden and reported in get_absent_ids() without mannequins).
 const PEOPLE_PER_SET := {
@@ -393,7 +393,8 @@ func _test_walk_out_with_the_box() -> void:
 	intro.free()
 
 
-## Props: three folders on the desk; the home desk lamp stands on the desk top.
+## Props: three folders on the desk; at home the laptop stands on the desk top and the
+## poster hangs on the wall, sized like the house furniture.
 func _test_props_in_place() -> void:
 	var intro := _new_intro()
 	intro.set_model_library(_models)
@@ -401,12 +402,19 @@ func _test_props_in_place() -> void:
 	stage.play_set(&"burosoft_floor", 0, 4.0)
 	_check((stage._data[&"burosoft_floor"]["folders"] as Array).size() == 3, "three folders for the overtime")
 	stage.play_set(&"home_start", 0, 4.0)
-	var lamp: Node3D = stage._node_with_model(stage.get_active_set(), "desk_lamp")
+	var laptop: Node3D = stage._node_with_model(stage.get_active_set(), "laptop")
 	var top: float = stage._data[&"home_start"].get("desk_top", 0.76)
-	_check(lamp != null, "the home desk lamp is R3's model")
-	if lamp != null:
-		var bounds: AABB = stage._box_in_set(lamp)
-		_check(absf(bounds.position.y - top) < 0.03 and bounds.size.y > 0.2, "the lamp stands with its base on the desk (%.3f m)" % (bounds.position.y - top))
+	_check(laptop != null, "the home laptop is R3's model")
+	if laptop != null:
+		var bounds: AABB = stage._box_in_set(laptop)
+		_check(absf(bounds.position.y - top) < 0.03 and absf(bounds.size.x - 0.36) < 0.02,
+			"the laptop stands on the desk at the house's 36 cm (%.3f m up, %.3f m wide)" % [bounds.position.y - top, bounds.size.x])
+	var poster: Node3D = stage._node_with_model(stage.get_active_set(), "token_guard_poster")
+	_check(poster != null, "the token poster of the house hangs in the room")
+	if poster != null:
+		var box: AABB = stage._box_in_set(poster)
+		_check(absf(box.size.x - 0.6) < 0.02 and box.position.y > 0.9 and box.end.z > -3.025,
+			"the poster is 60 cm wide, up on the wall and in front of it")
 	intro.free()
 
 
@@ -958,16 +966,12 @@ func _test_fallback_props_in_place() -> void:
 		"without mannequins burosoft_street reports protagonist in get_absent_ids()")
 	stage.play_set(&"home_start", 0, 6.0)
 	await create_timer(0.2).timeout
-	var lamp := stage.get_active_set().find_child("PrimitiveDeskLamp", true, false) as Node3D
-	_check(lamp != null, "the home desk lamp is built from primitives")
-	if lamp != null:
-		var lowest := INF
-		var highest := -INF
-		for mesh: MeshInstance3D in lamp.find_children("*", "MeshInstance3D", true, false):
-			lowest = minf(lowest, mesh.global_position.y)
-			highest = maxf(highest, mesh.global_position.y)
-		_check(lamp.get_child_count() >= 4 and lowest - lamp.global_position.y < 0.03 and highest - lowest > 0.35,
-			"the desk lamp has a base on the desk under its shade")
+	var note := false
+	for label: Label3D in stage.get_active_set().find_children("*", "Label3D", true, false):
+		note = note or label.text.contains("propio jefe")
+	_check(note, "the 'Ser mi propio jefe' note stays on the home wall")
+	_check(stage.get_active_set().find_children("*", "MeshInstance3D", true, false).size() >= 12,
+		"without models the starter room still has its desk, bed and poster from primitives")
 	intro.free()
 
 
