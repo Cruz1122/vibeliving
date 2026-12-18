@@ -228,6 +228,7 @@ func _test_cigar_ember_at_the_tip() -> void:
 	var stage: Node3D = tale.get_node("%StageWorld")
 	for id: StringName in [&"conde_noche", &"monte_comino"]:
 		stage.play_set(id, 0, 4.6)
+		stage._t = 2.0  # after the supper: he does not eat with the cigar in his mouth
 		await create_timer(0.1).timeout
 		var cigars: Array = (stage.get_active_set() as Node).find_children("Cigar", "Node3D", true, false)
 		_check(not cigars.is_empty(), "%s has Simón's cigar" % id)
@@ -428,7 +429,7 @@ func _test_saw_pit_fall() -> void:
 	_check(rows[0]["simon"]["mode"] == &"flail", "Simón bucks under the stream")
 	rows = _sample(stage, &"aserradero", 1, 4.6, ["simon", "sawyer"], [stage.FALL.y + 0.5])
 	for key: String in ["simon", "sawyer"]:
-		_check(rows[0][key]["mode"] == &"lie" and rows[0][key]["pos"].y < 0.3, "both end up on the ground (%s)" % key)
+		_check(String(rows[0][key]["mode"]).begins_with("lie") and rows[0][key]["pos"].y < 0.3, "both end up on the ground (%s)" % key)
 	_check((d["eye"] as Node3D).visible and (d["nose"] as Node3D).visible, "the black eye and the broken nose show")
 	stage.play_set(&"aserradero", 2, 4.6)
 	_check((d["coins"] as Node3D).visible and (d["simon"] as Dictionary)["mode"] == &"offer", "aserradero:2 Simón offers the two reales")

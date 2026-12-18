@@ -164,7 +164,8 @@ const LOOKS := {
 ## Bones of the trunk, from the hips to the neck.
 const TRUNK_BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck"]
 const BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck", "head", "clavicle.L", "clavicle.R",
-	"upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]
+	"upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R",
+	"thigh.L", "thigh.R", "shin.L", "shin.R", "foot.L", "foot.R"]
 
 ## Turns off camera movement and strong flicker (GDD: limit intensities).
 @export var reduce_motion: bool = false:
@@ -876,7 +877,8 @@ func _build_office() -> void:
 	_seat(_person("employee_f1", Vector3(0.0, 0, -0.35), 180.0, &"seated_shrug", true))
 	_person("employee_f2", Vector3(-2.0, 0, 1.1), 24.0, &"crossed")
 	_person("employee_m2", Vector3(2.3, 0, 0.9), -32.0, &"hands_head")
-	_person("protagonist", Vector3(-0.4, 0, 2.2), -6.0, &"look")
+	# Between the two people behind him through the whole camera move: he hid one of them.
+	_person("protagonist", Vector3(0.35, 0, 2.2), -12.0, &"look")
 	_light(Vector3(-0.6, 2.4, 4.2), Color(1.0, 0.82, 0.7), 1.0, 6.0)
 
 
@@ -923,6 +925,7 @@ func _build_no_code() -> void:
 	_light(Vector3(0.6, top + 0.4, -0.1), LAMP, 1.2, 2.6)
 	_light(Vector3(0, top + 0.6, 0.1), Color(0.55, 0.45, 1.0), 1.1, 2.4)
 	# The protagonist, seated, facing the screen.
+	_d["keys"] = Vector3(0, top, 0.12)
 	var hero := _person("protagonist", Vector3(0, 0, 0.25), 180.0, &"type_hesitate", true)
 	_seat(hero)
 	var marks: Array[Label3D] = []
@@ -1110,8 +1113,18 @@ func _build_street(night: bool) -> void:
 			# The broom rides on the chest bone, so it sweeps with the torso.
 			var broom := _bone_mount(hero, "chest")
 			# Raised 12 cm so the bristles brush the sidewalk instead of sinking into it.
-			_cyl(0.022, 0.022, 1.3, Vector3(-0.06, 0.72, 0.5), Color(0.75, 0.55, 0.3), 6, Vector3(-28, 0, 0), broom)
+			_cyl(0.022, 0.022, 1.3, _broom_at(0.0), Color(0.75, 0.55, 0.3), 6, Vector3(-BROOM_TILT, 0, 0), broom)
 			_box(Vector3(0.42, 0.1, 0.12), Vector3(-0.06, 0.18, 0.8), D2_YELLOW, Vector3.ZERO, broom)
+
+
+## The broom's stick leans this much, and how far up from its middle each hand holds it (right, left).
+const BROOM_TILT := 28.0
+const BROOM_HANDS := Vector2(0.3, 0.52)
+
+
+## A point of the broom's stick, `up` metres from its middle (chest rest space).
+func _broom_at(up: float) -> Vector3:
+	return Vector3(-0.06, 0.72, 0.5) + Vector3.UP.rotated(Vector3.RIGHT, -deg_to_rad(BROOM_TILT)) * up
 
 
 ## R3's D2 facade: posters of fictional brands on the shop windows, warm light
@@ -1303,15 +1316,14 @@ func _build_register() -> void:
 	var carried: Node3D = _spawn("speedmin", Vector3(0, 1.2, 0), 0.0, null, false)
 	_d["carried"] = carried if carried != null else _speedmin_can(Vector3(0, 1.2, 0))
 	var hero := _person("protagonist", Vector3(-0.15, 0, -0.95), 0.0, &"scan", false, {"apron": true})
-	if hero.get("rig", false):
-		hero["hand_r"] = _bone_mount(hero, "hand.R").get_parent()
 	_d["hero"] = hero
 	# A customer looking at the phone while waiting.
 	var customer := _person("customer_f", Vector3(1.75, 0, 0.9), 240.0, &"phone")
 	if customer.get("rig", false):
-		var hand := _bone_mount(customer, "hand.L")
+		# CelularParado raises the right hand.
+		var hand := _bone_mount(customer, "hand.R")
 		var skeleton: Skeleton3D = customer["skeleton"]
-		var at := skeleton.get_bone_global_rest(skeleton.find_bone("hand.L")).origin + Vector3(0, -0.07, 0.03)
+		var at := skeleton.get_bone_global_rest(skeleton.find_bone("hand.R")).origin + Vector3(0, -0.07, 0.03)
 		_box(Vector3(0.075, 0.15, 0.012), at, Color(0.13, 0.13, 0.16), Vector3.ZERO, hand)
 		_glow(Vector3(0.065, 0.13, 0.004), at + Vector3(0, 0, 0.008), Palette.CONTROL_TOWER_END, 1.5, Vector3.ZERO, hand)
 	_light(Vector3(0, 3.4, 1.5), Color(0.98, 0.98, 1.0), 1.4, 9.0)
@@ -1382,12 +1394,13 @@ func _editor(c: Vector3, w: float, h: float) -> void:
 ## A work desk of the office: R3's computer_desk, monitor (x0.1) and office_chair
 ## when injected, the primitive desk otherwise. The screen shows `screen_mat`
 ## (with ERROR when it is the red material); `chair` adds an empty chair; without
-## `things` the desk has neither keyboard nor mug (the set puts its own).
-func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool, things: bool = true) -> void:
+## `things` the desk has neither keyboard nor mug (the set puts its own). Returns the height
+## of its top.
+func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool, things: bool = true) -> float:
 	var desk := _spawn("computer_desk", at)
 	if desk == null:
 		_desk(at, screen_mat)
-		return
+		return 0.795
 	var top := _box_in_set(desk).end.y
 	_monitor(at + Vector3(0, top, -0.14), screen_mat, screen_mat.emission == ERROR_RED)
 	var mug := Color.from_hsv(_rng.randf(), 0.45, 0.85)
@@ -1396,6 +1409,7 @@ func _work_desk(at: Vector3, screen_mat: StandardMaterial3D, chair: bool, things
 		_cyl(0.04, 0.035, 0.1, at + Vector3(0.45, top + 0.05, 0.08), mug)
 	if chair and _spawn("office_chair", at + Vector3(0.15, 0, 0.75), 180.0 + _rng.randf_range(-25.0, 25.0)) == null:
 		_box(Vector3(0.52, 0.07, 0.52), at + Vector3(0.15, 0.46, 0.75), Color(0.2, 0.15, 0.3))
+	return top
 
 
 ## R3's monitor at `at` (screen toward +z) with a glowing panel over its screen,
@@ -1683,10 +1697,35 @@ func _person(id: String, pos: Vector3, rot_y: float, mode: StringName, seated: b
 		model.position.y = -(skeleton.get_bone_global_pose(foot).origin.y - rest_y)
 		var pelvis: int = bones["pelvis"]
 		actor["seat"] = holder.transform * (model.transform * skeleton.get_bone_global_pose(pelvis).origin)
+		_loosen_skirt(actor)
 	if look.get("apron", false):
 		_apron(actor)
 	(_d["actors"] as Array).append(actor)
 	return actor
+
+
+## A seated person's skirt, let out SKIRT_EASE metres: bent at the hips, the thighs came
+## through the cloth.
+func _loosen_skirt(actor: Dictionary) -> void:
+	if int((actor["look"].get("outfit", {}) as Dictionary).get("bottom", 0)) < FIRST_SKIRT:
+		return
+	for skirt: MeshInstance3D in (actor["model"] as Node).find_children("bottom_*", "MeshInstance3D", true, false):
+		for surface in skirt.mesh.get_surface_count():
+			var cloth := skirt.get_active_material(surface) as BaseMaterial3D
+			if not skirt.visible or cloth == null:
+				continue
+			cloth = cloth.duplicate()
+			cloth.grow = true
+			cloth.grow_amount = SKIRT_EASE
+			if skirt.material_override != null:
+				skirt.material_override = cloth
+			else:
+				skirt.set_surface_override_material(surface, cloth)
+
+
+## The bottoms of the wardrobe from this id on are skirts.
+const FIRST_SKIRT := 9
+const SKIRT_EASE := 0.022
 
 
 ## Stand-in for a person whose mannequin was not injected: an empty hidden node,
@@ -2089,6 +2128,125 @@ func _aim(a: Dictionary, bone: String, child: String, dir: Vector3) -> void:
 		_turn(a, bone, axis, rad_to_deg(now.angle_to(dir)))
 
 
+## Where the elbows go in a _reach(): out to the side more than back.
+const ELBOW_OUT := Vector3(0.85, -0.3, -0.35)
+## Elbows hanging under the hands: a hand raised to the mouth or the chest.
+const ELBOW_DOWN := Vector3(0.6, -0.8, 0.1)
+## From the wrist to the middle of the palm, along the forearm.
+const PALM := 0.07
+
+
+## Palm of hand `side` of a rigged actor in the space of the set being built.
+func _palm(a: Dictionary, side: String) -> Vector3:
+	var skeleton: Skeleton3D = a["skeleton"]
+	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+	var wrist := skeleton.get_bone_global_pose(skeleton.find_bone("forearm." + side)).origin
+	# Along the forearm, not the hand bone's own Y: the mannequin's hand bones
+	# point back toward the elbow, which put the "palm" above the wrist.
+	var world := skeleton.global_transform * (hand + (hand - wrist).normalized() * 0.07)
+	return _into.to_local(world) if _into != null and _into.is_inside_tree() else world
+
+
+## Two-bone reach: the arm on `side` bends so its wrist lands on `target` (world),
+## its elbow out and back; `k` blends from the pose it has now. [param elbow_way] is where the
+## elbow goes instead (character's space, for the left arm; the right one mirrors it).
+func _reach(a: Dictionary, side: String, target: Vector3, k: float, elbow_way := ELBOW_OUT) -> void:
+	if k <= 0.0:
+		return
+	var skeleton: Skeleton3D = a["skeleton"]
+	var upper := skeleton.find_bone(UPPER_ARM[side])
+	var fore := skeleton.find_bone(FOREARM[side])
+	var hand := skeleton.find_bone("hand." + side)
+	var l1 := skeleton.get_bone_global_rest(upper).origin.distance_to(skeleton.get_bone_global_rest(fore).origin)
+	var l2 := skeleton.get_bone_global_rest(fore).origin.distance_to(skeleton.get_bone_global_rest(hand).origin)
+	var shoulder := skeleton.get_bone_global_pose(upper).origin
+	var goal := skeleton.global_transform.affine_inverse() * target
+	var span := goal - shoulder
+	var d := clampf(span.length(), 0.05, l1 + l2 - 0.002)
+	var dir := span.normalized()
+	var s := 1.0 if side == "L" else -1.0
+	# Elbows out to the side more than back: pressed back against the ribs, the cloth
+	# at the front of the armpit folded and showed its dark inside.
+	var pole := Vector3(elbow_way.x * s, elbow_way.y, elbow_way.z)
+	var across := (pole - dir * dir.dot(pole)).normalized()
+	var angle := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var elbow := shoulder + (dir * cos(angle) + across * sin(angle)) * l1
+	var now := (skeleton.get_bone_global_pose(fore).origin - shoulder).normalized()
+	_aim(a, UPPER_ARM[side], FOREARM[side], now.slerp((elbow - shoulder).normalized(), k))
+	var at := skeleton.get_bone_global_pose(fore).origin
+	var reach_now := (skeleton.get_bone_global_pose(hand).origin - at).normalized()
+	_aim(a, FOREARM[side], "hand." + side, reach_now.slerp((shoulder + dir * d - at).normalized(), k))
+
+
+## Like _reach(), but it is the palm that lands on `target` (world).
+func _grip(a: Dictionary, side: String, target: Vector3, k: float = 1.0, elbow_way := ELBOW_OUT) -> void:
+	if k <= 0.0:
+		return
+	var skeleton: Skeleton3D = a["skeleton"]
+	var upper := skeleton.find_bone(UPPER_ARM[side])
+	var fore := skeleton.find_bone(FOREARM[side])
+	var hand := skeleton.find_bone("hand." + side)
+	var from := skeleton.get_bone_pose_rotation(upper)
+	var from_fore := skeleton.get_bone_pose_rotation(fore)
+	var size := skeleton.global_transform.basis.get_scale().y
+	var way := (target - skeleton.global_transform * skeleton.get_bone_global_pose(upper).origin).normalized()
+	# The palm goes on from the forearm, whose direction depends on where the wrist is.
+	for pass_i in 3:
+		skeleton.set_bone_pose_rotation(upper, from)
+		skeleton.set_bone_pose_rotation(fore, from_fore)
+		_reach(a, side, target - way * PALM * size, 1.0, elbow_way)
+		way = (skeleton.global_transform.basis * (skeleton.get_bone_global_pose(hand).origin - skeleton.get_bone_global_pose(fore).origin)).normalized()
+	if k < 1.0:
+		skeleton.set_bone_pose_rotation(upper, from.slerp(skeleton.get_bone_pose_rotation(upper), k))
+		skeleton.set_bone_pose_rotation(fore, from_fore.slerp(skeleton.get_bone_pose_rotation(fore), k))
+
+
+## Where bone `bone` takes a point of the standing rest pose (character's space), in the
+## world: the chest, a thigh or the mouth, wherever the pose has put them.
+func _carried(a: Dictionary, bone: String, at: Vector3) -> Vector3:
+	var skeleton: Skeleton3D = a["skeleton"]
+	var i := skeleton.find_bone(bone)
+	return skeleton.global_transform * (skeleton.get_bone_global_pose(i) * skeleton.get_bone_global_rest(i).affine_inverse() * at)
+
+
+## A seated person's hands resting on the thighs.
+func _hands_on_lap(a: Dictionary) -> void:
+	for side: String in ["L", "R"]:
+		var s := 1.0 if side == "L" else -1.0
+		_reach(a, side, _carried(a, "thigh." + side, LAP_WRIST * Vector3(s, 1, 1)), 1.0)
+
+
+## Wrist of a hand resting on the left thigh (standing rest pose: the thigh points down).
+const LAP_WRIST := Vector3(0.1, 0.66, 0.125)
+
+
+## Where the wrists go from the middle of the keyboard (_keys_of, on the desk top; x outwards, y up, z towards him): over the keys, and resting on the wood
+## in front of them.
+const KEYS_WRIST := Vector3(0.095, 0.055, 0.09)
+const REST_WRIST := Vector3(0.14, 0.03, 0.16)
+
+
+## Middle of the keyboard `a` is seated at, on its desk top: a colleague's own (a["keys"]) or
+## the protagonist's (his cubicle, the laptop at home). Vector3.INF without one.
+func _keys_of(a: Dictionary) -> Vector3:
+	if a.has("keys"):
+		return a["keys"]
+	return _now().get("keys", Vector3.INF) if a.get("hero", false) and a.get("seated", false) else Vector3.INF
+
+
+## A point by the keyboard for the wrist on `side`, in the world (see KEYS_WRIST).
+func _desk_point(a: Dictionary, side: String, at: Vector3) -> Vector3:
+	# Seated facing -z, his left hand is on the -x side; a laptop's keys are narrower.
+	var x := at.x * float(_now().get("keys_width", 1.0)) * (-1.0 if side == "L" else 1.0)
+	# Every set hangs from the stage with no offset of its own.
+	return global_transform * (_keys_of(a) + Vector3(x, at.y, at.z))
+
+
+## The data of the set on show (_d is the one built last, not always the one shown).
+func _now() -> Dictionary:
+	return _data.get(_set_id, {})
+
+
 ## Arms folded flat across the chest, one forearm over the other, each hand by the
 ## opposite elbow.
 func _cross_arms(a: Dictionary) -> void:
@@ -2110,11 +2268,15 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 	_pose_clip(a, t)
 	match a["mode"]:
 		&"talk":
-			# Elbows a little out from the body: held in, the armpit folded over itself.
-			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), 8.0, 62.0 + 14.0 * sin(t * 2.3), 26.0)
-			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), 8.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 26.0)
+			# Elbows a little out from the body: held in, the armpit folded over itself. The
+			# forearms go almost straight ahead: turned in, one hand went through the other.
+			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), 8.0, 62.0 + 14.0 * sin(t * 2.3), 8.0)
+			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), 8.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 8.0)
 			_look(a, 9.0 * sin(t * 0.7), 4.0 * sin(t * 3.1), 3.0 * sin(t * 0.9))
 		&"look":
+			# Arms loose by the body, breathing: hanging straight he looked like a post.
+			for side: String in ["L", "R"]:
+				_limb(a, side, 5.0 + 2.0 * sin(t * 0.9), 5.0, 16.0 + 3.0 * sin(t * 0.9 + 0.6), 10.0)
 			_look(a, 38.0 * sin(t * 0.55), -3.0, 3.0 * sin(t * 0.4))
 		&"crossed":
 			_cross_arms(a)
@@ -2144,15 +2306,19 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 			var swing := sin(t * 2.4)
 			_turn(a, "chest", Vector3.UP, 14.0 * swing)
 			_turn(a, "spine", Vector3.RIGHT, 8.0)
-			_limb(a, "R", 42.0, -4.0, 30.0, 22.0)
-			_limb(a, "L", 26.0, -4.0, 40.0, 30.0)
-			_look(a, -8.0 * swing, 16.0)
+			# Both hands on the stick, which rides on the chest.
+			_grip(a, "R", _carried(a, "chest", _broom_at(BROOM_HANDS.x)))
+			_grip(a, "L", _carried(a, "chest", _broom_at(BROOM_HANDS.y)))
+			_look(a, -8.0 * swing, 10.0)
 		&"scan":
 			_animate_scan_rig(a, t)
 		&"phone":
 			if a["clip"] != ANIM_PHONE and a["clip"] != ANIM_PHONE_SIT:
-				_limb(a, "L", 20.0, -6.0, 105.0, 24.0)
+				_limb(a, "R", 20.0, -6.0, 105.0, 24.0)
 				_look(a, 0.0, 24.0, 3.0 * sin(t * 0.5))
+			elif a["clip"] == ANIM_PHONE:
+				# The clip bends the neck so far that long hair stood out from the back.
+				_look(a, 0.0, -26.0)
 		&"sit_look_up":
 			for side: String in ["L", "R"]:
 				_limb(a, side, 4.0, -3.0, 0.0, 6.0)
@@ -2161,7 +2327,8 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 			_animate_extra_rig(a, t)
 
 
-## The protagonist's hands go to the keyboard, hover trembling, stop and fall back.
+## The protagonist's hands go to the keyboard, hover trembling, stop and fall
+## back on the desk.
 func _animate_hesitate_rig(a: Dictionary, t: float) -> void:
 	var cycle := fposmod(_t, 4.4)
 	var reach := 0.0
@@ -2171,12 +2338,20 @@ func _animate_hesitate_rig(a: Dictionary, t: float) -> void:
 		reach = 1.0
 	elif cycle < 3.2:
 		reach = 1.0 - smoothstep(2.4, 3.2, cycle)
-	var tremble := 0.0 if reduce_motion or cycle < 1.1 or cycle > 2.4 else 2.5 * sin(t * 26.0)
+	var tremble := 0.0 if reduce_motion or cycle < 1.1 or cycle > 2.4 else 0.006 * sin(t * 26.0)
 	for side: String in ["L", "R"]:
-		# Sentarse already rests the hands on the thighs: small additions reach the keyboard.
-		_limb(a, side, lerpf(0.0, 16.0, reach), -4.0, lerpf(0.0, 18.0, reach) + tremble, lerpf(0.0, 16.0, reach))
+		# From the wood in front of the keyboard to the keys and back: from the thighs, the
+		# hands went through the desk top.
+		_limb(a, side, 16.0, -4.0, 18.0, 16.0)
+		if _keys_of(a) != Vector3.INF:
+			_reach(a, side, _desk_point(a, side, REST_WRIST.lerp(KEYS_WRIST, reach) + Vector3(0, 0.03 * sin(reach * PI) + tremble, 0)), 1.0)
 	var down := smoothstep(2.6, 3.4, cycle) * (1.0 - smoothstep(4.0, 4.4, cycle))
 	_look(a, 10.0 * sin(t * 0.6) * (1.0 - reach), 8.0 + 16.0 * down, -8.0 * down)
+
+
+## Where the cashier's palm takes the product and where it lets it go (character's space).
+const SCAN_GRAB := Vector3(-0.36, 1.03, 0.42)
+const SCAN_DROP := Vector3(0.12, 1.03, 0.42)
 
 
 ## Grab from the belt, swipe over the scanner, drop at the bag.
@@ -2187,10 +2362,12 @@ func _animate_scan_rig(a: Dictionary, _t_actor: float) -> void:
 		k = smoothstep(0.3, 0.75, cycle)
 	elif cycle >= 0.75:
 		k = 1.0 - smoothstep(0.75, 1.0, cycle)
-	_turn(a, "chest", Vector3.UP, lerpf(-14.0, 12.0, k))
-	_limb(a, "R", 55.0, lerpf(-30.0, 25.0, k), lerpf(30.0, 45.0, k), lerpf(0.0, 30.0, k))
-	_limb(a, "L", 38.0, -6.0, 45.0, 15.0)
-	_look(a, lerpf(-12.0, 16.0, k), 18.0)
+	_turn(a, "spine", Vector3.RIGHT, 10.0)
+	_turn(a, "chest", Vector3.UP, lerpf(-12.0, 18.0, k))
+	# The hand goes along the edge of the counter, over it, with the can in the palm.
+	_grip(a, "R", (a["skeleton"] as Skeleton3D).global_transform * (SCAN_GRAB.lerp(SCAN_DROP, k) + Vector3(0, 0.07 * sin(k * PI), 0)))
+	_limb(a, "L", 38.0, -6.0, 45.0, 8.0)
+	_look(a, lerpf(-12.0, 16.0, k), 8.0)
 	a["carry"] = cycle >= 0.3 and cycle < 0.78
 
 
@@ -2202,6 +2379,8 @@ func _animate_actor(a: Dictionary) -> void:
 # --- Set animation ---------------------------------------------------------------
 
 func _animate_news(d: Dictionary, p: float) -> void:
+	# The second shot is the big screen: only the top of his head showed over the lower third.
+	(d["anchor"]["root"] as Node3D).visible = _shot != 1 and not d["anchor"].get("absent", false)
 	var rise := 1.0
 	var crash := 0.0
 	match _shot:
@@ -2306,9 +2485,9 @@ func _animate_register(d: Dictionary, p: float) -> void:
 		var item: Node3D = d["belt_items"][i]
 		item.position.x = float(belt["end"]) + float(belt["dir"]) * fposmod(span - i * step - cycle * step, span)
 	var carried: Node3D = d["carried"]
-	carried.visible = hero.get("carry", false) and hero.has("hand_r")
+	carried.visible = hero.get("carry", false) and hero.get("rig", false)
 	if carried.visible:
-		carried.global_position = (hero["hand_r"] as Node3D).global_position + Vector3(0, -0.06, 0.04)
+		carried.position = _palm(hero, "R") + Vector3(0, -0.05, 0.03)
 	var beep := cycle > 0.5 and cycle < 0.6
 	(d["scanner_mat"] as StandardMaterial3D).emission_energy_multiplier = 3.0 if beep else 1.0
 	d["scanned"] = count + 1
