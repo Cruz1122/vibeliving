@@ -23,6 +23,10 @@ func _run() -> void:
 	_test_exit_finishes_in_flight_requests()
 	_test_failed_requests_leave_the_pending_set()
 	_test_headless_default_loads_synchronously()
+	# Let the loader thread wind down its sub-resources before quitting: quitting while it
+	# still works left a stray "Resource file not found" or a hang at exit on CI.
+	for frame in 30:
+		await process_frame
 	if _failures == 0:
 		print("PASS test_model_warmup")
 	else:
