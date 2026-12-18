@@ -71,6 +71,17 @@ func _test_ready_continue() -> void:
 	_check(title.get_node("%NewGameButton").is_visible_in_tree(), "READY also shows Nueva partida")
 	_check(button.has_focus(), "READY focuses Cargar partida")
 	_check(not title.get_node("%Notice").visible, "READY shows no notice")
+	var slot: Button = title.get_node("Center/Stack/SlotPicker/Slots/Slot1")
+	_check(not title.is_slot_picker_open() and not slot.is_visible_in_tree(), "the save spaces stay hidden until Cargar partida")
+	_push_key(KEY_ENTER)
+	await process_frame
+	_check(title.is_slot_picker_open() and slot.has_focus() and _events.is_empty(),
+		"Cargar partida opens the save spaces and selects the saved one, loading nothing yet")
+	_push_key(KEY_ESCAPE)
+	await process_frame
+	_check(not title.is_slot_picker_open() and button.has_focus(), "Esc closes the save spaces back on Cargar partida")
+	button.pressed.emit()
+	await process_frame
 	_push_key(KEY_ENTER)
 	_push_key(KEY_ENTER, true)
 	_push_key(KEY_ENTER)
@@ -89,9 +100,11 @@ func _test_ready_continue() -> void:
 	title.reset_title()
 	await process_frame
 	await process_frame
-	_check(button.has_focus(), "reset_title focuses Cargar partida again")
+	_check(button.has_focus() and not title.is_slot_picker_open(), "reset_title focuses Cargar partida again")
 	_events.clear()
-	_click(button.get_global_rect().get_center(), true)
+	button.pressed.emit()
+	await process_frame
+	_click(slot.get_global_rect().get_center(), true)
 	await process_frame
 	_check(_events == ["continue"], "a double click emits continue_requested once")
 	title.free()
@@ -214,6 +227,7 @@ func _test_failed_load() -> void:
 		title.set_save_status(&"CORRUPT")
 		title.reset_title())
 	title.get_node("%ContinueButton").pressed.emit()
+	(title.get_node("Center/Stack/SlotPicker/Slots/Slot1") as Button).pressed.emit()
 	await create_timer(title.exit_duration + 0.4).timeout
 	_check(_events == ["continue"], "a load that fails inside the signal plays no exit transition")
 	_check(not title.is_exiting() and title.get_node("%Notice").is_visible_in_tree(), "the menu stays and warns")

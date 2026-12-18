@@ -1115,12 +1115,16 @@ func _select_slot(slot: int) -> void:
 ## One line per save space for the title, read from each file's header.
 func _refresh_slot_summaries() -> void:
 	var texts := PackedStringArray()
+	var statuses := PackedStringArray()
 	var service: SaveService = session.save_service
 	for slot in 3:
 		service.save_path = _slot_path(slot)
-		texts.append(SLOT_SUMMARIES.get(service.get_status(), ""))
+		var status := service.get_status()
+		texts.append(SLOT_SUMMARIES.get(status, ""))
+		statuses.append(SaveService.Status.find_key(status))
 	service.save_path = save_path
 	_title.set_slot_summaries(texts)
+	_title.set_slot_statuses(statuses)
 
 
 func _prepare_new() -> void:
@@ -1130,6 +1134,7 @@ func _prepare_new() -> void:
 
 func _prepare_continue() -> bool:
 	if session.save_service.load_game() != OK:
+		_refresh_slot_summaries()
 		_title.set_save_status(&"CORRUPT")
 		_title.reset_title()
 		return false

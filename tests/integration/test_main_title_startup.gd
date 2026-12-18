@@ -36,15 +36,19 @@ func _run() -> void:
 		"the main entry uses the stage-filtered shop catalog")
 
 	# Three save spaces: the first is the usual file, the others add _2 and _3.
-	var slots: Node = title.get_node(^"Center/Stack/Slots")
-	_check(slots != null and slots.get_child_count() == 3 and title.get_selected_slot() == 0,
-		"the title shows three save spaces with the first one chosen")
-	(slots.get_child(1) as Button).button_pressed = true
+	# They live in the load menu, hidden until "Cargar partida"; with no save none can be picked.
+	var slots: Node = title.get_node(^"Center/Stack/SlotPicker/Slots")
+	_check(slots != null and slots.get_child_count() == 3 and title.get_selected_slot() == 0
+			and not title.is_slot_picker_open(),
+		"the title keeps three save spaces in a hidden load menu, the first one chosen")
+	_check(not (title.get_node(^"%ContinueButton") as Button).visible
+			and (slots.get_child(1) as Button).disabled and (slots.get_child(1) as Button).text.contains("Vacío"),
+		"with no save there is no Cargar partida and the empty spaces cannot be loaded")
+	title.slot_selected.emit(1)
 	var second: String = flow.session.save_service.save_path
-	_check(second.ends_with("_2.save") and title.get_save_status() == &"NO_SAVE"
-			and (slots.get_child(1) as Button).text.contains("Vacío"),
+	_check(second.ends_with("_2.save") and title.get_save_status() == &"NO_SAVE",
 		"choosing space 2 points the save at its own empty file (%s)" % second)
-	(slots.get_child(0) as Button).button_pressed = true
+	title.slot_selected.emit(0)
 	_check(flow.session.save_service.save_path == flow._slot_base, "choosing space 1 goes back to the usual file")
 
 	var loading: CanvasLayer = app.presentation_mount.get_node(^"LoadingScreen")

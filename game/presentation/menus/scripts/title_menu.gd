@@ -139,6 +139,8 @@ var _pending: Pending = Pending.NONE
 ## The three save spaces, built in _ready() over the entries (see _build_slots()).
 var _slot_buttons: Array[Button] = []
 var _selected_slot: int = 0
+var _slot_statuses := PackedStringArray()
+var _slot_picker: VBoxContainer
 @onready var _credits: Control = %Credits
 @onready var _icons: Array[Node] = $Center/Stack/Icons.get_children()
 
@@ -146,7 +148,7 @@ var _selected_slot: int = 0
 func _ready() -> void:
 	_continue_button.text = "Cargar partida"
 	_start_button.pressed.connect(_request_start)
-	_continue_button.pressed.connect(_request_continue)
+	_continue_button.pressed.connect(_open_slot_picker)
 	_new_game_button.pressed.connect(_request_new_game)
 	_options_button.pressed.connect(_show_options)
 	_quit_button.pressed.connect(_request_quit)
@@ -229,6 +231,7 @@ func set_save_status(status: StringName) -> void:
 
 ## Number of save spaces on the title.
 const SLOT_COUNT := 3
+const JUICY_BUTTON := preload("res://game/presentation/menus/scripts/juicy_button.gd")
 
 
 ## Texts of the save spaces, one per space (for example "Vacío" or "Día 4"). It emits nothing.
@@ -237,11 +240,22 @@ func set_slot_summaries(summaries: PackedStringArray) -> void:
 		_slot_buttons[i].text = "Espacio %d\n%s" % [i + 1, summaries[i]]
 
 
+## Save status of each space (SaveService.Status keys such as "READY" or "NO_SAVE"):
+## "Cargar partida" shows while one of them can be loaded, and its spaces list only those.
+func set_slot_statuses(statuses: PackedStringArray) -> void:
+	_slot_statuses = statuses
+	if is_node_ready():
+		_apply_save_status()
+
+
+## True while the load menu with the save spaces is open.
+func is_slot_picker_open() -> bool:
+	return _slot_picker != null and _slot_picker.visible
+
+
 ## Marks space `slot` as the chosen one without emitting slot_selected.
 func set_selected_slot(slot: int) -> void:
 	_selected_slot = clampi(slot, 0, SLOT_COUNT - 1)
-	for i in _slot_buttons.size():
-		_slot_buttons[i].set_pressed_no_signal(i == _selected_slot)
 
 
 func get_selected_slot() -> int:
@@ -344,6 +358,9 @@ func reset_title() -> void:
 	_close_confirm()
 	_options.hide()
 	_credits.close()
+	if _slot_picker != null:
+		_slot_picker.hide()
+	_entries.visible = _has_entries()
 	_center.show()
 	show()
 	_focus_default.call_deferred()
@@ -362,6 +379,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible or is_confirm_open() or is_options_open() or is_credits_open():
+		return
+	if is_slot_picker_open() and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close_slot_picker()
 		return
 	if event.is_action_pressed(&"ui_accept") or (InputMap.has_action(&"ui_confirm") and event.is_action_pressed(&"ui_confirm")):
 		get_viewport().set_input_as_handled()
@@ -382,6 +403,14 @@ func _request_continue() -> void:
 func _request_new_game() -> void:
 	if _exiting:
 		return
+	# A new game takes the first free space, so it never overwrites a saved one; with
+	# every space in use it asks before replacing the selected one.
+	if not _slot_statuses.is_empty() and _slot_status(_selected_slot) != &"NO_SAVE":
+		for i in SLOT_COUNT:
+			if _slot_status(i) == &"NO_SAVE":
+				_selected_slot = i
+				slot_selected.emit(i)
+				break
 	if CONFIRMATIONS.has(_save_status):
 		_ask(Pending.NEW_GAME, CONFIRMATIONS[_save_status], CONFIRM_ACCEPT_TEXT)
 	else:
@@ -471,35 +500,83 @@ func _leave(intent: Signal) -> void:
 
 
 ## A row of three toggle buttons above the start button: the save spaces.
+## The load menu: hidden until "Cargar partida", it lists the three save spaces (only
+## the saved ones can be picked) and a back button, in place of the entries.
 func _build_slots() -> void:
+	_slot_picker = VBoxContainer.new()
+	_slot_picker.name = "SlotPicker"
+	_slot_picker.visible = false
+	_slot_picker.alignment = BoxContainer.ALIGNMENT_CENTER
+	_slot_picker.add_theme_constant_override(&"separation", 14)
 	var row := HBoxContainer.new()
 	row.name = "Slots"
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override(&"separation", 14)
-	var group := ButtonGroup.new()
+	_slot_picker.add_child(row)
 	for i in SLOT_COUNT:
-		var button := Button.new()
+		var button := JUICY_BUTTON.new() as Button
 		button.name = "Slot%d" % (i + 1)
-		button.toggle_mode = true
-		button.button_group = group
-		button.custom_minimum_size = Vector2(224, 78)
+		button.custom_minimum_size = Vector2(224, 96)
+		button.add_theme_font_size_override(&"font_size", 28)
 		button.text = "Espacio %d\nVacío" % (i + 1)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		button.set_pressed_no_signal(i == _selected_slot)
-		button.toggled.connect(func(on: bool) -> void:
-			if on and not _exiting:
-				_selected_slot = i
-				slot_selected.emit(i))
+		button.disabled = _slot_status(i) != &"READY"
+		button.pressed.connect(_load_slot.bind(i))
 		row.add_child(button)
 		_slot_buttons.append(button)
-	var stack := _start_button.get_parent()
-	stack.add_child(row)
-	stack.move_child(row, _start_button.get_index())
-	var gap := Control.new()
-	gap.name = "SlotsGap"
-	gap.custom_minimum_size = Vector2(0, 18)
-	stack.add_child(gap)
-	stack.move_child(gap, _start_button.get_index())
+	var back := JUICY_BUTTON.new() as Button
+	back.name = "SlotsBack"
+	back.set(&"secondary", true)
+	back.custom_minimum_size = Vector2(300, 72)
+	back.add_theme_font_size_override(&"font_size", 32)
+	back.text = "Volver"
+	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(_close_slot_picker)
+	_slot_picker.add_child(back)
+	var stack := _entries.get_parent()
+	stack.add_child(_slot_picker)
+	stack.move_child(_slot_picker, _entries.get_index() + 1)
+
+
+func _slot_status(slot: int) -> StringName:
+	if slot < _slot_statuses.size():
+		return StringName(_slot_statuses[slot])
+	return _save_status if slot == _selected_slot else &"NO_SAVE"
+
+
+func _any_loadable() -> bool:
+	for i in SLOT_COUNT:
+		if _slot_status(i) == &"READY":
+			return true
+	return false
+
+
+func _open_slot_picker() -> void:
+	if _exiting:
+		return
+	_entries.hide()
+	_slot_picker.show()
+	for button in _slot_buttons:
+		if not button.disabled:
+			button.grab_focus()
+			return
+
+
+func _close_slot_picker() -> void:
+	if _slot_picker == null or not _slot_picker.visible:
+		return
+	_slot_picker.hide()
+	_entries.visible = _has_entries()
+	_continue_button.grab_focus()
+
+
+func _load_slot(slot: int) -> void:
+	if _exiting or _slot_status(slot) != &"READY":
+		return
+	_selected_slot = slot
+	slot_selected.emit(slot)
+	_request_continue()
 
 
 func _has_entries() -> bool:
@@ -511,7 +588,11 @@ func _apply_save_status() -> void:
 	_lock_entries(is_options_open() or is_credits_open())
 	_start_button.visible = not _has_entries()
 	_entries.visible = _has_entries()
-	_continue_button.visible = _save_status == &"READY"
+	for i in _slot_buttons.size():
+		_slot_buttons[i].disabled = _slot_status(i) != &"READY"
+	_continue_button.visible = _any_loadable()
+	if _slot_picker != null and _slot_picker.visible:
+		_entries.hide()
 	_notice.visible = NOTICES.has(_save_status)
 	_notice_gap.visible = _notice.visible
 	_notice_text.text = NOTICES.get(_save_status, "")
@@ -528,6 +609,8 @@ func _focus_default() -> void:
 		return
 	if not _has_entries():
 		_start_button.grab_focus()
+	elif is_slot_picker_open():
+		_open_slot_picker()
 	elif _continue_button.visible:
 		_continue_button.grab_focus()
 	else:
