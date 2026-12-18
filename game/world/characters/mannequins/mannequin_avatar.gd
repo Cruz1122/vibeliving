@@ -1251,7 +1251,7 @@ func _drop_arm_weights(piece: MeshInstance3D, everywhere: bool) -> ArrayMesh:
 const SLEEVE_SIDE := 0.2
 const SLEEVE_LONG := 1.2
 const TROUSER_HEM := 0.2
-const TROUSER_WIDTH := 0.078
+const TROUSER_WIDTH := 0.086
 const SLEEVE_EDGE := 0.004
 const SLEEVE_EDGE_LONG := 1.05
 const ELBOW_BEND := 0.11
@@ -2144,8 +2144,8 @@ static func _round_cuffs(arrays: Array, vertices: PackedVector3Array, sleeve: Pa
 ## to top, are [height above the cuff line, distance off the sleeve's shell]: both
 ## edges turn in, so it has a thickness and no gap shows behind it.
 const CUFF_BAND_SIDES := 24
-const CUFF_BAND_RINGS: Array[Vector2] = [Vector2(0.002, -0.006), Vector2(-0.001, 0.004),
-	Vector2(0.032, 0.004), Vector2(0.034, -0.004)]
+const CUFF_BAND_RINGS: Array[Vector2] = [Vector2(0.002, -0.012), Vector2(-0.001, 0.002),
+	Vector2(0.032, 0.002), Vector2(0.034, -0.002)]
 static func _add_cuff_band(arrays: Array, kept: PackedInt32Array,
 		samples: Array, axis: Array, cuff: float, shell: Dictionary, side: String, pose: Transform3D) -> PackedInt32Array:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
