@@ -59,6 +59,8 @@ const RESIGN_REACH := Vector2(1.8, 2.5)
 const RESIGN_RELEASE := 2.6
 const RESIGN_BACK := Vector2(2.7, 3.2)
 const RESIGN_TURN := Vector2(3.2, 3.8)
+## Pace of his first steps as he turns, against a full walk.
+const TURN_PACE := 0.5
 ## The street (burosoft_street): he walks along the sidewalk from x = START to END.
 const STREET_START := -4.2
 const STREET_END := 2.6
@@ -749,13 +751,49 @@ func _hand_rest(a: Dictionary, side: String) -> Vector3:
 
 ## The protagonist leans over the boss's desk and puts his right palm on its top
 ## (`k` 0 = standing, 1 = full reach).
-func _resign_reach(a: Dictionary, k: float) -> void:
+## With [param spot] (world), the right hand goes to that point of the desk top
+## and stays over it: a fixed arm pose let the palm sink into the desk.
+func _resign_reach(a: Dictionary, k: float, spot := Vector3.INF) -> void:
 	# Leaning in far enough for the palm to land on the top, not past its edge.
-	_turn(a, "spine", Vector3.RIGHT, 20.0 * k)
-	_turn(a, "chest", Vector3.RIGHT, 12.0 * k)
-	_limb(a, "R", 40.0 * k, -4.0, 6.0 * k, 4.0 * k)
+	_turn(a, "spine", Vector3.RIGHT, 16.0 * k)
+	_turn(a, "chest", Vector3.RIGHT, 10.0 * k)
 	_limb(a, "L", 4.0, -3.0, 6.0, 4.0)
 	_look(a, 0.0, 22.0 * k)
+	if spot == Vector3.INF:
+		_limb(a, "R", 40.0 * k, -4.0, 6.0 * k, 4.0 * k)
+		return
+	var root: Node3D = a["root"]
+	var forward := root.global_basis.z.normalized()
+	# The wrist rides a hand's thickness over the top, a palm short of the spot.
+	_reach(a, "R", spot - forward * 0.06 + Vector3(0, 0.04, 0), k)
+
+
+## Two-bone reach: the arm on `side` bends so its wrist lands on `target` (world),
+## its elbow out and back; `k` blends from the pose it has now.
+func _reach(a: Dictionary, side: String, target: Vector3, k: float) -> void:
+	if k <= 0.0:
+		return
+	var skeleton: Skeleton3D = a["skeleton"]
+	var upper := skeleton.find_bone(UPPER_ARM[side])
+	var fore := skeleton.find_bone(FOREARM[side])
+	var hand := skeleton.find_bone("hand." + side)
+	var l1 := skeleton.get_bone_global_rest(upper).origin.distance_to(skeleton.get_bone_global_rest(fore).origin)
+	var l2 := skeleton.get_bone_global_rest(fore).origin.distance_to(skeleton.get_bone_global_rest(hand).origin)
+	var shoulder := skeleton.get_bone_global_pose(upper).origin
+	var goal := skeleton.global_transform.affine_inverse() * target
+	var span := goal - shoulder
+	var d := clampf(span.length(), 0.05, l1 + l2 - 0.002)
+	var dir := span.normalized()
+	var s := 1.0 if side == "L" else -1.0
+	var pole := Vector3(0.6 * s, -0.2, -0.75)
+	var across := (pole - dir * dir.dot(pole)).normalized()
+	var angle := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var elbow := shoulder + (dir * cos(angle) + across * sin(angle)) * l1
+	var now := (skeleton.get_bone_global_pose(fore).origin - shoulder).normalized()
+	_aim(a, UPPER_ARM[side], FOREARM[side], now.slerp((elbow - shoulder).normalized(), k))
+	var at := skeleton.get_bone_global_pose(fore).origin
+	var reach_now := (skeleton.get_bone_global_pose(hand).origin - at).normalized()
+	_aim(a, FOREARM[side], "hand." + side, reach_now.slerp((shoulder + dir * d - at).normalized(), k))
 
 
 ## Both forearms forward under the box, elbows by the body.
@@ -951,7 +989,9 @@ func _animate_boss_office(d: Dictionary) -> void:
 	var root: Node3D = hero["root"]
 	if t < RESIGN_ARRIVE:
 		# He walks in up to the front of the desk.
-		_walk_line(hero, RESIGN_FROM, RESIGN_AT, smoothstep(0.0, 1.0, t / RESIGN_ARRIVE) * 0.15 + t / RESIGN_ARRIVE * 0.85)
+		# He slows down as he gets to the desk instead of stopping dead.
+		var u := t / RESIGN_ARRIVE
+		_walk_line(hero, RESIGN_FROM, RESIGN_AT, 0.45 * u + 0.55 * u * (2.0 - u))
 		hero["mode"] = &"walk"
 	elif t < RESIGN_TURN.x:
 		root.position = RESIGN_AT
@@ -959,17 +999,19 @@ func _animate_boss_office(d: Dictionary) -> void:
 		hero["clip"] = ANIM_IDLE
 		hero["mode"] = &"resign"
 	elif t < RESIGN_TURN.y:
-		# He turns round towards the door.
-		var way := RESIGN_EXIT - RESIGN_AT
+		# He turns round towards the door as he takes his first steps, at half pace
+		# (turning on the spot, his feet slid on the carpet).
+		var way := (RESIGN_EXIT - RESIGN_AT).normalized()
 		var k := smoothstep(RESIGN_TURN.x, RESIGN_TURN.y, t)
-		root.position = RESIGN_AT
+		root.position = RESIGN_AT + way * WALK_SPEED * TURN_PACE * (t - RESIGN_TURN.x)
 		root.rotation_degrees.y = rad_to_deg(lerp_angle(PI, atan2(way.x, way.z), k))
 		hero["clip"] = ANIM_WALK
-		hero["clip_t"] = (t - RESIGN_TURN.x) * 0.8
+		hero["clip_t"] = float(hero["phase"]) - (RESIGN_TURN.y - t) * TURN_PACE
 		hero["mode"] = &"walk"
 	else:
-		var length := RESIGN_AT.distance_to(RESIGN_EXIT)
-		_walk_line(hero, RESIGN_AT, RESIGN_EXIT, clampf((t - RESIGN_TURN.y) * WALK_SPEED / length, 0.0, 1.0))
+		var start := RESIGN_AT + (RESIGN_EXIT - RESIGN_AT).normalized() * WALK_SPEED * TURN_PACE * (RESIGN_TURN.y - RESIGN_TURN.x)
+		var length := start.distance_to(RESIGN_EXIT)
+		_walk_line(hero, start, RESIGN_EXIT, clampf((t - RESIGN_TURN.y) * WALK_SPEED / length, 0.0, 1.0))
 		hero["mode"] = &"walk"
 	var placed := t >= RESIGN_RELEASE
 	(d["desk_badge"] as Node3D).visible = placed
@@ -1003,9 +1045,17 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_look(a, 4.0 * sin(t * 0.5), 10.0)
 		&"quit_typing":
 			# The hands leave the keyboard and fall; he looks up and aside: enough.
+			# They come back to rest flat on the desk, in front of the keyboard: let
+			# fall, they went through the top.
 			var off := smoothstep(0.3, 1.4, _t)
+			var skeleton: Skeleton3D = a["skeleton"]
+			var root: Node3D = a["root"]
+			var back := -root.global_basis.z.normalized()
 			for side: String in ["L", "R"]:
-				_limb(a, side, lerpf(16.0, 0.0, off), -4.0, lerpf(18.0, 4.0, off), lerpf(16.0, 4.0, off))
+				_limb(a, side, 16.0, -4.0, 18.0, 16.0)
+				var wrist := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
+				var out := root.global_basis.x.normalized() * (0.05 if side == "L" else -0.05)
+				_reach(a, side, wrist + back * 0.07 + out + Vector3(0, -0.005, 0), off)
 			_look(a, lerpf(0.0, 28.0, smoothstep(1.6, 2.6, _t)), lerpf(10.0, -6.0, off))
 		&"give":
 			# The boss holds the folders out and lets them drop on the desk.
@@ -1033,7 +1083,11 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			# He leans over the desk, his palm reaches its top and leaves the badge there.
 			var tt := RESIGN_RELEASE if reduce_motion else _t
 			var reach := smoothstep(RESIGN_REACH.x, RESIGN_REACH.y, tt) * (1.0 - smoothstep(RESIGN_BACK.x, RESIGN_BACK.y, tt))
-			_resign_reach(a, reach)
+			var spot: Node3D = _d.get("desk_badge")
+			_resign_reach(a, reach, spot.global_position if spot != null else Vector3.INF)
+			# Standing up again, he looks at the boss a moment before he turns.
+			var glance := smoothstep(RESIGN_BACK.x, RESIGN_BACK.y, tt)
+			_look(a, 10.0 * glance, -4.0 * glance)
 		&"walk_carry":
 			_carry_pose(a)
 			_look(a, -10.0 + 6.0 * sin(t * 0.6), 4.0)
