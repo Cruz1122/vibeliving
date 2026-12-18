@@ -91,7 +91,11 @@ func _run() -> void:
 		"after the intro the player stands up from the desk chair, inside the house (%s)" % at)
 	_check(flow._player_camera.rotation.length() < 0.001, "the view is back at the eyes once standing")
 	_check(house.has_node(^"OfficeBox") and house.has_node(^"Diploma"),
-		"the office box sits by the desk and the diploma hangs by the bed")
+		"the office box sits past the bed and the diploma hangs by the headboard")
+	var office_box := house.get_node_or_null(^"OfficeBox")
+	_check(office_box != null and office_box.has_node(^"Solid")
+			and office_box.find_children("*", "WorldInteractable", true, false).is_empty(),
+		"the office box is solid decoration that cannot be picked up")
 	var quick_slots: Array[StringName] = flow.hud.get_quick_slot_ids()
 	_check(flow._view == flow.View.WORLD
 			and flow._inventory.quick_items() == [&"", &"", &"", &""],
