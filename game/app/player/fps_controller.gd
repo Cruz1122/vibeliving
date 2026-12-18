@@ -913,6 +913,9 @@ func _resolve_interaction_target() -> WorldInteractable:
 			break
 		var collider := _interaction_ray.get_collider()
 		var candidate := _interactable_for(collider)
+		# Seated, the seat itself never hides what is behind it (the PC on the desk).
+		if candidate != null and _seated and candidate.interactable_id == &"sit":
+			candidate = null
 		if candidate != null and candidate.can_interact():
 			var hit_distance := _interaction_ray.global_position.distance_to(_interaction_ray.get_collision_point())
 			if hit_distance <= _target_interaction_distance(candidate) + 0.001:

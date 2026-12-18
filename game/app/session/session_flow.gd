@@ -118,7 +118,7 @@ const SLOT_SUMMARIES := {
 ## desk chair and the middle of the laptop screen; the view holds on the screen from the
 ## seated eyes, rises to the room, then the player stands up.
 const START_DESK_CHAIR := Vector3(1.62, 0.115, -1.42)
-const START_LAPTOP_SCREEN := Vector3(2.47, 1.0, -1.70)
+const START_LAPTOP_SCREEN := Vector3(2.47, 1.0, -1.42)
 const START_HOLD_SECONDS := 1.0
 const START_BACK_SECONDS := 0.9
 const START_RISE_SECONDS := 0.7
@@ -892,7 +892,7 @@ func _process(delta: float) -> void:
 				var restriction := FurnitureFeedback.placement_hint(_furniture_placement.reason)
 				_furniture_hint.text = "%s   |   %s · Girar izq.   |   %s · Girar der.   |   Esc · Cancelar" \
 					% [restriction, _furniture_left_glyph, _furniture_right_glyph]
-	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() \
+	if _view == View.WORLD and is_instance_valid(_player) and _player.is_seated() and _player.input_enabled \
 			and not _player.is_lying() and not _player.has_interaction_focus() and not _is_furnishing():
 		_prompt.text = _stand_prompt()
 		_prompt.show()
@@ -975,6 +975,7 @@ func _input(event: InputEvent) -> void:
 				return
 	# Seated, Shift (run) stands up: E stays free for what the player looks at, like the PC.
 	if _view == View.WORLD and not _sleeping and is_instance_valid(_player) and _player.is_seated() \
+			and _player.input_enabled \
 			and not _player.is_lying() and not _is_furnishing() \
 			and event.is_action_pressed(&"run") and not event.is_echo():
 		_player.stand_up()
@@ -3155,6 +3156,10 @@ func _tag_furniture_hold(model: Node3D, unit: int) -> void:
 	var bodies := model.find_children("*", "StaticBody3D", true, false)
 	for body: StaticBody3D in bodies:
 		if WorldInteractable.find_for_collider(body) != null:
+			continue
+		# A model that cannot be stored and already has its own use (the PC) gets no
+		# empty target on its body: the ray passes on to that use.
+		if not storable and not table and tagged > 0:
 			continue
 		var pickup := WorldInteractable.new()
 		pickup.interactable_id = pickup_id
