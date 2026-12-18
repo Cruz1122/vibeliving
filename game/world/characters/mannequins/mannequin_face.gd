@@ -125,10 +125,10 @@ static func apply(body: Node3D, parts: Dictionary, local_space := false, brow_fl
 	var extras: Variant = parts.get("extras", PackedStringArray())
 	if extras is PackedStringArray:
 		for extra: String in extras:
-			_extra(mount, measure, extra)
+			_extra(mount, measure, extra, brow_floor)
 	elif extras is Array:
 		for extra: Variant in extras:
-			_extra(mount, measure, String(extra))
+			_extra(mount, measure, String(extra), brow_floor)
 	_name_pieces(mount, "FaceExtra")
 	mount.set_meta(&"face", {"brows": brows, "eyes": eyes, "mouth": mouth})
 	return mount
@@ -329,7 +329,7 @@ static func _mouth(mount: Node3D, measure: Dictionary, kind: String) -> void:
 		_smile(mount, head, nose, base_y - 0.007 * scale, 0.004 * scale, 0.028 * scale, scale, TOOTH)
 
 
-static func _extra(mount: Node3D, measure: Dictionary, kind: String) -> void:
+static func _extra(mount: Node3D, measure: Dictionary, kind: String, brow_floor := -INF) -> void:
 	if not EXTRAS.has(kind):
 		return
 	var head: Array[Vector3] = measure["head"]
@@ -342,7 +342,9 @@ static func _extra(mount: Node3D, measure: Dictionary, kind: String) -> void:
 				var x := nose.x + side * EYE_X * 1.55 * scale
 				_disc(mount, head, x, eye_y - 0.018 * scale, 0.016 * scale, 0.010 * scale, BLUSH)
 		"sudor_frio":
-			_disc(mount, head, nose.x + 0.10 * scale, nose.y + BROW_Y * scale + 0.01 * scale, 0.005 * scale, 0.011 * scale, SWEAT)
+			# A drop on the temple, over the brow (and over a glasses frame).
+			var brow_y := maxf(nose.y + BROW_Y * scale, brow_floor)
+			_drop(mount, head, nose.x + 0.098 * scale, brow_y + 0.045 * scale, 0.0065 * scale, SWEAT)
 		"venita":
 			_vein(mount, head, nose, scale)
 		"brillo":
@@ -424,6 +426,27 @@ static func _disc(mount: Node3D, head: Array[Vector3], x: float, y: float, rx: f
 	var z := _front(head, x, y) + 0.014
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = _ellipse(head, Vector3(x, y, z), rx, ry)
+	_add(mount, mesh, color)
+
+
+## A drop of sweat: round at the bottom, pointed at the top; `y` is its middle.
+static func _drop(mount: Node3D, head: Array[Vector3], x: float, y: float, radius: float, color: Color) -> void:
+	var rim := PackedVector3Array()
+	var steps := 18
+	for i in steps:
+		var t := TAU * float(i) / float(steps)
+		# A circle whose top half narrows to a tip 2.4 radii over the centre.
+		var dx := radius * sin(t)
+		var dy := radius * cos(t)
+		if dy > 0.0:
+			var up := dy / radius
+			dx *= 1.0 - up * up * 0.85
+			dy *= 2.4
+		var px := x + dx
+		var py := y - radius * 0.6 + dy
+		rim.append(Vector3(px, py, _front(head, px, py) + 0.014))
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = _fan(rim)
 	_add(mount, mesh, color)
 
 
