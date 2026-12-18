@@ -529,7 +529,7 @@ func _build_home() -> void:
 	# The ceiling lamp of the house (CeilingLight at house (0, 2.56, -0.1)).
 	_cyl(0.13, 0.09, 0.08, Vector3(-0.1, HOME_CEILING - 0.04, 0), Color(0.97, 0.97, 0.95), 10)
 	_light(Vector3(-0.1, HOME_CEILING - 0.3, 0), Color(1.0, 0.92, 0.8), 1.1, 6.0)
-	# The desk against the wall, the laptop on its left half (house (2.55, -1.42), (2.41, -1.70)).
+	# The desk against the wall, the laptop centred with the chair (house (2.55, -1.42), (2.41, -1.42)).
 	var top := 0.76
 	var desk := _fitted("computer_desk", Vector3(-1.42, 0, -2.55), 0.0, 1.25)
 	if desk != null:
@@ -1062,14 +1062,14 @@ func _animate_home(d: Dictionary, p: float) -> void:
 ## The starter room (see _build_home): its height, the laptop, the desk chair and the
 ## camera, which starts at the room's back and ends inside the laptop screen.
 const HOME_CEILING := 2.555
-const HOME_LAPTOP := Vector3(-1.70, 0.0, -2.41)
-const HOME_SEAT := Vector3(-1.62, 0.0, -1.98)
+const HOME_LAPTOP := Vector3(-1.42, 0.0, -2.41)
+const HOME_SEAT := Vector3(-1.42, 0.0, -1.98)
 const HOME_CAM_FROM := Vector3(1.5, 1.7, 2.5)
 ## Beside the protagonist's head at seated eye height, then down to the screen as he sees it.
 const HOME_CAM_SIDE := Vector3(-2.3, 1.2, -2.2)
-const HOME_SCREEN_LOOK := Vector3(-1.70, 0.88, -2.47)
+const HOME_SCREEN_LOOK := Vector3(-1.42, 0.88, -2.47)
 const HOME_DESK_LOOK := Vector3(-1.45, 0.95, -2.3)
-const HOME_CAM_SCREEN := Vector3(-1.70, 1.1, -2.2)
+const HOME_CAM_SCREEN := Vector3(-1.42, 1.1, -2.2)
 ## Share of the home beat before the push-in starts, and when it reaches the screen.
 const HOME_PUSH := Vector2(0.35, 0.97)
 

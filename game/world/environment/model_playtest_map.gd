@@ -1190,7 +1190,7 @@ func starting_furniture() -> Array[Dictionary]:
 	var layout: Array[Dictionary] = []
 	for entry in [
 		[&"escritorio", Vector3(2.55, FLOOR, -1.42), -PI * 0.5],
-		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.70), -PI * 0.5],
+		[&"computer_basic_laptop", Vector3(2.41, DESK_TOP, -1.42), -PI * 0.5],
 		[&"silla", Vector3(1.62, FLOOR, -1.42), PI * 0.5],
 		[&"silla", STARTER_WALL_CHAIR_POSITION, STARTER_WALL_CHAIR_YAW],
 		[&"cama_individual", Vector3(-2.36, FLOOR, -1.51), 0.0],
