@@ -24,6 +24,9 @@ const OFF_PATH := 1.2
 ## walker sleeps: no physics probes and no animation. It wakes WAKE_MARGIN closer.
 const ACTIVE_DISTANCE := 45.0
 const WAKE_MARGIN := 5.0
+## With the player inside a building only the walkers this close stay awake: the ones
+## seen through its windows and door. The rest of the street sleeps.
+const INDOOR_DISTANCE := 25.0
 ## Seconds between the distance checks of a sleeping or awake walker.
 const WATCH_INTERVAL := 0.25
 
@@ -165,8 +168,8 @@ func is_asleep() -> bool:
 	return _asleep
 
 
-## The map tells the walkers when the player goes inside a building or comes out: the
-## street is not visible from there, so they stop walking.
+## The map tells the walkers when the player goes inside a building or comes out: from
+## there only the street by its windows and door shows, so only nearby walkers keep walking.
 func set_player_indoors(indoors: bool) -> void:
 	_player_indoors = indoors
 	_refresh_sleep()
@@ -186,12 +189,10 @@ func _refresh_sleep() -> void:
 func _should_sleep() -> bool:
 	if _in_conversation():
 		return false
-	if _player_indoors:
-		return true
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null:
-		return false  # Nothing to judge by: keep walking.
-	var limit := ACTIVE_DISTANCE - (WAKE_MARGIN if _asleep else 0.0)
+		return _player_indoors  # Nothing to judge by: keep walking unless indoors.
+	var limit := (INDOOR_DISTANCE if _player_indoors else ACTIVE_DISTANCE) - (WAKE_MARGIN if _asleep else 0.0)
 	return camera.global_position.distance_squared_to(global_position) > limit * limit
 
 
