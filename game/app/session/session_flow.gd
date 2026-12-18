@@ -106,6 +106,14 @@ const ASERRADOR := preload("res://game/presentation/cinematics/aserrador_cinemat
 const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
+## What each save space shows on the title for its file's state.
+const SLOT_SUMMARIES := {
+	SaveService.Status.NO_SAVE: "Vacío",
+	SaveService.Status.READY: "Partida guardada",
+	SaveService.Status.FINISHED: "Partida terminada",
+	SaveService.Status.CORRUPT: "Archivo dañado",
+	SaveService.Status.INCOMPATIBLE: "Otra versión",
+}
 ## Where the intro hands over (house-local, model_playtest_map.starting_furniture()): the
 ## desk chair and the middle of the laptop screen; the view starts this share of the way
 ## from the eyes to the screen and backs away, pauses, then the player stands up.
@@ -188,6 +196,10 @@ static var preferences_path := PlayerPreferences.DEFAULT_PATH
 ## Pause > Cargar partida (A01-004): the save the next flow continues from after
 ## the scene reloads. One-shot: that flow clears it in _ready().
 static var _continue_after_reload := ""
+## The save space picked on the title (0-2), kept across a scene reload.
+static var _last_slot := 0
+## The first space's file (the injected save_path); spaces 2 and 3 add _2 and _3.
+var _slot_base := ""
 var waste_station_model: PackedScene = WASTE_MODEL:
 	set(value):
 		waste_station_model = value
@@ -489,8 +501,11 @@ func _ready() -> void:
 
 	var continue_after_reload := _continue_after_reload
 	_continue_after_reload = ""
+	_slot_base = save_path
 	if not continue_after_reload.is_empty():
 		save_path = continue_after_reload
+	else:
+		save_path = _slot_path(_last_slot)
 	session.save_service.save_path = save_path
 	var providers := {
 		&"economy": economy,
@@ -544,6 +559,9 @@ func _ready() -> void:
 	_title = _mount(TITLE)
 	StartupTrace.section("title_menu", _trace_title)
 	_title.set_save_status(SaveService.Status.find_key(session.save_service.get_status()))
+	_title.set_selected_slot(_last_slot)
+	_refresh_slot_summaries()
+	_title.slot_selected.connect(_select_slot)
 	_title.start_requested.connect(_prepare_new)
 	_title.new_game_requested.connect(_prepare_new)
 	_title.continue_requested.connect(_prepare_continue)
@@ -1075,6 +1093,33 @@ func _use_selected_item(pressed: bool) -> void:
 			_open_phone()
 		else:
 			_viewmodel.use_equipped(true, _inventory.hold_tick_seconds(_selected_quick_product()))
+
+
+## The file of save space `slot`: the first is the injected save_path, the others
+## add _2 and _3 before the extension.
+func _slot_path(slot: int) -> String:
+	if slot <= 0:
+		return _slot_base
+	return "%s_%d.%s" % [_slot_base.get_basename(), slot + 1, _slot_base.get_extension()]
+
+
+## The title picked another save space: New game and Continue act on its file now.
+func _select_slot(slot: int) -> void:
+	_last_slot = slot
+	save_path = _slot_path(slot)
+	session.save_service.save_path = save_path
+	_title.set_save_status(SaveService.Status.find_key(session.save_service.get_status()))
+
+
+## One line per save space for the title, read from each file's header.
+func _refresh_slot_summaries() -> void:
+	var texts := PackedStringArray()
+	var service: SaveService = session.save_service
+	for slot in 3:
+		service.save_path = _slot_path(slot)
+		texts.append(SLOT_SUMMARIES.get(service.get_status(), ""))
+	service.save_path = save_path
+	_title.set_slot_summaries(texts)
 
 
 func _prepare_new() -> void:

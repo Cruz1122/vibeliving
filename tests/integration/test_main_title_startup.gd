@@ -35,6 +35,18 @@ func _run() -> void:
 	_check(not flow.preview_all_shop_items,
 		"the main entry uses the stage-filtered shop catalog")
 
+	# Three save spaces: the first is the usual file, the others add _2 and _3.
+	var slots: Node = title.get_node(^"Center/Stack/Slots")
+	_check(slots != null and slots.get_child_count() == 3 and title.get_selected_slot() == 0,
+		"the title shows three save spaces with the first one chosen")
+	(slots.get_child(1) as Button).button_pressed = true
+	var second: String = flow.session.save_service.save_path
+	_check(second.ends_with("_2.save") and title.get_save_status() == &"NO_SAVE"
+			and (slots.get_child(1) as Button).text.contains("Vacío"),
+		"choosing space 2 points the save at its own empty file (%s)" % second)
+	(slots.get_child(0) as Button).button_pressed = true
+	_check(flow.session.save_service.save_path == flow._slot_base, "choosing space 1 goes back to the usual file")
+
 	var loading: CanvasLayer = app.presentation_mount.get_node(^"LoadingScreen")
 	_check(not loading.visible and not loading.is_loading(), "the loading screen waits hidden on the title")
 	title.set_save_status(&"NO_SAVE")
