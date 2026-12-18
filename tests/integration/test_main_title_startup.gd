@@ -69,14 +69,15 @@ func _run() -> void:
 	flow._finish_story(&"")
 	for frame in 12:
 		await physics_frame
-	var spawn := flow._world.get_node(^"Spawn") as Marker3D
 	var house := flow._world.get_node(^"House") as Node3D
-	var spawn_local := house.to_local(spawn.global_position)
 	var player := flow._player as FpsController
-	var entrance := player.get_focused_interactable()
-	_check(spawn_local.z > 3.6 and player.global_position.distance_to(spawn.global_position) < 0.2
-			and player.is_on_floor() and entrance != null and entrance.interactable_id == &"playtest_door",
-		"the player starts on the ground outside and can interact with the front door")
+	var at := house.to_local(player.global_position)
+	var chair := flow.START_DESK_CHAIR as Vector3
+	_check(not player.is_seated() and player.is_on_floor()
+			and absf(at.x) < 3.0 and absf(at.z) < 2.7
+			and Vector2(at.x - chair.x, at.z - chair.z).length() < 1.6,
+		"after the intro the player stands up from the desk chair, inside the house (%s)" % at)
+	_check(flow._player_camera.rotation.length() < 0.001, "the view is back at the eyes once standing")
 	var quick_slots: Array[StringName] = flow.hud.get_quick_slot_ids()
 	_check(flow._view == flow.View.WORLD
 			and flow._inventory.quick_items() == [&"", &"", &"", &""],

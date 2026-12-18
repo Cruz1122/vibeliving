@@ -106,6 +106,15 @@ const ASERRADOR := preload("res://game/presentation/cinematics/aserrador_cinemat
 const SAWING := preload("res://game/presentation/sawing/sawing_minigame.tscn")
 const ENDING := preload("res://game/presentation/cinematics/ending_sequence.tscn")
 const ENDING_SCRIPT := preload("res://game/content/narrative/ending_admiria_d2.tres")
+## Where the intro hands over (house-local, model_playtest_map.starting_furniture()): the
+## desk chair and the middle of the laptop screen; the view starts this share of the way
+## from the eyes to the screen and backs away, pauses, then the player stands up.
+const START_DESK_CHAIR := Vector3(1.62, 0.115, -1.42)
+const START_LAPTOP_SCREEN := Vector3(2.47, 1.0, -1.70)
+const START_SCREEN_REACH := 0.72
+const START_BACK_SECONDS := 1.8
+const START_PAUSE_SECONDS := 0.35
+const START_RISE_SECONDS := 0.7
 const EVENTS_CONFIG: EventsConfigData = preload("res://game/gameplay/events/data/events_config.tres")
 ## _consume_portion result: the consumable's effect is full, nothing was spent.
 const PORTION_REFUSED := -2
@@ -1500,6 +1509,7 @@ func _finish_story(_id: StringName) -> void:
 	match scene:
 		RunMilestones.SCENE_RESIGNATION:
 			_set_view(View.WORLD)
+			_start_at_desk()
 		RunMilestones.SCENE_ASERRADOR:
 			aserrador_rules.unlock_from_cinematic()
 			_sync_scope_changes()
@@ -1507,6 +1517,75 @@ func _finish_story(_id: StringName) -> void:
 				_player.wake_up()
 			_set_view(View.WORLD)
 			_say_self("Vaya sueño. Hoy me toca ser el aserrador.")
+
+
+## The intro ends inside the laptop screen of the starter room; the game picks up there:
+## the player sits on the desk chair of the house, the view backs away from the laptop to
+## the eyes, and then the player stands up, inside the house. Headless or with reduce
+## motion it is immediate.
+func _start_at_desk() -> void:
+	var house := _world.get_node_or_null(^"House") as Node3D if is_instance_valid(_world) else null
+	if house == null or not is_instance_valid(_player):
+		return
+	var seat := _seat_near(house.global_transform * START_DESK_CHAIR)
+	if seat == null:
+		return
+	var swivel: Node3D = seat.get_meta(&"seat_swivel") as Node3D if seat.has_meta(&"seat_swivel") else null
+	var pose: Transform3D = seat.get_meta(&"seat_pose", Transform3D.IDENTITY)
+	# Standing on the room's floor first, so standing up later stays inside the house.
+	_player.reset_pose(Transform3D(Basis(Vector3.UP, pose.basis.get_euler().y), pose.origin))
+	_player.sit_at(pose, float(seat.get_meta(&"seat_eye", 1.15)), swivel, seat.get_parent() as Node3D)
+	if _world.has_method(&"refresh_interior_culling"):
+		_world.call(&"refresh_interior_culling")
+	if DisplayServer.get_name() == "headless" or _preferences.read(&"reduce_motion"):
+		_player.stand_up()
+		return
+	_player.set_input_enabled(false)
+	var rest := _player_camera.transform
+	var screen := house.global_transform * START_LAPTOP_SCREEN
+	var eye := _player_camera.global_position
+	var close := Transform3D(Basis.IDENTITY, eye.lerp(screen, START_SCREEN_REACH)).looking_at(screen, Vector3.UP)
+	var start := _player_camera.get_parent_node_3d().global_transform.affine_inverse() * close
+	_player_camera.transform = start
+	var tween := create_tween()
+	tween.tween_method(func(k: float) -> void:
+		if is_instance_valid(_player_camera):
+			_player_camera.transform = start.interpolate_with(rest, k), 0.0, 1.0, START_BACK_SECONDS) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_interval(START_PAUSE_SECONDS)
+	tween.tween_callback(_stand_from_desk.bind(rest))
+
+
+## Stands up from the desk chair, the eye rising from the seated height.
+func _stand_from_desk(rest: Transform3D) -> void:
+	if not is_instance_valid(_player):
+		return
+	var seated_eye := _player_camera.global_position.y
+	_player.stand_up()
+	var rise := seated_eye - _player_camera.global_position.y
+	_player_camera.transform = Transform3D(rest.basis, rest.origin + Vector3(0, rise, 0))
+	var tween := create_tween()
+	tween.tween_property(_player_camera, ^"transform", rest, START_RISE_SECONDS) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(_player) and _view == View.WORLD:
+			_player.set_input_enabled(true))
+
+
+## The sit target of the world nearest to `point` (within 0.9 m), or null.
+func _seat_near(point: Vector3) -> WorldInteractable:
+	var best: WorldInteractable = null
+	var best_distance := 0.9
+	for node: Node in _world.find_children("*", "Area3D", true, false):
+		var seat := node as WorldInteractable
+		if seat == null or seat.interaction_kind != &"sit" or not seat.has_meta(&"seat_pose"):
+			continue
+		var pose: Transform3D = seat.get_meta(&"seat_pose")
+		var distance := Vector2(pose.origin.x - point.x, pose.origin.z - point.z).length()
+		if distance < best_distance:
+			best = seat
+			best_distance = distance
+	return best
 
 
 func _begin_sawing_meeting(
