@@ -45,6 +45,9 @@ signal fullscreen_change_requested(enabled: bool)
 signal vsync_change_requested(enabled: bool)
 ## The exit transition ended; R1 can hide or free the title now.
 signal exit_transition_finished()
+## The player picked save space `slot` (0, 1 or 2). R1 answers with
+## set_save_status() for that space; New game and Continue then act on it.
+signal slot_selected(slot: int)
 
 const MenuStyle = preload("res://game/presentation/menus/scripts/menu_style.gd")
 
@@ -133,6 +136,9 @@ var _save_status: StringName = &""  # &"" = R1 has not passed one
 @onready var _options: Control = $OptionsMenu
 @onready var _confirm: Control = %Confirm
 var _pending: Pending = Pending.NONE
+## The three save spaces, built in _ready() over the entries (see _build_slots()).
+var _slot_buttons: Array[Button] = []
+var _selected_slot: int = 0
 @onready var _credits: Control = %Credits
 @onready var _icons: Array[Node] = $Center/Stack/Icons.get_children()
 
@@ -166,6 +172,7 @@ func _ready() -> void:
 	_on_button_resized()
 	_apply_background_mode()
 	_apply_reduce_motion()
+	_build_slots()
 	_apply_save_status()
 	if not reduce_motion:
 		_play_intro()
@@ -218,6 +225,27 @@ func set_save_status(status: StringName) -> void:
 	_save_status = status
 	if is_node_ready():
 		_apply_save_status()
+
+
+## Number of save spaces on the title.
+const SLOT_COUNT := 3
+
+
+## Texts of the save spaces, one per space (for example "Vacío" or "Día 4"). It emits nothing.
+func set_slot_summaries(summaries: PackedStringArray) -> void:
+	for i in mini(summaries.size(), _slot_buttons.size()):
+		_slot_buttons[i].text = "Espacio %d\n%s" % [i + 1, summaries[i]]
+
+
+## Marks space `slot` as the chosen one without emitting slot_selected.
+func set_selected_slot(slot: int) -> void:
+	_selected_slot = clampi(slot, 0, SLOT_COUNT - 1)
+	for i in _slot_buttons.size():
+		_slot_buttons[i].set_pressed_no_signal(i == _selected_slot)
+
+
+func get_selected_slot() -> int:
+	return _selected_slot
 
 
 ## Save status shown, or &"" while R1 has not passed one.
@@ -440,6 +468,38 @@ func _leave(intent: Signal) -> void:
 	intent.emit()
 	if _exiting:  # reset_title() inside the signal (a failed load) keeps the title.
 		_play_exit()
+
+
+## A row of three toggle buttons above the start button: the save spaces.
+func _build_slots() -> void:
+	var row := HBoxContainer.new()
+	row.name = "Slots"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 14)
+	var group := ButtonGroup.new()
+	for i in SLOT_COUNT:
+		var button := Button.new()
+		button.name = "Slot%d" % (i + 1)
+		button.toggle_mode = true
+		button.button_group = group
+		button.custom_minimum_size = Vector2(224, 78)
+		button.text = "Espacio %d\nVacío" % (i + 1)
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		button.set_pressed_no_signal(i == _selected_slot)
+		button.toggled.connect(func(on: bool) -> void:
+			if on and not _exiting:
+				_selected_slot = i
+				slot_selected.emit(i))
+		row.add_child(button)
+		_slot_buttons.append(button)
+	var stack := _start_button.get_parent()
+	stack.add_child(row)
+	stack.move_child(row, _start_button.get_index())
+	var gap := Control.new()
+	gap.name = "SlotsGap"
+	gap.custom_minimum_size = Vector2(0, 18)
+	stack.add_child(gap)
+	stack.move_child(gap, _start_button.get_index())
 
 
 func _has_entries() -> bool:
