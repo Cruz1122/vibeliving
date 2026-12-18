@@ -1074,6 +1074,7 @@ func _home() -> void:
 		if child.name != &"WasteStationSpot":
 			_remove(child)
 	$House/CeilingLight.position = Vector3(0, 2.56, -0.1)
+	_starter_note(house)
 	# Past the ramp and facing the door, outside the room's furniture bounds.
 	$Spawn.global_transform = house.global_transform * Transform3D(Basis.IDENTITY,
 		Vector3(DOOR_X, LAWN_HEIGHT - house.position.y + 0.06, DOOR_FRONT + 1.40))
@@ -1086,10 +1087,39 @@ const LEGACY_STARTER_SOFA_POSITION := Vector3(-0.18, 0.115, 1.50)
 const LEGACY_STARTER_WALL_CHAIR_POSITION := Vector3(2.701, 0.115, 0.95)
 const STARTER_WALL_CHAIR_POSITION := Vector3(-2.35, 0.115, 2.0)
 const STARTER_WALL_CHAIR_YAW := -PI * 0.5
+## On the east wall, over the right half of the starter desk.
+const STARTER_NOTE_POSITION := Vector3(2.996, 1.495, -0.95)
 const LEGACY_SECOND_CHAIR_POSITION := Vector3(1.62, 0.115, -0.37)
 const LEGACY_SECOND_CHAIR_YAW := PI * 0.5
 const LEGACY_DOOR_WALL_CHAIR_POSITION := Vector3(-0.18, 0.115, 2.376)
 const LEGACY_DOOR_WALL_CHAIR_YAW := PI
+
+
+## The yellow "Ser mi propio jefe" note on the wall over the starter desk: the intro
+## ends looking at this desk (intro_stage._build_home) and the game starts there.
+func _starter_note(house: Node3D) -> void:
+	var note := Node3D.new()
+	note.name = "OwnBossNote"
+	house.add_child(note)
+	note.position = STARTER_NOTE_POSITION
+	note.rotation = Vector3(0, -PI * 0.5, deg_to_rad(-5.0))
+	var paper := MeshInstance3D.new()
+	var quad := BoxMesh.new()
+	quad.size = Vector3(0.12, 0.12, 0.005)
+	paper.mesh = quad
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.82, 0.18)
+	paper.material_override = mat
+	note.add_child(paper)
+	var text := Label3D.new()
+	text.text = "Ser mi\npropio jefe"
+	text.pixel_size = 0.022 / 32.0
+	text.font_size = 32
+	text.modulate = Color(0.12, 0.1, 0.14)
+	text.outline_size = 0
+	text.position = Vector3(0, 0, 0.004)
+	text.double_sided = false
+	note.add_child(text)
 
 
 func starting_furniture() -> Array[Dictionary]:
