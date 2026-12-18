@@ -161,6 +161,8 @@ const LOOKS := {
 		"pants": Color(0.635, 0.545, 0.388), "hair_style": 2},
 }
 ## Rig bones the gestures touch.
+## Bones of the trunk, from the hips to the neck.
+const TRUNK_BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck"]
 const BONES: PackedStringArray = ["pelvis", "spine", "chest", "neck", "head", "clavicle.L", "clavicle.R",
 	"upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]
 
@@ -1850,7 +1852,9 @@ const MONITOR_FRAME := Color(0.5, 0.54, 0.64)
 ## A piece sewn onto the actor's top (a lanyard's cord, a tie): [param rows] of points in
 ## rest space, each joined to the next. It bends with the fabric under it, so it stays
 ## on the body in any pose. `hold` is the bone its two ends follow. `closed` joins the last point of each row to the first.
-func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, closed: bool, name_text: String, hold: String = "") -> MeshInstance3D:
+## [param trunk_only]: it follows the trunk alone; arms raised over the head pulled
+## a tie on the chest into a kink.
+func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, closed: bool, name_text: String, hold: String = "", trunk_only := false) -> MeshInstance3D:
 	var cloth := _top_cloth(actor)
 	if cloth.is_empty() or rows.size() < 2:
 		return null
@@ -1881,6 +1885,14 @@ func _sewn(actor: Dictionary, rows: Array[PackedVector3Array], color: Color, clo
 				if piece.skin.get_bind_name(bind) == hold:
 					shares[bind] = float(shares.get(bind, 0.0)) + 1.0 - from_end / 5.0
 			mix = _heaviest(shares)
+		if trunk_only:
+			var kept := {}
+			for k in 4:
+				var bind_name := piece.skin.get_bind_name(mix[0][k])
+				if mix[1][k] > 0.0 and bind_name in TRUNK_BONES:
+					kept[mix[0][k]] = float(kept.get(mix[0][k], 0.0)) + mix[1][k]
+			if not kept.is_empty():
+				mix = _heaviest(kept)
 		for point in rows[r]:
 			st.set_bones(mix[0])
 			st.set_weights(mix[1])
@@ -2101,8 +2113,9 @@ func _animate_rig(a: Dictionary, t: float) -> void:
 	_pose_clip(a, t)
 	match a["mode"]:
 		&"talk":
-			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), -6.0, 62.0 + 14.0 * sin(t * 2.3), 18.0)
-			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), -6.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 18.0)
+			# Elbows a little out from the body: held in, the armpit folded over itself.
+			_limb(a, "R", 38.0 + 8.0 * sin(t * 1.6), 8.0, 62.0 + 14.0 * sin(t * 2.3), 26.0)
+			_limb(a, "L", 34.0 + 5.0 * sin(t * 1.3 + 1.0), 8.0, 66.0 + 8.0 * sin(t * 1.9 + 2.0), 26.0)
 			_look(a, 9.0 * sin(t * 0.7), 4.0 * sin(t * 3.1), 3.0 * sin(t * 0.9))
 		&"look":
 			_look(a, 38.0 * sin(t * 0.55), -3.0, 3.0 * sin(t * 0.4))

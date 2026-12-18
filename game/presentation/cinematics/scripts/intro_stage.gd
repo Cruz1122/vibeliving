@@ -97,7 +97,7 @@ const FEELINGS := {
 const FEELING_BLINK := 0.12
 const OWN_FACES := {
 	"falso": {"brows": "sospecha", "eyes": "punto", "mouth": "comercial", "extras": []},
-	"mandon": {"brows": "enojadas", "eyes": "punto", "mouth": "oh", "extras": []},
+	"mandon": {"brows": "enojadas", "eyes": "punto", "mouth": "triste", "extras": []},
 	"agobiado": {"brows": "tristes", "eyes": "punto", "mouth": "nervios", "extras": []},
 	"decidido": {"brows": "enojadas", "eyes": "punto", "mouth": "meh", "extras": []},
 	"ilusionado": {"brows": "arriba", "eyes": "punto", "mouth": "sonrisa", "extras": []},
@@ -394,9 +394,20 @@ func _build_boss_office() -> void:
 	_d["desk_top"] = top
 	var screen := _monitor(OFFICE_MONITOR + Vector3(0, top, 0), _glow_mat(CODE_BLUE, 1.0), false)
 	var holder := _node_with_model(_into, "monitor")
+	# Its screen faces the boss, who works there, not whoever comes in.
+	var facing := Transform3D(Basis(Vector3.UP, atan2(OFFICE_BOSS.x - OFFICE_MONITOR.x, OFFICE_BOSS.z - OFFICE_MONITOR.z)), OFFICE_MONITOR + Vector3(0, top, 0)) \
+		* Transform3D(Basis.IDENTITY, -(OFFICE_MONITOR + Vector3(0, top, 0)))
+	for part: Node3D in [holder, screen]:
+		if part != null:
+			part.transform = facing * part.transform
 	_d["monitor_box"] = _box_in_set(holder) if holder != null else AABB(screen.position - Vector3(0.5, 0.52, 0.06), Vector3(1.0, 0.8, 0.12))
-	_cyl(0.045, 0.04, 0.11, Vector3(-0.05, top + 0.055, -0.82), BOSS_TIE)
-	_text("JEFE", Vector3(-0.05, top + 0.06, -0.775), 0.03, Palette.TEXT, Vector3.ZERO, null, false)
+	var mug := Vector3(-0.05, top + 0.055, -0.82)
+	_cyl(0.045, 0.04, 0.11, mug, BOSS_TIE)
+	# The print lies on the side of the mug that faces the lens, touching it: a flat
+	# label on the far side of a round mug stood in the air at its edges.
+	var lens: Vector3 = (_d["shots"][0] as Dictionary)["from"]
+	var yaw := atan2(lens.x - mug.x, lens.z - mug.z)
+	_text("JEFE", mug + Vector3(sin(yaw), 0, cos(yaw)) * 0.0435 + Vector3(0, 0.005, 0), 0.02, Palette.TEXT, Vector3(0, rad_to_deg(yaw), 0), null, false).name = "MugPrint"
 	_box(Vector3(0.22, 0.02, 0.16), Vector3(-0.42, top + 0.01, -0.82), MANILA, Vector3(0, 10, 0))
 	if _spawn("office_chair", OFFICE_BOSS + Vector3(0, 0, -0.42), 0.0) == null:
 		_box(Vector3(0.55, 0.9, 0.12), OFFICE_BOSS + Vector3(0, 0.9, -0.5), Color(0.15, 0.12, 0.18))
@@ -717,7 +728,7 @@ func _tie(actor: Dictionary) -> void:
 				var lift := -0.004 if absf(x) == 1.0 else cut.z
 				row.append(_front_at(actor, x * cut.y, knot_y - cut.x) + Vector3(0, 0, lift))
 			rows.append(row)
-		_sewn(actor, rows, part[1], false, part[2])
+		_sewn(actor, rows, part[1], false, part[2], "", true)
 
 
 ## A cardboard box with a plant and a frame sticking out, held in front.
@@ -1009,13 +1020,14 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 		&"shock":
 			# The boss steps back with both hands on his head: they stay above it,
 			# far over the desk and the monitor at its far end.
+			# Elbows out and up, forearms over the head: the palms land on its top and
+			# sides, never inside it.
 			var k := 1.0 if reduce_motion else smoothstep(RESIGN_RELEASE - 0.2, RESIGN_RELEASE + 0.5, _t)
 			for side: String in ["L", "R"]:
 				var s := 1.0 if side == "L" else -1.0
-				_turn(a, "upper_arm." + side, Vector3.BACK, lerpf(0.0, 118.0, k) * s)
-				_turn(a, "upper_arm." + side, Vector3.RIGHT, -18.0 * k)
-				_turn(a, "forearm." + side, Vector3.BACK, lerpf(0.0, 112.0, k) * s)
-			_turn(a, "spine", Vector3.RIGHT, -8.0 * k)
+				_aim(a, "upper_arm." + side, "forearm." + side, Vector3(0.06 * s, -1.0, 0.0).slerp(Vector3(0.62 * s, 0.7, -0.12).normalized(), k))
+				_aim(a, "forearm." + side, "hand." + side, Vector3(0.04 * s, -1.0, 0.08).slerp(Vector3(-0.68 * s, 0.62, -0.05).normalized(), k))
+			_turn(a, "spine", Vector3.RIGHT, -5.0 * k)
 			_look(a, 0.0, lerpf(6.0, -6.0, k), 5.0 * sin(t * 0.9) * k)
 		&"resign":
 			# He leans over the desk, his palm reaches its top and leaves the badge there.
