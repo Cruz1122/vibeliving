@@ -519,13 +519,17 @@ func _build_home() -> void:
 	_box(Vector3(half.x * 2.0, HOME_CEILING, 0.2), Vector3(0, HOME_CEILING * 0.5, half.y + 0.1), wall.darkened(0.2))
 	_box(Vector3(0.2, HOME_CEILING, half.y * 2.0), Vector3(-half.x - 0.1, HOME_CEILING * 0.5, 0), wall.darkened(0.12))
 	_box(Vector3(0.2, HOME_CEILING, half.y * 2.0), Vector3(half.x + 0.1, HOME_CEILING * 0.5, 0), wall.darkened(0.08))
-	# Baseboards, and a wall socket with a power strip under the desk.
+	# Baseboards (the house has no socket or power strip, so neither does this room).
 	_box(Vector3(half.x * 2.0, 0.08, 0.02), Vector3(0, 0.04, -half.y + 0.01), wall.darkened(0.35))
 	_box(Vector3(half.x * 2.0, 0.08, 0.02), Vector3(0, 0.04, half.y - 0.01), wall.darkened(0.35))
 	_box(Vector3(0.02, 0.08, half.y * 2.0), Vector3(-half.x + 0.01, 0.04, 0), wall.darkened(0.35))
 	_box(Vector3(0.02, 0.08, half.y * 2.0), Vector3(half.x - 0.01, 0.04, 0), wall.darkened(0.35))
-	_box(Vector3(0.08, 0.11, 0.01), Vector3(-0.6, 0.3, -half.y + 0.005), Color(0.95, 0.94, 0.9))
-	_box(Vector3(0.3, 0.04, 0.06), Vector3(-1.2, 0.02, -2.8), Color(0.92, 0.92, 0.9))
+	# His diploma by the bed's headboard, as in the house (house (-1.25, 1.42, -2.69)).
+	var diploma := _node(_into, Vector3(-half.x + 0.01, 1.305, 1.25), Vector3(0, 90, 0))
+	diploma.name = "HomeDiploma"
+	_box(Vector3(0.52, 0.38, 0.02), Vector3.ZERO, Color(0.36, 0.24, 0.16), Vector3.ZERO, diploma)
+	_box(Vector3(0.46, 0.32, 0.01), Vector3(0, 0, 0.012), Color(0.97, 0.94, 0.86), Vector3.ZERO, diploma)
+	_text("DIPLOMA", Vector3(0, 0.09, 0.019), 0.055, Color(0.3, 0.2, 0.12), Vector3.ZERO, diploma, false)
 	# The ceiling lamp of the house (CeilingLight at house (0, 2.56, -0.1)).
 	_cyl(0.13, 0.09, 0.08, Vector3(-0.1, HOME_CEILING - 0.04, 0), Color(0.97, 0.97, 0.95), 10)
 	_light(Vector3(-0.1, HOME_CEILING - 0.3, 0), Color(1.0, 0.92, 0.8), 1.1, 6.0)
@@ -574,8 +578,8 @@ func _build_home() -> void:
 
 ## Scales a model to `width` (its x size), centred on `pos` with its base there, like
 ## model_playtest_map._model() sizes the house furniture.
-func _fitted(id: String, pos: Vector3, rot_y: float, width: float) -> Node3D:
-	var holder := _spawn(id, pos, rot_y, null, false)
+func _fitted(id: String, pos: Vector3, rot_y: float, width: float, parent: Node3D = null) -> Node3D:
+	var holder := _spawn(id, pos, rot_y, parent, false)
 	if holder == null:
 		return null
 	var model := holder.get_node("Model") as Node3D
@@ -747,10 +751,13 @@ func _tie(actor: Dictionary) -> void:
 func _carry_box(at: Node3D, pos: Vector3, width: float = 0.46) -> void:
 	var box := _box(Vector3(width, 0.26, 0.34), pos, CARDBOARD, Vector3.ZERO, at)
 	box.name = "CarryBox"
-	# A frame and a small plant stick out at the sides, below his face.
+	# A frame, his desk plant and his blue mug stick out, below his face: the same
+	# plant and mug as on his BuroSoft desk.
 	_box(Vector3(0.16, 0.2, 0.03), pos + Vector3(-width * 0.3, 0.16, -0.06), Color(0.36, 0.24, 0.16), Vector3(-12, 0, 8), at)
-	_cyl(0.05, 0.04, 0.1, pos + Vector3(width * 0.3, 0.16, 0.05), Color(0.75, 0.45, 0.3), 8, Vector3.ZERO, at)
-	_ball(0.07, pos + Vector3(width * 0.3, 0.24, 0.05), Color(0.35, 0.62, 0.3), Vector3.ONE, at)
+	if _fitted("small_plant", pos + Vector3(width * 0.22, 0.04, 0.03), 0.0, 0.24, at) == null:
+		_cyl(0.05, 0.04, 0.1, pos + Vector3(width * 0.3, 0.16, 0.05), Color(0.75, 0.45, 0.3), 8, Vector3.ZERO, at)
+		_ball(0.07, pos + Vector3(width * 0.3, 0.24, 0.05), Color(0.35, 0.62, 0.3), Vector3.ONE, at)
+	_cyl(0.042, 0.038, 0.1, pos + Vector3(-width * 0.05, 0.16, 0.08), BUROSOFT_BLUE, 8, Vector3.ZERO, at)
 
 
 ## Rest position of hand `side` in the character's own space (for props in the hand).
