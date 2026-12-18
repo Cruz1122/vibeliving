@@ -90,6 +90,8 @@ func _run() -> void:
 			and Vector2(at.x - chair.x, at.z - chair.z).length() < 1.6,
 		"after the intro the player stands up from the desk chair, inside the house (%s)" % at)
 	_check(flow._player_camera.rotation.length() < 0.001, "the view is back at the eyes once standing")
+	_check(house.has_node(^"OfficeBox") and house.has_node(^"Diploma"),
+		"the office box sits by the desk and the diploma hangs by the bed")
 	var quick_slots: Array[StringName] = flow.hud.get_quick_slot_ids()
 	_check(flow._view == flow.View.WORLD
 			and flow._inventory.quick_items() == [&"", &"", &"", &""],

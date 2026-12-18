@@ -1075,6 +1075,8 @@ func _home() -> void:
 			_remove(child)
 	$House/CeilingLight.position = Vector3(0, 2.56, -0.1)
 	_starter_note(house)
+	_starter_box(house)
+	_starter_diploma(house)
 	# Past the ramp and facing the door, outside the room's furniture bounds.
 	$Spawn.global_transform = house.global_transform * Transform3D(Basis.IDENTITY,
 		Vector3(DOOR_X, LAWN_HEIGHT - house.position.y + 0.06, DOOR_FRONT + 1.40))
@@ -1120,6 +1122,65 @@ func _starter_note(house: Node3D) -> void:
 	text.position = Vector3(0, 0, 0.004)
 	text.double_sided = false
 	note.add_child(text)
+
+
+## The office box the hero carried home, on the floor beside the desk.
+func _starter_box(house: Node3D) -> void:
+	var box := Node3D.new()
+	box.name = "OfficeBox"
+	house.add_child(box)
+	box.position = Vector3(2.45, 0.115, -0.35)
+	box.rotation.y = deg_to_rad(-18.0)
+	_prop(box, Vector3(0.46, 0.26, 0.34), Vector3(0, 0.13, 0), Color(0.72, 0.53, 0.33))
+	_prop(box, Vector3(0.18, 0.22, 0.03), Vector3(-0.12, 0.3, -0.06), Color(0.36, 0.24, 0.16), Vector3(-12, 0, 8))
+	_prop(box, Vector3(0.22, 0.04, 0.26), Vector3(0.02, 0.27, 0.04), Color(0.2, 0.4, 0.75), Vector3(0, 10, 6))
+	var mug := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.04
+	cyl.bottom_radius = 0.04
+	cyl.height = 0.1
+	mug.mesh = cyl
+	mug.material_override = _flat(Color(0.95, 0.95, 0.92))
+	mug.position = Vector3(0.13, 0.31, -0.05)
+	box.add_child(mug)
+
+
+## The framed diploma hung on the west wall beside the bed.
+func _starter_diploma(house: Node3D) -> void:
+	var diploma := Node3D.new()
+	diploma.name = "Diploma"
+	house.add_child(diploma)
+	diploma.position = Vector3(-2.99, 1.42, -0.5)
+	diploma.rotation.y = PI * 0.5
+	_prop(diploma, Vector3(0.52, 0.38, 0.02), Vector3.ZERO, Color(0.36, 0.24, 0.16))
+	_prop(diploma, Vector3(0.46, 0.32, 0.01), Vector3(0, 0, 0.012), Color(0.97, 0.94, 0.86))
+	for line: Array in [["DIPLOMA", 0.09, 40], ["Ingeniería de Sistemas", 0.0, 26], ["Promoción 2026", -0.085, 20]]:
+		var text := Label3D.new()
+		text.text = line[0]
+		text.font_size = line[2]
+		text.pixel_size = 0.0015
+		text.modulate = Color(0.3, 0.2, 0.12)
+		text.outline_size = 0
+		text.double_sided = false
+		text.position = Vector3(0, line[1], 0.019)
+		diploma.add_child(text)
+
+
+func _prop(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot_deg := Vector3.ZERO) -> void:
+	var mesh := MeshInstance3D.new()
+	var shape := BoxMesh.new()
+	shape.size = size
+	mesh.mesh = shape
+	mesh.material_override = _flat(color)
+	mesh.position = pos
+	mesh.rotation_degrees = rot_deg
+	parent.add_child(mesh)
+
+
+func _flat(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	return mat
 
 
 func starting_furniture() -> Array[Dictionary]:
