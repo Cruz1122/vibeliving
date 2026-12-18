@@ -232,6 +232,7 @@ func _build_desk() -> void:
 		for x: float in [-0.58, 0.58]:
 			_box(Vector3(0.05, 0.71, 0.6), Vector3(x, 0.355, 0), GRAPHITE)
 	screen = _monitor(Vector3(0, top, -0.16), _glow_mat(CODE_BLUE, 1.2), false)
+	_d["desk_top"] = top
 	_d["screen_mat"] = screen.material_override
 	var size := (screen.mesh as BoxMesh).size
 	var c := screen.position + Vector3(0, 0, 0.006)
@@ -785,7 +786,9 @@ func _reach(a: Dictionary, side: String, target: Vector3, k: float) -> void:
 	var d := clampf(span.length(), 0.05, l1 + l2 - 0.002)
 	var dir := span.normalized()
 	var s := 1.0 if side == "L" else -1.0
-	var pole := Vector3(0.6 * s, -0.2, -0.75)
+	# Elbows out to the side more than back: pressed back against the ribs, the cloth
+	# at the front of the armpit folded and showed its dark inside.
+	var pole := Vector3(0.85 * s, -0.3, -0.35)
 	var across := (pole - dir * dir.dot(pole)).normalized()
 	var angle := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
 	var elbow := shoulder + (dir * cos(angle) + across * sin(angle)) * l1
@@ -1034,6 +1037,26 @@ func _animate_home(d: Dictionary) -> void:
 	balance.modulate.a = 1.0 if reduce_motion else 0.8 + 0.2 * absf(sin(_t * 2.2))
 
 
+## Where the protagonist's wrists go on his own desk (see _cubicle; x outwards from the
+## middle, y over the top, z from the desk's centre towards him): over the keys, and
+## resting on the wood in front of the keyboard.
+const KEYS_WRIST := Vector3(0.095, 0.055, 0.21)
+const REST_WRIST := Vector3(0.14, 0.03, 0.28)
+
+
+## The protagonist at his own desk (its centre is the set's origin, see _cubicle).
+func _at_own_keyboard(a: Dictionary) -> bool:
+	return a.get("model_id", "") == "protagonist" and a.get("seated", false) and _d.has("desk_top") \
+		and _set_id in [&"burosoft_desk", &"burosoft_floor"]
+
+
+## A point of his desk for the wrist on `side`, in the world.
+func _desk_point(a: Dictionary, side: String, at: Vector3) -> Vector3:
+	# Seated facing -z, his left hand is on the -x side.
+	var x := -at.x if side == "L" else at.x
+	return _into.global_transform * Vector3(x, float(_d["desk_top"]) + at.y, at.z)
+
+
 ## Gestures of the intro on R3's skeleton.
 func _animate_extra_rig(a: Dictionary, t: float) -> void:
 	match a["mode"]:
@@ -1042,20 +1065,21 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			for side: String in ["L", "R"]:
 				var ph := 0.0 if side == "L" else 1.7
 				_limb(a, side, 16.0 + 2.5 * sin(t * 11.0 + ph) * tap, -4.0, 18.0 + 5.0 * sin(t * 13.0 + ph) * tap, 16.0)
+				if _at_own_keyboard(a):
+					# Each hand over its own half of the keys: with the pose alone they
+					# met in the middle, one over the other.
+					var lift := 0.008 * maxf(sin(t * 11.0 + ph), 0.0) * tap
+					_reach(a, side, _desk_point(a, side, KEYS_WRIST + Vector3(0, lift, 0)), 1.0)
 			_look(a, 4.0 * sin(t * 0.5), 10.0)
 		&"quit_typing":
 			# The hands leave the keyboard and fall; he looks up and aside: enough.
 			# They come back to rest flat on the desk, in front of the keyboard: let
 			# fall, they went through the top.
 			var off := smoothstep(0.3, 1.4, _t)
-			var skeleton: Skeleton3D = a["skeleton"]
-			var root: Node3D = a["root"]
-			var back := -root.global_basis.z.normalized()
 			for side: String in ["L", "R"]:
 				_limb(a, side, 16.0, -4.0, 18.0, 16.0)
-				var wrist := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand." + side)).origin
-				var out := root.global_basis.x.normalized() * (0.05 if side == "L" else -0.05)
-				_reach(a, side, wrist + back * 0.07 + out + Vector3(0, -0.005, 0), off)
+				if _at_own_keyboard(a):
+					_reach(a, side, _desk_point(a, side, KEYS_WRIST.lerp(REST_WRIST, off)), 1.0)
 			_look(a, lerpf(0.0, 28.0, smoothstep(1.6, 2.6, _t)), lerpf(10.0, -6.0, off))
 		&"give":
 			# The boss holds the folders out and lets them drop on the desk.
