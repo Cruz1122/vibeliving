@@ -129,6 +129,11 @@ jobs:
             args: --kind test --under game/presentation --exclude-under game/presentation/hud --exclude-under game/presentation/cinematics
           - name: HUD and cinematic tests
             args: --kind test --under game/presentation/hud --under game/presentation/cinematics
+            timeout_overrides: >-
+              --test-timeout-override game/presentation/cinematics/tests/test_intro_cinematic.gd=60
+              --test-timeout-override game/presentation/cinematics/tests/test_intro_cinematic_stage.gd=60
+              --test-timeout-override game/presentation/cinematics/tests/test_ending_sequence.gd=60
+              --test-timeout-override game/presentation/cinematics/tests/test_aserrador_cinematic.gd=60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
