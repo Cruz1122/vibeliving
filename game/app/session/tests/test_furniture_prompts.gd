@@ -1,8 +1,8 @@
 extends SceneTree
 ## Furniture and input feedback in the real session (T-313: A04-004, A04-014, A21-002).
 ##
-## - Placed furniture that holding E stores says "Mantén E · Guardar"; the bed and the work
-##   computer are never stored by holding (UX-D8).
+## - Placed furniture that holding E stores says "Mantén E · Guardar"; the bed is never
+##   stored by holding (UX-D8), the work computer is (a tap still opens it).
 ## - Releasing F before the assign hold on an office desk performs use_item.
 ## - A red placement preview names its reason and a rejected click plays the reject cue.
 ##
@@ -56,7 +56,7 @@ func _check_hold_to_store() -> void:
 		return
 	_check(_holds(chair), "the chair can be stored by holding E")
 	_check(not _holds(bed), "the bed is never stored by holding E")
-	_check(not _holds(laptop), "the work computer is never stored by holding E")
+	_check(_holds(laptop), "the work computer is stored by holding E, so the desk can be cleared")
 	await _focus(chair)
 	_check(_flow._prompt.text.contains("Mantén") and _flow._prompt.text.contains("Guardar"),
 		"the chair prompt shows the hold gesture and its effect (got '%s')" % _flow._prompt.text)

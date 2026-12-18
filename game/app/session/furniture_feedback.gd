@@ -2,11 +2,11 @@ extends RefCounted
 ## Player-facing furniture feedback (T-313): which placed furniture is stored by holding
 ## interact, the hold hint, and the Spanish reason a placement preview is red.
 
-## Holding interact on these never stores them (UX-D8): the bed and the work computer are
-## used by holding or tapping, and storing them by accident breaks the home or a desk.
+## Holding interact on these never stores them (UX-D8): the bed is used by holding, and
+## storing it by accident breaks the home. Computers are stored by holding (a tap opens
+## them), so a desk with one on top can be cleared.
 const HOLD_STORE_EXCLUDED: Array[StringName] = [
 	&"cama_individual", &"cama_doble",
-	&"computer_basic_laptop", &"computer_desktop", &"computer_workstation", &"computer_high_end_tower",
 ]
 const HOLD_STORE_SECONDS := 0.8
 const PLACEMENT_HINTS := {

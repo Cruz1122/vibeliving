@@ -8,7 +8,7 @@ A chair preview (`silla`, `silla_gaming`) within 1.5 m of a table (`mesa_reunion
 
 A red preview names its reason through `FurniturePlacement.reason` (`&"floor"`, `&"wall"`, `&"outside"`, `&"collision"`; checked in that order, a wrong surface first). The session shows it as "Suelo: …", "Pared: …", "Fuera de la habitación: …" or "Colisión: …". A confirmation on a red preview emits `rejected(reason)` and plays the `ui_error` cue.
 
-Placed furniture that holding interact stores (0.8 s) says "Mantén E · Guardar" in its prompt. The beds and the work computers (`computer_*`) are never stored by holding (UX-D8). Releasing F on an office desk before the assign hold performs `use_item`, the action it shares F with.
+Placed furniture that holding interact stores (0.8 s) says "Mantén E · Guardar" in its prompt. The beds are never stored by holding (UX-D8). The work computers (`computer_*`) are: a tap opens them, and holding stores them so a desk can be cleared. Releasing F on an office desk before the assign hold performs `use_item`, the action it shares F with.
 
 - Status: **proposed**
 - Implementation owner: **R4 (`@GuzGuz0208`) — `game/presentation/inventory/`**
