@@ -326,8 +326,8 @@ func _test_resignation_badge_on_the_desk() -> void:
 	_check(held == 0, "his hands are empty once the badge is on the desk (%d meshes)" % held)
 	# Off-centre, the desk's front leg lined up with his hanging hand in the shot.
 	_check(absf(stage.RESIGN_AT.x - stage.OFFICE_DESK.x) < 0.1, "he stops at the middle of the desk, clear of its legs")
-	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.12 and absf(badge.position.y - top) < 0.02,
-		"the badge lies on the desk top where his palm left it")
+	_check(Vector2(badge.position.x - palm.x, badge.position.z - palm.z).length() < 0.16 and absf(badge.position.y - top) < 0.02,
+		"the badge lies on the desk top where his fingers left it")
 	_at(stage, stage.RESIGN_TURN.y + 0.8)
 	var way: Vector3 = root.position - stage.RESIGN_AT
 	_check(hero["clip"] == stage.ANIM_WALK and way.z > 0.3, "he turns and walks out (%.2f m)" % way.length())
@@ -464,7 +464,7 @@ func _test_full_play_from_dictionary() -> void:
 	_check(intro.is_playing() and intro.visible, "the intro is visible and playing")
 	_check(started == [&"intro_resignation"], "cinematic_started is emitted once with the script id")
 	_check(not intro.play_cinematic(script), "a second play_cinematic while playing is refused")
-	await _wait_until(func() -> bool: return not finished.is_empty(), 3.0)
+	await _wait_until(func() -> bool: return not finished.is_empty(), 20.0)
 	_check(finished == [&"intro_resignation"], "cinematic_finished is emitted once at the end, with the id")
 	_check(not intro.is_playing(), "the intro is not playing after the end")
 	var lines: PackedStringArray = script["subtitles"]
@@ -856,7 +856,7 @@ func _test_playground_plays_the_intro() -> void:
 	playground.get_node("%IntroButton").pressed.emit()
 	_check(intro.is_playing() and not title.visible, "the intro button plays the intro")
 	root.push_input(_key(KEY_W))
-	await _wait_until(func() -> bool: return not intro.is_playing(), 3.0)
+	await _wait_until(func() -> bool: return not intro.is_playing(), 20.0)
 	await process_frame
 	_check(title.visible and not intro.visible, "after the intro the playground hands control back")
 	_check(playground.get_world_keys() == 0, "the mock world received no key during the intro")

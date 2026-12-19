@@ -48,7 +48,7 @@ static var _surface: TriangleMesh
 
 const BROWS: Array[String] = ["neutral", "arriba", "enojadas", "tristes", "uniceja", "sospecha"]
 const EYES: Array[String] = ["punto", "grandes", "felices", "cansados", "bizcos", "corazones", "mareados", "llorando", "de_reojo"]
-const MOUTHS: Array[String] = ["sonrisa", "comercial", "oh", "triste", "nervios", "lengua", "conejo", "meh", "grito"]
+const MOUTHS: Array[String] = ["sonrisa", "comercial", "oh", "triste", "nervios", "lengua", "conejo", "meh", "grito", "recta"]
 const EXTRAS: Array[String] = ["rubor", "sudor_frio", "venita", "brillo", "ojeras", "nube"]
 
 ## Each emotion is only a choice of pieces. Extras are optional.
@@ -324,6 +324,8 @@ static func _mouth(mount: Node3D, measure: Dictionary, kind: String) -> void:
 		"meh":
 			half = 0.024 * scale
 			tilt = 0.008 * scale
+		"recta":
+			half = 0.024 * scale
 	_smile(mount, head, nose, base_y, depth, half, scale, INK, wave, tilt)
 	if kind == "comercial":
 		_smile(mount, head, nose, base_y - 0.007 * scale, 0.004 * scale, 0.028 * scale, scale, TOOTH)

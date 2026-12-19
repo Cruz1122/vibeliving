@@ -1082,6 +1082,11 @@ static func _female_lift(y: float, crown: float) -> float:
 ## the neck, keeping some of its thickness, and blends back into the shoulders.
 const COLLAR_BAND := 0.04
 const COLLAR_REACH := 0.11
+## How far the skin under the neckline is drawn in towards the neck (see _mask_body).
+const COLLAR_TUCK := 0.9
+const COLLAR_SINK := 0.01
+const COLLAR_NECK := 0.08
+const COLLAR_TUCK_DEPTH := 0.2
 const COLLAR_CLEARANCE := 0.006
 const COLLAR_KEEP := 0.2
 func _hug_collar(piece: MeshInstance3D) -> ArrayMesh:
@@ -2468,6 +2473,7 @@ func _mask_body() -> void:
 		sleeved = _sleeve_end(top) + SLEEVE_EDGE
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var visible_indices := PackedInt32Array()
+	var under_collar := {}
 	for offset in range(0, indices.size(), 3):
 		var covered := false
 		for mask in masks:
@@ -2483,6 +2489,12 @@ func _mask_body() -> void:
 				inside = inside and Vector2(point.x, point.z).length() < COLLAR_REACH
 				reaches = reaches or point.y > collar_y
 			covered = not (inside and reaches)
+			for k in 3:
+				var under := ear_vertices[indices[offset + k]]
+				# Beside the neck the cloth rises over collar_y: the root of the shoulder counts too.
+				var edge := collar_y + (COLLAR_BAND if Vector2(under.x, under.z).length() > COLLAR_NECK else 0.0)
+				if under.y < edge and under.y > collar_y - COLLAR_TUCK_DEPTH and absf(under.x) < ARM_SIDE:
+					under_collar[indices[offset + k]] = true
 		if not covered and sleeved > -INF:
 			var arm := true
 			for k in 3:
@@ -2492,6 +2504,13 @@ func _mask_body() -> void:
 		if not covered:
 			visible_indices.append_array(PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]]))
 	arrays[Mesh.ARRAY_INDEX] = visible_indices
+	if not under_collar.is_empty():
+		# Faces at the edge of the hidden skin still reach under the cloth: those corners go
+		# in a little. Leaning forward, one came out through the hoodie as a skin-coloured fleck.
+		var tucked: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index: int in under_collar:
+			tucked[index] = Vector3(tucked[index].x * COLLAR_TUCK, tucked[index].y - COLLAR_SINK, tucked[index].z * COLLAR_TUCK)
+		arrays[Mesh.ARRAY_VERTEX] = tucked
 	if hide_ears:
 		# Hair over the ears: the ears lie flat against the head, just under where
 		# the hair was fitted (_scalp). Left standing they showed through the hair like

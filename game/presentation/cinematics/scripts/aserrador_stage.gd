@@ -89,6 +89,15 @@ const CIGAR := Color(0.6, 0.4, 0.22)
 const EMBER := Color(1.0, 0.42, 0.12)
 const COIN := Color(0.85, 0.82, 0.72)
 const CIGAR_LENGTH := 0.12
+## Degrees between the machete's blade and the forearm that holds it.
+const MACHETE_ANGLE := 35.0
+## The mouth in front of the lips (standing rest pose), to bring a hand to it.
+const MOUTH := Vector3(0, 1.545, 0.15)
+## How far the kneeling washer's body goes down: his knees rest on the rock.
+const KNEEL_DROP := 0.436
+## The Indian's face: as everybody's, and of sorrow once he is left behind.
+const PLAIN := {"brows": "neutral", "eyes": "punto", "mouth": "sonrisa", "extras": []}
+const SORROW := {"brows": "tristes", "eyes": "punto", "mouth": "triste", "extras": []}
 ## The lips of R3's head in the head bone's space (the bone sits at the jaw).
 const CIGAR_MOUTH_Y := 0.05
 const CIGAR_MOUTH_Z := 0.105
@@ -108,12 +117,26 @@ const HACIENDA_HOUSE_Z := -6.0
 ## The two frames of the tarabita (near bank, far bank) along z.
 const TARABITA_NEAR := 3.2
 const TARABITA_FAR := -7.0
+## The pull rope of the tarabita (x, y), where it ends while the ferryman pulls it and
+## where he stands, behind its end.
+const ROPE := Vector2(0.35, 1.25)
+const ROPE_END := -7.72
+const KEEPER_PULLS := Vector3(0.35, 0, -7.95)
 const CHILD_SCALE := 0.62
 ## The conde_noche beat: Simón eats until this second, then plays and sings.
 const SUPPER_SECONDS := 1.7
+## The plate on the right thigh (standing rest pose) while he eats.
+const PLATE_LAP := Vector3(-0.086, 0.64, 0.115)
+## monte_comino: where he marks the tree, where he looks as he washes, and the stone he
+## washes on (its height, how far from his knees).
+const MARKER_AT := Vector3(0.65, 0, -1.15)
+const WASH_YAW := -85.0
+const WASH_STONE := Vector2(0.38, 0.42)
 ## The saw pit beat (aserradero:1): the sawdust falls on Simón until FALL.x, the
 ## partner falls from the scaffold until FALL.y and both lie on the ground.
 const FALL := Vector2(2.0, 2.7)
+## Which way the partner lies: his head clear of the cut planks on the ground.
+const FALL_YAW := 40.0
 ## Where the two men talk in aserradero:0 and :2: on open ground 1.4 m in front of
 ## the scaffold's front posts (z = 0.4), not between its posts.
 const SAW_PIT_FRONT_Z := 1.8
@@ -235,12 +258,18 @@ func _crown(_a: Dictionary) -> float:
 
 func _hat(a: Dictionary, color: Color, band: Color) -> void:
 	var m := _mount(a, "head")
-	var at: Node3D = m[0]
 	# Low on the head with a crown wide enough to hold the (short) hair inside it.
-	var base: Vector3 = m[1] + Vector3(0, _crown(a) - 0.075, -0.005)
-	_cyl(0.25, 0.25, 0.02, base, color, 14, Vector3.ZERO, at)
-	_cyl(0.125, 0.145, 0.13, base + Vector3(0, 0.07, 0), color, 12, Vector3.ZERO, at)
-	_cyl(0.15, 0.15, 0.03, base + Vector3(0, 0.026, 0), band, 12, Vector3.ZERO, at)
+	a["hat"] = _hat_shape(m[0], m[1] + Vector3(0, _crown(a) - 0.075, -0.005), color, band)
+
+
+## A hat on its brim at `base`; returns its node.
+func _hat_shape(parent: Node3D, base: Vector3, color: Color, band: Color) -> Node3D:
+	var hat := _node(parent, base)
+	hat.name = "Hat"
+	_cyl(0.25, 0.25, 0.02, Vector3.ZERO, color, 14, Vector3.ZERO, hat)
+	_cyl(0.125, 0.145, 0.13, Vector3(0, 0.07, 0), color, 12, Vector3.ZERO, hat)
+	_cyl(0.15, 0.15, 0.03, Vector3(0, 0.026, 0), band, 12, Vector3.ZERO, hat)
+	return hat
 
 
 ## A prop in the right hand, along the hanging arm (rest pose: pointing down).
@@ -249,18 +278,17 @@ func _in_hand(a: Dictionary, kind: StringName, side: String = "R") -> Node3D:
 	var at: Node3D = m[0]
 	var base: Vector3 = m[1] + Vector3(0, -0.06, 0.02)
 	match kind:
-		&"rifle":
-			# Butt at the hand, barrel up: a sentry's rifle at his side.
-			_box(Vector3(0.05, 0.36, 0.09), base + Vector3(0, 0.12, 0.02), WOOD_DARK, Vector3.ZERO, at)
-			_box(Vector3(0.025, 0.75, 0.025), base + Vector3(0, 0.66, 0.02), IRON, Vector3.ZERO, at)
 		&"machete":
-			_box(Vector3(0.035, 0.12, 0.035), base, WOOD_DARK, Vector3.ZERO, at)
-			_box(Vector3(0.008, 0.5, 0.06), base + Vector3(0, -0.3, 0.02), BLADE, Vector3.ZERO, at)
+			# At an angle with the forearm, as a fist holds it: in line with the arm he
+			# stabbed the trunk instead of chopping it.
+			var machete := _node(at, base, Vector3(-MACHETE_ANGLE, 0, 0))
+			machete.name = "Machete"
+			_box(Vector3(0.035, 0.12, 0.035), Vector3.ZERO, WOOD_DARK, Vector3.ZERO, machete)
+			_box(Vector3(0.008, 0.5, 0.06), Vector3(0, -0.3, 0.02), BLADE, Vector3.ZERO, machete)
+			_node(machete, Vector3(0, -0.55, 0)).name = "Point"
 		&"axe":
 			_box(Vector3(0.035, 0.8, 0.035), base + Vector3(0, -0.3, 0), WOOD, Vector3.ZERO, at)
 			_box(Vector3(0.03, 0.12, 0.18), base + Vector3(0, -0.68, 0.06), IRON, Vector3.ZERO, at)
-		&"cloth":
-			_box(Vector3(0.22, 0.03, 0.28), base + Vector3(0, -0.04, 0.05), Color(0.8, 0.78, 0.7), Vector3.ZERO, at)
 		&"cigar":
 			# Held between the fingers, pointing forward, the ember at its far end.
 			var cigar := _node(at, base + Vector3(0, 0.0, 0.03))
@@ -268,6 +296,27 @@ func _in_hand(a: Dictionary, kind: StringName, side: String = "R") -> Node3D:
 			_glow(Vector3(0.026, 0.026, 0.02), Vector3(0, 0, 0.105), EMBER, 3.0, Vector3.ZERO, cigar)
 			return cigar
 	return at
+
+
+## A sentry's rifle slung across the back, muzzle up behind the right shoulder, on a strap
+## that comes over it and crosses the chest. In the hand, it stuck out behind the elbow.
+func _sling_rifle(a: Dictionary) -> void:
+	if not a.get("rig", false):
+		return
+	var chest := _bone_mount(a, "chest")
+	var rifle := _node(chest, Vector3(0, 1.14, -0.19), Vector3(0, 0, 28))
+	rifle.name = "Rifle"
+	_box(Vector3(0.05, 0.36, 0.06), Vector3(0, -0.36, 0), WOOD_DARK, Vector3.ZERO, rifle)
+	_box(Vector3(0.04, 0.3, 0.045), Vector3(0, -0.04, 0), WOOD, Vector3.ZERO, rifle)
+	_box(Vector3(0.025, 0.72, 0.025), Vector3(0, 0.18, 0), IRON, Vector3.ZERO, rifle)
+	var line: Array[Vector3] = [Vector3(-0.16, 1.28, -0.16), Vector3(-0.145, 1.375, -0.06)]
+	for k in 7:
+		var u := k / 6.0
+		line.append(_front_at(a, lerpf(-0.13, 0.15, u), lerpf(1.36, 0.94, u)) + Vector3(0, 0, 0.008))
+	line.append(Vector3(0.19, 0.93, -0.02))
+	line.append(Vector3(0.13, 0.9, -0.17))
+	for k in line.size() - 1:
+		_strap(line[k], line[k + 1], 0.035, WOOD_DARK.darkened(0.3), chest)
 
 
 ## A cigar in the mouth: a straight body from the lips forward (tilted a little
@@ -298,6 +347,11 @@ func _face_mark(a: Dictionary, offset: Vector3, color: Color, radius: float) -> 
 	var mark := _ball(radius, spot, color, Vector3(1, 0.8, 0.35), m[0])
 	mark.visible = false
 	return mark
+
+
+## Where the hands hold the tiple (chest, rest space): its neck and its strings.
+const TIPLE_NECK := Vector3(0.28, 1.2, 0.18)
+const TIPLE_STRINGS := Vector3(0.0, 0.986, 0.28)
 
 
 ## The tiple (a small Colombian guitar) held across the chest; returns it.
@@ -596,8 +650,8 @@ func _build_war_camp() -> void:
 	var simon := _cast("tale_newcomer", Vector3(-0.1, 0, 0.3), -100.0, &"walk_rifle")
 	var indio := _cast("tale_indio", Vector3(0.9, 0, -0.1), -100.0, &"walk_rifle")
 	_light(Vector3(-1.5, 2.2, 1.6), Color(0.6, 0.65, 1.0), 0.9, 7.0)
-	_in_hand(simon, &"rifle")
-	_in_hand(indio, &"rifle")
+	_sling_rifle(simon)
+	_sling_rifle(indio)
 	_d["simon"] = simon
 	_d["indio"] = indio
 
@@ -646,7 +700,7 @@ func _river(dusk: bool) -> void:
 		_jungle_tree(Vector3(x, 0, -9.0), 5.0, 0.25, JUNGLE.darkened(0.3 if dusk else 0.0))
 		_jungle_tree(Vector3(x + 1.0, 0, 7.5), 4.5, 0.25, JUNGLE.darkened(0.3 if dusk else 0.0))
 	# Rocks (peñas) on the far bank.
-	for spec: Array in [[Vector3(-1.8, 0.3, -7.3), Vector3(0.9, 0.6, 0.8)], [Vector3(-0.2, 0.25, -8.2), Vector3(0.7, 0.5, 0.7)],
+	for spec: Array in [[Vector3(-1.8, 0.3, -7.3), Vector3(0.9, 0.6, 0.8)], [Vector3(-1.1, 0.25, -8.6), Vector3(0.7, 0.5, 0.7)],
 			[Vector3(-3.6, 0.4, -8.0), Vector3(1.2, 0.8, 1.0)], [Vector3(2.2, 0.3, -7.9), Vector3(1.0, 0.6, 0.8)]]:
 		_rock(spec[0], spec[1])
 	# The tarabita: two frames of posts, one cable, a pulley and the cajón.
@@ -664,15 +718,18 @@ func _river(dusk: bool) -> void:
 	var length := TARABITA_NEAR - TARABITA_FAR
 	var mid := (TARABITA_NEAR + TARABITA_FAR) * 0.5
 	_cyl(0.015, 0.015, length, Vector3(0, high - 0.05, mid), Color(0.2, 0.2, 0.22), 6, Vector3(90, 0, 0))
-	_cyl(0.02, 0.02, length, Vector3(0.35, 1.25, mid), Color(0.55, 0.45, 0.3), 5, Vector3(90, 0, 0))  # the pull rope
+	_cyl(0.02, 0.02, length, Vector3(ROPE.x, ROPE.y, mid), Color(0.55, 0.45, 0.3), 5, Vector3(90, 0, 0))  # the pull rope
+	# The end of the rope the ferryman pulls, past the far frame.
+	_d["rope_end"] = _cyl(0.02, 0.02, TARABITA_FAR - ROPE_END, Vector3(ROPE.x, ROPE.y, (TARABITA_FAR + ROPE_END) * 0.5), Color(0.55, 0.45, 0.3), 5, Vector3(90, 0, 0))
 	var cajon := _node(_into, Vector3(0, CAJON_FLOOR, TARABITA_FAR))
 	_box(Vector3(1.0, 0.05, 0.9), Vector3(0, -0.025, 0), WOOD, Vector3.ZERO, cajon)
 	for x: float in [-0.5, 0.5]:
 		_box(Vector3(0.04, 0.55, 0.9), Vector3(x, 0.27, 0), WOOD, Vector3.ZERO, cajon)
 	for z: float in [-0.45, 0.45]:
 		_box(Vector3(1.0, 0.55, 0.04), Vector3(0, 0.27, z), WOOD, Vector3.ZERO, cajon)
+	# From the sides of the box up to the pulley: leaning the other way, they crossed the rider.
 	for x: float in [-0.48, 0.48]:
-		_cyl(0.01, 0.01, high - CAJON_FLOOR - 0.6, Vector3(x * 0.5, (high - CAJON_FLOOR) * 0.5 + 0.2, 0), Color(0.55, 0.45, 0.3), 4, Vector3(0, 0, -15 * sign(x)), cajon)
+		_cyl(0.01, 0.01, high - CAJON_FLOOR - 0.6, Vector3(0.27 * sign(x), (high - CAJON_FLOOR) * 0.5 + 0.2, 0), Color(0.55, 0.45, 0.3), 4, Vector3(0, 0, 12 * sign(x)), cajon)
 	_cyl(0.08, 0.08, 0.06, Vector3(0, high - CAJON_FLOOR - 0.05, 0), IRON, 10, Vector3(0, 0, 90), cajon)
 	_d["cajon"] = cajon
 
@@ -749,10 +806,19 @@ func _build_conde_house(night: bool) -> void:
 	for x: float in [-0.21, 0.21]:
 		for z: float in [-0.16, 0.16]:
 			_box(Vector3(0.04, 0.58, 0.04), table + Vector3(x, 0.29, z), WOOD_DARK)
-	_cyl(0.12, 0.1, 0.025, table + Vector3(0, 0.633, 0), Color(0.92, 0.9, 0.84), 10)
+	# The plate is on his lap while he eats, and back on the table, empty, when he sings.
+	var plate := _node(_into, table + Vector3(0, 0.633, 0))
+	plate.name = "Plate"
+	_d["plate"] = plate
+	_d["plate_table"] = plate.position
+	_d["plate_lap"] = plate.position
+	if singer.get("rig", false):
+		var lap := (_carried(singer, "thigh.L", PLATE_LAP * Vector3(-1, 1, 1)) + _carried(singer, "thigh.R", PLATE_LAP)) * 0.5
+		_d["plate_lap"] = _into.to_local(lap)
+	_cyl(0.12, 0.1, 0.025, Vector3.ZERO, Color(0.92, 0.9, 0.84), 10, Vector3.ZERO, plate)
 	var food: Array[Node3D] = []
 	for i in 4:
-		food.append(_cyl(0.025, 0.022, 0.1, table + Vector3(-0.05 + i * 0.03, 0.66, -0.02 + (i % 2) * 0.04), Palette.BRAND_YELLOW if i % 2 else Color(0.9, 0.85, 0.7), 6, Vector3(0, 30 * i, 90)))
+		food.append(_cyl(0.025, 0.022, 0.1, Vector3(-0.05 + i * 0.03, 0.027, -0.02 + (i % 2) * 0.04), Palette.BRAND_YELLOW if i % 2 else Color(0.9, 0.85, 0.7), 6, Vector3(0, 30 * i, 90), plate))
 	_d["food"] = food
 
 
@@ -785,12 +851,19 @@ func _build_monte_comino() -> void:
 		_box(Vector3(0.4, 0.03, 0.3), Vector3(0.6 + i * 0.35, 0.16, -0.3 + i * 0.4), [Color(0.85, 0.83, 0.75), Color(0.55, 0.5, 0.42), Color(0.75, 0.7, 0.6)][i], Vector3(0, 20 * i, 0))
 	# First he marks a comino with his machete, then he washes on the flat rock
 	# (the beat cuts from one to the other: the days go by).
-	var marker := _cast("tale_newcomer", Vector3(-0.05, 0, -1.15), -90.0, &"chop_one")
+	# An arm and a blade away from the trunk: closer, the machete went through it.
+	var marker := _cast("tale_newcomer", MARKER_AT, -90.0, &"chop_one")
 	_in_hand(marker, &"machete")
 	_d["marker"] = marker
 	_d["marker_tip"] = _cigar(marker)
-	var washer := _cast("tale_newcomer", Vector3(2.55, 0.1, 0.55), -120.0, &"wash")
-	_in_hand(washer, &"cloth")
+	# He kneels on the flat rock and rubs the cloth on a stone in front of him.
+	var washer := _cast("tale_newcomer", Vector3(2.4, 0.1 - KNEEL_DROP, 0.5), WASH_YAW, &"wash")
+	var stone := _node(_into, Vector3(2.4, 0.1, 0.5) + Basis(Vector3.UP, deg_to_rad(WASH_YAW)) * Vector3(0, 0, WASH_STONE.y), Vector3(0, WASH_YAW, 0))
+	stone.name = "WashStone"
+	_box(Vector3(0.5, WASH_STONE.x, 0.36), Vector3(0, WASH_STONE.x * 0.5, 0), ROCK.lightened(0.06), Vector3.ZERO, stone)
+	_box(Vector3(0.36, 0.025, 0.3), Vector3(0, WASH_STONE.x + 0.012, 0), Color(0.8, 0.78, 0.7), Vector3(0, 8, 0), stone)
+	_box(Vector3(0.02, 0.2, 0.26), Vector3(0.18, WASH_STONE.x - 0.09, 0), Color(0.8, 0.78, 0.7), Vector3(0, 8, 0), stone)
+	_d["wash_stone"] = stone
 	_d["washer"] = washer
 	_d["tip"] = _cigar(washer)
 	_d["smoke"] = _smoke(5)
@@ -853,10 +926,13 @@ func _build_aserradero() -> void:
 	_d["simon"] = _cast("tale_newcomer", Vector3(-0.75, 0, SAW_PIT_FRONT_Z), 110.0, &"scratch")
 	_d["eye"] = _face_mark(_d["simon"], Vector3(-0.042, 0.115, 0.1), Color(0.36, 0.18, 0.42), 0.032)
 	_d["nose"] = _face_mark(_d["sawyer"], Vector3(0, 0.085, 0.12), Color(0.8, 0.15, 0.15), 0.028)
+	# Their hats on the ground after the fall: on the heads, they went through it.
+	_d["loose_hats"] = [_hat_shape(_into, Vector3(2.35, 0.012, 2.75), STRAW, Color(0.15, 0.12, 0.1)),
+		_hat_shape(_into, Vector3(-1.35, 0.012, 1.95), STRAW, Color(0.15, 0.12, 0.1))]
 	# The two reales on Simón's open right palm for the deal (placed each frame).
 	var coins := _node(_into, Vector3.ZERO)
 	for i in 2:
-		_cyl(0.032, 0.032, 0.008, Vector3(0.03 * i, 0.012 * i, 0.004 * i), COIN, 10, Vector3(90, 0, 0), coins)
+		_cyl(0.04, 0.04, 0.008, Vector3(0.035 * i, 0.014 * i, 0.005 * i), COIN, 10, Vector3(90, 0, 0), coins)
 	_d["coins"] = coins
 
 
@@ -896,6 +972,7 @@ func _build_indio_solo() -> void:
 	_glow_ball(2.2, Vector3(-18, 3.0, -38), Color(1.0, 0.6, 0.3), 2.2)
 	_sun(Color(1.0, 0.62, 0.42), 0.7, Vector3(-12, -120, 0))
 	_d["indio"] = _cast("tale_indio", Vector3(2.5, 0, 4.4), 215.0, &"sad_seated", true, true)
+	_feel(_d["indio"], SORROW)
 
 
 # --- Shot staging and animation ------------------------------------------------
@@ -921,14 +998,23 @@ func _stage_tale_shot() -> void:
 			var simon: Dictionary = d["simon"]
 			var indio: Dictionary = d["indio"]
 			var keeper: Dictionary = d["keeper"]
-			_put(simon, Vector3(1.4, 0, 4.1), 180.0, [&"listen", &"shout", &"ride"][mini(_shot, 2)])
-			_put(indio, Vector3(1.3, 0, 4.6) if _shot == 2 else Vector3(2.4, 0, 4.2), 200.0 if _shot == 2 else 190.0, [&"listen", &"listen", &"sad"][mini(_shot, 2)])
+			# In the first shot they leave the ferryman in sight between the two of them.
+			_put(simon, Vector3(1.5 if _shot == 0 else 1.4, 0, 4.1), 180.0, [&"listen", &"shout", &"ride"][mini(_shot, 2)])
+			_put(indio, Vector3(1.3, 0, 4.6) if _shot == 2 else Vector3(2.98 if _shot == 0 else 2.4, 0, 4.2), 200.0 if _shot == 2 else 190.0, [&"listen", &"listen", &"sad"][mini(_shot, 2)])
+			_feel(indio, SORROW if _shot == 2 else PLAIN)
 			if _shot < 2:
 				_put(keeper, Vector3(-2.6, 0, -6.9), 18.0, &"shout" if _shot == 0 else &"listen")
 			else:
-				_put(keeper, Vector3(1.25, 0, -7.4), 0.0, &"pull_rope")
+				_put(keeper, KEEPER_PULLS, 0.0, &"pull_rope")
+			(d["rope_end"] as Node3D).visible = _shot == 2
 		&"aserradero":
 			_stage_saw_pit(d)
+
+
+func _feel(a: Dictionary, face: Dictionary) -> void:
+	var model := a.get("model") as Node
+	if model != null and model.has_method(&"set_face"):
+		model.set_face(face)
 
 
 func _stage_saw_pit(d: Dictionary) -> void:
@@ -942,8 +1028,10 @@ func _stage_saw_pit(d: Dictionary) -> void:
 			_put(sawyer, Vector3(0.5, SCAFFOLD_TOP, -0.45), 0.0, &"pit_top")
 			_put(simon, Vector3(0.5, 0, 0.62), 180.0, &"flail")
 		_:
-			_put(sawyer, Vector3(0.6, 0, SAW_PIT_FRONT_Z + 0.4), -100.0, &"nod")
-			_put(simon, Vector3(-0.6, 0, SAW_PIT_FRONT_Z + 0.4), 100.0, &"offer")
+			# At arm's length: their hands meet over the coins.
+			_put(sawyer, Vector3(0.44, 0, SAW_PIT_FRONT_Z + 0.4), -100.0, &"take")
+			_put(simon, Vector3(-0.44, 0, SAW_PIT_FRONT_Z + 0.4), 100.0, &"offer")
+	_drop_hats(d, false)
 	(d["eye"] as Node3D).visible = _shot == 2
 	(d["nose"] as Node3D).visible = _shot == 2
 	(d["coins"] as Node3D).visible = _shot == 2
@@ -951,6 +1039,14 @@ func _stage_saw_pit(d: Dictionary) -> void:
 	for i in planks.size():
 		(planks[i] as Node3D).visible = i < 2
 	(d["dust_pile"] as Node3D).visible = _shot >= 1
+
+
+## The two men's hats: on their heads, or on the ground beside them once they fell.
+func _drop_hats(d: Dictionary, dropped: bool) -> void:
+	for key: String in ["simon", "sawyer"]:
+		((d[key] as Dictionary)["hat"] as Node3D).visible = not dropped
+	for hat: Node3D in d["loose_hats"]:
+		hat.visible = dropped
 
 
 func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
@@ -979,6 +1075,9 @@ func _animate_extra_set(d: Dictionary, p: float, delta: float) -> void:
 			var singer: Dictionary = d["singer"]
 			singer["mode"] = &"tiple" if singing else &"eat"
 			(d["tiple"] as Node3D).visible = singing
+			# No cigar in his mouth while he eats.
+			((d["tip"] as Node3D).get_parent() as Node3D).visible = singing
+			(d["plate"] as Node3D).position = d["plate_table"] if singing else d["plate_lap"]
 			for food: Node3D in d["food"]:
 				food.visible = not singing
 			_animate_smoke(d["smoke"], d["tip"], 0.7)
@@ -1049,7 +1148,7 @@ func _animate_saw_pit(d: Dictionary, p: float) -> void:
 	var pile: Node3D = d["dust_pile"]
 	pile.scale = Vector3.ONE * (lerpf(0.4, 1.0, clampf(tt / FALL.x, 0.0, 1.0)) if _shot == 1 else 1.0)
 	if _shot == 2 and (d["simon"] as Dictionary).get("rig", false):
-		(d["coins"] as Node3D).position = _palm(d["simon"], "R") + Vector3(0, 0.05, 0.03)
+		(d["coins"] as Node3D).position = _palm(d["simon"], "R") + Vector3(0, 0.055, 0.03)
 	if _shot != 1:
 		return
 	var simon: Dictionary = d["simon"]
@@ -1064,8 +1163,8 @@ func _animate_saw_pit(d: Dictionary, p: float) -> void:
 	var at := top.lerp(land, fall)
 	at.y = lerpf(top.y, land.y, fall * fall) + 0.5 * sin(fall * PI) * (1.0 - fall)
 	proot.position = at
-	proot.rotation_degrees = Vector3(90.0 * fall * fall, 70.0 * fall * fall, 0)
-	sawyer["mode"] = &"lie" if lying else &"pit_top"
+	proot.rotation_degrees = Vector3(90.0 * fall * fall, FALL_YAW * fall * fall, 0)
+	sawyer["mode"] = &"lie_face_down" if lying else &"pit_top"
 	# Simón: bucking under the stream, knocked flat when the partner lands.
 	var hit := smoothstep(FALL.y - 0.25, FALL.y, tt)
 	sroot.position = Vector3(0.5 + (0.0 if reduce_motion or hit > 0.0 else 0.18 * sin(tt * 5.0)), 0.14 * hit, 0.62 + 0.3 * hit)
@@ -1073,6 +1172,7 @@ func _animate_saw_pit(d: Dictionary, p: float) -> void:
 	simon["mode"] = &"lie" if hit > 0.5 else &"flail"
 	(d["eye"] as Node3D).visible = lying
 	(d["nose"] as Node3D).visible = lying
+	_drop_hats(d, lying)
 
 
 ## Gestures of the tale on R3's skeleton; the intro's and the ending's are inherited.
@@ -1101,8 +1201,7 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_limb(a, "L", 6.0, -3.0, 10.0, 8.0)
 			_look(a, 8.0 * sin(t * 0.7) * still, 3.0 * sin(t * 3.1) * still)
 		&"seated_listen":
-			for side: String in ["L", "R"]:
-				_limb(a, side, 4.0, -3.0, 0.0, 6.0)
+			_hands_on_lap(a)
 			_look(a, 0.0, 6.0 + 4.0 * maxf(sin(t * 1.8), 0.0) * still)
 		&"smoke_up":
 			# «soltó una bocanada de humo, clavó en el techo la mirada»
@@ -1116,7 +1215,8 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 		&"walk_rifle", &"walk_tired", &"walk_tiple":
 			match a["mode"]:
 				&"walk_rifle":
-					_limb(a, "R", 10.0, -6.0, 30.0, 6.0)
+					# The right hand on the strap of the rifle.
+					_grip(a, "R", _carried(a, "chest", Vector3(-0.07, 1.24, 0.19)), 1.0, ELBOW_DOWN)
 					_look(a, -12.0, 4.0)
 				&"walk_tired":
 					_look(a, 0.0, 18.0)
@@ -1125,9 +1225,11 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 					_limb(a, "L", 30.0, -6.0, 85.0, 40.0)
 					_look(a, -15.0, -4.0)
 		&"shout":
-			for side: String in ["L", "R"]:
-				_limb(a, side, 70.0, -8.0, 125.0, 45.0)
 			_look(a, 0.0, -8.0 + 3.0 * sin(t * 4.0) * still)
+			# Both hands cupped around the mouth.
+			for side: String in ["L", "R"]:
+				var s := 1.0 if side == "L" else -1.0
+				_grip(a, side, _carried(a, "head", MOUTH + Vector3(0.115 * s, -0.055, 0.0)), 1.0, ELBOW_DOWN)
 		&"look_back":
 			_limb(a, "R", 8.0, -6.0, 12.0, 6.0)
 			_look(a, 45.0, 4.0)
@@ -1137,48 +1239,69 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_turn(a, "forearm.R", Vector3.BACK, -(25.0 + 25.0 * sin(t * 6.0) * still) * s)
 			_look(a, 0.0, -6.0)
 		&"pull_rope":
-			var h := sin(t * 3.0) * still
-			_limb(a, "R", 70.0 + 25.0 * h, -6.0, 40.0, 20.0)
-			_limb(a, "L", 70.0 - 25.0 * h, -6.0, 40.0, 20.0)
+			# Hand over hand along the rope, leaning back.
 			_turn(a, "spine", Vector3.RIGHT, -6.0)
-			_look(a, 0.0, -10.0)
+			var h := sin(t * 3.0) * still
+			for side: String in ["L", "R"]:
+				var s := 1.0 if side == "L" else -1.0
+				_grip(a, side, global_transform * Vector3(ROPE.x, ROPE.y, KEEPER_PULLS.z + 0.36 + 0.09 * h * s), 1.0, Vector3(0.8, -0.6, 0.0))
+			_look(a, 0.0, -4.0)
 		&"eat":
-			var bite := maxf(sin(t * 3.2), 0.0) * still
-			_limb(a, "R", 14.0 + 22.0 * bite, -6.0, 30.0 + 70.0 * bite, 24.0)
-			_limb(a, "L", 14.0, -6.0, 22.0, 16.0)
-			_look(a, 0.0, 14.0 - 8.0 * bite)
+			# From the plate on his lap to the mouth; the left hand holds the plate.
+			var bite := smoothstep(0.1, 0.9, 0.5 + 0.5 * sin(t * 3.2)) * still
+			_turn(a, "spine", Vector3.RIGHT, 8.0)
+			_look(a, 0.0, 16.0 - 10.0 * bite)
+			var plate: Node3D = _now().get("plate")
+			if plate != null:
+				var flat := (a["root"] as Node3D).global_basis
+				_grip(a, "L", plate.global_position + flat * Vector3(0.12, 0.0, 0.0))
+				_grip(a, "R", (plate.global_position + flat * Vector3(-0.03, 0.07, 0.0)).lerp(_carried(a, "head", MOUTH + Vector3(-0.03, -0.02, 0.0)), bite), 1.0, ELBOW_DOWN)
 		&"tiple":
-			_limb(a, "L", 14.0, 10.0, 30.0, 14.0)
-			_limb(a, "R", 8.0, -4.0, 28.0 + 8.0 * sin(t * 10.0) * still, 30.0)
+			# The left hand holds the neck, the right one strums over the mouth of the box.
+			_grip(a, "L", _carried(a, "chest", TIPLE_NECK), 1.0, ELBOW_DOWN)
+			_grip(a, "R", _carried(a, "chest", TIPLE_STRINGS + Vector3(0, 0.035 * sin(t * 10.0) * still, 0)))
 			_look(a, 10.0 * sin(t * 0.8) * still, -8.0)
 		&"clap":
 			var c := absf(sin(t * 5.0)) * still
 			for side: String in ["L", "R"]:
 				_limb(a, side, 16.0, -4.0 + 10.0 * c, 40.0, 40.0)
 			_look(a, 0.0, -4.0)
-		&"chop_one", &"chop":
-			var swing := sin(t * (3.4 if a["mode"] == &"chop" else 2.6)) * still
-			_limb(a, "R", 70.0 + 50.0 * swing, -6.0, 30.0, 20.0)
-			if a["mode"] == &"chop":
-				_limb(a, "L", 70.0 + 50.0 * swing, -6.0, 30.0, 35.0)
-			_turn(a, "spine", Vector3.RIGHT, 10.0 - 10.0 * swing)
-			_look(a, 0.0, 10.0)
+		&"chop_one":
+			# Raised over the shoulder, then down on the bark, where the blade stays a moment.
+			var beat := 0.75 if reduce_motion else fposmod(_t, 1.2) / 1.2
+			var down := clampf((beat - 0.5) / 0.14, 0.0, 1.0) * (1.0 - smoothstep(0.84, 1.0, beat))
+			_turn(a, "spine", Vector3.RIGHT, 4.0 + 6.0 * down)
+			_aim(a, "upper_arm.R", "forearm.R", Vector3(-0.2, -0.1, 0.95).normalized().slerp(Vector3(-0.1, -0.75, 0.66).normalized(), down))
+			_aim(a, "forearm.R", "hand.R", Vector3(0.0, 0.95, 0.1).normalized().slerp(Vector3(0.05, -0.32, 0.95).normalized(), down))
+			_limb(a, "L", 14.0, 8.0, 26.0, 6.0)
+			_look(a, 0.0, 2.0 + 4.0 * down)
 		&"look_up":
 			for side: String in ["L", "R"]:
 				_limb(a, side, 20.0, -6.0, 30.0, 20.0)
 			_look(a, 0.0, -25.0)
 		&"wash":
+			# On his knees on the rock, rubbing the cloth on the stone.
 			var rub := sin(t * 5.0) * still
-			_turn(a, "spine", Vector3.RIGHT, 28.0)
-			_turn(a, "chest", Vector3.RIGHT, 10.0)
-			_limb(a, "R", 50.0 + 15.0 * rub, -6.0, 25.0, 25.0)
-			_limb(a, "L", 50.0 - 15.0 * rub, -6.0, 25.0, 25.0)
-			_look(a, 0.0, -12.0)
+			_turn(a, "spine", Vector3.RIGHT, 16.0 + 2.0 * rub)
+			_turn(a, "chest", Vector3.RIGHT, 20.0)
+			for side: String in ["L", "R"]:
+				_aim(a, "shin." + side, "foot." + side, Vector3(0, 0.1, -1.0))
+				_turn(a, "foot." + side, Vector3.RIGHT, 60.0)
+				var s := 1.0 if side == "L" else -1.0
+				var stone: Node3D = _now().get("wash_stone")
+				if stone != null:
+					_reach(a, side, stone.global_transform * Vector3(0.07 * s, WASH_STONE.x + 0.07, -0.07 + 0.06 * rub), 1.0)
+			_look(a, 0.0, 4.0)
 		&"scratch":
-			# «fingí que me rascaba una pierna»
-			_turn(a, "spine", Vector3.RIGHT, 40.0)
-			_limb(a, "R", 25.0 + 6.0 * sin(t * 14.0) * still, -4.0, 10.0, 10.0)
-			_look(a, 25.0, -10.0)
+			# «fingí que me rascaba una pierna»: the right shoulder drops so the hand gets there.
+			# The bend is shared with the chest: all of it at the waist, the trousers showed
+			# through the shirt.
+			_turn(a, "spine", Vector3.RIGHT, 12.0)
+			_turn(a, "spine", Vector3.BACK, 8.0)
+			_turn(a, "chest", Vector3.RIGHT, 16.0)
+			_grip(a, "R", _carried(a, "thigh.R", Vector3(-0.11, 0.7 + 0.03 * sin(t * 14.0) * still, 0.1)))
+			_limb(a, "L", 4.0, 8.0, 16.0, 6.0)
+			_look(a, 25.0, -12.0)
 		&"pit_top":
 			var s := sin(t * 3.6) * still
 			_turn(a, "spine", Vector3.RIGHT, 18.0)
@@ -1196,13 +1319,29 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_turn(a, "chest", Vector3.UP, 25.0 * sin(t * 5.0) * still)
 			_look(a, 20.0 * sin(t * 6.0) * still, 12.0)
 		&"lie":
-			for side: String in ["L", "R"]:
-				_limb(a, side, 10.0, 55.0, 15.0, 0.0)
+			# On his back: one arm on the ground, the other hand on his belly.
+			_aim(a, "upper_arm.L", "forearm.L", Vector3(0.75, -0.62, -0.18))
+			_aim(a, "forearm.L", "hand.L", Vector3(0.5, -0.86, -0.04))
+			_grip(a, "R", _carried(a, "spine", Vector3(0.0, 1.03, 0.15)))
 			_look(a, 10.0 * sin(t * 0.8) * still, 0.0)
+		&"lie_face_down":
+			# The arms flat on the ground (in front of him, he lies on his face), the head aside.
+			_aim(a, "upper_arm.L", "forearm.L", Vector3(0.95, 0.1, 0.22))
+			_aim(a, "forearm.L", "hand.L", Vector3(0.1, 0.99, 0.06))
+			_aim(a, "upper_arm.R", "forearm.R", Vector3(-0.55, -0.82, 0.2))
+			_aim(a, "forearm.R", "hand.R", Vector3(-0.1, -0.99, 0.08))
+			_look(a, -65.0, 0.0, 4.0 * sin(t * 0.8) * still)
 		&"offer":
-			_limb(a, "R", 60.0, -6.0, 15.0, 6.0)
-			_limb(a, "L", 6.0, -4.0, 8.0, 4.0)
-			_look(a, 0.0, 4.0)
+			_grip(a, "R", _deal_point(Vector3(-0.07, 1.1, -0.02)))
+			_limb(a, "L", 6.0, 4.0, 14.0, 6.0)
+			_look(a, 0.0, 6.0)
+		&"take":
+			# The partner's hand comes for the two reales.
+			var k := 1.0 if reduce_motion else smoothstep(0.5, 1.3, _t)
+			_limb(a, "R", 8.0, 4.0, 20.0, 8.0)
+			_grip(a, "R", _deal_point(Vector3(0.07, 1.06, -0.03)), k)
+			_limb(a, "L", 6.0, 4.0, 14.0, 6.0)
+			_look(a, 0.0, 6.0 + 8.0 * maxf(sin(t * 3.0), 0.0) * still)
 		&"shrug":
 			# «no había aserradores»: a slow shrug with the palms up.
 			var k := 1.0 if reduce_motion else smoothstep(0.15, 0.6, sin(t * 1.4) * 0.5 + 0.5)
@@ -1211,8 +1350,8 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_look(a, 0.0, -4.0 * k, 10.0 * k)
 		&"boast":
 			# «Soy aserrador graduado»: a hand on his chest, chin up, the other hand out.
-			_limb(a, "R", 30.0, -8.0, 112.0, 72.0)
-			_limb(a, "L", 12.0 + 6.0 * sin(t * 1.8) * still, -6.0, 36.0, 10.0)
+			_grip(a, "R", _carried(a, "chest", Vector3(0.02, 1.2, 0.185)))
+			_limb(a, "L", 12.0 + 6.0 * sin(t * 1.8) * still, 6.0, 36.0, 10.0)
 			_look(a, 0.0, -10.0 + 3.0 * sin(t * 2.0) * still)
 		&"shake":
 			# The deal: the right hands meet and shake.
@@ -1231,17 +1370,24 @@ func _animate_extra_rig(a: Dictionary, t: float) -> void:
 			_turn(a, "spine", Vector3.RIGHT, 8.0)
 			_look(a, 0.0, 22.0)
 		&"sad_seated":
-			# Elbows on the knees, head down.
-			_turn(a, "spine", Vector3.RIGHT, 18.0)
+			# Forearms on the thighs, hands together between the knees, head down.
+			_turn(a, "spine", Vector3.RIGHT, 30.0)
+			var skeleton: Skeleton3D = a["skeleton"]
 			for side: String in ["L", "R"]:
-				_limb(a, side, 34.0, -4.0, 70.0, 34.0)
-			_look(a, 0.0, 26.0 + 2.0 * sin(t * 0.6) * still)
+				var s := 1.0 if side == "L" else -1.0
+				_reach(a, side, skeleton.global_transform * Vector3(0.05 * s, 0.64 + 0.02 * s, 0.03), 1.0, Vector3(0.9, -0.2, -0.1))
+			_look(a, 0.0, 14.0 + 2.0 * sin(t * 0.6) * still)
 		&"ride":
-			# Hands on the rim of the box of the tarabita.
+			# Holding on to the two ropes the box of the tarabita hangs from.
 			for side: String in ["L", "R"]:
-				_limb(a, side, 12.0, 24.0, 18.0, 0.0)
+				_grip(a, side, (a["skeleton"] as Skeleton3D).global_transform * Vector3(0.4 if side == "L" else -0.4, 1.02, 0.0), 1.0, Vector3(0.3, -0.6, -0.7))
 			_look(a, -15.0, 6.0)
 		&"walk":
 			pass
 		_:
 			super._animate_extra_rig(a, t)
+
+
+## A point of the deal (aserradero:2), from the ground between the two men.
+func _deal_point(at: Vector3) -> Vector3:
+	return global_transform * (Vector3(0, 0, SAW_PIT_FRONT_Z + 0.4) + at)

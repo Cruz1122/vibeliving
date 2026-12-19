@@ -138,7 +138,7 @@ func _test_full_sequence_from_dictionary() -> void:
 		and headline.contains("se desploma"), "the headline names the firing, the infidelity and the collapse")
 	_check(seq.get_current_screen() == &"news", "the sequence starts on the news screen")
 
-	await _wait_until(func() -> bool: return finished[0] > 0, 3.0)
+	await _wait_until(func() -> bool: return finished[0] > 0, 20.0)
 	_check(finished[0] == 1, "ending_finished is emitted once at the end")
 	_check(not seq.is_playing(), "the sequence is not playing after the end")
 
@@ -596,7 +596,7 @@ func _test_playground_returns_to_title() -> void:
 	playground.get_node("%PlayButton").pressed.emit()
 	_check(seq.is_playing() and not title.visible, "the play button runs the full sequence")
 	root.push_input(_key(KEY_W))
-	await _wait_until(func() -> bool: return not seq.is_playing(), 3.0)
+	await _wait_until(func() -> bool: return not seq.is_playing(), 20.0)
 	await process_frame
 	# Quality: at the end of the credits the game returns to the title menu.
 	_check(title.visible and not seq.visible, "after the credits the playground is back on the title menu")
